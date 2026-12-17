@@ -765,7 +765,29 @@ button.ghost {
 #sky-particles {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(
+    ellipse 69% 62% at 50% 45%,
+    rgba(14, 16, 42, 0.08) 0%,
+    rgba(14, 16, 42, 0.18) 34%,
+    rgba(14, 16, 42, 0.72) 64%,
+    #0e102a 90%
+  );
+  mask-image: radial-gradient(
+    ellipse 69% 62% at 50% 45%,
+    rgba(14, 16, 42, 0.08) 0%,
+    rgba(14, 16, 42, 0.18) 34%,
+    rgba(14, 16, 42, 0.72) 64%,
+    #0e102a 90%
+  );
+}
+
+#fear-particles {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
   overflow: hidden;
   pointer-events: none;
 }
@@ -779,6 +801,7 @@ button.ghost {
 }
 
 #sky-particles canvas,
+#fear-particles canvas,
 #fx-particles canvas {
   display: block;
   width: 100% !important;

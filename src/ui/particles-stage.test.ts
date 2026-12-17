@@ -7,10 +7,9 @@ import {
 } from "./particles-stage";
 
 function makeFakeContainer() {
-  const addedParticles: Array<{ x: number; y: number; color?: string }> = [];
-  const emitters = new Map<string, unknown>();
+  const addedParticles: Array<{ x: number; y: number; vx: number; vy: number }> = [];
   const handle: StageContainerHandle = {
-    pixelRatio: 1,
+    pixelRatio: 2,
     get count() {
       return addedParticles.length;
     },
@@ -19,29 +18,26 @@ function makeFakeContainer() {
     play: vi.fn(),
     pause: vi.fn(),
     destroy: vi.fn(),
-    addParticle: vi.fn((pos, opts) => {
-      const paint = opts?.paint as { fill?: { color?: { value?: string } } } | undefined;
-      addedParticles.push({ x: pos.x, y: pos.y, color: paint?.fill?.color?.value });
-    }),
-    addEmitter: vi.fn(async (opts) => {
-      if (opts.name) emitters.set(opts.name, opts);
-    }),
-    removeEmitter: vi.fn((name: string) => {
-      emitters.delete(name);
+    addParticle: vi.fn((pos, _opts, initializer) => {
+      const fake = { velocity: { x: 0, y: 0 } };
+      initializer?.(fake as never);
+      addedParticles.push({ x: pos.x, y: pos.y, vx: fake.velocity.x, vy: fake.velocity.y });
     }),
   };
-  return { handle, addedParticles, emitters };
+  return { handle, addedParticles };
 }
 
-describe("dual-layer tsParticles stage controller", () => {
+describe("tsParticles stage controller", () => {
   it("falls back safely in environments without OffscreenCanvas transfer", () => {
-    const skyHost = document.createElement("div");
-    const fxHost = document.createElement("div");
-    const stage = mountParticleStage(skyHost, fxHost);
+    const stage = mountParticleStage(
+      document.createElement("div"),
+      document.createElement("div"),
+      document.createElement("div"),
+    );
 
     expect(() => {
       stage.resize(1400, 900);
-      stage.setSkyMood({ lean: "bright", atmo: "heaven", locationId: "heaven" });
+      stage.setSkyMood({ atmo: "heaven", locationId: "heaven" });
       stage.setFearAura({ x: 300, y: 100, w: 150, h: 225 }, 2);
       stage.playImagTransmute({ x: 300, y: 100, w: 150, h: 225 });
       stage.playMemoryRibbon(
@@ -60,52 +56,64 @@ describe("dual-layer tsParticles stage controller", () => {
     }).not.toThrow();
   });
 
-  it("mounts dual sky and overlay containers, shifts sky mood on location change, and manages Fear aura", async () => {
+  it("mounts sky + overlay paused, lazily mounts Fear emitter, and sets unit velocity vectors", async () => {
     const sky = makeFakeContainer();
+    const fear = makeFakeContainer();
     const fx = makeFakeContainer();
     const adapter: ParticleRuntimeAdapter = {
       supported: () => true,
-      loadSky: vi.fn(async () => sky.handle),
-      loadOverlay: vi.fn(async () => fx.handle),
+      loadContainer: vi.fn(async (role) =>
+        role === "sky" ? sky.handle : role === "fear" ? fear.handle : fx.handle,
+      ),
     };
 
-    const skyHost = document.createElement("div");
-    const fxHost = document.createElement("div");
-    const stage = mountParticleStage(skyHost, fxHost, { adapter, reducedMotion: false });
+    const stage = mountParticleStage(
+      document.createElement("div"),
+      document.createElement("div"),
+      document.createElement("div"),
+      { adapter, reducedMotion: false },
+    );
     stage.resize(1880, 900);
     await stage.ready();
 
-    expect(adapter.loadSky).toHaveBeenCalledTimes(1);
-    expect(adapter.loadOverlay).toHaveBeenCalledTimes(1);
+    // All three containers mount once; idle Fear and FX containers start paused at zero cost.
+    expect(adapter.loadContainer).toHaveBeenCalledTimes(3);
+    expect(fear.handle.pause).toHaveBeenCalledTimes(1);
+    expect(fx.handle.pause).toHaveBeenCalledTimes(1);
 
-    // Changing location mood resets sky options once per distinct mood.
-    stage.setSkyMood({ lean: "dark", atmo: "hell", locationId: "hell" });
-    stage.setSkyMood({ lean: "dark", atmo: "hell", locationId: "hell" });
-    await Promise.resolve();
+    const flush = async () => {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    };
+
+    // Changing location profile resets sky once per distinct profile.
+    stage.setSkyMood({ atmo: "hell", locationId: "hell" });
+    stage.setSkyMood({ atmo: "hell", locationId: "hell" });
+    await flush();
     expect(sky.handle.reset).toHaveBeenCalledTimes(1);
 
-    // Anchoring Fear aura adds the localized emitter to the under-board sky layer.
+    // Anchoring Fear aura resets and plays the dedicated behind-cards Fear container.
     stage.setFearAura({ x: 500, y: 40, w: 170, h: 255 }, 1);
-    await Promise.resolve();
-    expect(sky.handle.addEmitter).toHaveBeenCalledTimes(1);
-    expect(sky.emitters.has("fear-aura")).toBe(true);
+    await flush();
+    expect(fear.handle.reset).toHaveBeenCalledTimes(1);
+    expect(fear.handle.play).toHaveBeenCalledTimes(1);
 
-    // Escalating Fear from appearance 1 to 2 refreshes the emitter.
+    // Escalating Fear refreshes its emitter config cleanly via the queue.
     stage.setFearAura({ x: 500, y: 40, w: 170, h: 255 }, 2);
-    await Promise.resolve();
-    expect(sky.handle.removeEmitter).toHaveBeenCalledWith("fear-aura");
-    expect(sky.handle.addEmitter).toHaveBeenCalledTimes(2);
+    await flush();
+    expect(fear.handle.reset).toHaveBeenCalledTimes(2);
 
-    // Clearing removes the localized Fear emitter.
-    stage.clearFearAura();
-    expect(sky.emitters.has("fear-aura")).toBe(false);
-
-    // Overlay bursts emit particles onto the pass-through overlay container.
+    // Overlay bursts emit particles with normalized unit velocities (avoiding speed^2 * dpr^2 bug).
     stage.playFearEscape({ x: 500, y: 40, w: 170, h: 255 });
+    await flush();
+    expect(fear.handle.reset).toHaveBeenCalledTimes(3);
     expect(fx.addedParticles.length).toBeGreaterThan(0);
+    for (const p of fx.addedParticles) {
+      expect(Math.hypot(p.vx, p.vy)).toBeCloseTo(1, 3);
+    }
 
     stage.destroy();
     expect(sky.handle.destroy).toHaveBeenCalledTimes(1);
+    expect(fear.handle.destroy).toHaveBeenCalledTimes(1);
     expect(fx.handle.destroy).toHaveBeenCalledTimes(1);
   });
 
@@ -116,14 +124,15 @@ describe("dual-layer tsParticles stage controller", () => {
       const fx = makeFakeContainer();
       const adapter: ParticleRuntimeAdapter = {
         supported: () => true,
-        loadSky: vi.fn(async () => sky.handle),
-        loadOverlay: vi.fn(async () => fx.handle),
+        loadContainer: vi.fn(async (role) => (role === "sky" ? sky.handle : fx.handle)),
       };
 
-      const stage = mountParticleStage(document.createElement("div"), document.createElement("div"), {
-        adapter,
-        reducedMotion: false,
-      });
+      const stage = mountParticleStage(
+        document.createElement("div"),
+        document.createElement("div"),
+        document.createElement("div"),
+        { adapter, reducedMotion: false },
+      );
       await stage.ready();
 
       stage.playAbilityWake({ x: 40, y: 620, w: 150, h: 218 });

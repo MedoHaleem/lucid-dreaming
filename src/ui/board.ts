@@ -5,7 +5,7 @@ import { byId, escapeHtml } from "./dom";
 import { playBoardCue, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
-import type { RibbonTone } from "./particles-config";
+import { cardRibbonTone } from "./particles-config";
 import { mountParticleStage, type ParticleStage } from "./particles-stage";
 
 export interface BoardCallbacks {
@@ -93,6 +93,7 @@ export class Board {
   private readonly cardBoxes = new Map<string, Rect>();
   private readonly knownMemoryIds = new Set<string>();
   private readonly embraceRibboned = new Set<string>();
+  private readonly peaceZeroed = new Set<string>();
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
@@ -114,6 +115,7 @@ export class Board {
     this.cardBoxes.clear();
     this.knownMemoryIds.clear();
     this.embraceRibboned.clear();
+    this.peaceZeroed.clear();
     this.captionTimer = null;
     this.spotId = null;
     this.spotTone = "boon";
@@ -129,10 +131,11 @@ export class Board {
 
     this.stage.innerHTML =
       `<div id="stage-bg">${bgImg("bg-neutral", bg.neutral)}${bgImg("bg-bright", bg.bright)}${bgImg("bg-dark", bg.dark)}` +
-      '<div class="stage-calm" aria-hidden="true"></div><div class="stage-atmo" aria-hidden="true"></div>' +
       '<div id="sky-particles" aria-hidden="true"></div>' +
+      '<div class="stage-calm" aria-hidden="true"></div><div class="stage-atmo" aria-hidden="true"></div>' +
       '<canvas id="flow-field" aria-hidden="true"></canvas><div class="pointer-aura" aria-hidden="true"></div></div>' +
       `<div id="stage-ornaments" aria-hidden="true">${stageOrnamentsMarkup()}</div>` +
+      '<div id="fear-particles" aria-hidden="true"></div>' +
       '<div id="fx-particles" aria-hidden="true"></div>' +
       '<div id="fx-layer"></div>' +
       '<div id="strip" role="status" aria-live="polite"></div><div id="acts"></div>' +
@@ -140,8 +143,9 @@ export class Board {
     const canvas = this.stage.querySelector<HTMLCanvasElement>("#flow-field");
     this.ambient = canvas ? mountFlowField(this.stage, canvas) : null;
     const skyHost = this.stage.querySelector<HTMLElement>("#sky-particles");
+    const fearHost = this.stage.querySelector<HTMLElement>("#fear-particles");
     const fxHost = this.stage.querySelector<HTMLElement>("#fx-particles");
-    this.particles = skyHost && fxHost ? mountParticleStage(skyHost, fxHost) : null;
+    this.particles = skyHost && fearHost && fxHost ? mountParticleStage(skyHost, fearHost, fxHost) : null;
     const roomButton = byId<HTMLButtonElement>("bRoom");
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
 
@@ -207,8 +211,13 @@ export class Board {
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
     const fxLayer = document.getElementById("fx-layer") as HTMLDivElement | null;
     if (!fxLayer) return;
+    if (cue.kind === "makePeaceZero") {
+      this.peaceZeroed.add(cue.cardId);
+    }
+    let embraceBleached = false;
     if (cue.kind === "embraceGlow") {
       this.embraceRibboned.add(cue.cardId);
+      embraceBleached = this.peaceZeroed.delete(cue.cardId);
     }
     await playBoardCue(
       {
@@ -225,6 +234,7 @@ export class Board {
           return null;
         },
         particles: this.particles,
+        embraceBleached,
         fast,
       },
       cue,
@@ -258,7 +268,6 @@ export class Board {
     const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
     this.ambient?.setMood(lean, atmo);
     this.particles?.setSkyMood({
-      lean,
       atmo,
       locationId: (activeLoc?.contentId as LocationId | undefined) ?? null,
     });
@@ -275,13 +284,7 @@ export class Board {
       const prevBox = this.cardBoxes.get(cardId);
       const card = snapshot.cards[cardId];
       if (!prevBox || !card) continue;
-      const tone: RibbonTone =
-        card.kind === "bmem" || card.kind === "ally" || card.tone === "b"
-          ? "bright"
-          : card.kind === "dmem" || card.kind === "enemy" || card.kind === "fear" || card.tone === "d"
-            ? "dark"
-            : "uncertain";
-      this.particles?.playMemoryRibbon(prevBox, layout.zMem, tone, false);
+      this.particles?.playMemoryRibbon(prevBox, layout.zMem, cardRibbonTone(card), false);
     }
     this.knownMemoryIds.clear();
     for (const cardId of currentMemory) this.knownMemoryIds.add(cardId);

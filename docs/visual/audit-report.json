@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T20:34:28.450Z",
+  "generatedAt": "2026-12-17T20:50:41.703Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -46,7 +46,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3280 lit pixels)"
+      "message": "flow-field canvas is drawing (3278 lit pixels)"
     },
     {
       "ok": true,
@@ -86,7 +86,7 @@
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0)"
+      "message": "pointer glow eases back after exit (aura 0.00125228)"
     },
     {
       "ok": true,
@@ -230,8 +230,8 @@
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3280,
-        "alphaSum": 104932
+        "ink": 3278,
+        "alphaSum": 105035
       },
       "bgLayers": [
         {
@@ -356,13 +356,13 @@
     "hover": {
       "translate": "0px -5px",
       "filter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.654323",
+      "pointerAura": "0.750549",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0"
+      "auraOpacity": "0.00125228"
     },
     "focus": {
       "active": true,
@@ -376,7 +376,7 @@
       "dimmed": 55,
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
-      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.72) 0px 0px 18.9556px 0px, rgba(250, 177, 72, 0.31) 0px 0px 41.0934px 0px",
+      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.714) 0px 0px 18.7359px 0px, rgba(250, 177, 72, 0.306) 0px 0px 40.566px 0px",
       "candLift": "0px -4px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",

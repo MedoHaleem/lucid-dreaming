@@ -1,8 +1,8 @@
 import type { ISourceOptions } from "@tsparticles/engine";
 import { simplexNoisePathName } from "@tsparticles/path-simplex-noise";
 import type { EmitterContainer } from "@tsparticles/plugin-emitters";
-import type { LocationId } from "../game/types";
-import type { StageAtmo, StageLean } from "./flow-field";
+import type { CardView, LocationId } from "../game/types";
+import type { StageAtmo } from "./flow-field";
 
 export type FearEmitterOptions = Parameters<NonNullable<EmitterContainer["addEmitter"]>>[0];
 
@@ -19,13 +19,13 @@ export interface StageSize {
 }
 
 export interface SkyMood {
-  lean: StageLean;
   atmo: StageAtmo;
   locationId: LocationId | null;
 }
 
 export type SkyProfile = "night" | "halo" | "ember" | "mist";
 export type RibbonTone = "bright" | "dark" | "uncertain";
+export type LocationFlakeVariant = "bright" | "collapse";
 
 /** A single scheduled particle spawn fed into the tsParticles overlay container. */
 export interface OverlayParticleSpec {
@@ -38,27 +38,34 @@ export interface OverlayParticleSpec {
   opacity: number;
   lifeSec: number;
   delayMs: number;
-  shape: "circle" | "line" | "star";
+  shape: "circle" | "line";
   trailLength: number;
   decay: number;
   gravity?: number;
-  phase?: "peel" | "swirl" | "shatter" | "spark" | "ash" | "flake" | "ring" | "frame";
 }
 
 export interface MemoryRibbonPlan {
   samples: OverlayParticleSpec[];
   splash: OverlayParticleSpec[];
-  durationMs: number;
 }
 
 const TAU = Math.PI * 2;
+
+export function cardRibbonTone(card: CardView | undefined): RibbonTone {
+  if (!card) return "uncertain";
+  if (card.kind === "bmem" || card.kind === "ally" || card.tone === "b") return "bright";
+  if (card.kind === "dmem" || card.kind === "enemy" || card.kind === "fear" || card.tone === "d") {
+    return "dark";
+  }
+  return "uncertain";
+}
 
 export function resolveSkyProfile(mood: SkyMood): SkyProfile {
   if (mood.atmo === "hell" || mood.locationId === "hell") return "ember";
   if (mood.atmo === "heaven" || mood.locationId === "heaven" || mood.locationId === "home") {
     return "halo";
   }
-  if (mood.atmo === "uncertain" || mood.locationId === "dorm") return "mist";
+  if (mood.atmo === "uncertain") return "mist";
   return "night";
 }
 
@@ -66,170 +73,54 @@ function paintFill(colors: string[]): { fill: { color: { value: string[] }; enab
   return { fill: { color: { value: colors }, enable: true } };
 }
 
-/**
- * Living night-sky backdrop configuration for the under-board tsParticles canvas.
- * Uses Simplex Noise path movement and painted trails, shifting palette and
- * turbulence to mirror the active Location while staying quiet in the centre.
- */
-export function buildSkyOptions(mood: SkyMood): ISourceOptions {
-  const profile = resolveSkyProfile(mood);
+interface SkyPreset {
+  count: number;
+  colors: string[];
+  shape: "circle" | "line";
+  size: { min: number; max: number };
+  opacity: { min: number; max: number };
+  opacitySpeed: number;
+  trail: { length: number; minWidth: number; maxWidth: number };
+  direction: "none" | "top" | "right";
+  speed: { min: number; max: number };
+  noise: { columns: number; rows: number; size: number; increment: number; angle: number; length: number };
+  emitters?: FearEmitterOptions[];
+}
 
-  if (profile === "ember") {
-    return {
-      fullScreen: { enable: false },
-      detectRetina: true,
-      fpsLimit: 36,
-      background: { color: { value: "transparent" } },
-      particles: {
-        number: { value: 38 },
-        paint: paintFill(["#ff5a3c", "#ff8c42", "#ffd36a", "#c94058", "#7d2b48"]),
-        shape: { type: "circle" },
-        size: { value: { min: 1.5, max: 3.8 } },
-        opacity: {
-          value: { min: 0.18, max: 0.58 },
-          animation: { enable: true, speed: 1.4, sync: false },
-        },
-        effect: {
-          type: "trail",
-          options: { trail: { fade: true, length: 9, minWidth: 0.9, maxWidth: 3.2 } },
-        },
-        move: {
-          enable: true,
-          direction: "top",
-          speed: { min: 1.4, max: 3.1 },
-          outModes: { default: "out" },
-          path: {
-            enable: true,
-            clamp: false,
-            delay: { value: 0 },
-            generator: simplexNoisePathName,
-            options: {
-              columns: 16,
-              rows: 10,
-              size: 28,
-              increment: 0.008,
-              factor: { angle: 0.032, length: 0.02 },
-            },
-          },
-        },
-      },
-    };
-  }
-
-  if (profile === "halo") {
-    return {
-      fullScreen: { enable: false },
-      detectRetina: true,
-      fpsLimit: 36,
-      background: { color: { value: "transparent" } },
-      particles: {
-        number: { value: 34 },
-        paint: paintFill(["#ffd36a", "#fff2d6", "#e7bd68", "#4f78c4", "#2c5096"]),
-        shape: { type: "circle" },
-        size: { value: { min: 1.8, max: 4.5 } },
-        opacity: {
-          value: { min: 0.15, max: 0.5 },
-          animation: { enable: true, speed: 0.65, sync: false },
-        },
-        effect: {
-          type: "trail",
-          options: { trail: { fade: true, length: 11, minWidth: 1, maxWidth: 3.4 } },
-        },
-        move: {
-          enable: true,
-          direction: "none",
-          speed: { min: 0.35, max: 0.9 },
-          outModes: { default: "out" },
-          path: {
-            enable: true,
-            clamp: false,
-            delay: { value: 0 },
-            generator: simplexNoisePathName,
-            options: {
-              columns: 16,
-              rows: 10,
-              size: 32,
-              increment: 0.003,
-              factor: { angle: 0.018, length: 0.012 },
-            },
-          },
-        },
-      },
-    };
-  }
-
-  if (profile === "mist") {
-    return {
-      fullScreen: { enable: false },
-      detectRetina: true,
-      fpsLimit: 36,
-      background: { color: { value: "transparent" } },
-      particles: {
-        number: { value: 28 },
-        paint: paintFill(["#d9d3e6", "#b8b1d2", "#9fb1dc", "#ebe6f7"]),
-        shape: { type: "circle" },
-        size: { value: { min: 3, max: 7.5 } },
-        opacity: {
-          value: { min: 0.08, max: 0.24 },
-          animation: { enable: true, speed: 0.4, sync: false },
-        },
-        effect: {
-          type: "trail",
-          options: { trail: { fade: true, length: 9, minWidth: 1.4, maxWidth: 4.5 } },
-        },
-        move: {
-          enable: true,
-          direction: "right",
-          speed: { min: 0.28, max: 0.72 },
-          outModes: { default: "out" },
-          path: {
-            enable: true,
-            clamp: false,
-            delay: { value: 0 },
-            generator: simplexNoisePathName,
-            options: {
-              columns: 14,
-              rows: 10,
-              size: 36,
-              increment: 0.0025,
-              factor: { angle: 0.014, length: 0.01 },
-            },
-          },
-        },
-      },
-    };
-  }
-
-  // Default Starry Night swirl: Prussian blue, cobalt, ultramarine, and pale ochre.
-  const nightColors =
-    mood.lean === "bright"
-      ? ["#102a49", "#31559c", "#d9b56a", "#e8c67a", "#ffd36a"]
-      : mood.lean === "dark"
-        ? ["#102a49", "#1c3674", "#31559c", "#4a3578", "#c7984f"]
-        : ["#102a49", "#264892", "#31559c", "#d9b56a", "#e4c279"];
-
+function createSkyConfig(preset: SkyPreset): ISourceOptions {
   return {
     fullScreen: { enable: false },
     detectRetina: true,
     fpsLimit: 36,
+    zLayers: 1,
     background: { color: { value: "transparent" } },
+    emitters: preset.emitters ?? [],
     particles: {
-      number: { value: 32 },
-      paint: paintFill(nightColors),
-      shape: { type: "circle" },
-      size: { value: { min: 1.5, max: 3.5 } },
+      number: { value: preset.count },
+      paint:
+        preset.shape === "line"
+          ? {
+              fill: { color: { value: preset.colors }, enable: true },
+              stroke: { color: { value: preset.colors }, width: 1.6 },
+            }
+          : paintFill(preset.colors),
+      shape: {
+        type: preset.shape,
+        ...(preset.shape === "line" ? { options: { line: { cap: "round" } } } : {}),
+      },
+      size: { value: preset.size },
       opacity: {
-        value: { min: 0.14, max: 0.44 },
-        animation: { enable: true, speed: 0.55, sync: false },
+        value: preset.opacity,
+        animation: { enable: true, speed: preset.opacitySpeed, sync: false },
       },
       effect: {
         type: "trail",
-        options: { trail: { fade: true, length: 10, minWidth: 0.9, maxWidth: 2.8 } },
+        options: { trail: { fade: true, ...preset.trail } },
       },
       move: {
         enable: true,
-        direction: "none",
-        speed: { min: 0.4, max: 1.05 },
+        direction: preset.direction,
+        speed: preset.speed,
         outModes: { default: "out" },
         path: {
           enable: true,
@@ -237,16 +128,116 @@ export function buildSkyOptions(mood: SkyMood): ISourceOptions {
           delay: { value: 0 },
           generator: simplexNoisePathName,
           options: {
-            columns: 16,
-            rows: 10,
-            size: 30,
-            increment: 0.0035,
-            factor: { angle: 0.02, length: 0.012 },
+            columns: preset.noise.columns,
+            rows: preset.noise.rows,
+            size: preset.noise.size,
+            increment: preset.noise.increment,
+            factor: { angle: preset.noise.angle, length: preset.noise.length },
           },
         },
       },
     },
   };
+}
+
+function goldenHaloEmitters(): FearEmitterOptions[] {
+  const corners = [
+    { x: 14, y: 16 },
+    { x: 86, y: 18 },
+    { x: 16, y: 84 },
+    { x: 86, y: 82 },
+  ];
+  return corners.map((pos, idx) => ({
+    name: `star-halo-${idx}`,
+    autoPlay: true,
+    position: pos,
+    rate: { quantity: 1, delay: 1.6 + idx * 0.35 },
+    particles: {
+      paint: {
+        fill: { enable: false },
+        stroke: { color: { value: ["#ffd36a", "#fff2d6", "#e7bd68"] }, width: 1.3 },
+      },
+      shape: { type: "circle" },
+      size: {
+        value: { min: 4, max: 22 },
+        animation: { enable: true, speed: 9, startValue: "min", destroy: "max", sync: true },
+      },
+      opacity: {
+        value: { min: 0.04, max: 0.38 },
+        animation: { enable: true, speed: 0.55, startValue: "max", destroy: "min", sync: true },
+      },
+      life: { count: 1, duration: { value: 1.8 } },
+      move: { enable: false, path: { enable: false } },
+    },
+  }));
+}
+
+/**
+ * Living night-sky backdrop configuration for the under-board tsParticles canvas.
+ * Uses Simplex Noise path movement and painted trails, shifting palette and
+ * turbulence to mirror the active Location while staying masked around the edges.
+ */
+export function buildSkyOptions(mood: SkyMood): ISourceOptions {
+  const profile = resolveSkyProfile(mood);
+
+  if (profile === "ember") {
+    return createSkyConfig({
+      count: 38,
+      colors: ["#ff5a3c", "#ff8c42", "#ffd36a", "#c94058", "#7d2b48"],
+      shape: "circle",
+      size: { min: 1.5, max: 3.8 },
+      opacity: { min: 0.18, max: 0.58 },
+      opacitySpeed: 1.4,
+      trail: { length: 9, minWidth: 0.9, maxWidth: 3.2 },
+      direction: "top",
+      speed: { min: 1.4, max: 3.1 },
+      noise: { columns: 16, rows: 10, size: 96, increment: 0.008, angle: 0.032, length: 0.02 },
+    });
+  }
+
+  if (profile === "halo") {
+    return createSkyConfig({
+      count: 34,
+      colors: ["#ffd36a", "#fff2d6", "#e7bd68", "#4f78c4", "#2c5096"],
+      shape: "circle",
+      size: { min: 1.8, max: 4.5 },
+      opacity: { min: 0.15, max: 0.5 },
+      opacitySpeed: 0.65,
+      trail: { length: 11, minWidth: 1, maxWidth: 3.4 },
+      direction: "none",
+      speed: { min: 0.35, max: 0.9 },
+      noise: { columns: 16, rows: 10, size: 104, increment: 0.003, angle: 0.018, length: 0.012 },
+      emitters: goldenHaloEmitters(),
+    });
+  }
+
+  if (profile === "mist") {
+    return createSkyConfig({
+      count: 28,
+      colors: ["#d9d3e6", "#b8b1d2", "#9fb1dc", "#ebe6f7"],
+      shape: "circle",
+      size: { min: 3, max: 7.5 },
+      opacity: { min: 0.08, max: 0.24 },
+      opacitySpeed: 0.4,
+      trail: { length: 9, minWidth: 1.4, maxWidth: 4.5 },
+      direction: "right",
+      speed: { min: 0.28, max: 0.72 },
+      noise: { columns: 14, rows: 10, size: 112, increment: 0.0025, angle: 0.014, length: 0.01 },
+    });
+  }
+
+  return createSkyConfig({
+    count: 32,
+    colors: ["#102a49", "#264892", "#31559c", "#d9b56a", "#e4c279"],
+    shape: "circle",
+    size: { min: 1.5, max: 3.5 },
+    opacity: { min: 0.14, max: 0.44 },
+    opacitySpeed: 0.55,
+    trail: { length: 10, minWidth: 0.9, maxWidth: 2.8 },
+    direction: "none",
+    speed: { min: 0.4, max: 1.05 },
+    noise: { columns: 16, rows: 10, size: 104, increment: 0.0035, angle: 0.02, length: 0.012 },
+  });
 }
 
 /** Transparent pass-through overlay container; zero idle cost until cues fire. */
@@ -255,6 +246,7 @@ export function buildOverlayBaseOptions(): ISourceOptions {
     fullScreen: { enable: false },
     detectRetina: true,
     fpsLimit: 60,
+    zLayers: 1,
     background: { color: { value: "transparent" } },
     particles: {
       number: { value: 0 },
@@ -263,9 +255,35 @@ export function buildOverlayBaseOptions(): ISourceOptions {
   };
 }
 
+/** Unmasked behind-cards container dedicated to YOUR WORST FEAR's localized emitter. */
+export function buildFearStageOptions(emitter?: FearEmitterOptions): ISourceOptions {
+  return {
+    fullScreen: { enable: false },
+    detectRetina: true,
+    fpsLimit: 36,
+    zLayers: 1,
+    background: { color: { value: "transparent" } },
+    emitters: emitter ? [emitter] : [],
+    particles: {
+      number: { value: 0 },
+      move: {
+        enable: true,
+        outModes: { default: "destroy" },
+        path: {
+          enable: true,
+          clamp: false,
+          delay: { value: 0 },
+          generator: simplexNoisePathName,
+          options: { size: 96, increment: 0.006, factor: { angle: 0.028, length: 0.015 } },
+        },
+      },
+    },
+  };
+}
+
 function samplePerimeterPoint(box: Box, t: number): { x: number; y: number; nx: number; ny: number } {
   const perimeter = 2 * (box.w + box.h);
-  const d = ((t % 1) + 1) % 1 * perimeter;
+  const d = (((t % 1) + 1) % 1) * perimeter;
   if (d < box.w) return { x: box.x + d, y: box.y, nx: 0, ny: -1 };
   if (d < box.w + box.h) return { x: box.x + box.w, y: box.y + (d - box.w), nx: 1, ny: 0 };
   if (d < 2 * box.w + box.h) {
@@ -277,12 +295,12 @@ function samplePerimeterPoint(box: Box, t: number): { x: number; y: number; nx: 
 /**
  * Repainting darkness with "your Imaginary Friend":
  * deep violet flecks peel outward off the card border while warm cadmium-yellow
- * dashes swirl inward right as the card turns bright.
+ * brushstroke dashes curl inward along a contracting spiral as the card turns bright.
  */
 export function buildImagTransmuteBurst(box: Box): OverlayParticleSpec[] {
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
-  const radius = Math.hypot(box.w, box.h) * 0.44;
+  const maxRadius = Math.hypot(box.w, box.h) * 0.52;
   const particles: OverlayParticleSpec[] = [];
 
   const violetColors = ["#6d4ec2", "#4a3578", "#9d8ad9", "#5c4196"];
@@ -298,47 +316,47 @@ export function buildImagTransmuteBurst(box: Box): OverlayParticleSpec[] {
     particles.push({
       x: pt.x,
       y: pt.y,
-      vx: ux * speed - uy * 0.7,
-      vy: uy * speed + ux * 0.7,
+      vx: ux * speed - uy * 0.6,
+      vy: uy * speed + ux * 0.6,
       color: violetColors[i % violetColors.length]!,
       size: 2.8 + (i % 3) * 0.9,
       opacity: 0.92,
       lifeSec: 0.58 + (i % 3) * 0.08,
-      delayMs: (i % 5) * 20,
+      delayMs: (i % 5) * 18,
       shape: "circle",
       trailLength: 8,
       decay: 0.035,
-      phase: "peel",
     });
   }
 
+  // Two interleaved contracting spiral arms of cadmium-yellow dashes swirling inward.
   const goldColors = ["#ffd36a", "#ffdf8b", "#fff2d6"];
-  const swirlCount = 24;
-  for (let i = 0; i < swirlCount; i++) {
-    const angle = (TAU * i) / swirlCount;
-    const ringR = radius * (0.95 + (i % 3) * 0.12);
-    const sx = cx + Math.cos(angle) * ringR;
-    const sy = cy + Math.sin(angle) * ringR;
-    // Spiral inward: inward radial vector + tangential swirl.
+  const spiralSteps = 28;
+  for (let i = 0; i < spiralSteps; i++) {
+    const t = i / (spiralSteps - 1);
+    const armOffset = (i % 2) * Math.PI;
+    const angle = armOffset + t * TAU * 1.75;
+    const r = maxRadius * (1 - t * 0.78);
+    const sx = cx + Math.cos(angle) * r;
+    const sy = cy + Math.sin(angle) * r;
     const inX = -Math.cos(angle);
     const inY = -Math.sin(angle);
     const tanX = -Math.sin(angle);
     const tanY = Math.cos(angle);
-    const speed = 3.2 + (i % 3) * 0.55;
+    const speed = 2.8 + (1 - t) * 1.6;
     particles.push({
       x: sx,
       y: sy,
-      vx: (inX * 0.78 + tanX * 0.62) * speed,
-      vy: (inY * 0.78 + tanY * 0.62) * speed,
+      vx: (inX * 0.55 + tanX * 0.83) * speed,
+      vy: (inY * 0.55 + tanY * 0.83) * speed,
       color: goldColors[i % goldColors.length]!,
-      size: 2.6 + (i % 3) * 0.7,
+      size: 4.8 + (i % 3) * 1.2,
       opacity: 0.95,
-      lifeSec: 0.66 + (i % 3) * 0.06,
-      delayMs: 55 + i * 11,
-      shape: "circle",
-      trailLength: 12,
-      decay: 0.025,
-      phase: "swirl",
+      lifeSec: 0.56 + (i % 3) * 0.06,
+      delayMs: 35 + Math.round(t * 280),
+      shape: "line",
+      trailLength: 10,
+      decay: 0.03,
     });
   }
 
@@ -348,7 +366,7 @@ export function buildImagTransmuteBurst(box: Box): OverlayParticleSpec[] {
 /**
  * Weighing and absorbing memories ("Embrace", "Make Peace", and end-of-round sweep):
  * emits a curved ribbon of golden motes (bright) or twilight-violet motes (dark)
- * ending in a soft concentric splash halo over Your memory. When bleached by
+ * splashing into two concentric halos over Your memory. When bleached by
  * Make Peace, the violet stream turns to weightless pale-silver dust mid-flight.
  */
 export function buildMemoryRibbonPath(
@@ -380,7 +398,6 @@ export function buildMemoryRibbonPath(
     const omt = 1 - t;
     const x = omt * omt * x0 + 2 * omt * t * cx + t * t * x2;
     const y = omt * omt * y0 + 2 * omt * t * cy + t * t * y2;
-    // Derivative of quadratic Bezier gives the ribbon tangent.
     const tx = 2 * omt * (cx - x0) + 2 * t * (x2 - cx);
     const ty = 2 * omt * (cy - y0) + 2 * t * (y2 - cy);
     const tLen = Math.hypot(tx, ty) || 1;
@@ -407,11 +424,11 @@ export function buildMemoryRibbonPath(
     samples.push({
       x: x - uy * jitter,
       y: y + ux * jitter,
-      vx: ux * (bleached && t >= 0.45 ? 1.4 : 2.1),
-      vy: uy * (bleached && t >= 0.45 ? 1.4 : 2.1) - (bleached && t >= 0.45 ? 0.8 : 0.2),
+      vx: ux * (bleached && t >= 0.45 ? 1.5 : 2.3),
+      vy: uy * (bleached && t >= 0.45 ? 1.5 : 2.3) - (bleached && t >= 0.45 ? 0.7 : 0.2),
       color,
       size: bleached && t >= 0.45 ? 2.4 + (i % 2) * 0.8 : 2.8 + (i % 3) * 0.7,
-      opacity: bleached && t >= 0.5 ? 0.78 : 0.9,
+      opacity: bleached && t >= 0.5 ? 0.8 : 0.9,
       lifeSec: 0.44 + (i % 3) * 0.06,
       delayMs: Math.round(t * durationMs),
       shape: "circle",
@@ -428,29 +445,34 @@ export function buildMemoryRibbonPath(
       : tone === "dark"
         ? darkColors
         : uncertainColors;
-  const splashCount = 16;
+
+  // Two concentric splash rings over Your memory (inner soft halo + outer ripple).
   const splash: OverlayParticleSpec[] = [];
-  for (let i = 0; i < splashCount; i++) {
-    const angle = (TAU * i) / splashCount;
-    const speed = 2.1 + (i % 3) * 0.55;
-    splash.push({
-      x: x2 + Math.cos(angle) * 14,
-      y: y2 + Math.sin(angle) * 14,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      color: splashPalette[i % splashPalette.length]!,
-      size: 2.3 + (i % 2) * 0.8,
-      opacity: 0.86,
-      lifeSec: 0.52,
-      delayMs: durationMs - 20,
-      shape: "circle",
-      trailLength: 7,
-      decay: 0.055,
-      phase: "ring",
-    });
+  const rings: Array<{ count: number; radius: number; speed: number; delayOffset: number }> = [
+    { count: 14, radius: 12, speed: 1.9, delayOffset: -20 },
+    { count: 18, radius: 28, speed: 3.1, delayOffset: 55 },
+  ];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.count; i++) {
+      const angle = (TAU * i) / ring.count;
+      splash.push({
+        x: x2 + Math.cos(angle) * ring.radius,
+        y: y2 + Math.sin(angle) * ring.radius,
+        vx: Math.cos(angle) * ring.speed,
+        vy: Math.sin(angle) * ring.speed,
+        color: splashPalette[i % splashPalette.length]!,
+        size: 2.2 + (i % 2) * 0.8,
+        opacity: 0.84,
+        lifeSec: 0.54,
+        delayMs: durationMs + ring.delayOffset,
+        shape: "circle",
+        trailLength: 7,
+        decay: 0.055,
+      });
+    }
   }
 
-  return { samples, splash, durationMs };
+  return { samples, splash };
 }
 
 /**
@@ -460,36 +482,33 @@ export function buildMemoryRibbonPath(
  */
 export function buildLocationFlakeBurst(
   box: Box,
-  variant: "bright" | "dark" | "collapse",
+  variant: LocationFlakeVariant,
 ): OverlayParticleSpec[] {
   const palette =
     variant === "bright"
       ? ["#ffd36a", "#e7bd68", "#4d78c2", "#f6e7c6", "#c7984f"]
-      : variant === "dark"
-        ? ["#9d8ad9", "#5c4a98", "#31559c", "#d6c4ff", "#8a72b8"]
-        : ["#e6c074", "#7b89c4", "#b8b1d2", "#51609a", "#f0e3c4"];
+      : ["#e6c074", "#7b89c4", "#b8b1d2", "#51609a", "#f0e3c4"];
 
   const count = 28;
   const flakes: OverlayParticleSpec[] = [];
   for (let i = 0; i < count; i++) {
     const pt = samplePerimeterPoint(box, i / count);
     const driftX = pt.nx * (0.9 + (i % 4) * 0.35) + (((i * 19) % 7) - 3) * 0.25;
-    const riseY = -(1.8 + (i % 5) * 0.55);
+    const riseY = -(1.9 + (i % 5) * 0.55);
     flakes.push({
       x: pt.x + pt.nx * 2,
       y: pt.y + pt.ny * 2,
       vx: driftX,
       vy: riseY,
       color: palette[i % palette.length]!,
-      size: 5.5 + (i % 4) * 1.8,
+      size: 5.8 + (i % 4) * 1.8,
       opacity: 0.92,
       lifeSec: 0.72 + (i % 4) * 0.1,
-      delayMs: (i % 6) * 26,
+      delayMs: (i % 6) * 24,
       shape: "line",
       trailLength: 6,
       decay: 0.028,
       gravity: -0.45,
-      phase: "flake",
     });
   }
   return flakes;
@@ -507,13 +526,13 @@ export function buildFearAuraEmitter(
   const tier = Math.min(3, Math.max(1, appearances));
   const cxPct = ((box.x + box.w / 2) / Math.max(1, stage.w)) * 100;
   const cyPct = ((box.y + box.h / 2) / Math.max(1, stage.h)) * 100;
-  const wPct = ((box.w * 1.08) / Math.max(1, stage.w)) * 100;
-  const hPct = ((box.h * 1.04) / Math.max(1, stage.h)) * 100;
+  const wPct = ((box.w * 1.1) / Math.max(1, stage.w)) * 100;
+  const hPct = ((box.h * 1.06) / Math.max(1, stage.h)) * 100;
 
   const quantity = tier === 1 ? 2 : tier === 2 ? 4 : 6;
   const delay = tier === 1 ? 0.18 : tier === 2 ? 0.12 : 0.08;
-  const maxOpacity = tier === 1 ? 0.44 : tier === 2 ? 0.62 : 0.78;
-  const maxSize = tier === 1 ? 4.2 : tier === 2 ? 5.6 : 7.2;
+  const maxOpacity = tier === 1 ? 0.46 : tier === 2 ? 0.64 : 0.8;
+  const maxSize = tier === 1 ? 4.4 : tier === 2 ? 5.8 : 7.4;
   const trailLen = tier === 1 ? 8 : tier === 2 ? 12 : 16;
 
   return {
@@ -546,7 +565,7 @@ export function buildFearAuraEmitter(
       move: {
         enable: true,
         direction: "top",
-        speed: { min: 0.6 + tier * 0.22, max: 1.35 + tier * 0.35 },
+        speed: { min: 0.65 + tier * 0.22, max: 1.4 + tier * 0.35 },
         outModes: { default: "destroy" },
         path: {
           enable: true,
@@ -554,9 +573,7 @@ export function buildFearAuraEmitter(
           delay: { value: 0 },
           generator: simplexNoisePathName,
           options: {
-            columns: 24,
-            rows: 16,
-            size: 24,
+            size: 96,
             increment: 0.006,
             factor: { angle: 0.028, length: 0.015 },
           },
@@ -587,12 +604,11 @@ export function buildFearEscapeBurst(box: Box): OverlayParticleSpec[] {
       color: crimsonShards[i % crimsonShards.length]!,
       size: 3.4 + (i % 2) * 1.1,
       opacity: 0.84,
-      lifeSec: 0.5,
+      lifeSec: 0.52,
       delayMs: 0,
       shape: "line",
       trailLength: 7,
       decay: 0.04,
-      phase: "shatter",
     });
   }
 
@@ -608,12 +624,11 @@ export function buildFearEscapeBurst(box: Box): OverlayParticleSpec[] {
       color: goldSparks[i % goldSparks.length]!,
       size: 2.6 + (i % 3) * 0.9,
       opacity: 0.98,
-      lifeSec: 0.76 + (i % 3) * 0.09,
+      lifeSec: 0.8 + (i % 3) * 0.09,
       delayMs: 30 + (i % 4) * 18,
-      shape: i % 3 === 0 ? "star" : "circle",
+      shape: "circle",
       trailLength: 13,
       decay: 0.032,
-      phase: "spark",
     });
   }
 
@@ -644,7 +659,6 @@ export function buildFearDissolveBurst(box: Box): OverlayParticleSpec[] {
       trailLength: 6,
       decay: 0.022,
       gravity: -0.35,
-      phase: "ash",
     });
   }
   return particles;
@@ -674,10 +688,9 @@ export function buildUnlockRoomBurst(zone: Box): OverlayParticleSpec[] {
       opacity: 0.96,
       lifeSec: 0.72 + (i % 2) * 0.1,
       delayMs: (i % 3) * 16,
-      shape: i % 4 === 0 ? "star" : "circle",
+      shape: "circle",
       trailLength: 11,
       decay: 0.036,
-      phase: "ring",
     });
   }
   return particles;
@@ -695,7 +708,6 @@ export function buildAbilityWakeSparks(box: Box): OverlayParticleSpec[] {
   for (let i = 0; i < count; i++) {
     const t = i / count;
     const pt = samplePerimeterPoint(box, t);
-    // Tangent along the perimeter plus slight outward shimmer.
     const tx = -pt.ny;
     const ty = pt.nx;
     particles.push({
@@ -708,10 +720,9 @@ export function buildAbilityWakeSparks(box: Box): OverlayParticleSpec[] {
       opacity: 0.95,
       lifeSec: 0.54,
       delayMs: Math.round(t * 240),
-      shape: i % 5 === 0 ? "star" : "circle",
+      shape: "circle",
       trailLength: 9,
       decay: 0.045,
-      phase: "frame",
     });
   }
   return particles;

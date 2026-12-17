@@ -11,7 +11,6 @@ import {
 import { loadSimplexNoisePath } from "@tsparticles/path-simplex-noise";
 import {
   loadEmittersPlugin,
-  type EmitterContainer,
   type EmittersEngine,
 } from "@tsparticles/plugin-emitters";
 import { loadSlim } from "@tsparticles/slim";
@@ -20,6 +19,7 @@ import {
   buildFearAuraEmitter,
   buildFearDissolveBurst,
   buildFearEscapeBurst,
+  buildFearStageOptions,
   buildImagTransmuteBurst,
   buildLocationFlakeBurst,
   buildMemoryRibbonPath,
@@ -28,7 +28,7 @@ import {
   buildUnlockRoomBurst,
   resolveSkyProfile,
   type Box,
-  type FearEmitterOptions,
+  type LocationFlakeVariant,
   type OverlayParticleSpec,
   type RibbonTone,
   type SkyMood,
@@ -47,14 +47,15 @@ export interface StageContainerHandle {
     options: RecursivePartial<IParticlesOptions>,
     initializer?: (particle: Particle) => boolean,
   ): void;
-  addEmitter?(options: FearEmitterOptions): Promise<void>;
-  removeEmitter?(name: string): void;
 }
 
 export interface ParticleRuntimeAdapter {
   supported(): boolean;
-  loadSky(element: HTMLElement, options: ISourceOptions): Promise<StageContainerHandle | null>;
-  loadOverlay(element: HTMLElement, options: ISourceOptions): Promise<StageContainerHandle | null>;
+  loadContainer(
+    role: "sky" | "fear" | "fx",
+    element: HTMLElement,
+    options: ISourceOptions,
+  ): Promise<StageContainerHandle | null>;
 }
 
 export interface ParticleStage {
@@ -65,7 +66,7 @@ export interface ParticleStage {
   clearFearAura(): void;
   playImagTransmute(box: Box): void;
   playMemoryRibbon(from: Box, to: Box, tone: RibbonTone, bleached: boolean): void;
-  playLocationFlake(box: Box, variant: "bright" | "dark" | "collapse"): void;
+  playLocationFlake(box: Box, variant: LocationFlakeVariant): void;
   playFearEscape(box: Box): void;
   playFearDissolve(box: Box): void;
   playUnlockRoom(zone: Box): void;
@@ -110,7 +111,6 @@ function bootTsParticles(): Promise<void> {
 }
 
 function wrapContainer(container: Container): StageContainerHandle {
-  const emitterContainer = container as unknown as EmitterContainer;
   return {
     get pixelRatio() {
       return container.retina.pixelRatio || 1;
@@ -142,16 +142,6 @@ function wrapContainer(container: Container): StageContainerHandle {
         container.particles.addParticle(position, options, undefined, initializer);
       }
     },
-    async addEmitter(options: FearEmitterOptions): Promise<void> {
-      if (!container.destroyed && emitterContainer.addEmitter) {
-        await emitterContainer.addEmitter(options);
-      }
-    },
-    removeEmitter(name: string): void {
-      if (!container.destroyed && emitterContainer.removeEmitter) {
-        emitterContainer.removeEmitter(name);
-      }
-    },
   };
 }
 
@@ -164,18 +154,13 @@ const browserAdapter: ParticleRuntimeAdapter = {
       typeof HTMLCanvasElement.prototype.transferControlToOffscreen === "function"
     );
   },
-  async loadSky(element: HTMLElement, options: ISourceOptions): Promise<StageContainerHandle | null> {
-    await bootTsParticles();
-    const id = `lucid-sky-${++instanceSeq}`;
-    const container = await tsParticles.load({ id, element, options });
-    return container ? wrapContainer(container) : null;
-  },
-  async loadOverlay(
+  async loadContainer(
+    role: "sky" | "fear" | "fx",
     element: HTMLElement,
     options: ISourceOptions,
   ): Promise<StageContainerHandle | null> {
     await bootTsParticles();
-    const id = `lucid-fx-${++instanceSeq}`;
+    const id = `lucid-${role}-${++instanceSeq}`;
     const container = await tsParticles.load({ id, element, options });
     return container ? wrapContainer(container) : null;
   },
@@ -219,11 +204,11 @@ function particleOverrideFor(spec: OverlayParticleSpec): RecursivePartial<IParti
       count: 1,
       duration: { value: spec.lifeSec },
     },
-    ...(spec.shape !== "circle"
+    ...(spec.shape === "line"
       ? {
           rotate: {
             value: { min: 0, max: 360 },
-            animation: { enable: true, speed: spec.shape === "line" ? 18 : 10, sync: false },
+            animation: { enable: true, speed: 18, sync: false },
             direction: "random",
           },
         }
@@ -264,12 +249,14 @@ function particleOverrideFor(spec: OverlayParticleSpec): RecursivePartial<IParti
 }
 
 /**
- * Mounts the dual-layer tsParticles stage:
- *  1. `skyHost` underneath the cards (living Starry Night sky + localized Fear aura)
- *  2. `fxHost` above the cards (pass-through overlay for card-coordinate bursts)
+ * Mounts the tsParticles stage layers:
+ *  - `skyHost` underneath the stage calm wash (masked living night sky around the perimeter)
+ *  - `fearHost` behind scene cards (unmasked localized emitter active only while YOUR WORST FEAR is in scene)
+ *  - `fxHost` above cards (transparent pass-through overlay paused whenever idle)
  */
 export function mountParticleStage(
   skyHost: HTMLElement,
+  fearHost: HTMLElement,
   fxHost: HTMLElement,
   options: MountParticleStageOptions = {},
 ): ParticleStage {
@@ -283,11 +270,14 @@ export function mountParticleStage(
 
   let destroyed = false;
   let sky: StageContainerHandle | null = null;
+  let fear: StageContainerHandle | null = null;
   let fx: StageContainerHandle | null = null;
   let stageSize = { w: 1100, h: 860 };
-  let currentMood: SkyMood = { lean: "neutral", atmo: "none", locationId: null };
-  let moodKey = "neutral:night";
+  let currentMood: SkyMood = { atmo: "none", locationId: null };
+  let profileKey = "night";
+  let skyQueue: Promise<void> = Promise.resolve();
   let fearState: { box: Box; appearances: number; key: string } | null = null;
+  let fearQueue: Promise<void> = Promise.resolve();
   const timers = new Set<number>();
   let idleTimer: number | null = null;
 
@@ -325,13 +315,16 @@ export function mountParticleStage(
         if (destroyed || !fx) return;
         fx.play();
         const dpr = fx.pixelRatio;
-        const override = particleOverrideFor(spec);
+        const speed = Math.hypot(spec.vx, spec.vy);
+        const ux = speed > 0 ? spec.vx / speed : 0;
+        const uy = speed > 0 ? spec.vy / speed : 0;
         fx.addParticle(
           { x: spec.x * dpr, y: spec.y * dpr },
-          override,
+          particleOverrideFor(spec),
           (particle) => {
-            particle.velocity.x = spec.vx * dpr;
-            particle.velocity.y = spec.vy * dpr;
+            // tsParticles multiplies unit velocity by moveSpeed (which already scales by DPR).
+            particle.velocity.x = ux;
+            particle.velocity.y = uy;
             return true;
           },
         );
@@ -340,34 +333,61 @@ export function mountParticleStage(
     scheduleIdlePause();
   };
 
-  const syncFearEmitter = async (): Promise<void> => {
-    if (destroyed || !sky) return;
-    sky.removeEmitter?.("fear-aura");
-    if (!fearState) return;
-    const emitter = buildFearAuraEmitter(fearState.box, stageSize, fearState.appearances);
-    await sky.addEmitter?.(emitter);
+  const queueSkyReset = (mood: SkyMood): void => {
+    skyQueue = skyQueue
+      .then(async () => {
+        if (destroyed || !sky) return;
+        await sky.reset(buildSkyOptions(mood));
+      })
+      .catch(() => {});
+  };
+
+  const queueFearSync = (): void => {
+    const snapshotState = fearState;
+    const size = { ...stageSize };
+    fearQueue = fearQueue
+      .then(async () => {
+        if (destroyed || !fear) return;
+        if (!snapshotState) {
+          await fear.reset(buildFearStageOptions());
+          if (!destroyed && !fearState) fear.pause();
+          return;
+        }
+        const emitter = buildFearAuraEmitter(snapshotState.box, size, snapshotState.appearances);
+        await fear.reset(buildFearStageOptions(emitter));
+        if (!destroyed && fearState) {
+          fear.resize();
+          fear.play();
+        }
+      })
+      .catch(() => {});
   };
 
   const initPromise = (async () => {
     try {
-      const [loadedSky, loadedFx] = await Promise.all([
-        adapter.loadSky(skyHost, buildSkyOptions(currentMood)),
-        adapter.loadOverlay(fxHost, buildOverlayBaseOptions()),
+      const [loadedSky, loadedFear, loadedFx] = await Promise.all([
+        adapter.loadContainer("sky", skyHost, buildSkyOptions(currentMood)),
+        adapter.loadContainer("fear", fearHost, buildFearStageOptions()),
+        adapter.loadContainer("fx", fxHost, buildOverlayBaseOptions()),
       ]);
       if (destroyed) {
         loadedSky?.destroy();
+        loadedFear?.destroy();
         loadedFx?.destroy();
         return;
       }
       sky = loadedSky;
+      fear = loadedFear;
       fx = loadedFx;
       sky?.resize();
+      fear?.resize();
       fx?.resize();
-      // Keep the pass-through overlay paused at zero CPU cost until a cue fires.
+      if (fear && !fearState) fear.pause();
       if (fx && timers.size === 0 && fx.count === 0) fx.pause();
-      if (fearState) await syncFearEmitter();
+      if (resolveSkyProfile(currentMood) !== "night") queueSkyReset(currentMood);
+      if (fearState) queueFearSync();
     } catch {
-      // Non-fatal: board visuals still work cleanly without WebGL/OffscreenCanvas particles.
+      // Non-fatal: board visuals still work cleanly without OffscreenCanvas particles.
     }
   })();
 
@@ -378,19 +398,18 @@ export function mountParticleStage(
       if (destroyed || width < 1 || height < 1) return;
       stageSize = { w: width, h: height };
       sky?.resize();
+      fear?.resize();
       fx?.resize();
     },
 
     setSkyMood(mood: SkyMood): void {
       if (destroyed) return;
-      const nextKey = `${mood.lean}:${resolveSkyProfile(mood)}`;
+      const nextKey = resolveSkyProfile(mood);
       currentMood = mood;
-      if (nextKey === moodKey) return;
-      moodKey = nextKey;
+      if (nextKey === profileKey) return;
+      profileKey = nextKey;
       if (!sky) return;
-      void sky.reset(buildSkyOptions(mood)).then(() => {
-        if (!destroyed && fearState) void syncFearEmitter();
-      });
+      queueSkyReset(mood);
     },
 
     setFearAura(box: Box, appearances: number): void {
@@ -399,13 +418,15 @@ export function mountParticleStage(
       const key = `${Math.round(box.x)}:${Math.round(box.y)}:${Math.round(box.w)}:${Math.round(box.h)}:${tier}:${stageSize.w}x${stageSize.h}`;
       if (fearState?.key === key) return;
       fearState = { box, appearances: tier, key };
-      void syncFearEmitter();
+      if (!fear) return;
+      queueFearSync();
     },
 
     clearFearAura(): void {
       if (!fearState) return;
       fearState = null;
-      sky?.removeEmitter?.("fear-aura");
+      if (!fear) return;
+      queueFearSync();
     },
 
     playImagTransmute(box: Box): void {
@@ -418,7 +439,7 @@ export function mountParticleStage(
       spawnBatch(plan.splash);
     },
 
-    playLocationFlake(box: Box, variant: "bright" | "dark" | "collapse"): void {
+    playLocationFlake(box: Box, variant: LocationFlakeVariant): void {
       spawnBatch(buildLocationFlakeBurst(box, variant));
     },
 
@@ -449,8 +470,10 @@ export function mountParticleStage(
       timers.clear();
       fearState = null;
       sky?.destroy();
+      fear?.destroy();
       fx?.destroy();
       sky = null;
+      fear = null;
       fx = null;
     },
   };

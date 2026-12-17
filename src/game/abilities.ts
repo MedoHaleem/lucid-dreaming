@@ -149,12 +149,11 @@ const EMBRACE: AbilityRule = {
     if (!cardId) return false;
 
     const card = ctx.zones.card(cardId);
-    const bleached = upgraded && ctx.zones.alignmentOf(cardId) === "dark";
-    if (bleached) {
+    if (upgraded && ctx.zones.alignmentOf(cardId) === "dark") {
       await ctx.cue({ kind: "makePeaceZero", cardId });
       card.v = 0;
     }
-    await ctx.cue({ kind: "embraceGlow", cardId, ...(bleached ? { bleached: true } : {}) });
+    await ctx.cue({ kind: "embraceGlow", cardId });
     ctx.zones.moveToMemory(cardId);
     ctx.log(`You embrace ${card.name}.`);
     await ctx.settle();

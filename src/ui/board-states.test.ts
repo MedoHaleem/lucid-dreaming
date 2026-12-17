@@ -55,6 +55,7 @@ describe("keyboard and tactile card states", () => {
     expect(document.querySelector(".frame-swirls")).not.toBeNull();
     expect(document.querySelector("#flow-field")).not.toBeNull();
     expect(document.querySelector("#sky-particles")).not.toBeNull();
+    expect(document.querySelector("#fear-particles")).not.toBeNull();
     expect(document.querySelector("#fx-particles")).not.toBeNull();
     expect(document.querySelectorAll(".bg-layer")).toHaveLength(3);
 
@@ -67,6 +68,7 @@ describe("keyboard and tactile card states", () => {
     board.sync(dream.snapshot);
     expect(document.querySelectorAll("#stage-bg")).toHaveLength(1);
     expect(document.querySelectorAll("#sky-particles")).toHaveLength(1);
+    expect(document.querySelectorAll("#fear-particles")).toHaveLength(1);
     expect(document.querySelectorAll("#fx-particles")).toHaveLength(1);
     expect(document.querySelectorAll(".halo-memory")).toHaveLength(1);
   });

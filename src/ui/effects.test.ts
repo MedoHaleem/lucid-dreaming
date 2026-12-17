@@ -182,13 +182,12 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     };
 
     await playBoardCue(ctx, { kind: "imagTransmute", cardId: "dmem:0" }, snapshot);
-    await playBoardCue(ctx, { kind: "embraceGlow", cardId: "dmem:0", bleached: true }, snapshot);
+    await playBoardCue({ ...ctx, embraceBleached: true }, { kind: "embraceGlow", cardId: "dmem:0" }, snapshot);
     await playBoardCue(ctx, { kind: "collapseCrumble", cardIds: [homeId] }, snapshot);
     await playBoardCue(ctx, { kind: "darkSinge", cardId: homeId }, snapshot);
     await playBoardCue(ctx, { kind: "fearEscape", cardId: FEAR_CARD_ID }, snapshot);
     await playBoardCue(ctx, { kind: "fearCrumble", cardId: FEAR_CARD_ID }, snapshot);
     await playBoardCue(ctx, { kind: "unlockRoom" }, snapshot);
-    await playBoardCue(ctx, { kind: "abilityRefresh", actorId: abilityActorId("fight") }, snapshot);
 
     expect(particles.playImagTransmute).toHaveBeenCalledTimes(1);
     expect(particles.playMemoryRibbon).toHaveBeenCalledWith(
@@ -201,6 +200,5 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     expect(particles.playFearEscape).toHaveBeenCalledTimes(1);
     expect(particles.playFearDissolve).toHaveBeenCalledTimes(1);
     expect(particles.playUnlockRoom).toHaveBeenCalledTimes(1);
-    expect(particles.playAbilityWake).toHaveBeenCalledTimes(1);
   });
 });

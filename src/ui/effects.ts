@@ -1,5 +1,6 @@
 import type { DreamCue, DreamSnapshot } from "../game/types";
 import { sleep } from "./dom";
+import { cardRibbonTone } from "./particles-config";
 import type { ParticleStage } from "./particles-stage";
 
 export interface EffectsContext {
@@ -8,6 +9,7 @@ export interface EffectsContext {
   cardElement(cardId: string): HTMLDivElement | undefined;
   zoneRect(zoneId: string): { x: number; y: number; w: number; h: number } | null;
   particles?: ParticleStage | null;
+  embraceBleached?: boolean;
   fast: boolean;
 }
 
@@ -147,14 +149,8 @@ export async function playBoardCue(
       if (box) {
         spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-gold", 680);
         if (mem) {
-          const card = snapshot.cards[cue.cardId];
-          const tone =
-            card?.kind === "bmem" || card?.kind === "ally" || card?.tone === "b"
-              ? "bright"
-              : card?.kind === "dmem" || card?.kind === "enemy" || card?.kind === "fear" || card?.tone === "d"
-                ? "dark"
-                : "uncertain";
-          ctx.particles?.playMemoryRibbon(box, mem, tone, Boolean(cue.bleached));
+          const tone = cardRibbonTone(snapshot.cards[cue.cardId]);
+          ctx.particles?.playMemoryRibbon(box, mem, tone, Boolean(ctx.embraceBleached));
         }
       }
       await wait(140);
@@ -224,10 +220,7 @@ export async function playBoardCue(
     }
 
     case "abilityRefresh": {
-      const el = ctx.cardElement(cue.actorId);
-      triggerAbilitySheen(el);
-      const box = cardBox(ctx.stage, el);
-      if (box) ctx.particles?.playAbilityWake(box);
+      triggerAbilitySheen(ctx.cardElement(cue.actorId));
       await wait(160);
       break;
     }
@@ -442,8 +435,8 @@ export async function playBoardCue(
       const box = cardBox(ctx.stage, el);
       if (box) {
         const card = snapshot.cards[cue.cardId];
-        if (card?.kind === "loc") {
-          ctx.particles?.playLocationFlake(box, card.tone === "b" ? "bright" : "dark");
+        if (card?.kind === "loc" && card.tone === "b") {
+          ctx.particles?.playLocationFlake(box, "bright");
         }
         spawnParticles(
           ctx.fxLayer,
