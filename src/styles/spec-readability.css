@@ -1,1 +1,842 @@
-/* Phase 2.3-2.4 Lucid Bookmarks and the live +5 contest scale (readability ticket). */
+/* Phase 2.3–2.4: Lucid Bookmarks on the visions pile and the live +5 contest
+   scale with target delta previews. Everything here is additive, position-only
+   HUD chrome layered over the existing Starry Night board. */
+
+:root {
+  --bookmark-bright: #fbbf24;
+  --bookmark-dark: #a855f7;
+  --bookmark-fear: #e11d48;
+  --bookmark-neutral: #64748b;
+  --contest-warning: #f59e0b;
+  --contest-gain: #6ee7b7;
+}
+
+/* ── Lucid Bookmarks: card-edge glints below the visions pile ───────────────── */
+
+/* The zone itself is pointer-transparent in the base sheet; make only the
+   visions zone accept hover so an empty corner of the pile can still reveal
+   the bookmark popover. Cards sit above it (z-index 60). */
+#zVis {
+  pointer-events: auto;
+}
+
+.vision-bookmarks {
+  position: absolute;
+  inset: 0;
+  z-index: 2400;
+  pointer-events: none;
+  font-family: var(--sans);
+}
+
+.vision-bookmarks-rail {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 0;
+  outline: none;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.vision-bookmarks-rail:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.vision-stack-slice {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--bookmark-neutral);
+  opacity: 0.56;
+  pointer-events: none;
+  transition: background-color 0.25s ease, opacity 0.25s ease, box-shadow 0.25s ease;
+}
+
+.vision-stack-slice--neutral {
+  background: linear-gradient(
+    90deg,
+    rgba(100, 116, 139, 0.2),
+    #64748b 14%,
+    #94a3b8 50%,
+    #64748b 86%,
+    rgba(100, 116, 139, 0.2)
+  );
+  opacity: 0.58;
+}
+
+.vision-stack-slice--filler {
+  opacity: 0.3;
+}
+
+.vision-stack-slice--bright {
+  --slice-tint: #fbbf24;
+  background: linear-gradient(
+    90deg,
+    rgba(251, 191, 36, 0.25),
+    #fbbf24 12%,
+    #ffecaa 50%,
+    #fbbf24 88%,
+    rgba(251, 191, 36, 0.25)
+  );
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(251, 191, 36, 0.65), 0 0 2px #fbbf24;
+}
+
+.vision-stack-slice--dark {
+  --slice-tint: #a855f7;
+  background: linear-gradient(
+    90deg,
+    rgba(168, 85, 247, 0.25),
+    #a855f7 12%,
+    #dcc0ff 50%,
+    #a855f7 88%,
+    rgba(168, 85, 247, 0.25)
+  );
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(168, 85, 247, 0.65), 0 0 2px #a855f7;
+}
+
+.vision-stack-slice--fear {
+  --slice-tint: #e11d48;
+  background: linear-gradient(
+    90deg,
+    rgba(225, 29, 72, 0.25),
+    #e11d48 12%,
+    #ffb3c1 50%,
+    #e11d48 88%,
+    rgba(225, 29, 72, 0.25)
+  );
+  opacity: 1;
+  box-shadow: 0 0 9px rgba(225, 29, 72, 0.8), 0 0 2px #e11d48;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vision-stack-slice--fear:not(.vision-stack-slice--scatter) {
+    animation: vision-bookmark-fear-pulse 1.9s ease-in-out infinite;
+  }
+
+  .vision-stack-slice--fear.vision-stack-slice--threat:not(.vision-stack-slice--scatter) {
+    animation-duration: 1.15s;
+  }
+}
+
+@keyframes vision-bookmark-fear-pulse {
+  0%,
+  100% {
+    opacity: 0.58;
+    box-shadow: 0 0 4px rgba(225, 29, 72, 0.42);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 13px rgba(225, 29, 72, 0.95), 0 0 3px #e11d48;
+  }
+}
+
+/* After a real shuffle: the previously tinted glints drift outward, fade to
+   neutral slate and are removed by the layer timer. Ghost bars are never
+   cards, so the board card count stays exact. */
+.vision-stack-slice--scatter {
+  position: absolute;
+  z-index: 4;
+  height: 2px;
+  opacity: 0.95;
+}
+
+.vision-stack-slice--scatter.vision-stack-slice--bright {
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.72);
+}
+
+.vision-stack-slice--scatter.vision-stack-slice--dark {
+  background: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.72);
+}
+
+.vision-stack-slice--scatter.vision-stack-slice--fear {
+  background: #e11d48;
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.82);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vision-stack-slice--scatter {
+    animation: vision-bookmark-scatter 680ms cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vision-stack-slice--scatter {
+    opacity: 0.5;
+  }
+}
+
+@keyframes vision-bookmark-scatter {
+  0% {
+    opacity: 0.95;
+    transform: translate(0, 0) scaleX(1);
+  }
+  58% {
+    opacity: 0.78;
+    background-color: #64748b;
+  }
+  100% {
+    opacity: 0;
+    background-color: #64748b;
+    transform: translate(var(--scatter-x, 0px), var(--scatter-y, 14px)) scaleX(1.35);
+  }
+}
+
+/* Glassmorphic bookmark popover, anchored near the pile by the layer. */
+.vision-bookmarks-popover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: max-content;
+  min-width: 214px;
+  max-width: 264px;
+  padding: 10px 12px 11px;
+  border: 1px solid rgba(214, 191, 132, 0.34);
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(32, 35, 76, 0.95), rgba(14, 17, 44, 0.97));
+  box-shadow: 0 18px 40px rgba(4, 6, 22, 0.56), inset 0 1px 0 rgba(255, 236, 190, 0.08);
+  backdrop-filter: blur(12px) saturate(1.08);
+  color: #f4edda;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-5px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  pointer-events: none;
+}
+
+.vision-bookmarks-popover.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.vision-bookmarks-popover__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.vision-bookmarks-popover__title {
+  color: #ffe8b8;
+  font: italic 700 15px/1.1 var(--serif);
+  letter-spacing: 0.02em;
+}
+
+.vision-bookmarks-popover__legend {
+  color: #a9a2c4;
+  font: 700 7.5px/1.2 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.vision-bookmarks-popover__warning {
+  margin: 0 0 6px;
+  padding: 4px 7px;
+  border: 1px solid rgba(225, 29, 72, 0.55);
+  border-radius: 8px;
+  background: rgba(74, 17, 30, 0.72);
+  color: #ffd8df;
+  font: 700 8.5px/1.25 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vision-bookmarks-popover__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vision-bookmarks-popover__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 4px;
+  row-gap: 1px;
+  font: 600 10.5px/1.35 var(--sans);
+}
+
+.vision-bookmarks-popover__slot {
+  color: #b9b1d3;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.vision-bookmarks-popover__name {
+  color: #fff0cf;
+  overflow-wrap: anywhere;
+}
+
+.vision-bookmarks-popover__row--unknown .vision-bookmarks-popover__name {
+  color: #a39dbb;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.vision-bookmarks-popover__align {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vision-bookmarks-popover__align--bright {
+  color: #fbbf24;
+}
+
+.vision-bookmarks-popover__align--dark {
+  color: #c4a2ff;
+}
+
+.vision-bookmarks-popover__align--fear {
+  color: #fb7185;
+}
+
+.vision-bookmarks-popover__empty {
+  color: #a9a2c4;
+  font: italic 10.5px/1.4 var(--serif);
+}
+
+.vision-bookmarks-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Live +5 contest scale HUD ──────────────────────────────────────────────── */
+
+#contest-scale-bar {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 404px;
+  max-width: 100%;
+  margin: 0 auto 8px;
+  padding: 5px 8px;
+  border: 1px solid rgba(214, 188, 134, 0.22);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(24, 27, 64, 0.88), rgba(11, 14, 39, 0.94));
+  box-shadow: 0 12px 30px rgba(4, 6, 22, 0.32), inset 0 1px 0 rgba(255, 236, 190, 0.06);
+  backdrop-filter: blur(10px);
+  color: var(--cream);
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.contest-scale-bar__pills {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+}
+
+.contest-pill {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px 7px 6px;
+  border: 1px solid rgba(214, 190, 133, 0.24);
+  border-radius: 11px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 211, 106, 0.16) 0%,
+      rgba(255, 211, 106, 0.06) var(--bright-pct, 50%),
+      rgba(168, 85, 247, 0.06) var(--bright-pct, 50%),
+      rgba(168, 85, 247, 0.17) 100%
+    ),
+    linear-gradient(180deg, rgba(22, 25, 60, 0.92), rgba(12, 15, 41, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.06);
+  color: var(--cream);
+  cursor: default;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.contest-pill:hover {
+  border-color: rgba(255, 211, 106, 0.42);
+}
+
+.contest-pill:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.contest-pill__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 10px;
+}
+
+.contest-pill__caption {
+  overflow: hidden;
+  color: #ecdcb7;
+  font: 700 clamp(7px, 2.05vw, 8.5px) / 1.1 var(--sans);
+  letter-spacing: 0.13em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.contest-pill__tally {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.contest-pill__name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 clamp(6.5px, 2.05vw, 8px) / 1.1 var(--sans);
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.contest-pill__name--bright {
+  color: #ebcf91;
+  text-align: left;
+}
+
+.contest-pill__name--dark {
+  color: #cebff2;
+  text-align: right;
+}
+
+.contest-pill__numbers {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.contest-pill__count {
+  font: 700 clamp(11px, 3.2vw, 13px) / 1 var(--serif);
+}
+
+.contest-pill__count--bright {
+  color: #ffe6a8;
+  text-shadow: 0 0 8px rgba(255, 211, 106, 0.34);
+}
+
+.contest-pill__count--dark {
+  color: #ddc9ff;
+  text-shadow: 0 0 8px rgba(168, 85, 247, 0.34);
+}
+
+.contest-pill__sep {
+  color: #b8b1d2;
+  font: 700 9.5px/1 var(--sans);
+  opacity: 0.85;
+}
+
+.contest-pill__rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 9px;
+  margin-top: 1px;
+}
+
+.contest-pill__track {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(7, 10, 28, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 1px 2px rgba(4, 6, 20, 0.7);
+}
+
+.contest-pill__fill {
+  display: block;
+  flex-grow: 0;
+  flex-basis: 0;
+  min-width: 0;
+  height: 100%;
+  transition: flex-grow 0.4s ease;
+}
+
+.contest-pill__fill--bright {
+  background: linear-gradient(90deg, #c28f2e, #fbbf24 68%, #ffe6a0);
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.42);
+}
+
+.contest-pill__fill--dark {
+  background: linear-gradient(90deg, #8b5cf6, #a855f7 58%, #d8b4fe);
+  box-shadow: 0 0 6px rgba(168, 85, 247, 0.42);
+}
+
+.contest-pill__fill--empty {
+  opacity: 0.36;
+}
+
+.contest-pill__bonus {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 28%, #fff4c2 0%, #ffd36a 50%, #c99a37 100%);
+  box-shadow: 0 0 9px rgba(255, 211, 106, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  color: #2c1a07;
+  font: 800 8.5px / 1 var(--sans);
+  letter-spacing: 0.01em;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.contest-pill__bonus[data-side="bright"] {
+  left: 0;
+}
+
+.contest-pill__bonus[data-side="dark"] {
+  right: 0;
+}
+
+/* Target preview: a bonus about to evaporate pulses amber; a gained bonus is
+   mint. Both preserve the deliberate amber/dark contrast of the night board. */
+.contest-pill--warning {
+  border-color: rgba(245, 158, 11, 0.86);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.36), 0 0 16px rgba(245, 158, 11, 0.32),
+    inset 0 1px 0 rgba(255, 236, 190, 0.08);
+}
+
+.contest-pill--gain {
+  border-color: rgba(110, 231, 183, 0.78);
+  box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.28), 0 0 14px rgba(110, 231, 183, 0.26),
+    inset 0 1px 0 rgba(255, 236, 190, 0.08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contest-pill--warning {
+    animation: contest-pill-warning-pulse 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes contest-pill-warning-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4), 0 0 10px rgba(245, 158, 11, 0.22),
+      inset 0 1px 0 rgba(255, 236, 190, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.72), 0 0 22px rgba(245, 158, 11, 0.48),
+      inset 0 1px 0 rgba(255, 236, 190, 0.08);
+  }
+}
+
+/* Hover / focus-within breakdown drawer. Kept as a child of the bar so moving
+   the pointer into the drawer keeps it open; the layer also toggles
+   `.is-open` for deterministic state and tests. */
+.contest-drawer {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 60;
+  width: min(344px, calc(100vw - 32px));
+  padding: 10px 12px 11px;
+  border: 1px solid rgba(214, 190, 133, 0.34);
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(31, 34, 74, 0.97), rgba(13, 16, 42, 0.98));
+  box-shadow: 0 20px 44px rgba(4, 6, 22, 0.58), inset 0 1px 0 rgba(255, 236, 190, 0.08);
+  backdrop-filter: blur(14px) saturate(1.08);
+  color: #f2ead9;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  text-align: left;
+}
+
+#contest-scale-bar:hover .contest-drawer,
+#contest-scale-bar:focus-within .contest-drawer,
+#contest-scale-bar.is-open .contest-drawer,
+.contest-drawer.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.contest-drawer__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.contest-drawer__eyebrow {
+  color: #d9c290;
+  font: 700 8.5px/1.2 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.contest-drawer__score {
+  color: #d9d2c0;
+  font: 600 10px/1.2 var(--sans);
+  white-space: nowrap;
+}
+
+.contest-drawer__score b {
+  color: #ffe3a3;
+  font: 700 14px/1 var(--serif);
+}
+
+.contest-drawer__score b[data-score="dark"] {
+  color: #d8c5ff;
+}
+
+.contest-drawer__score-sep {
+  margin: 0 4px;
+  opacity: 0.6;
+}
+
+.contest-drawer__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contest-drawer__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 1px 8px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(173, 157, 208, 0.12);
+}
+
+.contest-drawer__row:first-child {
+  border-top: 0;
+}
+
+.contest-drawer__label {
+  color: #f5e7c8;
+  font: italic 700 11px/1.2 var(--serif);
+}
+
+.contest-drawer__bonus {
+  color: #ffe3a3;
+  font: 700 10px/1 var(--sans);
+  white-space: nowrap;
+}
+
+.contest-drawer__bonus--dark {
+  color: #d8c5ff;
+}
+
+.contest-drawer__bonus--tie {
+  color: #b8b1d2;
+}
+
+.contest-drawer__counts {
+  grid-column: 1 / -1;
+  color: #c3bcd8;
+  font: 600 9px/1.35 var(--sans);
+}
+
+.contest-drawer__count-bright {
+  color: #f4d58d;
+  font-weight: 700;
+}
+
+.contest-drawer__count-dark {
+  color: #c8b9ef;
+  font-weight: 700;
+}
+
+.contest-drawer__delta {
+  grid-column: 1 / -1;
+  color: #ffd08a;
+  font: 700 9.5px/1.35 var(--sans);
+}
+
+.contest-drawer__delta:empty {
+  display: none;
+}
+
+.contest-drawer__row--gain .contest-drawer__delta {
+  color: #b9f7dc;
+}
+
+.contest-drawer__totals {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(214, 190, 133, 0.22);
+}
+
+.contest-drawer__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ddd4c1;
+  font: 600 9.5px/1.35 var(--sans);
+}
+
+.contest-drawer__total-name {
+  font: 700 8px/1.2 var(--sans);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.contest-drawer__total--bright .contest-drawer__total-name {
+  color: #f4d58d;
+}
+
+.contest-drawer__total--dark .contest-drawer__total-name {
+  color: #c8b9ef;
+}
+
+.contest-drawer__math {
+  text-align: right;
+}
+
+.contest-drawer__math b {
+  color: #fff0c8;
+  font-weight: 700;
+}
+
+.contest-drawer__hint {
+  margin: 6px 0 0;
+  color: #a9a2c4;
+  font: italic 9px/1.35 var(--sans);
+}
+
+/* Floating delta read-out under the bar while a scene target is hovered. The
+   drawer shows the same text in its rows, so hide the note while it is open. */
+.contest-delta-note {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 12px;
+  width: max-content;
+  max-width: min(344px, calc(100vw - 32px));
+  padding: 5px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.62);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(52, 35, 20, 0.96), rgba(30, 21, 22, 0.97));
+  box-shadow: 0 10px 26px rgba(4, 6, 22, 0.5), 0 0 18px rgba(245, 158, 11, 0.2);
+  color: #ffe1a0;
+  font: 700 10px/1.4 var(--sans);
+  letter-spacing: 0.02em;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+}
+
+.contest-delta-note.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.contest-delta-note[data-tone="gain"] {
+  border-color: rgba(110, 231, 183, 0.62);
+  background: linear-gradient(180deg, rgba(18, 46, 42, 0.96), rgba(13, 27, 32, 0.97));
+  box-shadow: 0 10px 26px rgba(4, 6, 22, 0.5), 0 0 18px rgba(110, 231, 183, 0.18);
+  color: #c6f7e2;
+}
+
+.contest-delta-note[data-tone="gain"] .contest-delta-note__item--warning {
+  color: #ffd08a;
+}
+
+#contest-scale-bar:hover .contest-delta-note,
+#contest-scale-bar:focus-within .contest-delta-note,
+#contest-scale-bar.is-open .contest-delta-note {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.contest-delta-note__item--warning {
+  color: #ffd08a;
+}
+
+.contest-delta-note__item--gain {
+  color: #a7f3d0;
+}
+
+/* Compact mobile typography: three pills still fit inside 390px without
+   relying on #wrap's horizontal board scroll. */
+@media (max-width: 420px) {
+  #contest-scale-bar {
+    padding: 4px 6px;
+    border-radius: 14px;
+  }
+
+  .contest-scale-bar__pills {
+    gap: 4px;
+  }
+
+  .contest-pill {
+    padding: 4px 5px 5px;
+  }
+
+  .contest-drawer {
+    padding: 9px 10px 10px;
+  }
+
+  .contest-drawer__hint {
+    font-size: 8.5px;
+  }
+}

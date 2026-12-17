@@ -387,7 +387,10 @@ export class Board {
     const availW = Math.max(760, parentW);
     const ctl = document.getElementById("ctl");
     const ctlH = ctl?.offsetHeight ?? 0;
-    const chromeH = (ctlH > 0 ? ctlH : 58) + 30;
+    // The contest-scale HUD sits above the stage inside #wrap; reserve its
+    // measured height (plus its bottom gap) so the board still fits the fold.
+    const contestBarH = document.getElementById("contest-scale-bar")?.offsetHeight ?? 0;
+    const chromeH = (ctlH > 0 ? ctlH : 58) + 30 + (contestBarH > 0 ? contestBarH + 8 : 0);
     const hMax = Math.max(580, window.innerHeight - chromeH);
     const W = Math.max(760, Math.min(availW, Math.round(hMax * 2.15)));
     stage.style.width = `${W}px`;
