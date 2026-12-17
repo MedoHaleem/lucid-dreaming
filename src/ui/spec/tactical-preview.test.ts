@@ -74,6 +74,10 @@ function locationPill(): HTMLElement | null {
   return document.querySelector<HTMLElement>(".preview-location-pill");
 }
 
+function srSummary(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".tactical-preview-sr");
+}
+
 function cardElement(cardId: string): HTMLElement {
   const card = document.querySelector<HTMLElement>(`.card[data-card-id="${cardId}"]`);
   if (!card) throw new Error(`No card element for ${cardId}`);
@@ -166,6 +170,7 @@ describe("tactical end-turn preview layer", () => {
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(button.textContent).toBe("End turn");
     expect(button.classList.contains("btn-fear-warning")).toBe(false);
 
@@ -245,10 +250,27 @@ describe("tactical end-turn preview layer", () => {
     expect(button.disabled).toBe(false);
     expect(document.querySelectorAll("#stage .card")).toHaveLength(cardsBefore);
 
+    // 4. One visually-hidden live region announces the whole preview.
+    const summary = srSummary();
+    expect(summary).not.toBeNull();
+    expect(summary?.getAttribute("role")).toBe("status");
+    expect(summary?.getAttribute("aria-live")).toBe("polite");
+    expect(summary?.getAttribute("aria-hidden")).toBeNull();
+    expect(summary?.parentElement).toBe(document.getElementById("stage"));
+    const expectedOrder = expected.executionOrder
+      .map((entry) => `${entry.step}. ${snapshot.cards[entry.uid]!.name}`)
+      .join("; ");
+    expect(summary?.textContent).toContain(`Dark resolution order: ${expectedOrder}.`);
+    expect(summary?.textContent).toContain("4 threat arcs.");
+    expect(summary?.textContent).toContain("Location: Round 1/2 — Stays.");
+    expect(summary?.textContent).not.toContain("Jolt Awake");
+    expect(summary?.textContent).not.toContain("Toy Store");
+
     leave(button);
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(button.textContent).toBe("End turn");
     expect(document.querySelectorAll("#stage .card")).toHaveLength(cardsBefore);
 
@@ -256,9 +278,11 @@ describe("tactical end-turn preview layer", () => {
     button.focus();
     expect(stepBadges()).toHaveLength(3);
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
+    expect(srSummary()?.textContent).toContain("4 threat arcs.");
     button.blur();
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
+    expect(srSummary()).toBeNull();
   });
 
   it("pins the Toy Store's held bright card in round one and advances the pill to Memory in round two", () => {
@@ -276,11 +300,19 @@ describe("tactical end-turn preview layer", () => {
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
     const heldCard = cardElement(held);
     expect(heldCard.classList.contains("toystore-held-pin")).toBe(true);
+    expect(heldCard.dataset.projected).toBe("true");
+    expect(heldCard.title).toBe("Projected — dark cards resolve first");
     const pin = heldCard.querySelector<HTMLElement>(".toystore-held-pin-badge");
     expect(pin?.textContent).toBe("Held by Toy Store");
     expect(pin?.getAttribute("aria-hidden")).toBe("true");
+    expect(pin?.dataset.projected).toBe("true");
+    expect(pin?.title).toBe("Projected — dark cards resolve first");
+    expect(pin?.getAttribute("aria-label")).toContain("Projected — dark cards resolve first");
     expect(document.querySelectorAll(".card.toystore-held-pin")).toHaveLength(1);
     expect(document.querySelectorAll(".toystore-held-pin-badge")).toHaveLength(1);
+    expect(srSummary()?.textContent).toContain("Held by Toy Store into Round 2.");
+    expect(srSummary()?.textContent).toContain("Projected — dark cards resolve first.");
+    expect(srSummary()?.textContent).toContain(dream.snapshot.cards[held]!.name);
     // The pin is the only card-level badge besides execution numbers.
     expect(stepBadges()).toHaveLength(2);
     expect(badgeStepFor(enemyCardId("boss"))).toBe("1");
@@ -294,12 +326,16 @@ describe("tactical end-turn preview layer", () => {
     expect(locationPill()).toBeNull();
     expect(document.querySelector(".toystore-held-pin-badge")).toBeNull();
     expect(heldCard.classList.contains("toystore-held-pin")).toBe(false);
+    expect(heldCard.dataset.projected).toBeUndefined();
+    expect(heldCard.hasAttribute("title")).toBe(false);
+    expect(srSummary()).toBeNull();
 
     hover(button);
     expect(locationPill()?.textContent).toBe("Round 2/2 → Memory");
     expect(locationPill()?.dataset.locTransition).toBe("DRIFT_TO_MEMORY");
     expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
     expect(document.querySelector(".toystore-held-pin-badge")).toBeNull();
+    expect(srSummary()?.textContent).toContain("Location: Round 2/2 → Memory.");
 
     // Back to round one: the pin is rebuilt idempotently from the latest snapshot.
     dream.zones.card(store).rounds = 1;
@@ -308,6 +344,76 @@ describe("tactical end-turn preview layer", () => {
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
     expect(cardElement(held).classList.contains("toystore-held-pin")).toBe(true);
     expect(document.querySelectorAll(".toystore-held-pin-badge")).toHaveLength(1);
+    expect(cardElement(held).dataset.projected).toBe("true");
+  });
+
+  it("keeps the Toy Store pin unprojected when no dark cards act and announces the hold", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    const store = setActiveLocation(dream, "store");
+    zones.card(store).rounds = 1;
+    const bright = "bmem:0";
+    zones.addToScene(bright);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(makeContext(board, dream));
+
+    hover(button);
+
+    expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
+    const held = cardElement(bright);
+    expect(held.classList.contains("toystore-held-pin")).toBe(true);
+    expect(held.dataset.projected).toBeUndefined();
+    expect(held.hasAttribute("title")).toBe(false);
+    const pin = held.querySelector<HTMLElement>(".toystore-held-pin-badge")!;
+    expect(pin.textContent).toBe("Held by Toy Store");
+    expect(pin.dataset.projected).toBeUndefined();
+    expect(pin.hasAttribute("title")).toBe(false);
+    const text = srSummary()?.textContent ?? "";
+    expect(text).toContain("No dark cards will act.");
+    expect(text).toContain("0 threat arcs.");
+    expect(text).toContain("Location: Round 1/2 — Stays.");
+    expect(text).toContain(
+      `Toy Store: ${dream.snapshot.cards[bright]!.name} — Held by Toy Store into Round 2.`,
+    );
+    expect(text).not.toContain("Projected");
+    leave(button);
+    expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
+    expect(srSummary()).toBeNull();
+  });
+
+  it("marks a bright Toy Store as Banished by the Annoying Neighbor instead of held or drifting", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    const store = setActiveLocation(dream, "store");
+    zones.card(store).rounds = 1;
+    zones.addToScene("bmem:0");
+    zones.addToScene(enemyCardId("neighbor"));
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(makeContext(board, dream));
+
+    hover(button);
+
+    const pill = locationPill();
+    expect(pill?.textContent).toBe("Round 1/2 → Banished");
+    expect(pill?.classList.contains("preview-location-pill--banished")).toBe(true);
+    expect(pill?.classList.contains("preview-location-pill--drift")).toBe(false);
+    expect(pill?.dataset.locTransition).toBe("BANISHED_BY_NEIGHBOR");
+    expect(pill?.parentElement).toBe(cardElement(store));
+    expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
+    expect(document.querySelector(".toystore-held-pin-badge")).toBeNull();
+    const text = srSummary()?.textContent ?? "";
+    expect(text).toContain("Location: Round 1/2 → Banished.");
+    expect(text).toContain(dream.snapshot.cards[enemyCardId("neighbor")]!.name);
+    expect(text).not.toContain("Toy Store:");
+    leave(button);
+    expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
   });
 
   it("warns with Jolt Awake whenever fear is in the scene and adds the eyelid + throttled heartbeat only on preview", () => {
@@ -352,6 +458,8 @@ describe("tactical end-turn preview layer", () => {
     expect(arcPaths()).toHaveLength(2);
     // A caught fear also ends the location's stay early.
     expect(locationPill()?.textContent).toBe("Round 1/2 → Memory");
+    expect(srSummary()?.textContent).toContain("Jolt Awake: YOUR WORST FEAR is in the scene.");
+    expect(srSummary()?.textContent).toContain("Location: Round 1/2 → Memory.");
     expect(button.textContent).toBe("Jolt Awake");
     expect(button.classList.contains("btn-fear-warning")).toBe(true);
 
@@ -359,6 +467,7 @@ describe("tactical end-turn preview layer", () => {
     expect(document.querySelector(".eyelid-vignette")).toBeNull();
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(button.textContent).toBe("Jolt Awake");
     expect(button.classList.contains("btn-fear-warning")).toBe(true);
     expect(playProcedural).toHaveBeenCalledTimes(1);
@@ -425,8 +534,12 @@ describe("tactical end-turn preview layer", () => {
     // The preview did run: the location pill proves it was not simply skipped.
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
     expect(locationPill()?.parentElement).toBe(cardElement("loc:heaven"));
+    expect(srSummary()?.textContent).toContain("No dark cards will act.");
+    expect(srSummary()?.textContent).toContain("0 threat arcs.");
+    expect(srSummary()?.textContent).toContain("Location: Round 1/2 — Stays.");
     leave(button);
     expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
   });
 
   it("does not alter #bEnd's disabled state or swallow clicks, and skips preview while it is disabled", () => {
@@ -533,6 +646,7 @@ describe("tactical end-turn preview layer", () => {
     hover(button);
     expect(stepBadges()).toHaveLength(3);
     expect(locationPill()?.parentElement).toBe(cardElement(home));
+    expect(srSummary()).not.toBeNull();
 
     // A second mouseenter rebuilds from the latest snapshot without duplicating nodes.
     dream.zones.addToScene(enemyCardId("bully"));
@@ -555,12 +669,14 @@ describe("tactical end-turn preview layer", () => {
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(button.textContent).toBe("End turn");
 
     hover(button);
     expect(stepBadges()).toHaveLength(4);
     layer!.onCue?.({ kind: "deckShuffle" }, dream.snapshot, ctx);
     expect(stepBadges()).toHaveLength(0);
+    expect(srSummary()).toBeNull();
 
     // Fear sync through the Board listener keeps the warning on without a hover.
     dream.zones.addToScene(FEAR_CARD_ID);
@@ -577,6 +693,7 @@ describe("tactical end-turn preview layer", () => {
     expect(button.textContent).toBe("End turn");
     expect(button.classList.contains("btn-fear-warning")).toBe(false);
     expect(document.querySelector(".eyelid-vignette")).toBeNull();
+    expect(srSummary()).toBeNull();
 
     // resetView rebuilds #stage and calls onReset: preview, pills and classes are gone.
     hover(button);
@@ -586,6 +703,7 @@ describe("tactical end-turn preview layer", () => {
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(locationPill()).toBeNull();
     expect(document.querySelector(".eyelid-vignette")).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(button.textContent).toBe("End turn");
 
     board.sync(dream.snapshot);
@@ -610,6 +728,7 @@ describe("tactical end-turn preview layer", () => {
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
     expect(document.querySelector(".card.toystore-held-pin")).not.toBeNull();
     expect(document.querySelector(".toystore-held-pin-badge")?.textContent).toBe("Held by Toy Store");
+    expect(cardElement("bmem:0").dataset.projected).toBe("true");
 
     layer.destroy?.();
 
@@ -618,6 +737,9 @@ describe("tactical end-turn preview layer", () => {
     expect(locationPill()).toBeNull();
     expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
     expect(document.querySelector(".toystore-held-pin-badge")).toBeNull();
+    expect(cardElement("bmem:0").dataset.projected).toBeUndefined();
+    expect(cardElement("bmem:0").hasAttribute("title")).toBe(false);
+    expect(srSummary()).toBeNull();
     expect(document.querySelectorAll("#stage .card")).toHaveLength(58);
     expect(button.textContent).toBe("End turn");
 
@@ -627,6 +749,7 @@ describe("tactical end-turn preview layer", () => {
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(locationPill()).toBeNull();
+    expect(srSummary()).toBeNull();
     expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
   });
 

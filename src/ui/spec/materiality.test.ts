@@ -463,6 +463,20 @@ describe("3.3 value-delta ghosts and alteration badges", () => {
     expect(ally.querySelector(".material-pill")).toBeNull();
   });
 
+  it("always shows the literal -2 drained tag even when the observed value drop is not 2", async () => {
+    const { dream, sync } = await mountBoard();
+    const live = dream.zones.card("ally:imag")!;
+    live.orig.v = 6;
+    live.v = 2;
+    live.altered.drained = true;
+    sync();
+
+    const ally = cardEl("ally:imag");
+    expect(ally.querySelector(".val")!.textContent).toBe("2");
+    expect(ally.querySelector<HTMLElement>(".val-orig-ghost")!.textContent).toBe("6");
+    expect(ally.querySelector<HTMLElement>(".material-pill--drained")!.textContent).toBe("-2");
+  });
+
   it("shows Pacified for zeroed dark cards from Make Peace / Favorite Toy", async () => {
     const { dream, sync } = await mountBoard();
     const live = dream.zones.card("dmem:2")!;

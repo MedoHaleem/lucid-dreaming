@@ -368,10 +368,9 @@ function valueOverlayFor(card: CardView | undefined): ValueOverlayModel | null {
   if (!card) return null;
   const pills: AlterationPill[] = [];
   if (card.altered.pacified) pills.push({ kind: "pacified", text: "Pacified" });
-  if (card.altered.drained) {
-    const drop = Math.abs(card.origV - card.v);
-    pills.push({ kind: "drained", text: `-${drop > 0 ? drop : 2}` });
-  }
+  // Spec §3.3: the tag names the Partner modifier itself ("-2"), not the
+  // observed value drop; the struck-through ghost carries the original.
+  if (card.altered.drained) pills.push({ kind: "drained", text: "-2" });
   if (card.altered.transmuted) pills.push({ kind: "transmuted", text: "New Light" });
   const origV = card.origV !== card.v ? card.origV : null;
   if (origV === null && pills.length === 0) return null;

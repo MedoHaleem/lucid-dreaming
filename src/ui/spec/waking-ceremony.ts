@@ -34,6 +34,14 @@ export const WAKING_GLITCH_MS = 180;
 const STEP_LABELS = ["Companions", "Memories", "Places"] as const;
 const POSE_CLASSES = ["waking-pose--peace", "waking-pose--troubled", "waking-pose--unsure"] as const;
 const SKIP_KEYS = new Set(["Enter", " ", "Spacebar", "Escape"]);
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
 const NIGHTMARE_REASON = /your worst fear caught up|jolt(?:ed)? awake/i;
 
 /** Duck-typed slice of `DreamAudio` the ceremony may touch (all optional). */
@@ -234,6 +242,18 @@ function safeCall(work: () => void): void {
   }
 }
 
+function focusSafely(target: HTMLElement): void {
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    try {
+      target.focus();
+    } catch {
+      // Focus is an enhancement; a partial DOM must not stop the ceremony.
+    }
+  }
+}
+
 interface ActiveCeremony {
   abort(): void;
 }
@@ -273,6 +293,8 @@ export function playWakingCeremony(
   const audio = options.audio ?? null;
 
   return new Promise<void>((resolve) => {
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timers = new Set<number>();
     const resolvedSteps = new Set<number>();
     let running = 0;
@@ -287,6 +309,7 @@ export function playWakingCeremony(
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Waking ceremony");
+    overlay.setAttribute("tabindex", "-1");
     overlay.dataset.pose = pose;
     overlay.dataset.state = "weighing";
     if (options.fast) overlay.dataset.fast = "true";
@@ -398,6 +421,7 @@ export function playWakingCeremony(
       // Skipping before the 180ms gasp must still surface the audio filter;
       // once it has opened naturally this is a no-op.
       if (pose === "troubled") openGasp();
+      if (previouslyFocused?.isConnected) focusSafely(previouslyFocused);
     }
 
     function finish(skipped: boolean): void {
@@ -415,6 +439,28 @@ export function playWakingCeremony(
 
     function onKeyDown(event: KeyboardEvent): void {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Tab") {
+        const focusable = Array.from(
+          overlay.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        );
+        if (focusable.length === 0) {
+          event.preventDefault();
+          focusSafely(overlay);
+          return;
+        }
+        const active = document.activeElement;
+        const currentIndex = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
+        let nextIndex: number;
+        if (event.shiftKey) {
+          nextIndex = currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1;
+        } else {
+          nextIndex =
+            currentIndex < 0 || currentIndex >= focusable.length - 1 ? 0 : currentIndex + 1;
+        }
+        event.preventDefault();
+        focusSafely(focusable[nextIndex] ?? overlay);
+        return;
+      }
       if (!SKIP_KEYS.has(event.key)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -453,12 +499,9 @@ export function playWakingCeremony(
       later(timing.glitchMs, openGasp);
     }
 
-    // Put keyboard focus on the visible skip control; the window-level
-    // keydown listener still catches Enter/Space/Escape from anywhere.
-    try {
-      skipButton?.focus({ preventScroll: true });
-    } catch {
-      // Older engines ignore focus options; the listener is global anyway.
-    }
+    // Put keyboard focus on the visible skip control (or the dialog itself if
+    // the skip control is absent); the window-level keydown listener traps Tab
+    // and still catches Enter/Space/Escape from anywhere.
+    focusSafely(skipButton ?? overlay);
   });
 }

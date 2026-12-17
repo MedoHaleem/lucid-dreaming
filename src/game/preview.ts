@@ -31,9 +31,11 @@ export interface EndTurnPreview {
     kind: "corrupt-risk" | "shove-risk";
     probabilistic: boolean;
   }[];
-  locTransition: "STAY_ROUND_2" | "DRIFT_TO_MEMORY" | "NONE";
+  locTransition: "STAY_ROUND_2" | "DRIFT_TO_MEMORY" | "BANISHED_BY_NEIGHBOR" | "NONE";
   locationRound: number;
   heldByToyStoreUid: string | null;
+  /** True when a dark resolution can change/push the projected Toy Store hold first. */
+  heldByToyStoreProjected: boolean;
   locationId: string | null;
 }
 
@@ -60,6 +62,8 @@ export interface MemoryDeltaPreview {
   gains: MemoryDeltaContest[];
   brightDelta: number;
   darkDelta: number;
+  /** True when only one branch of the pending choice would produce this delta. */
+  conditional: boolean;
 }
 
 interface ContestDefinition {
@@ -169,9 +173,16 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   }
 
   // 3. Location transition: mirrors afterScene: rounds>=2 || finalScene || caught.
+  // A surviving Annoying Neighbor banishes a bright active location first.
   const locationRound = active?.rounds ?? 0;
+  const neighborBanishesLocation =
+    !heavenActive &&
+    active !== null &&
+    viewAlignment(active) === "bright" &&
+    sceneCards.some((card) => card.kind === "enemy" && card.contentId === "neighbor");
   let locTransition: EndTurnPreview["locTransition"];
   if (!active) locTransition = "NONE";
+  else if (neighborBanishesLocation) locTransition = "BANISHED_BY_NEIGHBOR";
   else if (locationRound < 2 && !snapshot.zones.finalScene && !fearInScene) {
     locTransition = "STAY_ROUND_2";
   } else {
@@ -188,6 +199,10 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     }
     heldByToyStoreUid = best?.id ?? null;
   }
+  // Dark cards resolve (and can banish/push bright cards) before STORE.afterDark.
+  const heldByToyStoreProjected =
+    heldByToyStoreUid !== null &&
+    (executionOrder.length > 0 || sceneCards.some((card) => card.kind === "enemy"));
 
   return {
     heavenActive,
@@ -198,6 +213,7 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     locTransition,
     locationRound,
     heldByToyStoreUid,
+    heldByToyStoreProjected,
     locationId: active ? active.id : null,
   };
 }
@@ -306,6 +322,7 @@ export function simulateMemoryDelta(
   const preview = computeEndTurnPreview(snapshot);
 
   // Baseline: what end of turn would put into memory without this action.
+  // A neighbor-banish or a stay never adds the location; only a drift does.
   const projectedBefore: string[] = [...snapshot.zones.memory, ...snapshot.zones.scene];
   if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
     projectedBefore.push(preview.locationId);
@@ -370,6 +387,7 @@ export function simulateMemoryDelta(
     gains,
     brightDelta: afterTally.brightTotal - beforeTally.brightTotal,
     darkDelta: afterTally.darkTotal - beforeTally.darkTotal,
+    conditional: mode === "recruit",
   };
 }
 

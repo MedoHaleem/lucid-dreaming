@@ -518,7 +518,7 @@
   height: 15px;
   padding: 0 4px;
   border-radius: 999px;
-  background: radial-gradient(circle at 35% 28%, #fff4c2 0%, #ffd36a 50%, #c99a37 100%);
+  background: radial-gradient(circle at 35% 28%, #fff4c2 0%, var(--gold) 50%, #c99a37 100%);
   box-shadow: 0 0 9px rgba(255, 211, 106, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.5);
   color: #2c1a07;
   font: 800 8.5px / 1 var(--sans);

@@ -267,7 +267,11 @@ function bonusWord(bonus: number): string {
   return "Tie 0";
 }
 
-function contestAriaLabel(view: ContestView, delta?: MemoryDeltaContest): string {
+function contestAriaLabel(
+  view: ContestView,
+  delta?: MemoryDeltaContest,
+  suffix = "",
+): string {
   const lead =
     view.bonus > 0
       ? "Bright wins +5"
@@ -275,14 +279,14 @@ function contestAriaLabel(view: ContestView, delta?: MemoryDeltaContest): string
         ? "Dark wins +5"
         : "Tie, no bonus";
   let text = `${view.label} (${view.title}): ${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}. ${lead}.`;
-  if (delta?.changed) text += ` Preview: ${delta.text}.`;
+  if (delta?.changed) text += ` Preview: ${delta.text}${suffix}.`;
   return text;
 }
 
-function contestTitle(view: ContestView, delta?: MemoryDeltaContest): string {
+function contestTitle(view: ContestView, delta?: MemoryDeltaContest, suffix = ""): string {
   const lead = view.bonus > 0 ? "Bright +5" : view.bonus < 0 ? "Dark +5" : "Tie 0";
   let text = `${view.label} — ${view.title}: ${view.bright} : ${view.dark} (${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}) · ${lead}`;
-  if (delta?.changed) text += ` · preview ${delta.text}`;
+  if (delta?.changed) text += ` · preview ${delta.text}${suffix}`;
   return text;
 }
 
@@ -532,6 +536,9 @@ function renderBar(snapshot: DreamSnapshot | null): void {
 function applyPreview(preview: MemoryDeltaPreview | null): void {
   state.preview = preview;
   if (!state.bar) return;
+  // Recruiting is only one branch of Ask for Help; make the caveat visible
+  // wherever the projected delta is announced or displayed.
+  const suffix = preview?.conditional ? " (if recruited)" : "";
 
   for (const view of state.views) {
     const pill = state.pills.get(view.id);
@@ -540,19 +547,26 @@ function applyPreview(preview: MemoryDeltaPreview | null): void {
     const changed = Boolean(delta?.changed);
     const warning = changed && delta!.bonusAfter < delta!.bonusBefore;
     const gain = changed && delta!.bonusAfter > delta!.bonusBefore;
+    const deltaText = changed ? `${delta!.text}${suffix}` : "";
     if (pill) {
       pill.root.classList.toggle("contest-pill--warning", warning);
       pill.root.classList.toggle("contest-pill--gain", gain);
       pill.root.classList.toggle("contest-pill--preview", changed);
-      if (changed) pill.root.dataset.delta = delta!.text;
+      if (changed) pill.root.dataset.delta = deltaText;
       else delete pill.root.dataset.delta;
-      pill.root.setAttribute("aria-label", contestAriaLabel(view, changed ? delta : undefined));
-      pill.root.setAttribute("title", contestTitle(view, changed ? delta : undefined));
+      pill.root.setAttribute(
+        "aria-label",
+        contestAriaLabel(view, changed ? delta : undefined, suffix),
+      );
+      pill.root.setAttribute(
+        "title",
+        contestTitle(view, changed ? delta : undefined, suffix),
+      );
     }
     if (row) {
       row.root.classList.toggle("contest-drawer__row--warning", warning);
       row.root.classList.toggle("contest-drawer__row--gain", gain);
-      row.delta.textContent = changed ? delta!.text : "";
+      row.delta.textContent = deltaText;
     }
   }
 
@@ -567,7 +581,7 @@ function applyPreview(preview: MemoryDeltaPreview | null): void {
   let warnings = 0;
   let gains = 0;
   for (const contest of changed) {
-    const item = el("span", "contest-delta-note__item", contest.text);
+    const item = el("span", "contest-delta-note__item", `${contest.text}${suffix}`);
     if (contest.bonusAfter < contest.bonusBefore) {
       item.classList.add("contest-delta-note__item--warning");
       warnings += 1;

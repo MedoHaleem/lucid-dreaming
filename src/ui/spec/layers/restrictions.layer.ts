@@ -76,9 +76,11 @@ interface MappedActors {
 interface LayerRuntime {
   ctx: SpecLayerContext | null;
   lastSnapshot: DreamSnapshot | null;
+  /** Whether the last rendered HUD was the Hospital-specific AP-pip HUD. */
+  hospitalHud: boolean;
 }
 
-const runtime: LayerRuntime = { ctx: null, lastSnapshot: null };
+const runtime: LayerRuntime = { ctx: null, lastSnapshot: null, hospitalHud: false };
 
 function stageElement(ctx: SpecLayerContext | null): HTMLElement | null {
   return document.getElementById("stage") ?? ctx?.root ?? null;
@@ -243,34 +245,38 @@ function pipMarkup({ index, filled, hospital, uses }: PipOptions): string {
 }
 
 /**
- * Rebuild the action counter as a small pip HUD on every sync. The literal
- * "Actions left" text and the `<b>count</b>` pairing are preserved for the
- * existing smoke tests and the base `#acts b` styling.
+ * Hospital Room only: rebuild the action counter as a small pip HUD. Every
+ * other location leaves Board's own `#acts` markup untouched (including its
+ * literal "Actions left" text, count and `●○` pips); we only clear any stale
+ * Hospital metadata from a previous sync.
  */
 function renderActionsHud(snapshot: DreamSnapshot, location: string | null): void {
   const acts = document.getElementById("acts");
   if (!acts) return;
 
+  if (location !== "hospital") {
+    delete acts.dataset.apHud;
+    if (location && RESTRICTED_LOCATIONS.has(location)) acts.dataset.restriction = location;
+    else delete acts.dataset.restriction;
+    acts.removeAttribute("title");
+    runtime.hospitalHud = false;
+    return;
+  }
+
   const max = Math.max(0, Math.floor(snapshot.actions.max));
   const left = Math.max(0, Math.min(max, Math.floor(snapshot.actions.left)));
   const uses = snapshot.actions.uses;
-  const hospital = location === "hospital";
 
   const pips: string[] = [];
   for (let index = 0; index < max; index += 1) {
-    pips.push(pipMarkup({ index, filled: index < left, hospital, uses }));
+    pips.push(pipMarkup({ index, filled: index < left, hospital: true, uses }));
   }
 
-  const pipsLabel = hospital
-    ? `Actions left: ${left} of ${max}. ${HOSPITAL_TITLE}.`
-    : `Actions left: ${left} of ${max}.`;
-  const pipsClasses = ["ap-pips"];
-  if (hospital) {
-    pipsClasses.push("ap-pips--hospital");
-    if (uses >= 1) pipsClasses.push("ap-pips--flatlined");
-  }
-  const titleAttr = hospital ? ` title="${HOSPITAL_TITLE}"` : "";
-  const hint = hospital ? '<span class="ap-hint" aria-hidden="true">Max 1</span>' : "";
+  const pipsLabel = `Actions left: ${left} of ${max}. ${HOSPITAL_TITLE}.`;
+  const pipsClasses = ["ap-pips", "ap-pips--hospital"];
+  if (uses >= 1) pipsClasses.push("ap-pips--flatlined");
+  const titleAttr = ` title="${HOSPITAL_TITLE}"`;
+  const hint = '<span class="ap-hint" aria-hidden="true">Max 1</span>';
 
   acts.innerHTML =
     `Actions left <b>${left}</b>` +
@@ -278,32 +284,38 @@ function renderActionsHud(snapshot: DreamSnapshot, location: string | null): voi
     `${pips.join("")}</span>` +
     hint;
 
-  acts.dataset.apHud = hospital ? "hospital" : "standard";
-  if (location && RESTRICTED_LOCATIONS.has(location)) acts.dataset.restriction = location;
-  else delete acts.dataset.restriction;
+  acts.dataset.apHud = "hospital";
+  acts.dataset.restriction = "hospital";
   // The reason rides on the HUD as well as the pip strip so hovering either
   // surface (and any assistive query of #acts) finds "Hospital Room: Max 1
-  // ability this turn". Outside the Hospital no tooltip is left behind.
-  if (hospital) acts.title = HOSPITAL_TITLE;
-  else acts.removeAttribute("title");
+  // ability this turn".
+  acts.title = HOSPITAL_TITLE;
+  runtime.hospitalHud = true;
 }
 
-/** Clean our HUD metadata and content; optionally restore Board's plain markup. */
-function clearActionsHud(restoreBoardMarkup: boolean): void {
+/** Remove our HUD metadata without touching Board's rendered content. */
+function clearHudMetadata(): void {
   const acts = document.getElementById("acts");
   if (!acts) return;
   delete acts.dataset.apHud;
   delete acts.dataset.restriction;
   acts.removeAttribute("title");
-  if (restoreBoardMarkup && runtime.lastSnapshot) {
-    const { max, left } = runtime.lastSnapshot.actions;
-    const available = Math.max(0, Math.floor(left));
-    acts.innerHTML =
-      `Actions left <b>${available}</b>${"●".repeat(available)}` +
-      `<span class="e">${"○".repeat(Math.max(0, Math.floor(max) - available))}</span>`;
-  } else {
+}
+
+/** Put Board's plain action counter back after the Hospital pip HUD is removed. */
+function restoreBoardActionsHud(snapshot: DreamSnapshot | null): void {
+  const acts = document.getElementById("acts");
+  if (!acts) return;
+  clearHudMetadata();
+  if (!snapshot) {
     acts.innerHTML = "";
+    return;
   }
+  const { max, left } = snapshot.actions;
+  const available = Math.max(0, Math.floor(left));
+  acts.innerHTML =
+    `Actions left <b>${available}</b>${"●".repeat(available)}` +
+    `<span class="e">${"○".repeat(Math.max(0, Math.floor(max) - available))}</span>`;
 }
 
 function applyRestrictions(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
@@ -333,14 +345,19 @@ const layer: SpecLayer = {
   init(ctx) {
     runtime.ctx = ctx;
     runtime.lastSnapshot = ctx.getSnapshot();
+    runtime.hospitalHud = false;
     stripDecorations(ctx);
   },
 
   onReset(ctx) {
     runtime.ctx = ctx;
     stripDecorations(ctx);
-    clearActionsHud(false);
+    // Non-hospital states leave #acts alone: Board's own markup is still there.
+    // If we owned the Hospital pip HUD, restore the plain Board counter.
+    if (runtime.hospitalHud) restoreBoardActionsHud(runtime.lastSnapshot);
+    else clearHudMetadata();
     runtime.lastSnapshot = null;
+    runtime.hospitalHud = false;
   },
 
   onSync(snapshot, ctx) {
@@ -349,9 +366,11 @@ const layer: SpecLayer = {
 
   destroy() {
     stripDecorations(runtime.ctx);
-    clearActionsHud(true);
+    if (runtime.hospitalHud) restoreBoardActionsHud(runtime.lastSnapshot);
+    else clearHudMetadata();
     runtime.ctx = null;
     runtime.lastSnapshot = null;
+    runtime.hospitalHud = false;
   },
 };
 

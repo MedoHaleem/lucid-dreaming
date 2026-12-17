@@ -12,6 +12,7 @@ import {
 } from "../../game/types";
 import { createHarness, takeFirst, type Harness } from "../../test/helpers";
 import { App } from "../app";
+import type { DreamAudio } from "../audio";
 import { Board } from "../board";
 import { showEnd } from "../dialogs";
 import { SetupScreen } from "../setup";
@@ -727,6 +728,81 @@ describe("waking ceremony", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("moves focus into the ceremony, traps Tab and Shift+Tab, and restores focus after skipping", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open ceremony";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    const pending = playWakingCeremony(endingSnapshot({ bright: 22, dark: 7 }));
+    const overlay = overlayEl();
+    const skip = overlay.querySelector<HTMLButtonElement>('[data-action="skip"]')!;
+    expect(document.activeElement).toBe(skip);
+
+    // A second focusable proves the trap wraps in both directions.
+    const extra = document.createElement("button");
+    extra.textContent = "Extra focusable";
+    overlay.appendChild(extra);
+    const tab = (target: HTMLElement, shiftKey = false): KeyboardEvent => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    // Forward from the first item moves to the second; forward from the last wraps.
+    expect(tab(skip).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(extra);
+    expect(tab(extra).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(skip);
+    // Shift+Tab from the first item wraps to the last.
+    expect(tab(skip, true).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(extra);
+    extra.remove();
+    skip.focus();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("restores focus after the ceremony auto-closes, unless the opener is gone", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open ceremony";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const pending = playWakingCeremony(endingSnapshot({ bright: 22, dark: 7 }));
+    expect(document.activeElement).toBe(
+      overlayEl().querySelector<HTMLButtonElement>('[data-action="skip"]'),
+    );
+    await vi.advanceTimersByTimeAsync(WAKING_CEREMONY_MS);
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // If the remembered element left the document while waking, focus is not sent to it.
+    const transient = document.createElement("button");
+    transient.textContent = "Temporary opener";
+    document.body.appendChild(transient);
+    transient.focus();
+    const second = playWakingCeremony(endingSnapshot({ bright: 22, dark: 7 }));
+    transient.remove();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await second;
+    expect(document.activeElement).not.toBe(transient);
+  });
+
   it("fast mode compresses the same three weighings into a few frames", async () => {
     const snapshot = endingSnapshot(); // +5, -5, 0
     const pending = playWakingCeremony(snapshot, { fast: true });
@@ -857,6 +933,43 @@ describe("App waking flow", () => {
     expect(document.getElementById("app-root")?.classList.contains("waking-pose--peace")).toBe(false);
     expect(document.getElementById("app-root")?.dataset.wakingPose).toBeUndefined();
     expect(document.getElementById("veil")?.hidden).toBe(true);
+  });
+});
+
+describe("App locked-room peek audio wiring", () => {
+  interface PrivateApp {
+    dream: ReturnType<typeof createHarness>["dream"] | null;
+    audio: DreamAudio;
+    handleCardClick(cardId: string): void;
+  }
+
+  beforeEach(() => {
+    mountShell({ fullApp: true });
+  });
+
+  it("submerges for the locked-room pile, resyncs on Close, and leaves the banished pile alone", () => {
+    const app = new App();
+    const priv = app as unknown as PrivateApp;
+    const { dream } = createHarness({ seed: 20261217 });
+    priv.dream = dream;
+    expect(priv.audio.currentSubconsciousMode).toBe("lucid");
+
+    const lockedId = dream.zones.lockedRoomIdsInOrder[0]!;
+    priv.handleCardClick(lockedId);
+    expect(priv.audio.currentSubconsciousMode).toBe("submerged");
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    expect(document.querySelector("#dlg h2")?.textContent).toBe("The locked room");
+    document.querySelector<HTMLButtonElement>('#dlg [data-action="close"]')?.click();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+    expect(priv.audio.currentSubconsciousMode).toBe("lucid");
+
+    // The banished pile on its own does not touch the subconscious filter.
+    dream.zones.moveToBanished("enemy:boss");
+    priv.handleCardClick("enemy:boss");
+    expect(priv.audio.currentSubconsciousMode).toBe("lucid");
+    expect(document.querySelector("#dlg h2")?.textContent).toBe("Banished cards");
+    document.querySelector<HTMLButtonElement>('#dlg [data-action="close"]')?.click();
+    expect(priv.audio.currentSubconsciousMode).toBe("lucid");
   });
 });
 

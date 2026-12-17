@@ -10,7 +10,7 @@ import {
   type DreamCue,
 } from "../game/types";
 import { Board } from "./board";
-import { playBoardCue, resetCueVfx } from "./effects";
+import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import type { ParticleStage } from "./particles-stage";
 
 function mountBoardDom(): void {
@@ -103,6 +103,70 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     const bossEl = document.querySelector<HTMLElement>(`.card[data-card-id="${bossId}"]`)!;
     expect(bossEl.classList.contains("spot")).toBe(true);
     expect(bossEl.dataset.spotTone).toBe("threat");
+  });
+
+  it("tracks transient-class timers per element so a retrigger is not stripped by the old timer", () => {
+    vi.useFakeTimers();
+    try {
+      const element = document.createElement("div");
+      document.body.appendChild(element);
+      triggerAbilitySheen(element);
+      expect(element.classList.contains("fx-sheen")).toBe(true);
+      vi.advanceTimersByTime(500);
+      // Retrigger before the first 720ms cleanup fires.
+      triggerAbilitySheen(element);
+      vi.advanceTimersByTime(500); // t=1000: past the old cleanup (720), before the new one (1220)
+      expect(element.classList.contains("fx-sheen")).toBe(true);
+      vi.advanceTimersByTime(220);
+      expect(element.classList.contains("fx-sheen")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips WAAPI translate/scale deals when reduced motion is requested", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as unknown as MediaQueryList,
+    );
+    const { dream } = createHarness();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    const boss = enemyCardId("boss");
+    dream.zones.addToScene(boss);
+    dream.zones.addToScene("dmem:0");
+    board.sync(dream.snapshot);
+    const snapshot = dream.snapshot;
+    const animate = vi.spyOn(Element.prototype, "animate");
+
+    await board.playCue(
+      { kind: "hellEscalationFlip", targetIds: [boss], meta: { step: 2 } },
+      snapshot,
+      true,
+    );
+    await board.playCue(
+      {
+        kind: "bullyYankEnemy",
+        sourceId: enemyCardId("bully"),
+        targetIds: ["dmem:0"],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      },
+      snapshot,
+      true,
+    );
+
+    expect(animate).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it("plays every DreamCue without error and spawns expected visual elements", async () => {

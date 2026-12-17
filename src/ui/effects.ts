@@ -24,15 +24,37 @@ interface Box {
   h: number;
 }
 
+/** One pending cleanup timer per element + transient class, so retriggers never strip early. */
+const transientTimers = new WeakMap<Element, Map<string, number>>();
+
 function addTransientClass(element: Element | null | undefined, cls: string, ms: number): void {
   if (!element) return;
   const classes = cls.split(/\s+/).filter(Boolean);
   if (classes.length === 0) return;
+  let timers = transientTimers.get(element);
+  if (!timers) {
+    timers = new Map();
+    transientTimers.set(element, timers);
+  }
+  for (const name of classes) {
+    const existing = timers.get(name);
+    if (existing !== undefined) window.clearTimeout(existing);
+  }
   element.classList.remove(...classes);
   // Restart keyframe if the same effect triggers back-to-back.
   if (element instanceof HTMLElement) void element.offsetWidth;
   element.classList.add(...classes);
-  window.setTimeout(() => element.classList.remove(...classes), ms);
+  for (const name of classes) {
+    const timer = window.setTimeout(() => {
+      element.classList.remove(name);
+      const pending = transientTimers.get(element);
+      if (pending?.get(name) === timer) {
+        pending.delete(name);
+        if (pending.size === 0) transientTimers.delete(element);
+      }
+    }, ms);
+    timers.set(name, timer);
+  }
 }
 
 function prefersReducedMotion(): boolean {
@@ -123,7 +145,7 @@ function animateTemporary(
   cleanupMs: number,
 ): void {
   let animation: Animation | null = null;
-  if (typeof node.animate === "function") {
+  if (!prefersReducedMotion() && typeof node.animate === "function") {
     try {
       animation = node.animate(keyframes, { fill: "both", ...options });
     } catch {
@@ -191,8 +213,10 @@ function createTetherSvg(
 let hellHost: HTMLElement | null = null;
 let hellDecayTimer: number | null = null;
 let hellClassTimer: number | null = null;
+let hellGeneration = 0;
 
 function clearHellTimers(): void {
+  hellGeneration += 1;
   if (hellDecayTimer !== null) {
     window.clearTimeout(hellDecayTimer);
     hellDecayTimer = null;
@@ -855,7 +879,7 @@ export async function playBoardCue(
         if (to && from) {
           const fromT = `translate(${Math.round(from.x)}px, ${Math.round(from.y)}px) rotate(-8deg) scale(0.86)`;
           let animation: Animation | null = null;
-          if (typeof targetEl.animate === "function") {
+          if (!reducedMotion && typeof targetEl.animate === "function") {
             try {
               animation = targetEl.animate(
                 [
@@ -873,7 +897,9 @@ export async function playBoardCue(
               animation = null;
             }
           }
-          if (!animation) addTransientClass(targetEl, "fx-bully-yank--css", duration + lead + 80);
+          if (!reducedMotion && !animation) {
+            addTransientClass(targetEl, "fx-bully-yank--css", duration + lead + 80);
+          }
         }
       }
       await wait(dur(560));
@@ -1040,7 +1066,7 @@ export async function playBoardCue(
         const depressMs = dur(140);
         addTransientClass(el, "fx-work-drain", duration);
         let animation: Animation | null = null;
-        if (typeof el.animate === "function") {
+        if (!reducedMotion && typeof el.animate === "function") {
           try {
             animation = el.animate(
               [
@@ -1055,7 +1081,9 @@ export async function playBoardCue(
             animation = null;
           }
         }
-        if (!animation) addTransientClass(el, "fx-work-drain--css", depressMs + 40);
+        if (!reducedMotion && !animation) {
+          addTransientClass(el, "fx-work-drain--css", depressMs + 40);
+        }
         const inner = el.querySelector<HTMLElement>(".in");
         if (inner && typeof inner.animate === "function") {
           try {
@@ -1147,7 +1175,7 @@ export async function playBoardCue(
         const inner = el.querySelector<HTMLElement>(".in");
         if (inner) {
           let animation: Animation | null = null;
-          if (typeof inner.animate === "function") {
+          if (!reducedMotion && typeof inner.animate === "function") {
             try {
               animation = inner.animate(
                 [
@@ -1176,7 +1204,9 @@ export async function playBoardCue(
               animation = null;
             }
           }
-          if (!animation) addTransientClass(el, "fx-hell-flip--css", dealMs + 40);
+          if (!reducedMotion && !animation) {
+            addTransientClass(el, "fx-hell-flip--css", dealMs + 40);
+          }
         }
       }
 
@@ -1187,8 +1217,13 @@ export async function playBoardCue(
       }
       hellHost = root;
       clearHellTimers();
+      const generation = hellGeneration;
       root.classList.add("hell-vignette-host");
       root.style.setProperty("--hell-vignette", String(Math.min(0.75, step * 0.12)));
+      // The embers hold through the deal animation; decay starts only once this
+      // flip has finished, i.e. 650ms after the last deal (fast mode skips wait).
+      await wait(dealMs);
+      if (generation !== hellGeneration || hellHost !== root) break;
       // Hold the embers while Hell keeps flipping, then let the box-shadow ease out.
       hellDecayTimer = window.setTimeout(() => {
         hellDecayTimer = null;
@@ -1201,7 +1236,6 @@ export async function playBoardCue(
           }
         }, 700);
       }, 650);
-      await wait(dealMs);
       break;
     }
 

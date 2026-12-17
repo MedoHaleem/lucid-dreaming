@@ -177,6 +177,9 @@ const CHALLENGE: AbilityRule = {
     let cardId: string | null;
     if (upgraded && ctx.zones.visionCount() > 1) {
       const top = ctx.zones.visionIdsInOrder.slice(0, 2);
+      // Lucid Sight shows both identities to the player, so both become known
+      // even if the fan is cancelled. Taking one later removes its bookmark.
+      ctx.zones.markVisionsKnown(top);
       const chosen = await ctx.pickFromFan("Lucid Sight: which vision do you reveal?", top, true);
       if (!chosen) return false;
       cardId = ctx.takeVision(chosen);

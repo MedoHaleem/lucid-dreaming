@@ -108,18 +108,24 @@ describe("browser dialogs", () => {
     dream.zones.lockInRoom("enemy:ex", false);
     const snapshot = dream.snapshot;
 
-    dialogs.showPile(snapshot, "lockedRoom");
+    const onClose = vi.fn();
+    dialogs.showPile(snapshot, "lockedRoom", { onClose });
     expect(document.querySelector("#dlg h2")?.textContent).toBe("The locked room");
     expect(document.querySelectorAll("#dlg .fanrow .card")).toHaveLength(snapshot.zones.lockedRoom.length);
     const unseen = snapshot.zones.lockedRoom.filter((id) => !snapshot.cards[id]!.seen).length;
     expect(document.querySelectorAll("#dlg .fanrow .card .k")).toHaveLength(unseen);
     expect(button("Close")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
     button("Close").click();
     expect(document.getElementById("veil")?.hidden).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
 
+    // The two-argument form stays valid for the banished pile.
     dialogs.showPile(snapshot, "banished");
     expect(document.querySelector("#dlg h2")?.textContent).toBe("Banished cards");
     expect(document.querySelector("#dlg .fanrow .card .f")).not.toBeNull();
+    button("Close").click();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
   });
 
   it("showCardPreview and showJournal close cleanly; journal keeps separators and calls back", () => {

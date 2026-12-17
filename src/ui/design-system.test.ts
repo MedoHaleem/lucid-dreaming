@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -37,6 +37,18 @@ describe("Starry Night design tokens", () => {
     );
     expect(restingRule).toContain("opacity: 0.62");
     expect(restingRule).not.toContain("--gold");
+  });
+
+  it("keeps raw cadmium gold out of the feature sheets, which consume the shared tokens", () => {
+    const directory = fileURLToPath(new URL("../styles/", import.meta.url));
+    const sheets = readdirSync(directory).filter((name) => /^spec-.*\.css$/.test(name));
+    expect(sheets.length).toBeGreaterThan(0);
+    for (const sheet of sheets) {
+      const css = readFileSync(`${directory}/${sheet}`, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/var\([^)]*\)/g, "");
+      expect(css, `${sheet} hard-codes #ffd36a instead of --gold`).not.toMatch(/#ffd36a\b/i);
+    }
   });
 
   it("uses painted blues and violets rather than pure black", () => {

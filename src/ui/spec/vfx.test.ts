@@ -277,6 +277,44 @@ describe("hell ember vignette via Board.playCue", () => {
       layers.destroy();
     }
   });
+
+  it("starts the 650ms ember decay only after the flip's deal animation completes", async () => {
+    const harness = createHarness();
+    const { board, layers } = mountBoardLayers(harness);
+    try {
+      const enemyId = enemyCardId("boss");
+      harness.dream.zones.addToScene(enemyId);
+      board.sync(harness.dream.snapshot);
+      const root = document.getElementById("app-root")!;
+      const snapshot = harness.dream.snapshot;
+
+      // Step 4 deals for max(120, 340 - 4*35) = 200ms in normal motion.
+      const pending = board.playCue(
+        { kind: "hellEscalationFlip", targetIds: [enemyId], meta: { step: 4 } },
+        snapshot,
+        false,
+      );
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0.48");
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0.48");
+
+      // The old implementation armed decay at cue start, so time 650 would already be dark.
+      await vi.advanceTimersByTimeAsync(449); // cue time 649
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0.48");
+      await vi.advanceTimersByTimeAsync(1); // cue time 650: still inside the post-deal hold
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0.48");
+      await vi.advanceTimersByTimeAsync(199); // cue time 849
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0.48");
+      await vi.advanceTimersByTimeAsync(1); // 650ms after the 200ms deal: cue time 850
+      expect(root.style.getPropertyValue("--hell-vignette")).toBe("0");
+      expect(root.classList.contains("hell-vignette-host")).toBe(true);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(root.classList.contains("hell-vignette-host")).toBe(false);
+    } finally {
+      layers.destroy();
+    }
+  });
 });
 
 describe("resolver cue VFX cleanup", () => {
