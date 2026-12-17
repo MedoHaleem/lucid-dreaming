@@ -1,1 +1,321 @@
-/* Phase 2.1 end-turn preview and worst-fear warning (tactical preview ticket). */
+/* Phase 2.1 — end-turn consequence preview and "Jolt Awake" warning (T4).
+   Owned by layers/tactical-preview.layer.ts; loaded after the base Starry
+   Night sheet. Crimson marks consequences and fear; gold stays the action
+   colour, so .btn-fear-warning keeps the gold plane and adds a crimson rim. */
+
+/* ── Execution-order badges (top-right of each dark resolver) ─────────────── */
+
+#stage .preview-exec-badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 228, 230, 0.82);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 58%, #be123c 100%);
+  color: #fff7f8;
+  font: 700 11px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(76, 5, 25, 0.55);
+  box-shadow: 0 2px 8px rgba(8, 11, 32, 0.7), 0 0 12px rgba(244, 63, 94, 0.55);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── SVG threat arcs ─────────────────────────────────────────────────────── */
+
+#tactical-overlay-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1200;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#tactical-overlay-svg .threat-arc {
+  fill: none;
+  stroke: rgba(244, 63, 94, 0.65);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 4px rgba(244, 63, 94, 0.55));
+}
+
+#tactical-overlay-svg .threat-arc--corrupt {
+  stroke: rgba(244, 63, 94, 0.65);
+}
+
+#tactical-overlay-svg .threat-arc--shove {
+  stroke: rgba(244, 63, 94, 0.65);
+}
+
+#tactical-overlay-svg .threat-arc--probabilistic {
+  stroke-dasharray: 5 5;
+}
+
+/* ── Location round status pill ──────────────────────────────────────────── */
+
+.preview-location-pill {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 226, 166, 0.5);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(29, 32, 74, 0.97), rgba(12, 14, 38, 0.98));
+  color: #ffedc4;
+  font: 700 11px/1.25 var(--sans);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: 0 3px 12px rgba(4, 6, 22, 0.62), 0 0 0 1px rgba(255, 226, 166, 0.06);
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.preview-location-pill::before {
+  content: "◆";
+  color: var(--ochre-bright);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.preview-location-pill--drift {
+  border-color: rgba(244, 63, 94, 0.62);
+  color: #ffe4e6;
+}
+
+.preview-location-pill--drift::before {
+  color: #fb7185;
+}
+
+/* ── Toy Store's held bright card ────────────────────────────────────────── */
+
+.card.toystore-held-pin {
+  box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.66), 0 0 22px rgba(34, 211, 238, 0.34);
+}
+
+.toystore-held-pin-badge {
+  position: absolute;
+  bottom: -11px;
+  left: 50%;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid rgba(165, 243, 252, 0.85);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #a5f3fc 0%, #22d3ee 100%);
+  color: #07343f;
+  font: 700 10px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(8, 11, 32, 0.62), 0 0 14px rgba(34, 211, 238, 0.34);
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toystore-held-pin-badge::before {
+  content: "✦";
+  font-size: 8px;
+  line-height: 1;
+}
+
+/* ── Worst-fear warning on #bEnd ─────────────────────────────────────────── */
+
+#ctl #bEnd.btn-fear-warning {
+  border-color: #f43f5e;
+  color: #3b0a12;
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.55), 0 0 18px rgba(244, 63, 94, 0.45),
+    inset 0 1px 0 rgba(255, 252, 238, 0.55);
+}
+
+#ctl #bEnd.btn-fear-warning:hover:not(:disabled),
+#ctl #bEnd.btn-fear-warning:focus-visible {
+  border-color: #fb7185;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.62), 0 9px 24px rgba(190, 24, 45, 0.4),
+    inset 0 0 14px rgba(190, 24, 45, 0.24);
+}
+
+/* ── Eyelid vignette (fear preview only) ─────────────────────────────────── */
+
+.eyelid-vignette {
+  --eyelid-ink: rgba(8, 11, 32, 0.96);
+  --eyelid-close: 12vh;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.eyelid-vignette::before,
+.eyelid-vignette::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: calc(16vh + var(--eyelid-close));
+  pointer-events: none;
+}
+
+.eyelid-vignette::before {
+  top: 0;
+  background:
+    radial-gradient(
+      ellipse 105% 100% at 50% 0%,
+      var(--eyelid-ink) 0%,
+      rgba(8, 11, 32, 0.88) 38%,
+      rgba(8, 11, 32, 0.46) 68%,
+      rgba(8, 11, 32, 0) 100%
+    ),
+    linear-gradient(180deg, rgba(190, 24, 45, 0.18) 0%, rgba(190, 24, 45, 0) 55%);
+}
+
+.eyelid-vignette::after {
+  bottom: 0;
+  background:
+    radial-gradient(
+      ellipse 105% 100% at 50% 100%,
+      var(--eyelid-ink) 0%,
+      rgba(8, 11, 32, 0.88) 38%,
+      rgba(8, 11, 32, 0.46) 68%,
+      rgba(8, 11, 32, 0) 100%
+    ),
+    linear-gradient(0deg, rgba(190, 24, 45, 0.18) 0%, rgba(190, 24, 45, 0) 55%);
+}
+
+/* The dream closes over the stage, never over its own "Jolt Awake" control:
+   while the eyelid is mounted, lift #wrap's stacking context and the control
+   bar so it stays legible above the fixed overlay. */
+#app-root:has(> .eyelid-vignette) #wrap {
+  z-index: auto;
+}
+
+#app-root:has(> .eyelid-vignette) #ctl,
+body:has(> .eyelid-vignette) #ctl {
+  position: relative;
+  z-index: 70;
+}
+
+body:has(> .eyelid-vignette) #wrap {
+  z-index: auto;
+}
+
+/* ── Motion (all gated so reduced-motion users get the static warning) ──── */
+
+@media (prefers-reduced-motion: no-preference) {
+  #stage .preview-exec-badge {
+    animation: tactical-badge-in 160ms ease-out both;
+  }
+
+  #tactical-overlay-svg .threat-arc--probabilistic {
+    animation: tactical-arc-march 1.4s linear infinite;
+  }
+
+  .eyelid-vignette::before {
+    animation: tactical-eyelid-top 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .eyelid-vignette::after {
+    animation: tactical-eyelid-bottom 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  #ctl #bEnd.btn-fear-warning:hover:not(:disabled),
+  #ctl #bEnd.btn-fear-warning:focus-visible {
+    animation: tactical-fear-tremor 180ms steps(2, end) infinite;
+  }
+
+  @keyframes tactical-badge-in {
+    from {
+      opacity: 0;
+      transform: scale(0.62);
+    }
+
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes tactical-arc-march {
+    to {
+      stroke-dashoffset: -20;
+    }
+  }
+
+  @keyframes tactical-eyelid-top {
+    from {
+      opacity: 0;
+      transform: translateY(-12vh);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes tactical-eyelid-bottom {
+    from {
+      opacity: 0;
+      transform: translateY(12vh);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes tactical-fear-tremor {
+    0%,
+    100% {
+      transform: translate(0, 0);
+    }
+
+    25% {
+      transform: translate(-2px, 0);
+    }
+
+    50% {
+      transform: translate(2px, 0);
+    }
+
+    75% {
+      transform: translate(-1px, 0);
+    }
+  }
+}
+
+/* ── Small screens: keep the overlay pills inside the scrollable stage ──── */
+
+@media (max-width: 600px) {
+  .preview-location-pill,
+  .toystore-held-pin-badge {
+    font-size: 10px;
+  }
+
+  .preview-location-pill {
+    padding: 2px 8px;
+  }
+}
