@@ -46,7 +46,7 @@ const HOME: LocationRule = {
   draw: 5,
   value: 4,
   announce: true,
-  text: "If your Mom, your Dad, your Favorite Toy or Building A Fort is here, all dark cards drift farthest from you.",
+  text: "With Mom, Dad, Favorite Toy or Fort here, all dark cards drift away.",
   async enter(ctx) {
     const scene = ctx.zones.sceneCards();
     if (!scene.some((card) => HOME_NAMES.has(card.name))) return;

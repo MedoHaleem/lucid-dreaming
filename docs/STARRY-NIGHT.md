@@ -1,0 +1,130 @@
+# The Starry Night visual system
+
+`Lucid Dreaming` uses Vincent van Gogh's *The Starry Night* as an information-hierarchy rule: night recedes, starlight points at what the player can act on, and paint texture never competes with the rules on a card.
+
+This is the design and verification record for the visual-polish pass built on top of the generated-art / adaptive-music baseline.
+
+## 1. Color as hierarchy
+
+| Role | Tokens | Used for |
+| --- | --- | --- |
+| Receding night | `--night-1000 #080b20`, `--prussian #102a49`, `--ultramarine #1c3674`, `--violet #4a3578`, `--umber #3b2838` | page paint, stage falloff, dark card bases, drop shadows |
+| Bright card / interactive | `--gold #ffd36a` | `.fb` frames, ready ability frames, `.cand` target rings, `.go` primary buttons |
+| Quiet ornament | `--ochre #c7984f`, `--ochre-bright #d9b56a`, `--violet-soft #9d8ad9` | zone labels, cypress rims, sigils, focus halo, ordinary secondary buttons |
+| Parchment (bright) | `#f9edd5` wash + `#2d1d0f` ink | titles and rules on bright cards, ranking cards |
+| Twilight (dark) | `#131633` plate + `#f3eeff` ink | dark cards, enemies, abilities |
+| Fear | `#27132a` plate + `#ffe8e4` ink, `#de7288` rim | YOUR WORST FEAR and nightmare feedback |
+
+The stylesheet contains no `#000`, `black`, or `rgba(0,0,0,…)`; dark depth comes from indigo, Prussian blue and umber-violet shadows. `#ffd36a` appears only as the `--gold` token and the bright-card frame; everything else uses the quieter ochre/violet or `var(--gold)` in a specifically interactive rule. Resting, invalid or sideways abilities lose the gold frame and are dimmed/flattened.
+
+### Frame motifs instead of hue alone
+
+- **Bright (`sun`)**: concentric sun rings, dotted orbit and radial dashes on a cream chip; gold outer frame and warm parchment plate.
+- **Dark enemy / dark memory (`crescent`)**: a crescent paired with a cypress-flame blade, lavender on a deep indigo chip; violet or blue-violet frame and twilight plate.
+- **Fear (`eclipse`)**: a crescent crossing a dashed eclipse ring with a small flame; wine-violet frame and plate.
+- **Ready ability (`lucid`)**: a four-point lucid star inside concentric rings; indigo until ready, then a cadmium-gold frame and value badge.
+- **Uncertain location (`mist`)**: three mist strokes and a small star on pale lavender parchment.
+
+Every face carries a `.sigil` ornament (`src/ui/ornaments.ts`) and a matching `.tg` label. The sun rings are circles and radial strokes, never star polygons.
+
+## 2. Painting the stage around a hole
+
+Three new 16:9 backdrops were generated with `gflow image t2i --model nano2 --aspect 16:9` (prompts in [`assets/backgrounds-raw/PROMPTS.md`](../assets/backgrounds-raw/PROMPTS.md)). They were centre-cropped to 16:9 and exported as 1280×720 WebP files in `src/assets/backgrounds/`:
+
+- `bg_neutral.webp` — hushed midnight blue.
+- `bg_bright.webp` — warmer turquoise/ochre cloud eddies.
+- `bg_dark.webp` — heavier umber-violet nocturne.
+
+The brief for all three put every swirl, star halo and cypress shape on the outer perimeter and reserved a smooth, low-contrast centre for the active lane.
+
+Three layers enforce that in the browser:
+
+1. A radial `mask-image` on `.bg-layer` keeps only a whisper of the image in the centre and full texture at the edges.
+2. `.stage-calm` adds a deep indigo radial wash over the Dream Scene lane, plus a gentle top/bottom falloff.
+3. `.stage-atmo` grades the perimeter for bright, dark, uncertain, hell and heaven locations without brightening the centre.
+
+Measured from the backdrop-only captures (`docs/visual/backdrop-*.png`), the perimeter's luminance standard deviation is **10.7× (neutral), 11.3× (bright) and 12.6× (dark)** the central clearing's. The centre averages 19.8 / 19.3 / 18.6 luminance; the painted edges average 36.7 / 48.5 / 30.0.
+
+### Starlight instead of star glyphs
+
+- `.halo-memory` sits behind the Memory pile: four concentric, slightly irregular rings (solid, dashed, dotted, solid) at staggered opacities plus a soft radial core, breathing slowly.
+- `.title-halo` repeats the same motif behind the title screen.
+- `.fx-sheen::before` blooms a dashed concentric halo when an ability refreshes, beside the existing diagonal metallic sheen.
+- The stage's SVG `frame-swirls` are thick gold/blue brush arcs that follow the outer corners and bottom edge, reinforcing the painted light direction (from the upper left).
+- `.cypress-right` and `.cypress-left` are dark umber-violet/indigo cypress-flame silhouettes with thin warm rim strokes. They sit on ornament layer `z-index: 1`, below zones and cards, framing the Locked Room at top-right and the ability bar at bottom-left.
+
+### Texture restraint by scale
+
+`.impasto` is a soft diagonal brush-grain overlay. It is **hidden on board front faces** (`.card:not(.static) .f > .impasto { display: none; }`), shown on card backs (`.bv`, `.bl`) and shown again on enlarged `static` reading cards. Miniature board cards therefore read as crisp silhouettes, values and plates; backs and modals keep painterly grain.
+
+## 3. Card anatomy, reading surfaces and type
+
+Every face is built in three layers:
+
+```
+[value badge + tag + sigil]         ← .hd, pinned to the top; ability spacer keeps alignment
+       painted illustration         ← .art + .scrim + optional .impasto
+[italic Georgia name]               ← .nm, dominant type
+[one or two concise rule lines]     ← .tx, normal 400 sans-serif
+```
+
+- **Calm reading plate**: `.bd` is an opaque parchment wash for bright cards and a muted twilight plate for dark cards; fear gets a wine-plate; uncertain places get pale lavender. Measured contrast across every board card family bottoms out at **9.34:1** (`.tg` on bright) and 9.60:1 for bright rules; dark/ability rules are 11.6–13.6:1.
+- **Standard reading scale**: `.card.static[data-scale="reading"]` (a 300px portrait preview, pile cards ≥240px wide, or a landscape location ≥360px) overrides rules to **15px / 400 / 1.45**, names to **22px italic Georgia**, and value badges to a 35px circle. The golden preview modal is the reference reading surface; a 250px landscape location in a pile stays on the grid/miniature scale so its rules are never clipped.
+- **Miniature scale**: board cards are scaled-down versions (about 12.5–14px base, ~10.2–11.5px rules, 15.9px names). They keep the same plate hierarchy and bold value discs so they separate by value even with texture stripped away.
+- **Four/eight-pixel rhythm**: card padding and gaps are set on an `s1 = 4px`/`s2 = 8px` scale; `.hd` has a fixed minimum height, `.bd` uses generous 0.46–0.52em inner padding (12–14px at reading scale).
+- **Nested radii**: `--card-radius: 1em` sets the outer corner; `.f::before` (inner painted border) is exactly `calc(var(--card-radius) / 2)`, and `.bd` is `0.56 ×` the outer radius.
+- **Typography roles**: headings and card names are italic Georgia (`--serif`); HUD, tags and rules are the system sans stack (`--sans`); Caveat (`--script`) is scoped to `#dlg.paper` — the Dream Journal and round summary — and is bundled locally as a latin WOFF2 subset (SIL OFL; license file in `src/assets/fonts/`).
+- **Concise rules**: every card rule is now under 100 characters. The only rule copy edit is Home, tightened from 108 to 68 characters with the same meaning: “With Mom, Dad, Favorite Toy or Fort here, all dark cards drift away.”
+
+## 4. Flow-field motion and tactile states
+
+`src/ui/flow-field.ts` holds a DOM-free `FlowFieldModel` and a canvas controller:
+
+- **Curved flow paths**: four golden perimeter eddies plus a broad, slow central valley and two small counter-eddies form a curl-like vector field.
+- **Density as hierarchy**: 66 faint brushstroke dashes, 74% gold clustered around the four warm eddies and 26% smaller indigo strokes in the valley. The darker the score lean, the lower the share and alpha of gold strokes; the centre's movement is damped to 24% of the perimeter's.
+- **Pointer response**: `pointermove` sets a target strength (0.42 over the stage, 0.95 over a liftable card). Particles near the pointer gain at most ~1.95× alpha and ~1.35× width; the canvas interpolates toward the target at ~6/s and eases to zero on `pointerleave`. A separate radial `.pointer-aura` at 15% peak opacity fades over 0.7s. Baseline stroke alpha is roughly 0.15–0.32 (gold) and 0.08–0.12 (indigo).
+- **Reduced motion**: `prefers-reduced-motion: reduce` paints a single static frame and disables pointer motion; CSS animation/transition durations collapse. The canvas is a no-op when 2D context is unavailable (happy-dom).
+- **Actionable lift**: `.card[data-lift="true"]:hover` applies `translate: 0 -5px` plus a 16px tinted indigo drop shadow and 14px warm glow. Candidate cards always lift `-4px`. Resting/sideways actors sit at `opacity: .62`, `saturate(.5) brightness(.76)` and no lift; invalid ready abilities are `.off` at `opacity: .64`, `saturate(.42) brightness(.76)`; non-candidates during selection drop to `opacity: .34` and `translate: 0`.
+- **Keyboard and screen-reader parity**: face-up cards, ready/resting actors, lock/banish pile cards and candidate cards receive `role="button"`, `aria-label`, `tabindex="0"` and Enter/Space activation. Non-candidates drop out of the tab order during selection. Focus-visible draws a 3px `#fff3c8` outer ring plus a double indigo/gold inner ring. Buttons, ranking cards and fan wrappers all have visible focus states; the live caption uses `role="status"`.
+- **Grayscale + blur check**: `npm run test:visual` advances to a crowded second-round board and injects `filter: grayscale(1) blur(0.85px)` over `#stage` and `#ctl`. It saves `10-grayscale-blur.png` and checks that ready abilities still hold `rgb(255,211,106)` frames and that the primary End turn gradient is still the brightest plane.
+
+## Verification
+
+Run all three gates from the repository root:
+
+```bash
+npm test             # 90 unit/DOM tests across 17 files
+npm run test:e2e     # build + real-browser smoke and full autoplay
+npm run test:visual  # build + 39 checks + screenshots/audit-report.json
+```
+
+The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game with the seeded deterministic deck. Latest run: **39/39 checks passed**, including:
+
+- 58 rendered cards, 0 clipped face-up cards, 11 keyboard-focusable cards all with accessible names;
+- all three backdrop layers loaded; flow-field canvas active (≈3.3k lit pixels in the capture);
+- lowest measured reading-surface contrast **9.34:1** (board), **9.34:1** (zoom preview);
+- reading rules 15px/400, names 22px italic Georgia;
+- ready hover lift `0px -5px` and pointer aura eases to 0 on exit;
+- candidate ring `rgb(255,211,106)` / 3px, non-candidate opacity .34 and no lift;
+- resting ability after round two: opacity .62, saturate(.5), lift false, rotate 90°;
+- grayscale+blur ready frames and primary button still separate;
+- no console errors; mobile page has no page-level horizontal overflow (the 760px board scrolls inside `#wrap`).
+
+### Captures
+
+| File | What it shows |
+| --- | --- |
+| [`01-intro.png`](visual/01-intro.png) | title halo, painted backdrop, Caveat-free setup typography, How to play panel |
+| [`02-memory-ranking.png`](visual/02-memory-ranking.png) | 10 ranked memory cards with sun/crescent sigils and parchment/twilight plates |
+| [`03-board-opening.png`](visual/03-board-opening.png) | opening board at 1440×1100 with ambient motion captured mid-frame |
+| [`backdrop-neutral.png`](visual/backdrop-neutral.png), [`backdrop-bright.png`](visual/backdrop-bright.png), [`backdrop-dark.png`](visual/backdrop-dark.png) | backdrop-only frames for the three score moods |
+| [`04-ability-hover.png`](visual/04-ability-hover.png) | hovered ready ability with elevation and glow |
+| [`05-keyboard-focus.png`](visual/05-keyboard-focus.png) | high-contrast keyboard focus outline on a ready card |
+| [`06-target-selection.png`](visual/06-target-selection.png) | gold target rings with dimmed non-candidates |
+| [`07-card-preview.png`](visual/07-card-preview.png) | enlarged reading card (15px rules, 22px Georgia name) |
+| [`08-dream-journal.png`](visual/08-dream-journal.png) | handwritten Dream Journal on parchment |
+| [`09-board-round-two.png`](visual/09-board-round-two.png) | crowded mid-game board after end turn |
+| [`10-grayscale-blur.png`](visual/10-grayscale-blur.png) | grayscale + 0.85px blur hierarchy pass |
+| [`11-mobile-board.png`](visual/11-mobile-board.png) | 390×844 mobile board view |
+
+Numeric details are in [`docs/visual/audit-report.json`](visual/audit-report.json).

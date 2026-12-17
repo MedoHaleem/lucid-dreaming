@@ -3,6 +3,8 @@ import { stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor } from "./card-face";
 import { byId, escapeHtml } from "./dom";
 import { playBoardCue, triggerAbilitySheen } from "./effects";
+import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
+import { stageOrnamentsMarkup } from "./ornaments";
 
 export interface BoardCallbacks {
   onCardClick(cardId: string): void;
@@ -79,10 +81,18 @@ export class Board {
   spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
   private lastLayout: Layout | null = null;
+  private ambient: AmbientField | null = null;
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
+  /** Stop ambient animation and pointer listeners while the board is off-screen. */
+  stopAmbient(): void {
+    this.ambient?.destroy();
+    this.ambient = null;
+  }
+
   resetView(): void {
+    this.stopAmbient();
     for (const element of this.elements.values()) {
       if (element._zt !== undefined) clearTimeout(element._zt);
     }
@@ -95,21 +105,27 @@ export class Board {
     this.lastLayout = null;
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
+    this.stage.setAttribute("aria-label", "Dream board");
 
     const bg = stageBackgroundUrls();
     const bgImg = (cls: string, url: string | null) =>
       url ? `<img class="bg-layer ${cls}" src="${escapeHtml(url)}" alt="" draggable="false">` : "";
 
     this.stage.innerHTML =
-      `<div id="stage-bg">${bgImg("bg-neutral", bg.neutral)}${bgImg("bg-bright", bg.bright)}${bgImg("bg-dark", bg.dark)}<div class="stage-atmo"></div></div>` +
+      `<div id="stage-bg">${bgImg("bg-neutral", bg.neutral)}${bgImg("bg-bright", bg.bright)}${bgImg("bg-dark", bg.dark)}` +
+      '<div class="stage-calm" aria-hidden="true"></div><div class="stage-atmo" aria-hidden="true"></div>' +
+      '<canvas id="flow-field" aria-hidden="true"></canvas><div class="pointer-aura" aria-hidden="true"></div></div>' +
+      `<div id="stage-ornaments" aria-hidden="true">${stageOrnamentsMarkup()}</div>` +
       '<div id="fx-layer"></div>' +
-      '<div id="strip"></div><div id="acts"></div>' +
+      '<div id="strip" role="status" aria-live="polite"></div><div id="acts"></div>' +
       '<button type="button" id="bRoom">Open the locked room</button>';
+    const canvas = this.stage.querySelector<HTMLCanvasElement>("#flow-field");
+    this.ambient = canvas ? mountFlowField(this.stage, canvas) : null;
     const roomButton = byId<HTMLButtonElement>("bRoom");
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
 
     const marker = (left: string, right: string) =>
-      `<span class="l" style="color:#e8c14e">${left}</span><span class="r" style="color:#a67cff">${right}</span>`;
+      `<span class="l">${left}</span><span class="r">${right}</span>`;
     const marks = [
       marker(MARK_ICONS.ally, MARK_ICONS.enemy),
       marker(MARK_ICONS.door, MARK_ICONS.door),
@@ -203,7 +219,7 @@ export class Board {
     const activeLoc = snapshot.zones.activeLocation
       ? snapshot.cards[snapshot.zones.activeLocation]
       : null;
-    let atmo = "none";
+    let atmo: StageAtmo = "none";
     if (activeLoc) {
       if (activeLoc.contentId === "hell") atmo = "hell";
       else if (activeLoc.contentId === "heaven") atmo = "heaven";
@@ -212,6 +228,8 @@ export class Board {
       else atmo = "uncertain";
     }
     this.stage.dataset.atmo = atmo;
+    const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
+    this.ambient?.setMood(lean, atmo);
   }
 
   private ensureZones(): void {
@@ -289,6 +307,15 @@ export class Board {
       zMem: { x: W - 16 - cw, y: H - ch - 46, w: cw, h: ch },
     };
     stage.style.height = `${H}px`;
+    const halo = this.stage.querySelector<HTMLElement>(".halo-memory");
+    if (halo) {
+      const size = Math.round(Math.min(340, Math.max(210, cw * 2.05)));
+      halo.style.width = `${size}px`;
+      halo.style.height = `${size}px`;
+      halo.style.left = `${Math.round(layout.zMem.x + layout.zMem.w / 2 - size / 2)}px`;
+      halo.style.top = `${Math.round(layout.zMem.y + layout.zMem.h / 2 - size / 2)}px`;
+    }
+    this.ambient?.resize(W, H);
     this.ensureZones();
 
     const zoneEntries: [keyof Pick<Layout, "zLoc" | "zVis" | "zRoom" | "zBan" | "zMem">, string][] = [
@@ -340,6 +367,12 @@ export class Board {
       back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision");
     }
     element.addEventListener("click", () => this.callbacks.onCardClick(cardId));
+    element.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        element.click();
+      }
+    });
     this.stage.appendChild(element);
     this.elements.set(cardId, element);
     return element;
@@ -363,6 +396,8 @@ export class Board {
 
     const actor = snapshot.actors.find((item) => item.id === cardId);
     const card = snapshot.cards[cardId];
+    if (card) element.dataset.kind = card.kind;
+    else delete element.dataset.kind;
     if (actor) {
       const recovered = element._prevRest !== undefined && element._prevRest > 0 && actor.rest === 0;
       element._prevRest = actor.rest;
@@ -380,7 +415,7 @@ export class Board {
       delete element.dataset.playable;
     }
     const isLocation = card?.kind === "loc";
-    const fontUnit = isLocation ? 16 : actor ? 8.6 : 10;
+    const fontUnit = isLocation ? 16 : 9.4;
     element.style.width = `${target.w}px`;
     element.style.height = `${target.h}px`;
     element.style.fontSize = `${target.w / fontUnit}px`;
@@ -418,6 +453,69 @@ export class Board {
     const off =
       actor !== undefined && this.selectionIds === null && actor.rest === 0 && !actor.playable;
     element.classList.toggle("off", off);
+
+    const resting = actor !== undefined && actor.rest > 0;
+    const readyActor = actor !== undefined && actor.rest === 0 && actor.playable;
+    const pileClickable =
+      actor === undefined && card !== undefined
+        ? snapshot.zones.banished.includes(cardId) || snapshot.zones.lockedRoom.includes(cardId)
+        : false;
+    const lift =
+      this.selectionIds !== null
+        ? candidate
+        : candidate || readyActor || (target.up && card !== undefined) || pileClickable;
+    element.dataset.lift = String(lift && !off && !resting);
+
+    const focusable =
+      this.selectionIds !== null
+        ? candidate
+        : actor !== undefined || target.up || pileClickable;
+    element.tabIndex = focusable ? 0 : -1;
+    if (focusable) {
+      element.setAttribute("role", "button");
+      element.setAttribute(
+        "aria-label",
+        this.ariaLabelFor(snapshot, cardId, actor, card, target.up, pileClickable),
+      );
+    } else {
+      element.removeAttribute("role");
+      element.removeAttribute("aria-label");
+    }
+  }
+
+  private ariaLabelFor(
+    snapshot: DreamSnapshot,
+    cardId: string,
+    actor: DreamSnapshot["actors"][number] | undefined,
+    card: DreamSnapshot["cards"][string] | undefined,
+    faceUp: boolean,
+    pileClickable: boolean,
+  ): string {
+    if (actor) {
+      const state =
+        actor.rest > 0
+          ? `Resting for ${actor.rest} more round${actor.rest === 1 ? "" : "s"}.`
+          : actor.playable
+            ? "Ready to play."
+            : `Unavailable: ${actor.whyNot ?? "not right now"}.`;
+      return `${actor.name}. ${actor.text} ${state}`;
+    }
+    if (!card) return "Card";
+    const tag = {
+      ally: "Ally",
+      enemy: "Enemy",
+      bmem: "Bright memory",
+      dmem: "Dark memory",
+      fear: "Your worst fear",
+      loc: "Location",
+    }[card.kind];
+    if (!faceUp) {
+      if (!pileClickable) return "Face-down card.";
+      return snapshot.zones.lockedRoom.includes(cardId)
+        ? "Face-down card in the locked room. Open the locked room."
+        : "Face-down card in the banished pile. Open the banished pile.";
+    }
+    return `${tag}: ${card.name}. Weight ${card.v}. ${card.text}`;
   }
 
   private renderMarkers(snapshot: DreamSnapshot): void {

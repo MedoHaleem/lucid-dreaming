@@ -83,6 +83,16 @@ function openFan(
       row.appendChild(wrapper);
 
       if (mode === "acknowledge") continue;
+      wrapper.tabIndex = 0;
+      wrapper.setAttribute("role", "button");
+      wrapper.setAttribute("aria-label", `${mode === "pick" ? "Choose" : "Order"} ${snapshot.cards[cardId]?.name ?? "card"}`);
+      if (mode === "order") wrapper.setAttribute("aria-pressed", "false");
+      wrapper.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+          event.preventDefault();
+          wrapper.click();
+        }
+      });
       wrapper.addEventListener("click", () => {
         if (mode === "pick") {
           hideVeil();
@@ -100,6 +110,9 @@ function openFan(
           badge.className = "badge";
           badge.textContent = String(index + 1);
           row.children[cardIds.indexOf(chosenId)]?.appendChild(badge);
+        });
+        row.querySelectorAll<HTMLElement>(".fanc").forEach((fan, index) => {
+          fan.setAttribute("aria-pressed", String(chosen.includes(cardIds[index] ?? "")));
         });
         if (done) done.disabled = chosen.length < cardIds.length;
       });

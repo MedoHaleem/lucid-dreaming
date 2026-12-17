@@ -1,0 +1,473 @@
+{
+  "generatedAt": "2026-12-17T19:59:53.263Z",
+  "seed": 20261217,
+  "viewport": {
+    "desktop": [
+      1440,
+      1100
+    ],
+    "mobile": [
+      390,
+      844
+    ]
+  },
+  "checks": [
+    {
+      "ok": true,
+      "message": "bundled Caveat lettering is loaded locally"
+    },
+    {
+      "ok": true,
+      "message": "intro page has no horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "ten bright memories can be ranked"
+    },
+    {
+      "ok": true,
+      "message": "ranking cards contain their labels without overflow"
+    },
+    {
+      "ok": true,
+      "message": "ranking page has no horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "board renders 58 cards with a populated scene"
+    },
+    {
+      "ok": true,
+      "message": "all face-up board cards contain their title and rules (0 clipped)"
+    },
+    {
+      "ok": true,
+      "message": "all three score-reactive backdrops are painted and loaded"
+    },
+    {
+      "ok": true,
+      "message": "flow-field canvas is drawing (3269 lit pixels)"
+    },
+    {
+      "ok": true,
+      "message": "Memory pile halo and cypress framing are present"
+    },
+    {
+      "ok": true,
+      "message": "keyboard-focusable cards all have accessible names"
+    },
+    {
+      "ok": true,
+      "message": "desktop board has no horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "at least one ability advertises a ready interactive state (ability:help, ability:fight, ability:embrace, ability:challenge, ability:run, ability:collapse)"
+    },
+    {
+      "ok": true,
+      "message": "board text surfaces meet 4.5:1 contrast (lowest 9.34:1 on board .tg fb)"
+    },
+    {
+      "ok": true,
+      "message": "weight badges stay high contrast (lowest 12.84:1) for the grayscale pass"
+    },
+    {
+      "ok": true,
+      "message": "pointer reaction is active over a ready ability"
+    },
+    {
+      "ok": true,
+      "message": "ready ability lifts on hover (0px -5px)"
+    },
+    {
+      "ok": true,
+      "message": "ready ability gains a tinted elevation shadow on hover"
+    },
+    {
+      "ok": true,
+      "message": "pointer glow eases back after exit (aura 0)"
+    },
+    {
+      "ok": true,
+      "message": "ready cards show a strong keyboard focus outline (3px solid rgb(255, 243, 200))"
+    },
+    {
+      "ok": true,
+      "message": "no resting ability on opening board; skip resting state check"
+    },
+    {
+      "ok": true,
+      "message": "active target state presents 3 candidate(s)"
+    },
+    {
+      "ok": true,
+      "message": "candidate ring uses the single bright gold (rgb(255, 211, 106))"
+    },
+    {
+      "ok": true,
+      "message": "candidates lift while non-candidates flatten"
+    },
+    {
+      "ok": true,
+      "message": "non-candidates are noticeably dimmed (opacity 0.34)"
+    },
+    {
+      "ok": true,
+      "message": "zoomed inspection card uses the reading scale"
+    },
+    {
+      "ok": true,
+      "message": "reading rules use 14–16px normal sans-serif (15px, weight 400)"
+    },
+    {
+      "ok": true,
+      "message": "card names use italic Georgia"
+    },
+    {
+      "ok": true,
+      "message": "zoomed card text fits its frame"
+    },
+    {
+      "ok": true,
+      "message": "zoomed card reading surfaces meet 4.5:1 contrast (lowest 9.34:1)"
+    },
+    {
+      "ok": true,
+      "message": "Dream Journal uses the bundled handwritten Caveat face"
+    },
+    {
+      "ok": true,
+      "message": "Caveat is reserved for paper/journal surfaces, not HUD controls"
+    },
+    {
+      "ok": true,
+      "message": "a second round still exposes at least one bright-gold ready ability after use/rest states"
+    },
+    {
+      "ok": true,
+      "message": "score-reactive backdrop lean is dark and atmosphere is hell"
+    },
+    {
+      "ok": true,
+      "message": "resting sideways ability is dimmed and flattened (ability:fight, opacity 0.62)"
+    },
+    {
+      "ok": true,
+      "message": "in grayscale + blur, ready ability frames remain the brightest high-contrast border"
+    },
+    {
+      "ok": true,
+      "message": "in grayscale + blur, the primary End turn button still separates as a bright plane"
+    },
+    {
+      "ok": true,
+      "message": "mobile page has no horizontal overflow; board scrolls inside #wrap"
+    },
+    {
+      "ok": true,
+      "message": "browser console is clean (0 errors)"
+    }
+  ],
+  "failures": [],
+  "metrics": {
+    "fontStatus": {
+      "caveatLoaded": true,
+      "georgiaItalic": "Georgia, \"Times New Roman\", serif",
+      "pagePaint": "url(\"data:image/webp;base64,UklGRgrCAgBXRUJQVlA4IP7BAgAQ1gidASoABdACPj0ci0OiIaEV",
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    "introBox": {
+      "top": 487,
+      "height": 79,
+      "fontSize": "82px"
+    },
+    "ranking": {
+      "count": 10,
+      "selected": 10,
+      "overflows": 0,
+      "rects": [
+        {
+          "w": 210,
+          "h": 164
+        },
+        {
+          "w": 210,
+          "h": 164
+        }
+      ],
+      "scrollWidth": 1440,
+      "innerWidth": 1440
+    },
+    "board": {
+      "stage": {
+        "w": 1100,
+        "h": 914,
+        "atmo": "hell",
+        "lean": "neutral"
+      },
+      "cards": 58,
+      "faceCards": 5,
+      "abilities": 6,
+      "ready": [
+        "ability:help",
+        "ability:fight",
+        "ability:embrace",
+        "ability:challenge",
+        "ability:run",
+        "ability:collapse"
+      ],
+      "resting": [],
+      "invalid": [],
+      "overflow": [],
+      "text": {
+        "min": 10.2064,
+        "median": 11.5149,
+        "max": 14.1962,
+        "nameMedian": 15.8681
+      },
+      "canvas": {
+        "w": 1100,
+        "h": 914,
+        "ink": 3269,
+        "alphaSum": 104446
+      },
+      "bgLayers": [
+        {
+          "src": "bg-layer bg-neutral",
+          "loaded": true,
+          "w": 1280,
+          "h": 720,
+          "opacity": "1"
+        },
+        {
+          "src": "bg-layer bg-bright",
+          "loaded": true,
+          "w": 1280,
+          "h": 720,
+          "opacity": "0"
+        },
+        {
+          "src": "bg-layer bg-dark",
+          "loaded": true,
+          "w": 1280,
+          "h": 720,
+          "opacity": "0"
+        }
+      ],
+      "halo": {
+        "w": 271,
+        "h": 271,
+        "rings": 4
+      },
+      "cypress": {
+        "w": 236,
+        "h": 939.359375
+      },
+      "tabbable": 11,
+      "roleButtons": 13,
+      "ariaMissing": 0,
+      "documentScroll": [
+        1440,
+        1440
+      ],
+      "stageIsolation": "isolate"
+    },
+    "boardContrast": [
+      {
+        "key": "board .tg fb",
+        "ratio": 9.34,
+        "text": "ALLY",
+        "fg": "rgb(91, 58, 9)",
+        "bg": "rgb(255, 244, 216)"
+      },
+      {
+        "key": "board .tx fb",
+        "ratio": 9.6,
+        "text": "Turn a dark memory worth 5 or less into a ",
+        "fg": "rgb(73, 51, 30)",
+        "bg": "rgba(249, 237, 213, 0.97)"
+      },
+      {
+        "key": "board .tx fd",
+        "ratio": 11.64,
+        "text": "Banishes a bright memory.",
+        "fg": "rgb(215, 205, 236)",
+        "bg": "rgba(19, 22, 51, 0.97)"
+      },
+      {
+        "key": "board .tx fa",
+        "ratio": 11.72,
+        "text": "Banish the location and 1 random card. The",
+        "fg": "rgb(217, 207, 185)",
+        "bg": "rgba(12, 21, 44, 0.97)"
+      },
+      {
+        "key": "board .tg fa",
+        "ratio": 12.75,
+        "text": "ABILITY",
+        "fg": "rgb(242, 230, 201)",
+        "bg": "rgb(23, 33, 64)"
+      },
+      {
+        "key": "board .val fb",
+        "ratio": 12.84,
+        "text": "2",
+        "fg": "rgb(69, 39, 6)",
+        "bg": "rgb(255, 248, 232)"
+      },
+      {
+        "key": "board .nm fb",
+        "ratio": 13.17,
+        "text": "your Imaginary Friend",
+        "fg": "rgb(45, 29, 15)",
+        "bg": "rgba(249, 237, 213, 0.97)"
+      },
+      {
+        "key": "board .tg fd",
+        "ratio": 13.57,
+        "text": "LOCATION",
+        "fg": "rgb(229, 219, 250)",
+        "bg": "rgba(18, 20, 49, 0.94)"
+      },
+      {
+        "key": "board .nm fa",
+        "ratio": 15.42,
+        "text": "Collapse",
+        "fg": "rgb(245, 236, 215)",
+        "bg": "rgba(12, 21, 44, 0.97)"
+      },
+      {
+        "key": "board .nm fd",
+        "ratio": 15.55,
+        "text": "your Insecurities",
+        "fg": "rgb(243, 238, 255)",
+        "bg": "rgba(19, 22, 51, 0.97)"
+      },
+      {
+        "key": "board .val fd",
+        "ratio": 15.9,
+        "text": "4",
+        "fg": "rgb(247, 240, 255)",
+        "bg": "rgb(17, 22, 51)"
+      }
+    ],
+    "hover": {
+      "translate": "0px -5px",
+      "filter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
+      "pointerAura": "0.654418",
+      "pointing": true,
+      "cursor": "pointer"
+    },
+    "pointerExit": {
+      "pointing": false,
+      "auraOpacity": "0"
+    },
+    "focus": {
+      "active": true,
+      "matches": true,
+      "outline": "3px solid rgb(255, 243, 200)",
+      "offset": "4px"
+    },
+    "restingStyle": null,
+    "selection": {
+      "candidates": 3,
+      "dimmed": 55,
+      "ringColor": "rgb(255, 211, 106)",
+      "ringWidth": "3px",
+      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.72) 0px 0px 18.9559px 0px, rgba(250, 177, 72, 0.31) 0px 0px 41.0942px 0px",
+      "candLift": "0px -4px",
+      "candLiftAttr": "true",
+      "nonCandidateLift": "false",
+      "nonCandidateOpacity": "0.34",
+      "stageText": "Push which card farthest from you?   (click an empty space to cancel)"
+    },
+    "reading": {
+      "scale": "reading",
+      "txSize": 15,
+      "txWeight": "400",
+      "txFamily": "\"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+      "nmFamily": "Georgia, \"Times New Roman\", serif",
+      "nmStyle": "italic",
+      "nmSize": 22,
+      "textOverflow": false,
+      "size": [
+        300,
+        450
+      ]
+    },
+    "journal": {
+      "fontFamily": "Caveat, \"Segoe Script\", \"Bradley Hand\", cursive",
+      "headingFont": "Caveat, \"Segoe Script\", \"Bradley Hand\", cursive",
+      "headingText": "Dream journal",
+      "entries": 2,
+      "fontLoaded": true,
+      "scriptOnlyInPaper": "\"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+    },
+    "roundTwo": {
+      "atmo": "hell",
+      "lean": "dark",
+      "sceneCards": 9,
+      "ready": [
+        "ability:embrace",
+        "ability:challenge",
+        "ability:run",
+        "ability:collapse"
+      ],
+      "resting": [
+        "ability:fight"
+      ],
+      "endTurnBg": "rgba(0, 0, 0, 0)",
+      "restingStyle": {
+        "id": "ability:fight",
+        "opacity": "0.62",
+        "filter": "saturate(0.5) brightness(0.76)",
+        "lift": "false",
+        "transform": "translate(173px, 720px) rotate(90deg) scale(1)"
+      },
+      "goldCount": 53
+    },
+    "grayscale": {
+      "filter": "grayscale(1) blur(0.85px)",
+      "ready": [
+        {
+          "id": "ability:embrace",
+          "border": "rgb(255, 211, 106)",
+          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
+        },
+        {
+          "id": "ability:challenge",
+          "border": "rgb(255, 211, 106)",
+          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
+        },
+        {
+          "id": "ability:run",
+          "border": "rgb(255, 211, 106)",
+          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
+        },
+        {
+          "id": "ability:collapse",
+          "border": "rgb(255, 211, 106)",
+          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
+        }
+      ],
+      "end": {
+        "color": "rgb(44, 26, 7)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "bgImage": "linear-gradient(rgb(255, 223, 139) 0%, rgb(255, 211, 106) 54%, rgb(240, 186, 77) 100%)"
+      }
+    },
+    "mobile": {
+      "page": [
+        390,
+        390
+      ],
+      "wrap": [
+        366,
+        760
+      ],
+      "stage": 760
+    }
+  }
+}

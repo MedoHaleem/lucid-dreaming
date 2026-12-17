@@ -8,8 +8,9 @@ This is the modular refactor of the `prototype 0.4` single-file game. The playab
 npm install
 npm run dev       # Vite development server
 npm run build     # type-check, bundle and inline everything -> dist/index.html
-npm test          # 65 unit / DOM tests (Vitest)
+npm test          # 90 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
+npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
 ```
 
 `dist/index.html` is self-contained: CSS and JavaScript are inlined and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
@@ -34,7 +35,12 @@ src/
   ui/                        browser adapter only
     app.ts                   setup/game screen coordination and input gating
     browser-host.ts          implements DreamHost: highlights, dialogs, animations
-    board.ts                 stage geometry and DOM card elements
+    board.ts                 stage geometry, card states and DOM card elements
+    card-art.ts              generated Starry Night card / backdrop registry
+    ornaments.ts             sun, crescent, cypress and impasto vector ornaments
+    flow-field.ts            DOM-free ambient current + canvas pointer reaction
+    effects.ts               turn feedback cues and card micro-animations
+    audio.ts, sound-assets.ts adaptive trio, sound effects and mute control
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
     setup.ts                 intro and memory-ranking screens
     card-face.ts, dom.ts, styles.css
@@ -70,6 +76,18 @@ Everything the browser needs to draw comes from the immutable, plain-data `snaps
 
 The UI no longer decides legality. `snapshot.actors` carries `playable` and `whyNot`; the board only renders those answers and forwards clicks.
 
+### Starry Night visual system
+
+The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule rather than a filter:
+
+- **Ultramarine recedes, cadmium gold points.** Deep Prussian blue, ultramarine, violet and umber form the backdrop, cards, plates and shadows (there is no pure `#000` in the stylesheet). `#ffd36a` is reserved for the bright `.fb` card frame, ready abilities, active `.cand` target rings and primary `.go` turn buttons.
+- **Two silhouettes, one language.** Bright cards carry a concentric sun/star sigil, bright parchment plate and ochre-edged frame. Dark enemies and memories carry a crescent + cypress-flame sigil and a twilight reading plate; fear uses a crimson eclipse. Abilities stay quiet indigo until their `data-playable="true"` + `data-rest="0"` state lets them wear gold.
+- **Painted around a hole.** Three gflow-generated night-sky backdrops are layered behind a radial mask and a calm central wash. The Dream Scene lane stays low-contrast while the outer perimeter keeps swirling cloud eddies and warm star clusters; four concentric impasto halo rings sit behind the Memory pile, and a matching halo fires when an ability refreshes. Dark cypress silhouettes frame the bottom-left ability bar and top-right Locked Room.
+- **Card anatomy.** `.val` and `.tg` are anchored at the top, names use italic Georgia and dominate the plate, and rules sit on normal-weight sans-serif at 15px in enlarged reading cards. `.bd` parchment/twilight washes carry >9:1 measured contrast, while the inner frame radius is half the outer card radius.
+- **Restrained motion.** A 2D flow field drifts 66 faint brushstroke dashes along four perimeter eddies (74% gold, 26% sparse indigo drift) and keeps the centre nearly still. Pointer proximity raises alpha and size only slightly and eases back out; `prefers-reduced-motion` paints a single static frame. Hover lifts actionable cards with a tinted shadow, keyboard focus has a double high-contrast ring, and resting/sideways or invalid abilities are dimmed and kept flat.
+
+See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, interaction states and audit results. `npm run test:visual` regenerates the screenshots in [docs/visual](docs/visual) and checks contrast, overflow, accessible names, hover/focus states, ambient canvas output and the grayscale + blur pass.
+
 ## Adding rules
 
 - **Ability**: add its key in `src/game/types.ts`, then one self-contained entry in `ABILITY_RULES` (or `POWER_RULES` for an ally power).
@@ -78,7 +96,7 @@ The UI no longer decides legality. `snapshot.actors` carries `playable` and `why
 
 ## Tests
 
-`npm test` runs 65 tests across nine files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs 90 tests across 17 files. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.
@@ -89,17 +107,21 @@ The UI no longer decides legality. `snapshot.actors` carries `playable` and `why
 - `dream.test.ts` — full round transitions, locked room, upgrade offers, final scene and waking.
 - `scoring.test.ts` — card values, contests, ties and uncertain places.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
+- `audio.test.ts`, `effects.test.ts` — adaptive music selection, sound cue mapping, every visual cue and stage atmosphere.
+- `flow-field.test.ts`, `ornaments.test.ts`, `design-system.test.ts`, `card-face.test.ts`, `board-states.test.ts` — the perimeter flow field, motif/halo markup, palette and contrast tokens, card scale thresholds, accessible card roles, lift/focus states and target dimming.
 
 `npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run; the smoke test seeds `Math.random` and accepts `E2E_SEED` for reproducible runs.
+
+`npm run test:visual` launches the same built single file at 1440×1100 (plus a 390×844 mobile pass), drives the real UI through ranking, a turn, target selection, a zoomed card preview, the Dream Journal and a crowded second-round board, and writes `docs/visual/audit-report.json` with the measured checks. It also saves backdrop-only frames for each score mood. Set `E2E_SEED` to audit a different full game.
 
 ## Deliberate prototype details preserved
 
 The refactor keeps the prototype's wording, costs, values, seeded identities, and oddities, including:
 
-- the original memory names and all card text;
+- the original memory names and card rules (only the Home card's rule was tightened from 108 to 68 characters, with the same meaning, so it fits a card reading plate);
 - Upgraded Ask for Help (Open Heart) costing no action but still counting as the one use in the Hospital Room;
 - Best Friend borrowing an ability at its current upgraded mode without resting the borrowed ability;
 - Pet returning only bright vision cards from the banished pile, not bright locations;
-- the Google-hosted Caveat font being removed so the build has no external requests; paper overlays use the existing system script/cursive fallback stack.
+- the previously Google-hosted Caveat face is now bundled locally as a latin WOFF2 subset (`src/assets/fonts`, SIL Open Font License), so the build still makes no external requests while the Dream Journal and round summaries keep the intended handwriting.
 
 No game rules were intentionally changed. If you spot a difference from the prototype, add a failing scenario test and compare against the original commit.

@@ -1,0 +1,139 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from "vitest";
+import { abilityActorId } from "../game/types";
+import { createHarness, takeFirst } from "../test/helpers";
+import { Board } from "./board";
+
+function mountBoardDom(): void {
+  document.body.innerHTML =
+    '<div id="page-paint"></div><main id="app"></main><div id="wrap"><div id="stage"></div>' +
+    '<div id="ctl"><button id="bEnd"></button><button id="bJour"></button></div></div>' +
+    '<div id="veil" hidden><div id="dlg" class="box"></div></div>';
+}
+
+async function mountBoard() {
+  const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+  await dream.start();
+  const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+  board.resetView();
+  board.sync(dream.snapshot);
+  return { board, dream };
+}
+
+describe("keyboard and tactile card states", () => {
+  beforeEach(mountBoardDom);
+
+  it("exposes ready abilities as named keyboard buttons with a lift state", async () => {
+    const { board, dream } = await mountBoard();
+    const ready = dream.snapshot.actors.find(
+      (actor) => actor.kind === "ability" && actor.playable && actor.rest === 0,
+    );
+    expect(ready).toBeDefined();
+    const card = document.querySelector<HTMLElement>(`.card[data-card-id="${ready!.id}"]`)!;
+
+    expect(card.dataset.lift).toBe("true");
+    expect(card.getAttribute("role")).toBe("button");
+    expect(card.tabIndex).toBe(0);
+    expect(card.getAttribute("aria-label")).toContain("Ready to play");
+    expect(card.querySelector(".sigil-lucid")).not.toBeNull();
+    expect(card.querySelector(".sigil-lucid svg")).not.toBeNull();
+    expect(card.querySelector(".impasto")).not.toBeNull();
+
+    dream.setActorRest(ready!.id, 2);
+    board.sync(dream.snapshot);
+    expect(card.dataset.rest).toBe("2");
+    expect(card.dataset.lift).toBe("false");
+    expect(card.getAttribute("aria-label")).toContain("Resting");
+    expect(card.style.transform).toContain("rotate(90deg)");
+  });
+
+  it("mounts the Starry Night stage ornaments and ambient canvas", async () => {
+    const { board, dream } = await mountBoard();
+    expect(document.querySelectorAll(".halo-memory i")).toHaveLength(4);
+    expect(document.querySelector(".cypress-right")).not.toBeNull();
+    expect(document.querySelector(".cypress-left")).not.toBeNull();
+    expect(document.querySelector(".frame-swirls")).not.toBeNull();
+    expect(document.querySelector("#flow-field")).not.toBeNull();
+    expect(document.querySelectorAll(".bg-layer")).toHaveLength(3);
+
+    const cards = [...document.querySelectorAll<HTMLElement>(".card")];
+    expect(cards.every((card) => card.dataset.lift !== undefined)).toBe(true);
+    expect(cards.some((card) => card.dataset.kind === "bmem")).toBe(true);
+
+    // Resetting for a new dream replaces, rather than duplicates, the ambient stage.
+    board.resetView();
+    board.sync(dream.snapshot);
+    expect(document.querySelectorAll("#stage-bg")).toHaveLength(1);
+    expect(document.querySelectorAll(".halo-memory")).toHaveLength(1);
+  });
+
+  it("dims non-candidates and promotes only the active targets", async () => {
+    const { board, dream } = await mountBoard();
+    const fightId = abilityActorId("fight");
+    const bmem = "bmem:0";
+    const dmem = "dmem:0";
+    dream.zones.addToScene(bmem);
+    dream.zones.addToScene(dmem);
+    board.selectionIds = new Set([bmem]);
+    board.sync(dream.snapshot);
+
+    const bmemEl = document.querySelector<HTMLElement>(`.card[data-card-id="${bmem}"]`)!;
+    const dmemEl = document.querySelector<HTMLElement>(`.card[data-card-id="${dmem}"]`)!;
+    const fightEl = document.querySelector<HTMLElement>(`.card[data-card-id="${fightId}"]`)!;
+    expect(bmemEl.classList.contains("cand")).toBe(true);
+    expect(bmemEl.dataset.lift).toBe("true");
+    expect(bmemEl.tabIndex).toBe(0);
+    expect(dmemEl.classList.contains("dim")).toBe(true);
+    expect(dmemEl.dataset.lift).toBe("false");
+    expect(dmemEl.tabIndex).toBe(-1);
+    expect(fightEl.classList.contains("dim")).toBe(true);
+    expect(fightEl.dataset.lift).toBe("false");
+
+    board.selectionIds = null;
+    board.sync(dream.snapshot);
+    expect(bmemEl.classList.contains("cand")).toBe(false);
+    expect(bmemEl.dataset.lift).toBe("true");
+    expect(bmemEl.querySelector(".sigil-sun")).not.toBeNull();
+    expect(dmemEl.querySelector(".sigil-crescent")).not.toBeNull();
+  });
+
+  it("marks invalid ready abilities flat while keeping their explanation available", async () => {
+    const { board, dream } = await mountBoard();
+    // Clear the scene so Fight has no legal target; its rule is still advertised.
+    for (const id of [...dream.snapshot.zones.scene]) {
+      dream.zones.returnToVisions(id, { shuffle: false, fresh: true });
+    }
+    const fightId = abilityActorId("fight");
+    dream.setActorRest(fightId, 0);
+    board.sync(dream.snapshot);
+    expect(dream.snapshot.zones.scene).toHaveLength(0);
+    const card = document.querySelector<HTMLElement>(`.card[data-card-id="${fightId}"]`)!;
+    expect(card.dataset.playable).toBe("false");
+    expect(card.classList.contains("off")).toBe(true);
+    expect(card.dataset.lift).toBe("false");
+    expect(card.getAttribute("aria-label")).toContain("Unavailable");
+  });
+
+  it("keeps face-down piles out of the tab order while letting lock/banish piles open", async () => {
+    const { board, dream } = await mountBoard();
+    const visionId = dream.snapshot.zones.visions[0]!;
+    const visionEl = document.querySelector<HTMLElement>(`.card[data-card-id="${visionId}"]`)!;
+    expect(visionEl.classList.contains("down")).toBe(true);
+    expect(visionEl.tabIndex).toBe(-1);
+    expect(visionEl.dataset.lift).toBe("false");
+
+    dream.zones.moveToBanished(visionId);
+    board.sync(dream.snapshot);
+    expect(visionEl.classList.contains("down")).toBe(false);
+    expect(visionEl.dataset.lift).toBe("true");
+    expect(visionEl.tabIndex).toBe(0);
+    expect(visionEl.getAttribute("aria-label")).toContain(dream.snapshot.cards[visionId]!.name);
+
+    dream.zones.lockInRoom(visionId, false);
+    board.sync(dream.snapshot);
+    expect(visionEl.classList.contains("down")).toBe(true);
+    expect(visionEl.dataset.lift).toBe("true");
+    expect(visionEl.tabIndex).toBe(0);
+    expect(visionEl.getAttribute("aria-label")).toContain("locked room");
+  });
+});

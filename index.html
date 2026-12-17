@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0e28" />
     <meta
       name="description"
       content="Lucid Dreaming is a solo card game played on a board of face-down piles. Give your memories values, face dream scenes with six abilities, and try to wake with more bright than dark."
@@ -10,10 +11,11 @@
     <title>Lucid Dreaming</title>
   </head>
   <body>
+    <div id="page-paint" aria-hidden="true"></div>
     <main id="app"></main>
     <div id="wrap" hidden>
       <div id="stage"></div>
-      <div class="row" id="ctl" style="margin-top: 10px">
+      <div class="row" id="ctl" role="group" aria-label="Turn controls">
         <button class="go" id="bEnd">End turn</button>
         <button id="bJour">Dream journal</button>
         <button type="button" id="bAudio" aria-pressed="false">Sound: On</button>

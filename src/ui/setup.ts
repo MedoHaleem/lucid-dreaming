@@ -2,6 +2,7 @@ import { BRIGHT_MEMORIES, DARK_MEMORIES } from "../game/memories";
 import type { MemoryRanks } from "../game/types";
 import { cardArtUrl } from "./card-art";
 import { escapeHtml } from "./dom";
+import { cardSigilMarkup } from "./ornaments";
 
 const HELP_HTML = `<details class="box"><summary>How to play</summary><ul>
 <li>Each round a location fills with visions. Use up to 3 abilities, then end your turn.</li>
@@ -30,11 +31,17 @@ export class SetupScreen {
     this.bright = null;
     this.dark = null;
     this.root.innerHTML =
+      '<section class="setup setup-intro">' +
+      '<div class="intro-copy">' +
+      '<div class="title-halo" aria-hidden="true"><i></i><i></i><i></i><b></b></div>' +
+      '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
       `<h1>Lucid Dreaming</h1>` +
-      `<p>A solo card game. Wake with more bright than dark in your memory.</p>` +
-      `<p class="mute">Before you fall asleep, you decide how much each memory weighs. Think about which ones matter most to you.</p>` +
+      `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
+      `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Think about which ones matter most to you.</p>` +
+      `<div class="row setup-actions"><button type="button" class="go" data-action="begin">Begin a new dream</button></div>` +
+      "</div>" +
       HELP_HTML +
-      `<div class="row"><button type="button" class="go" data-action="begin">Begin a new dream</button></div>`;
+      "</section>";
     this.root.querySelector<HTMLButtonElement>('[data-action="begin"]')?.addEventListener("click", () => {
       this.onClickSound?.();
       this.selected.clear();
@@ -55,25 +62,36 @@ export class SetupScreen {
     const list = this.side === "b" ? BRIGHT_MEMORIES : DARK_MEMORIES;
     const selectedCount = this.selected.size;
     this.root.innerHTML =
+      `<section class="setup setup-rank setup-rank--${this.side}">` +
+      '<header class="rank-head">' +
+      `<p class="eyebrow">Before you sleep · ${this.side === "b" ? "bright memories" : "dark memories"}</p>` +
       `<h2>${this.side === "b" ? "Your bright memories" : "Your dark memories"}</h2>` +
-      `<p>Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Tap a numbered card to take its number back.</p>` +
+      `<p class="rank-note">Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Tap a numbered card to take its number back.</p>` +
+      "</header>" +
       `<div class="grid">${list
         .map((memory, index) => {
           const art = cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${index}`);
           const artMarkup = art
             ? `<img class="rk-art" src="${escapeHtml(art)}" alt="" draggable="false">`
             : "";
+          const rank = this.selected.get(index);
+          const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
+          const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
           return (
-            `<button type="button" class="rk ${this.side}" data-rank-index="${index}">` +
+            `<button type="button" class="rk ${this.side}" data-rank-index="${index}" aria-label="${escapeHtml(memory)}. ${state}.">` +
             artMarkup +
-            `<span class="v">${this.selected.get(index) ?? "·"}</span>` +
-            `<span class="rk-nm">${escapeHtml(memory)}</span></button>`
+            '<span class="rk-shade" aria-hidden="true"></span>' +
+            `<span class="rk-sigil" aria-hidden="true">${motif}</span>` +
+            `<span class="v">${rank ?? "·"}</span>` +
+            `<span class="rk-body"><span class="rk-nm">${escapeHtml(memory)}</span><span class="rk-state">${state}</span></span>` +
+            "</button>"
           );
         })
         .join("")}</div>` +
-      `<div class="row"><button type="button" class="go" data-action="done" ${selectedCount < 10 ? "disabled" : ""}>` +
+      `<div class="row setup-actions"><button type="button" class="go" data-action="done" ${selectedCount < 10 ? "disabled" : ""}>` +
       `${this.side === "b" ? "Next: dark memories" : "Fall asleep"}</button>` +
-      `<button type="button" data-action="clear">Clear</button></div>`;
+      `<button type="button" class="ghost" data-action="clear">Clear weights</button></div>` +
+      "</section>";
 
     this.root.querySelectorAll<HTMLButtonElement>("[data-rank-index]").forEach((button) => {
       const index = Number(button.dataset.rankIndex);

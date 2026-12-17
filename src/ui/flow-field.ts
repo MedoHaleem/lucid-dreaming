@@ -1,0 +1,496 @@
+/**
+ * The slow ambient current under the stage. Golden brushstroke dashes orbit
+ * four warm perimeter eddies; a much sparser, cooler drift crosses the indigo
+ * valley in the middle. The simulation is DOM-free so it can be tested, while
+ * mountFlowField owns the canvas and pointer smoothing.
+ */
+
+export type StageLean = "neutral" | "bright" | "dark";
+export type StageAtmo = "none" | "bright" | "dark" | "uncertain" | "hell" | "heaven";
+
+export interface FlowSample {
+  vx: number;
+  vy: number;
+  /** -1 is a deep indigo valley, +1 is a warm gold swirl. */
+  warmth: number;
+}
+
+export interface FlowParticle {
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+  size: number;
+  /** Stable per-particle random choice for palette and stroke shape. */
+  tone: number;
+  gold: boolean;
+  warm: number;
+}
+
+interface Vortex {
+  x: number;
+  y: number;
+  radius: number;
+  turn: number;
+  warmth: number;
+  pull: number;
+}
+
+export interface FlowFieldOptions {
+  count?: number;
+  goldRatio?: number;
+  rng?: () => number;
+}
+
+export interface AmbientField {
+  resize(width: number, height: number): void;
+  setMood(lean: StageLean, atmo?: StageAtmo): void;
+  destroy(): void;
+}
+
+const TAU = Math.PI * 2;
+
+/** The four golden eddies live on the perimeter, leaving a calm central hole. */
+export const GOLDEN_VORTICES: readonly Vortex[] = [
+  { x: 0.13, y: 0.11, radius: 0.29, turn: 1.38, warmth: 1.08, pull: 0.13 },
+  { x: 0.87, y: 0.11, radius: 0.27, turn: -1.24, warmth: 0.98, pull: 0.11 },
+  { x: 0.9, y: 0.8, radius: 0.31, turn: 1.28, warmth: 1.06, pull: 0.13 },
+  { x: 0.08, y: 0.88, radius: 0.27, turn: -1.1, warmth: 0.82, pull: 0.11 },
+];
+
+const VALLEY_VORTICES: readonly Vortex[] = [
+  { x: 0.52, y: 0.44, radius: 0.64, turn: 0.34, warmth: -0.78, pull: 0 },
+  { x: 0.62, y: 0.72, radius: 0.22, turn: -0.62, warmth: 0.36, pull: 0.04 },
+  { x: 0.36, y: 0.68, radius: 0.25, turn: 0.58, warmth: -0.34, pull: 0.04 },
+];
+
+const ALL_VORTICES: readonly Vortex[] = [...GOLDEN_VORTICES, ...VALLEY_VORTICES];
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * How far a normalized point sits outside the calm Dream Scene clearing.
+ * 0 inside the clearing, 1 out near the painted perimeter.
+ */
+export function perimeterFactor(x: number, y: number): number {
+  const dx = (x - 0.5) / 0.36;
+  const dy = (y - 0.45) / 0.38;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  return smoothstep(0.42, 1.16, distance);
+}
+
+/** Curl-like field: tangential eddies around the perimeter, slow valley in the middle. */
+export function sampleFlow(x: number, y: number, time = 0): FlowSample {
+  let vx = 0;
+  let vy = 0;
+  let warmth = -0.34;
+  const perimeter = perimeterFactor(x, y);
+  warmth -= (1 - perimeter) * 0.28;
+
+  for (const vortex of ALL_VORTICES) {
+    const dx = x - vortex.x;
+    const dy = y - vortex.y;
+    const distance = Math.hypot(dx, dy) + 0.0001;
+    const falloff = Math.exp(-(distance * distance) / (vortex.radius * vortex.radius));
+    vx += (-dy / distance) * vortex.turn * falloff - (dx / distance) * vortex.pull * falloff;
+    vy += (dx / distance) * vortex.turn * falloff - (dy / distance) * vortex.pull * falloff;
+    // The broad cool centre must not extinguish the golden perimeter eddies;
+    // its warmth term is strongest inside the clearing.
+    const valleyWeight = vortex.warmth < 0 ? 0.08 + 0.92 * (1 - perimeter) : 1;
+    warmth += vortex.warmth * falloff * valleyWeight;
+  }
+
+  // A faint atmospheric meander keeps the outer currents from looking circular.
+  vx += Math.sin(y * 11 + time * 0.17) * 0.14 * perimeter;
+  vy += Math.cos(x * 8 - time * 0.13) * 0.1 * perimeter;
+
+  const speed = Math.hypot(vx, vy);
+  const limit = 1.4;
+  if (speed > limit) {
+    vx *= limit / speed;
+    vy *= limit / speed;
+  }
+  // The active lane stays calm: only 24% of the outer current moves through it.
+  const calm = 0.24 + 0.76 * perimeter;
+  return { vx: vx * calm, vy: vy * calm, warmth: clamp(warmth, -1, 1) };
+}
+
+function spawnPoint(
+  rng: () => number,
+  gold: boolean,
+): { x: number; y: number } {
+  let best = { x: 0.5, y: 0.5 };
+  let bestScore = gold ? -2 : 2;
+  for (let attempt = 0; attempt < 7; attempt++) {
+    let x: number;
+    let y: number;
+    if (gold) {
+      const vortex = GOLDEN_VORTICES[Math.floor(rng() * GOLDEN_VORTICES.length)]!;
+      const angle = rng() * TAU;
+      // Slightly centre-weighted inside the eddy, so the golden clusters read.
+      const radius = vortex.radius * (0.12 + 0.82 * Math.pow(rng(), 0.82));
+      x = clamp(vortex.x + Math.cos(angle) * radius, 0.03, 0.97);
+      y = clamp(vortex.y + Math.sin(angle) * radius, 0.03, 0.97);
+    } else {
+      x = 0.08 + rng() * 0.84;
+      y = 0.1 + rng() * 0.8;
+    }
+    const warmth = sampleFlow(x, y).warmth;
+    if ((gold && warmth > 0.12) || (!gold && warmth < 0.06)) return { x, y };
+    if ((gold && warmth > bestScore) || (!gold && warmth < bestScore)) {
+      best = { x, y };
+      bestScore = warmth;
+    }
+  }
+  return best;
+}
+
+/** A DOM-free particle population whose golden members outnumber the cool drift. */
+export class FlowFieldModel {
+  readonly particles: FlowParticle[] = [];
+  private readonly rng: () => number;
+  private readonly count: number;
+  private readonly goldCount: number;
+
+  constructor(options: FlowFieldOptions = {}) {
+    this.rng = options.rng ?? Math.random;
+    this.count = Math.max(4, Math.round(options.count ?? 58));
+    this.goldCount = Math.round(this.count * (options.goldRatio ?? 0.74));
+    for (let index = 0; index < this.count; index++) {
+      this.particles.push(this.spawn(index < this.goldCount, true));
+    }
+  }
+
+  get goldenCount(): number {
+    return this.goldCount;
+  }
+
+  /** Advance every stroke along the field. dt is clamped so tab sleeps stay gentle. */
+  step(dt: number, time: number): void {
+    const delta = clamp(dt, 0, 0.05);
+    for (let index = 0; index < this.particles.length; index++) {
+      const particle = this.particles[index]!;
+      const flow = sampleFlow(particle.x, particle.y, time);
+      const speed = (particle.gold ? 0.019 : 0.0085) * (0.32 + 0.68 * perimeterFactor(particle.x, particle.y));
+      particle.x += flow.vx * speed * delta;
+      particle.y += flow.vy * speed * delta;
+      particle.age += delta;
+      particle.warm += (flow.warmth - particle.warm) * Math.min(1, delta * 1.2);
+      if (
+        particle.age >= particle.life ||
+        particle.x < -0.02 ||
+        particle.x > 1.02 ||
+        particle.y < -0.02 ||
+        particle.y > 1.02
+      ) {
+        this.particles[index] = this.spawn(particle.gold, false);
+      }
+    }
+  }
+
+  private spawn(gold: boolean, initial: boolean): FlowParticle {
+    const rng = this.rng;
+    const { x, y } = spawnPoint(rng, gold);
+    const life = gold ? 7.5 + rng() * 10 : 8 + rng() * 9;
+    return {
+      x,
+      y,
+      age: initial ? rng() * life * 0.82 : 0,
+      life,
+      size: gold ? 1 + rng() * 1.85 : 0.65 + rng() * 1.05,
+      tone: rng(),
+      gold,
+      warm: sampleFlow(x, y).warmth,
+    };
+  }
+}
+
+type Rgb = readonly [number, number, number];
+
+const GOLD_DEFAULT: readonly Rgb[] = [
+  [255, 211, 106],
+  [247, 190, 94],
+  [255, 232, 172],
+  [223, 166, 84],
+];
+const COOL_DEFAULT: readonly Rgb[] = [
+  [96, 122, 198],
+  [75, 102, 176],
+  [130, 124, 204],
+  [68, 92, 160],
+];
+const GOLD_HELL: readonly Rgb[] = [
+  [255, 171, 101],
+  [246, 139, 94],
+  [255, 211, 142],
+  [222, 129, 96],
+];
+const COOL_HELL: readonly Rgb[] = [
+  [124, 96, 178],
+  [98, 82, 154],
+  [152, 112, 190],
+];
+
+interface Mood {
+  lean: StageLean;
+  atmo: StageAtmo;
+  gold: readonly Rgb[];
+  cool: readonly Rgb[];
+  goldShare: number;
+  glow: number;
+}
+
+interface PointerState {
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  strength: number;
+  targetStrength: number;
+}
+
+function rgba(color: Rgb, alpha: number): string {
+  return `rgba(${color[0]},${color[1]},${color[2]},${alpha.toFixed(3)})`;
+}
+
+function draw(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  model: FlowFieldModel,
+  pointer: PointerState,
+  mood: Mood,
+  time: number,
+): void {
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  for (const particle of model.particles) {
+    if (particle.gold && particle.tone > mood.goldShare) continue;
+    const flow = sampleFlow(particle.x, particle.y, time);
+    const speed = Math.hypot(flow.vx, flow.vy) || 1;
+    const tx = flow.vx / speed;
+    const ty = flow.vy / speed;
+    const x = particle.x * width;
+    const y = particle.y * height;
+
+    let near = 0;
+    if (pointer.strength > 0.01) {
+      const dx = (particle.x - pointer.x) * width;
+      const dy = (particle.y - pointer.y) * height;
+      near = Math.exp(-(dx * dx + dy * dy) / (2 * 105 * 105)) * pointer.strength;
+    }
+
+    const length = (particle.gold ? 5.2 : 3.2) + particle.size * 4.8 + near * 4.5;
+    const baseAlpha = particle.gold ? 0.15 + particle.size * 0.07 : 0.078 + particle.size * 0.04;
+    const breath = 0.78 + 0.22 * Math.sin(particle.age * 0.72 + particle.tone * 6.283);
+    let alpha = baseAlpha * breath * mood.glow;
+    alpha *= 0.78 + 0.28 * Math.max(0, particle.warm + 0.1);
+    alpha *= 1 + near * 0.95;
+    alpha = Math.min(0.66, alpha);
+
+    const palette = particle.gold ? mood.gold : mood.cool;
+    const color = palette[Math.floor(particle.tone * palette.length) % palette.length]!;
+    const bend = (particle.tone - 0.5) * length * 1.15;
+    const x1 = x - tx * length * 0.58;
+    const y1 = y - ty * length * 0.58;
+    const x2 = x + tx * length * 0.42;
+    const y2 = y + ty * length * 0.42;
+    const cx = (x1 + x2) / 2 - ty * bend;
+    const cy = (y1 + y2) / 2 + tx * bend;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.strokeStyle = rgba(color, alpha);
+    ctx.lineWidth = particle.size * (particle.gold ? 1.05 : 0.78) * (1 + near * 0.35);
+    ctx.stroke();
+
+    // A few strokes resolve into a dithered speck at their leading tip.
+    if (particle.tone > 0.84) {
+      ctx.beginPath();
+      ctx.arc(x2, y2, particle.size * 0.54 * (1 + near * 0.4), 0, TAU);
+      ctx.fillStyle = rgba(color, Math.min(0.72, alpha * 1.22));
+      ctx.fill();
+    }
+    // Broken-off impasto dashes trail some gold strokes.
+    if (particle.gold && particle.tone < 0.3) {
+      ctx.beginPath();
+      ctx.arc(x1 - tx * 5.5, y1 - ty * 5.5, particle.size * 0.36, 0, TAU);
+      ctx.fillStyle = rgba(color, alpha * 0.72);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const NOOP_AMBIENT: AmbientField = {
+  resize() {},
+  setMood() {},
+  destroy() {},
+};
+
+/** Ambient-only PRNG: visuals stay repeatable and never consume game/test entropy. */
+function ambientRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Canvas ambient field. Returns a no-op controller when Canvas 2D is absent
+ * (for example in the happy-dom unit tests) or when motion is reduced.
+ */
+export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): AmbientField {
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = canvas.getContext("2d");
+  } catch {
+    ctx = null;
+  }
+  if (!ctx) return NOOP_AMBIENT;
+  const drawing = ctx;
+  const reduceMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const model = new FlowFieldModel({ count: 66, goldRatio: 0.74, rng: ambientRandom(0x51a7e11) });
+  const pointer: PointerState = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5, strength: 0, targetStrength: 0 };
+  const mood: Mood = {
+    lean: "neutral",
+    atmo: "none",
+    gold: GOLD_DEFAULT,
+    cool: COOL_DEFAULT,
+    goldShare: 1,
+    glow: 1,
+  };
+  let width = 0;
+  let height = 0;
+  let raf = 0;
+  let last = 0;
+  let time = 0;
+  let destroyed = false;
+
+  const applyMood = (): void => {
+    mood.gold = mood.atmo === "hell" ? GOLD_HELL : GOLD_DEFAULT;
+    mood.cool = mood.atmo === "hell" ? COOL_HELL : COOL_DEFAULT;
+    mood.goldShare = mood.lean === "dark" ? 0.74 : mood.lean === "bright" ? 1 : 0.9;
+    mood.glow = mood.lean === "bright" ? 1.12 : mood.lean === "dark" ? 0.86 : 1;
+    if (mood.atmo === "hell") mood.glow *= 0.92;
+    if (mood.atmo === "heaven") mood.glow *= 1.08;
+  };
+  applyMood();
+
+  const paint = (): void => {
+    if (width < 1 || height < 1) return;
+    draw(drawing, width, height, model, pointer, mood, time);
+  };
+
+  const frame = (now: number): void => {
+    if (destroyed) return;
+    if (!document.hidden) {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      time += dt;
+      model.step(dt, time);
+      const ease = Math.min(1, dt * 6);
+      pointer.strength += (pointer.targetStrength - pointer.strength) * ease;
+      pointer.x += (pointer.targetX - pointer.x) * Math.min(1, dt * 8);
+      pointer.y += (pointer.targetY - pointer.y) * Math.min(1, dt * 8);
+      paint();
+    }
+    raf = requestAnimationFrame(frame);
+  };
+
+  const onPointerMove = (event: PointerEvent): void => {
+    if (reduceMotion) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointer.targetX = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+    pointer.targetY = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+    if (pointer.strength < 0.02) {
+      pointer.x = pointer.targetX;
+      pointer.y = pointer.targetY;
+    }
+    const target = event.target;
+    const overReadyCard =
+      target instanceof Element && target.closest('.card[data-lift="true"]') !== null;
+    pointer.targetStrength = overReadyCard ? 0.95 : 0.42;
+    stage.style.setProperty("--pointer-x", `${(pointer.targetX * 100).toFixed(1)}%`);
+    stage.style.setProperty("--pointer-y", `${(pointer.targetY * 100).toFixed(1)}%`);
+    stage.classList.add("is-pointing");
+  };
+
+  const onPointerLeave = (): void => {
+    pointer.targetStrength = 0;
+    stage.classList.remove("is-pointing");
+  };
+
+  const onVisibility = (): void => {
+    if (!document.hidden) last = performance.now();
+  };
+
+  stage.addEventListener("pointermove", onPointerMove, { passive: true });
+  stage.addEventListener("pointerleave", onPointerLeave, { passive: true });
+  document.addEventListener("visibilitychange", onVisibility);
+
+  const ambient: AmbientField = {
+    resize(nextWidth: number, nextHeight: number): void {
+      if (destroyed || nextWidth < 1 || nextHeight < 1) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      width = nextWidth;
+      height = nextHeight;
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      drawing.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (reduceMotion) {
+        time = 8;
+        // Seed a sparse static composition, then stop: no ambient motion.
+        paint();
+        return;
+      }
+      paint();
+      if (!raf && !destroyed) {
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+    },
+    setMood(lean: StageLean, atmo: StageAtmo = "none"): void {
+      mood.lean = lean;
+      mood.atmo = atmo;
+      applyMood();
+    },
+    destroy(): void {
+      if (destroyed) return;
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      stage.removeEventListener("pointermove", onPointerMove);
+      stage.removeEventListener("pointerleave", onPointerLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
+      stage.classList.remove("is-pointing");
+      stage.style.removeProperty("--pointer-x");
+      stage.style.removeProperty("--pointer-y");
+    },
+  };
+  return ambient;
+}

@@ -3,6 +3,7 @@ import type { DreamSnapshot, MemoryRanks } from "../game/types";
 import { DreamAudio } from "./audio";
 import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
+import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
 import { byId, hideVeil } from "./dom";
 import { SetupScreen } from "./setup";
@@ -18,6 +19,9 @@ export class App {
 
   constructor() {
     this.fast = new URLSearchParams(window.location.search).has("fast");
+    const backdrop = stageBackgroundUrls().neutral;
+    const pagePaint = document.getElementById("page-paint");
+    if (backdrop && pagePaint) pagePaint.style.backgroundImage = `url("${backdrop}")`;
     this.audio = new DreamAudio(this.fast);
     this.board = new Board({
       onCardClick: (cardId) => this.handleCardClick(cardId),
@@ -66,6 +70,7 @@ export class App {
   private showSetup(): void {
     this.dream = null;
     this.busy = false;
+    this.board.stopAmbient();
     this.board.busy = false;
     this.audio.resetMood();
     byId("app").hidden = false;
