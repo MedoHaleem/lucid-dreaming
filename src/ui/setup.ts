@@ -3,6 +3,7 @@ import type { MemoryRanks } from "../game/types";
 import { cardArtUrl } from "./card-art";
 import { escapeHtml } from "./dom";
 import { cardSigilMarkup } from "./ornaments";
+import { weightTierFor } from "./spec/layers/rituals.layer";
 
 const HELP_HTML = `<details class="box"><summary>How to play</summary><ul>
 <li>Each round a location fills with visions. Use up to 3 abilities, then end your turn.</li>
@@ -75,14 +76,16 @@ export class SetupScreen {
             ? `<img class="rk-art" src="${escapeHtml(art)}" alt="" draggable="false">`
             : "";
           const rank = this.selected.get(index);
+          const tier = weightTierFor(rank);
+          const tierAttr = tier ? ` data-weight-tier="${tier}"` : "";
           const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
           const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
           return (
-            `<button type="button" class="rk ${this.side}" data-rank-index="${index}" aria-label="${escapeHtml(memory)}. ${state}.">` +
+            `<button type="button" class="rk ${this.side}" data-rank-index="${index}"${tierAttr} aria-label="${escapeHtml(memory)}. ${state}.">` +
             artMarkup +
             '<span class="rk-shade" aria-hidden="true"></span>' +
             `<span class="rk-sigil" aria-hidden="true">${motif}</span>` +
-            `<span class="v">${rank ?? "·"}</span>` +
+            `<span class="v"${tierAttr}>${rank ?? "·"}</span>` +
             `<span class="rk-body"><span class="rk-nm">${escapeHtml(memory)}</span><span class="rk-state">${state}</span></span>` +
             "</button>"
           );

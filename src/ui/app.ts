@@ -8,10 +8,17 @@ import * as dialogs from "./dialogs";
 import { byId, hideVeil } from "./dom";
 import { SetupScreen } from "./setup";
 import { mountSpecLayers } from "./spec/registry";
+import {
+  clearWakingCeremony,
+  playWakingCeremony,
+  wakingPoseFor,
+} from "./spec/waking-ceremony";
 
 export class App {
   private dream: Dream | null = null;
   private busy = false;
+  /** Bumped whenever an ending starts or the app leaves it; stale wakes bail. */
+  private endingRun = 0;
   private readonly audio: DreamAudio;
   private readonly board: Board;
   private readonly host: BrowserHost;
@@ -36,7 +43,9 @@ export class App {
     this.host = new BrowserHost({
       board: this.board,
       getDream: () => this.dream,
-      onFinished: (snapshot) => this.showEnd(snapshot),
+      onFinished: (snapshot) => {
+        void this.showEnd(snapshot);
+      },
       audio: this.audio,
       fast: this.fast,
     });
@@ -76,6 +85,8 @@ export class App {
   }
 
   private showSetup(): void {
+    this.endingRun += 1;
+    clearWakingCeremony();
     this.dream = null;
     this.busy = false;
     this.board.stopAmbient();
@@ -89,6 +100,8 @@ export class App {
   }
 
   private startDream(ranks: MemoryRanks): void {
+    this.endingRun += 1;
+    clearWakingCeremony();
     this.busy = false;
     this.board.busy = false;
     const dream = new Dream({ ranks, host: this.host });
@@ -179,22 +192,42 @@ export class App {
     if (!this.dream) return;
     const snapshot = this.dream.snapshot;
     dialogs.showJournal(snapshot, () => {
-      if (snapshot.outcome) this.showEnd(this.dream?.snapshot ?? snapshot);
-      else hideVeil();
+      if (snapshot.outcome) {
+        // Returning from the journal reopens the ending sheet; the wake
+        // ceremony (and its chime) only plays once per finished dream.
+        void this.showEnd(this.dream?.snapshot ?? snapshot, { ceremony: false });
+      } else hideVeil();
     });
   }
 
-  private showEnd(snapshot: DreamSnapshot): void {
-    this.audio.playWaking(snapshot.score);
-    dialogs.showEnd(snapshot, {
-      onDreamAgain: () => {
-        this.audio.playSfx("ui_click");
-        this.showSetup();
+  private async showEnd(
+    snapshot: DreamSnapshot,
+    options: { ceremony?: boolean } = {},
+  ): Promise<void> {
+    const run = ++this.endingRun;
+    const withCeremony = options.ceremony !== false;
+    if (withCeremony) {
+      this.audio.playWaking(snapshot.score);
+      try {
+        await playWakingCeremony(snapshot, { audio: this.audio, fast: this.fast });
+      } catch {
+        // The waking ritual is presentation only: always open the ending.
+      }
+      if (run !== this.endingRun) return;
+    }
+    dialogs.showEnd(
+      snapshot,
+      {
+        onDreamAgain: () => {
+          this.audio.playSfx("ui_click");
+          this.showSetup();
+        },
+        onJournal: () => {
+          this.audio.playSfx("ui_click");
+          this.openJournal();
+        },
       },
-      onJournal: () => {
-        this.audio.playSfx("ui_click");
-        this.openJournal();
-      },
-    });
+      { wakingPose: wakingPoseFor(snapshot) },
+    );
   }
 }

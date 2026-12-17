@@ -1,6 +1,7 @@
 import type { ChoiceOption, DreamSnapshot } from "../game/types";
 import { cardBackElement, staticFaceElement } from "./card-face";
 import { byId, escapeHtml, hideVeil, prepareDialog, showVeil } from "./dom";
+import type { WakingPose } from "./spec/waking-ceremony";
 
 export interface OptionDialogSettings {
   cancelable: boolean;
@@ -11,6 +12,11 @@ export interface OptionDialogSettings {
 export interface EndDialogCallbacks {
   onDreamAgain(): void;
   onJournal(): void;
+}
+
+/** Optional presentation context for the ending sheet (T7 waking pose). */
+export interface EndDialogOptions {
+  wakingPose?: WakingPose;
 }
 
 export function chooseOption(
@@ -265,8 +271,14 @@ export function showJournal(snapshot: DreamSnapshot, onClose: () => void): void 
   close?.focus();
 }
 
-export function showEnd(snapshot: DreamSnapshot, callbacks: EndDialogCallbacks): void {
+export function showEnd(
+  snapshot: DreamSnapshot,
+  callbacks: EndDialogCallbacks,
+  options: EndDialogOptions = {},
+): void {
   const dialog = prepareDialog();
+  if (options.wakingPose) dialog.dataset.wakingPose = options.wakingPose;
+  else delete dialog.dataset.wakingPose;
   const score = snapshot.score;
   const memory = snapshot.zones.memory
     .map((cardId) => snapshot.cards[cardId])
