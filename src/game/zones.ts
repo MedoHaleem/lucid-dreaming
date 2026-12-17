@@ -1,0 +1,412 @@
+import type {
+  AllySlot,
+  Alignment,
+  Card,
+  CardSnapshot,
+  RandomSource,
+  ZoneView,
+} from "./types";
+
+export type ZoneName =
+  | "visions"
+  | "scene"
+  | "memory"
+  | "banished"
+  | "lockedRoom"
+  | "locations"
+  | "allies"
+  | "activeLocation"
+  | "held";
+
+export interface ZoneInitial {
+  visionIds: string[];
+  lockedRoomIds: string[];
+  locationIds: string[];
+}
+
+export interface ReturnToVisionsOptions {
+  shuffle: boolean;
+  fresh: boolean;
+}
+
+/**
+ * The dream's card zones and every legal move between them.
+ *
+ * Zone membership, face-up state, reset-from-original behavior, final-scene
+ * detection and bright/dark classification all belong here. Rule modules
+ * describe intent; none of them edits a zone array directly.
+ */
+export class DreamZones {
+  private readonly byId: Map<string, Card>;
+  private visionIds: string[];
+  private locationIds: string[];
+  private sceneIds: string[] = [];
+  private memoryIds: string[] = [];
+  private banishedIds: string[] = [];
+  private roomIds: string[];
+  private alliedSlots: AllySlot[] = [];
+  private activePlaceId: string | null = null;
+  private heldPlaceId: string | null = null;
+  private _finalScene = false;
+
+  constructor(
+    cards: readonly Card[],
+    initial: ZoneInitial,
+    private readonly rng: RandomSource,
+  ) {
+    this.byId = new Map(cards.map((card) => [card.id, card]));
+    this.visionIds = [...initial.visionIds];
+    this.roomIds = [...initial.lockedRoomIds];
+    this.locationIds = [...initial.locationIds];
+  }
+
+  card(cardId: string): Card {
+    const card = this.byId.get(cardId);
+    if (!card) throw new Error(`Unknown card: ${cardId}`);
+    return card;
+  }
+
+  hasCard(cardId: string): boolean {
+    return this.byId.has(cardId);
+  }
+
+  allCards(): readonly Card[] {
+    return [...this.byId.values()];
+  }
+
+  get finalScene(): boolean {
+    return this._finalScene;
+  }
+
+  get activeLocationId(): string | null {
+    return this.activePlaceId;
+  }
+
+  get heldId(): string | null {
+    return this.heldPlaceId;
+  }
+
+  get visionIdsInOrder(): readonly string[] {
+    return [...this.visionIds];
+  }
+
+  get locationIdsInOrder(): readonly string[] {
+    return [...this.locationIds];
+  }
+
+  get sceneIdsInOrder(): readonly string[] {
+    return [...this.sceneIds];
+  }
+
+  get memoryIdsInOrder(): readonly string[] {
+    return [...this.memoryIds];
+  }
+
+  get banishedIdsInOrder(): readonly string[] {
+    return [...this.banishedIds];
+  }
+
+  get lockedRoomIdsInOrder(): readonly string[] {
+    return [...this.roomIds];
+  }
+
+  get allySlots(): readonly AllySlot[] {
+    return this.alliedSlots.map((slot) => ({ ...slot }));
+  }
+
+  visionCount(): number {
+    return this.visionIds.length;
+  }
+
+  locationCount(): number {
+    return this.locationIds.length;
+  }
+
+  hasVision(cardId: string): boolean {
+    return this.visionIds.includes(cardId);
+  }
+
+  hasInScene(cardId: string): boolean {
+    return this.sceneIds.includes(cardId);
+  }
+
+  hasInMemory(cardId: string): boolean {
+    return this.memoryIds.includes(cardId);
+  }
+
+  hasInBanished(cardId: string): boolean {
+    return this.banishedIds.includes(cardId);
+  }
+
+  activeLocation(): Card | null {
+    return this.activePlaceId ? this.card(this.activePlaceId) : null;
+  }
+
+  activeLocationCard(): Card {
+    if (!this.activePlaceId) throw new Error("There is no active location");
+    return this.card(this.activePlaceId);
+  }
+
+  allySlot(cardId: string): AllySlot | null {
+    return this.alliedSlots.find((slot) => slot.cardId === cardId) ?? null;
+  }
+
+  sceneCards(): Card[] {
+    return this.sceneIds.map((id) => this.card(id));
+  }
+
+  memoryCards(): Card[] {
+    return this.memoryIds.map((id) => this.card(id));
+  }
+
+  banishedCards(): Card[] {
+    return this.banishedIds.map((id) => this.card(id));
+  }
+
+  lockedRoomCards(): Card[] {
+    return this.roomIds.map((id) => this.card(id));
+  }
+
+  /** Canonical bright/dark reading of a card, including a location's dynamic tone. */
+  alignmentOf(cardId: string): Alignment {
+    const card = this.card(cardId);
+    if (card.kind === "fear") return "fear";
+    if (card.kind === "loc") return card.tone === "b" ? "bright" : card.tone === "d" ? "dark" : "uncertain";
+    return card.kind === "ally" || card.kind === "bmem" ? "bright" : "dark";
+  }
+
+  zoneOf(cardId: string): ZoneName | "unplaced" {
+    if (this.visionIds.includes(cardId)) return "visions";
+    if (this.sceneIds.includes(cardId)) return "scene";
+    if (this.memoryIds.includes(cardId)) return "memory";
+    if (this.banishedIds.includes(cardId)) return "banished";
+    if (this.roomIds.includes(cardId)) return "lockedRoom";
+    if (this.locationIds.includes(cardId)) return "locations";
+    if (this.alliedSlots.some((slot) => slot.cardId === cardId)) return "allies";
+    if (this.activePlaceId === cardId) return "activeLocation";
+    if (this.heldPlaceId === cardId) return "held";
+    return "unplaced";
+  }
+
+  private detach(cardId: string): void {
+    removeOne(this.visionIds, cardId);
+    removeOne(this.locationIds, cardId);
+    removeOne(this.sceneIds, cardId);
+    removeOne(this.memoryIds, cardId);
+    removeOne(this.banishedIds, cardId);
+    removeOne(this.roomIds, cardId);
+    const allyIndex = this.alliedSlots.findIndex((slot) => slot.cardId === cardId);
+    if (allyIndex >= 0) this.alliedSlots.splice(allyIndex, 1);
+    if (this.activePlaceId === cardId) this.activePlaceId = null;
+    if (this.heldPlaceId === cardId) this.heldPlaceId = null;
+  }
+
+  private resetCard(cardId: string): void {
+    const card = this.card(cardId);
+    const original: CardSnapshot = card.orig;
+    card.kind = original.kind;
+    card.v = original.v;
+    card.text = original.text;
+  }
+
+  /** Remove the top vision, or a named vision, and mark when the draw pile empties. */
+  takeFromVisions(cardId?: string): string {
+    let taken: string;
+    if (cardId === undefined) {
+      const first = this.visionIds.shift();
+      if (first === undefined) throw new Error("No vision left in the draw pile");
+      taken = first;
+    } else {
+      const index = this.visionIds.indexOf(cardId);
+      if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
+      [taken] = this.visionIds.splice(index, 1) as [string];
+    }
+    if (this.visionIds.length === 0) this._finalScene = true;
+    return taken;
+  }
+
+  returnToVisions(cardId: string, options: ReturnToVisionsOptions): void {
+    this.detach(cardId);
+    if (options.fresh) this.resetCard(cardId);
+    if (options.shuffle) {
+      const index = this.rng.int(this.visionIds.length + 1);
+      this.visionIds.splice(index, 0, cardId);
+    } else {
+      this.visionIds.push(cardId);
+    }
+  }
+
+  shuffleVisions(): void {
+    this.rng.shuffle(this.visionIds);
+  }
+
+  /** Dad's power: replace the top N visions with a permutation of exactly those cards. */
+  reorderTopVisions(orderedIds: readonly string[]): void {
+    const top = this.visionIds.slice(0, orderedIds.length);
+    if (top.length !== orderedIds.length || !sameMembers(top, orderedIds)) {
+      throw new Error("The new order must be a permutation of the current top visions");
+    }
+    this.visionIds.splice(0, orderedIds.length, ...orderedIds);
+  }
+
+  moveVisionToTop(cardId: string): void {
+    const index = this.visionIds.indexOf(cardId);
+    if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
+    this.visionIds.splice(index, 1);
+    this.visionIds.unshift(cardId);
+  }
+
+  moveVisionToBottom(cardId: string): void {
+    const index = this.visionIds.indexOf(cardId);
+    if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
+    this.visionIds.splice(index, 1);
+    this.visionIds.push(cardId);
+  }
+
+  /** Soul Mate: put the chosen upcoming place first and the other farthest away. */
+  promoteLocation(chosenId: string, otherId: string): void {
+    if (chosenId === otherId) throw new Error("Soul Mate needs two different locations");
+    if (!this.locationIds.includes(chosenId) || !this.locationIds.includes(otherId)) {
+      throw new Error("Both locations must still be upcoming");
+    }
+    this.locationIds = this.locationIds.filter((id) => id !== chosenId && id !== otherId);
+    this.locationIds.unshift(chosenId);
+    this.locationIds.push(otherId);
+  }
+
+  /** The Dentist: bring the last N visions (the farthest ones) to the top. */
+  moveLastVisionsToFront(count: number): void {
+    if (count <= 0 || this.visionIds.length <= count) return;
+    const tail = this.visionIds.splice(-count);
+    this.visionIds.unshift(...tail);
+  }
+
+  takeNextLocation(): string {
+    const id = this.locationIds.shift();
+    if (id === undefined) throw new Error("No location left to draw");
+    return id;
+  }
+
+  /** Deal the next location from the draw pile and make it active. */
+  drawNextLocation(): string {
+    const id = this.takeNextLocation();
+    this.card(id).rounds = 0;
+    this.activePlaceId = id;
+    return id;
+  }
+
+  addToScene(cardId: string): void {
+    this.detach(cardId);
+    this.sceneIds.push(cardId);
+  }
+
+  moveToMemory(cardId: string): void {
+    this.detach(cardId);
+    this.memoryIds.push(cardId);
+  }
+
+  moveToBanished(cardId: string): void {
+    this.detach(cardId);
+    this.banishedIds.push(cardId);
+  }
+
+  lockInRoom(cardId: string, faceUp: boolean): void {
+    this.detach(cardId);
+    this.card(cardId).seen = faceUp;
+    this.roomIds.push(cardId);
+  }
+
+  drainLockedRoom(): string[] {
+    const ids = this.roomIds.splice(0);
+    for (const id of ids) this.card(id).seen = false;
+    return ids;
+  }
+
+  holdForNextRound(cardId: string): void {
+    if (!this.sceneIds.includes(cardId)) throw new Error(`Only a scene card can be held: ${cardId}`);
+    this.detach(cardId);
+    this.heldPlaceId = cardId;
+  }
+
+  /** Start a fresh scene with only the card held by the Favorite Toy store. */
+  beginSceneFromHeld(): void {
+    this.sceneIds = this.heldPlaceId ? [this.heldPlaceId] : [];
+    this.heldPlaceId = null;
+  }
+
+  recruitAllyFromScene(cardId: string, replaceCardId: string | null): void {
+    if (replaceCardId) {
+      const index = this.alliedSlots.findIndex((slot) => slot.cardId === replaceCardId);
+      if (index < 0) throw new Error(`Ally is not recruited: ${replaceCardId}`);
+      this.alliedSlots.splice(index, 1);
+      this.resetCard(replaceCardId);
+      this.card(replaceCardId).seen = true;
+      this.roomIds.push(replaceCardId);
+    }
+    if (!this.sceneIds.includes(cardId)) throw new Error(`Only a scene ally can be recruited: ${cardId}`);
+    this.detach(cardId);
+    this.alliedSlots.push({ cardId, rest: 0 });
+  }
+
+  setAllyRest(cardId: string, rest: number): void {
+    const slot = this.allySlot(cardId);
+    if (!slot) throw new Error(`Ally is not recruited: ${cardId}`);
+    slot.rest = rest;
+  }
+
+  tickAllyRests(): void {
+    for (const slot of this.alliedSlots) {
+      if (slot.rest > 0) slot.rest -= 1;
+    }
+  }
+
+  moveActiveLocationTo(destination: "memory" | "banished"): string {
+    const id = this.activePlaceId;
+    if (!id) throw new Error("There is no active location to remove");
+    this.activePlaceId = null;
+    if (destination === "memory") this.memoryIds.push(id);
+    else this.banishedIds.push(id);
+    return id;
+  }
+
+  /** Reads the active location's current tone as a plain string for rule modules. */
+  activeLocationTone(): "b" | "d" | "?" | null {
+    const card = this.activeLocation();
+    return card?.tone ?? null;
+  }
+
+  snapshot(): ZoneView {
+    return {
+      visions: [...this.visionIds],
+      scene: [...this.sceneIds],
+      memory: [...this.memoryIds],
+      banished: [...this.banishedIds],
+      lockedRoom: [...this.roomIds],
+      locations: [...this.locationIds],
+      allies: this.alliedSlots.map((slot) => ({ ...slot })),
+      activeLocation: this.activePlaceId,
+      held: this.heldPlaceId,
+      finalScene: this._finalScene,
+    };
+  }
+}
+
+function removeOne(items: string[], value: string): boolean {
+  const index = items.indexOf(value);
+  if (index < 0) return false;
+  items.splice(index, 1);
+  return true;
+}
+
+function sameMembers(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const counts = new Map<string, number>();
+  for (const id of a) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const id of b) {
+    const count = counts.get(id) ?? 0;
+    if (count === 0) return false;
+    if (count === 1) counts.delete(id);
+    else counts.set(id, count - 1);
+  }
+  return counts.size === 0;
+}
