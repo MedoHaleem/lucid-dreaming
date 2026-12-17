@@ -1168,7 +1168,9 @@ export async function playBoardCue(
                     filter: "brightness(1) saturate(1)",
                   },
                 ],
-                { duration: dealMs, easing: "cubic-bezier(0.2, 1.12, 0.35, 1)", fill: "both" },
+                // `backwards` avoids pinning the final keyframe, so `.in` returns
+                // to CSS (materiality tilt / the base card transform) after the deal.
+                { duration: dealMs, easing: "cubic-bezier(0.2, 1.12, 0.35, 1)", fill: "backwards" },
               );
             } catch {
               animation = null;
