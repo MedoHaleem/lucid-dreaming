@@ -90,7 +90,7 @@ The UI no longer decides legality. `snapshot.actors` carries `playable` and `why
 - `scoring.test.ts` — card values, contests, ties and uncertain places.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
 
-`npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run.
+`npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run; the smoke test seeds `Math.random` and accepts `E2E_SEED` for reproducible runs.
 
 ## Deliberate prototype details preserved
 
