@@ -285,6 +285,16 @@ export class DreamZones {
     for (const id of orderedIds) this.markKnown(id);
   }
 
+  /**
+   * Public reveal (Lucid Sight, Dad's fan): every shown card that is still in
+   * the visions becomes known, even if the player goes on to cancel the fan.
+   */
+  markVisionsKnown(cardIds: readonly string[]): void {
+    for (const id of cardIds) {
+      if (this.visionIds.includes(id)) this.markKnown(id);
+    }
+  }
+
   moveVisionToTop(cardId: string): void {
     const index = this.visionIds.indexOf(cardId);
     if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);

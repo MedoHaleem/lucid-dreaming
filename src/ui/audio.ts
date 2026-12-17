@@ -1,3 +1,4 @@
+import { computeEndTurnPreview } from "../game/preview";
 import type { DreamCue, DreamSnapshot, ScoreView } from "../game/types";
 import {
   AWAKEN_SWEEP,
@@ -129,7 +130,14 @@ export function sfxForCue(cue: DreamCue): { key: SfxKey; gain?: number } | null 
     case "memoryFade":
       return { key: "enemy_dark_singe" };
     case "toneShift":
-      return { key: "location_uncertain" };
+      return {
+        key:
+          cue.meta.tone === "b"
+            ? "location_bright"
+            : cue.meta.tone === "d"
+              ? "location_dark"
+              : "location_uncertain",
+      };
     case "workDrain":
       return { key: "enemy_partner" };
     case "bffEchoTether":
@@ -303,8 +311,8 @@ export class DreamAudio {
    * before the AudioContext/filter exists.
    */
   awakenSweep(): void {
-    if (this.silent || this.muted) return;
     this.subconsciousMode = "lucid";
+    if (this.silent || this.muted) return;
     const ctx = this.ctx;
     const filter = this.filter;
     if (!ctx || !filter) return;
@@ -338,6 +346,14 @@ export class DreamAudio {
     this.locationSubmerged = false;
     this.locationContext = undefined;
     this.setSubconsciousMode("lucid");
+  }
+
+  /**
+   * Re-evaluate the desired filter state from the remembered dark-turn and
+   * location flags. Also updates the remembered mode while muted/silent.
+   */
+  resyncSubconscious(): void {
+    this.applyDesiredSubconsciousMode();
   }
 
   /**
@@ -389,10 +405,17 @@ export class DreamAudio {
     });
   }
 
-  playCue(cue: DreamCue): void {
+  playCue(cue: DreamCue, snapshot?: DreamSnapshot): void {
     // Mood triggers (spec §4.1): the low-pass dives during the dark resolution
     // and reopens on unlockRoom / abilityRefresh.
-    if (cue.kind === "turnEnd") this.setDarkTurn(true);
+    if (cue.kind === "turnEnd") {
+      let darkResolve = true;
+      if (snapshot) {
+        const preview = computeEndTurnPreview(snapshot);
+        darkResolve = !preview.heavenActive && preview.executionOrder.length > 0;
+      }
+      this.setDarkTurn(darkResolve);
+    }
     if (cue.kind === "unlockRoom" || cue.kind === "abilityRefresh") this.awakenSweep();
     const mapped = sfxForCue(cue);
     if (mapped) this.playSfx(mapped.key, mapped.gain ?? 1);

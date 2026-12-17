@@ -174,7 +174,10 @@ export class App {
     }
     if (zones.lockedRoom.includes(cardId)) {
       this.audio.playSfx("ui_click");
-      dialogs.showPile(snapshot, "lockedRoom");
+      this.audio.setSubconsciousMode("submerged");
+      dialogs.showPile(snapshot, "lockedRoom", {
+        onClose: () => this.audio.resyncSubconscious(),
+      });
       return;
     }
 

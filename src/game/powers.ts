@@ -59,6 +59,8 @@ const DAD: PowerRule = {
   },
   async resolve(ctx) {
     const top = ctx.zones.visionIdsInOrder.slice(0, 5);
+    // Dad fans all five identities out: they are known even if the order is cancelled.
+    ctx.zones.markVisionsKnown(top);
     const ordered = await ctx.orderCards(
       "Your Dad: tap the cards in the order you want them. The first you tap comes first.",
       top,

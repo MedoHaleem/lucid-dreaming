@@ -208,7 +208,11 @@ export function showSummary(lines: readonly string[]): Promise<void> {
   });
 }
 
-export function showPile(snapshot: DreamSnapshot, zone: "banished" | "lockedRoom"): void {
+export function showPile(
+  snapshot: DreamSnapshot,
+  zone: "banished" | "lockedRoom",
+  callbacks?: { onClose?: () => void },
+): void {
   const dialog = prepareDialog();
   dialog.style.maxWidth = "980px";
   const title = zone === "banished" ? "Banished cards" : "The locked room";
@@ -232,7 +236,10 @@ export function showPile(snapshot: DreamSnapshot, zone: "banished" | "lockedRoom
   }
 
   const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
-  close?.addEventListener("click", hideVeil);
+  close?.addEventListener("click", () => {
+    hideVeil();
+    callbacks?.onClose?.();
+  });
   showVeil();
   close?.focus();
 }

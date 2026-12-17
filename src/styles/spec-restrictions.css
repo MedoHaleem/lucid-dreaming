@@ -306,7 +306,7 @@
   transform: translateX(-50%);
   border: 1px solid rgba(255, 248, 224, 0.85);
   border-radius: 999px;
-  background: linear-gradient(180deg, #ffe7b0, #ffd36a);
+  background: linear-gradient(180deg, #ffe7b0, var(--gold));
   color: #2c1a07;
   font-family: var(--sans);
   font-size: max(8px, 0.58em);

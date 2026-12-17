@@ -4,6 +4,7 @@ import {
   ensureInVisions,
   order,
   pickBoard,
+  pickFan,
   presentedCues,
   promoteLocation,
 } from "../test/helpers";
@@ -277,6 +278,147 @@ describe("Lucid Bookmarks (vision knowledge)", () => {
       align: "dark",
       label: card.name,
     });
+  });
+
+  it("Lucid Sight marks both shown cards known; taking one removes only its bookmark", async () => {
+    let offered: string[] = [];
+    const harness = createHarness({
+      responder: (request) => {
+        if (request.kind !== "pickFromFan") throw new Error("Expected the Lucid Sight fan");
+        offered = [...request.cardIds];
+        return pickFan(request.cardIds[1] ?? null);
+      },
+    });
+    const { dream } = harness;
+    const top = dream.zones.visionIdsInOrder.slice(0, 2);
+    expect(top).toHaveLength(2);
+    expect(dream.snapshot.visionKnowledge.known).toEqual({});
+    dream.state.abilities.challenge.upgraded = true;
+
+    await dream.play(abilityActorId("challenge"));
+
+    expect(offered).toEqual(top);
+    expect(dream.zones.visionIdsInOrder[0]).toBe(top[0]);
+    expect(dream.snapshot.visionKnowledge.known[top[0]]).toEqual({
+      align: dream.zones.alignmentOf(top[0]!) === "bright" ? "bright" : "dark",
+      label: dream.zones.card(top[0]!).name,
+    });
+    // The chosen card goes to the scene, so its bookmark is gone.
+    expect(dream.zones.hasInScene(top[1]!)).toBe(true);
+    expect(dream.snapshot.visionKnowledge.known[top[1]!]).toBeUndefined();
+  });
+
+  it("Lucid Sight marks both cards known even when the fan is cancelled", async () => {
+    const harness = createHarness({
+      responder: (request) => {
+        if (request.kind !== "pickFromFan") throw new Error("Expected the Lucid Sight fan");
+        return pickFan(null);
+      },
+    });
+    const { dream } = harness;
+    const top = dream.zones.visionIdsInOrder.slice(0, 2);
+    expect(dream.snapshot.visionKnowledge.known).toEqual({});
+    dream.state.abilities.challenge.upgraded = true;
+
+    await dream.play(abilityActorId("challenge"));
+
+    expect(dream.zones.visionIdsInOrder.slice(0, 2)).toEqual(top);
+    for (const id of top) {
+      expect(dream.snapshot.visionKnowledge.known[id]).toEqual({
+        align: dream.zones.alignmentOf(id) === "bright" ? "bright" : "dark",
+        label: dream.zones.card(id).name,
+      });
+    }
+  });
+
+  it("Lucid Sight raises topThreat when the fear is the revealed card left on top", async () => {
+    // Find a seed where the unknown fear has at least one card behind it; draw
+    // the cards above it (drawing never marks the taken cards as known).
+    let seed = 0;
+    for (let candidate = 1; candidate < 200; candidate += 1) {
+      const probe = createHarness({ seed: candidate });
+      const ids = probe.dream.zones.visionIdsInOrder;
+      const index = ids.indexOf(FEAR_CARD_ID);
+      if (index >= 1 && index < ids.length - 1) {
+        seed = candidate;
+        break;
+      }
+    }
+    if (!seed) throw new Error("No seed placed the fear in the middle of the visions");
+
+    const offered: string[][] = [];
+    const harness = createHarness({
+      seed,
+      responder: (request) => {
+        if (request.kind !== "pickFromFan") throw new Error("Expected the Lucid Sight fan");
+        offered.push([...request.cardIds]);
+        return pickFan(request.cardIds[1] ?? null);
+      },
+    });
+    const { dream } = harness;
+    const { zones } = dream;
+    const fearIndex = zones.visionIdsInOrder.indexOf(FEAR_CARD_ID);
+    for (let index = 0; index < fearIndex; index += 1) zones.takeFromVisions();
+    const top = zones.visionIdsInOrder.slice(0, 2);
+    expect(top[0]).toBe(FEAR_CARD_ID);
+    expect(dream.snapshot.visionKnowledge.known).toEqual({});
+    expect(dream.snapshot.visionKnowledge.topThreat).toBeNull();
+    dream.state.abilities.challenge.upgraded = true;
+
+    await dream.play(abilityActorId("challenge"));
+
+    expect(offered).toEqual([top]);
+    expect(zones.visionIdsInOrder[0]).toBe(FEAR_CARD_ID);
+    const knowledge = dream.snapshot.visionKnowledge;
+    expect(knowledge.known[FEAR_CARD_ID]).toEqual({
+      align: "fear",
+      label: "YOUR WORST FEAR",
+    });
+    expect(knowledge.known[top[1]!]).toBeUndefined();
+    expect(knowledge.topThreat).toBe(FEAR_CARD_ID);
+  });
+
+  it("markVisionsKnown ignores cards that are not in the visions and unknown ids", () => {
+    const harness = createHarness();
+    const { zones } = harness.dream;
+    const inVisions = zones.visionIdsInOrder[0]!;
+    const inScene = "bmem:0";
+    zones.addToScene(inScene);
+
+    zones.markVisionsKnown([inVisions, inScene, "no:such-card"]);
+
+    const knowledge = harness.dream.snapshot.visionKnowledge;
+    expect(knowledge.known[inVisions]).toBeDefined();
+    expect(knowledge.known[inScene]).toBeUndefined();
+    expect(knowledge.known["no:such-card"]).toBeUndefined();
+  });
+
+  it("a cancelled Dad fan still marks all five shown cards known and leaves the rest unknown", async () => {
+    const harness = createHarness({
+      responder: (request) => {
+        if (request.kind !== "orderCards") throw new Error("Expected Dad's order fan");
+        return order(null);
+      },
+    });
+    const { dream } = harness;
+    const top = dream.zones.visionIdsInOrder.slice(0, 5);
+    expect(dream.snapshot.visionKnowledge.known).toEqual({});
+
+    await dream.usePower(powerCardId("dad"));
+
+    const knowledge = dream.snapshot.visionKnowledge;
+    for (const id of top) {
+      const fear = id === FEAR_CARD_ID;
+      expect(knowledge.known[id]).toEqual({
+        align: fear ? "fear" : dream.zones.alignmentOf(id) === "bright" ? "bright" : "dark",
+        label: fear ? "YOUR WORST FEAR" : dream.zones.card(id).name,
+      });
+    }
+    expect(Object.keys(knowledge.known)).toHaveLength(5);
+    for (const id of dream.zones.visionIdsInOrder.slice(5)) {
+      expect(knowledge.known[id]).toBeUndefined();
+    }
+    expect(knowledge.topThreat).toBe(top[0] === FEAR_CARD_ID ? FEAR_CARD_ID : null);
   });
 
   it("a real End-Turn enemy shove (shuffle:true) clears bookmarks", async () => {

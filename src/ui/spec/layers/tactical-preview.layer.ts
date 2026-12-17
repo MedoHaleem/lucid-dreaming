@@ -17,12 +17,14 @@ const LONG_PRESS_MS = 450;
 const HEARTBEAT_THROTTLE_MS = 500;
 const END_LABEL = "End turn";
 const FEAR_LABEL = "Jolt Awake";
+const TOY_STORE_PROJECTED_NOTE = "Projected — dark cards resolve first";
 const PREVIEW_NODE_SELECTOR = [
   ".preview-exec-badge",
   "#tactical-overlay-svg",
   ".preview-location-pill",
   ".toystore-held-pin-badge",
   ".eyelid-vignette",
+  ".tactical-preview-sr",
 ].join(", ");
 
 interface Box {
@@ -90,13 +92,45 @@ function quadraticArc(from: Box, to: Box): string {
   return `M ${coord(startX)} ${coord(startY)} Q ${coord(controlX)} ${coord(controlY)} ${coord(endX)} ${coord(endY)}`;
 }
 
-/** `"Round 1/2 — Stays"` or `"Round 2/2 → Memory"` derived from the pure preview. */
+/**
+ * `"Round 1/2 — Stays"`, `"Round 2/2 → Memory"` or
+ * `"Round 1/2 → Banished"` derived from the pure preview.
+ */
 function locationPillLabel(preview: EndTurnPreview): string | null {
   if (preview.locationId === null || preview.locTransition === "NONE") return null;
   const round = Math.max(1, preview.locationRound);
-  return preview.locTransition === "STAY_ROUND_2"
-    ? `Round ${round}/2 — Stays`
-    : `Round ${round}/2 → Memory`;
+  if (preview.locTransition === "STAY_ROUND_2") return `Round ${round}/2 — Stays`;
+  if (preview.locTransition === "DRIFT_TO_MEMORY") return `Round ${round}/2 → Memory`;
+  return `Round ${round}/2 → Banished`;
+}
+
+/** Visually-hidden live-region text: the overlays above are all aria-hidden. */
+function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): string {
+  const parts: string[] = [];
+  if (preview.executionOrder.length === 0) {
+    parts.push("No dark cards will act.");
+  } else {
+    const order = preview.executionOrder
+      .map((entry) => `${entry.step}. ${snapshot.cards[entry.uid]?.name ?? entry.uid}`)
+      .join("; ");
+    parts.push(`Dark resolution order: ${order}.`);
+  }
+  parts.push(
+    `${preview.threatArcs.length} threat ${preview.threatArcs.length === 1 ? "arc" : "arcs"}.`,
+  );
+  const pillLabel = locationPillLabel(preview);
+  parts.push(pillLabel ? `Location: ${pillLabel}.` : "No active location.");
+  if (preview.heldByToyStoreUid !== null) {
+    const heldName =
+      snapshot.cards[preview.heldByToyStoreUid]?.name ?? preview.heldByToyStoreUid;
+    parts.push(
+      preview.heldByToyStoreProjected
+        ? `Toy Store: ${heldName} — Held by Toy Store into Round 2. ${TOY_STORE_PROJECTED_NOTE}.`
+        : `Toy Store: ${heldName} — Held by Toy Store into Round 2.`,
+    );
+  }
+  if (preview.fearInScene) parts.push("Jolt Awake: YOUR WORST FEAR is in the scene.");
+  return parts.join(" ");
 }
 
 export function createTacticalPreviewLayer(): SpecLayer {
@@ -112,6 +146,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
   let pinnedCards: HTMLElement[] = [];
   let svg: SVGSVGElement | null = null;
   let eyelid: HTMLElement | null = null;
+  let srSummary: HTMLElement | null = null;
 
   // ── DOM cleanup ────────────────────────────────────────────────────────────
 
@@ -133,17 +168,29 @@ export function createTacticalPreviewLayer(): SpecLayer {
     pills = [];
     for (const pin of pinBadges) pin.remove();
     pinBadges = [];
-    for (const card of pinnedCards) card.classList.remove("toystore-held-pin");
+    for (const card of pinnedCards) {
+      card.classList.remove("toystore-held-pin");
+      delete card.dataset.projected;
+      if (card.title === TOY_STORE_PROJECTED_NOTE) card.removeAttribute("title");
+    }
     pinnedCards = [];
     if (eyelid) {
       eyelid.remove();
       eyelid = null;
     }
+    if (srSummary) {
+      srSummary.remove();
+      srSummary = null;
+    }
     // Defensive sweep: `Board.resetView()` can rebuild #stage outside this layer.
     document.querySelectorAll(PREVIEW_NODE_SELECTOR).forEach((node) => node.remove());
     document
-      .querySelectorAll(".card.toystore-held-pin")
-      .forEach((card) => card.classList.remove("toystore-held-pin"));
+      .querySelectorAll<HTMLElement>(".card.toystore-held-pin")
+      .forEach((card) => {
+        card.classList.remove("toystore-held-pin");
+        delete card.dataset.projected;
+        if (card.title === TOY_STORE_PROJECTED_NOTE) card.removeAttribute("title");
+      });
   }
 
   function hidePreview(): void {
@@ -219,7 +266,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
     }
   }
 
-  function renderPreview(preview: EndTurnPreview): void {
+  function renderPreview(preview: EndTurnPreview, snapshot: DreamSnapshot): void {
     const stage = document.getElementById("stage");
     if (!stage) return;
 
@@ -307,6 +354,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
         pill.textContent = pillLabel;
         if (preview.locTransition === "DRIFT_TO_MEMORY") {
           pill.classList.add("preview-location-pill--drift");
+        } else if (preview.locTransition === "BANISHED_BY_NEIGHBOR") {
+          pill.classList.add("preview-location-pill--banished");
         }
         location.appendChild(pill);
         pills.push(pill);
@@ -323,10 +372,27 @@ export function createTacticalPreviewLayer(): SpecLayer {
         pin.className = "toystore-held-pin-badge";
         pin.setAttribute("aria-hidden", "true");
         pin.textContent = "Held by Toy Store";
+        if (preview.heldByToyStoreProjected) {
+          held.dataset.projected = "true";
+          pin.dataset.projected = "true";
+          pin.title = TOY_STORE_PROJECTED_NOTE;
+          pin.setAttribute("aria-label", `Held by Toy Store. ${TOY_STORE_PROJECTED_NOTE}.`);
+          held.title = TOY_STORE_PROJECTED_NOTE;
+        }
         held.appendChild(pin);
         pinBadges.push(pin);
       }
     }
+
+    // 5. One quiet live region speaks the whole preview; the visual overlays
+    // above stay decorative and aria-hidden.
+    const summary = document.createElement("p");
+    summary.className = "tactical-preview-sr";
+    summary.setAttribute("role", "status");
+    summary.setAttribute("aria-live", "polite");
+    summary.textContent = previewSummaryText(preview, snapshot);
+    stage.appendChild(summary);
+    srSummary = summary;
   }
 
   function showPreview(): void {
@@ -346,7 +412,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
     clearPreviewDom();
     previewing = true;
     applyFearWarning(preview.fearInScene);
-    renderPreview(preview);
+    renderPreview(preview, snapshot);
     if (preview.fearInScene) {
       mountEyelid();
       pulseHeartbeat();

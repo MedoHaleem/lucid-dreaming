@@ -576,7 +576,7 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     expect(q('[data-score="dark"]').textContent).toBe("11");
   });
 
-  it("warns on the Companions pill when recruiting an ally would lose the +5 and clears cleanly", async () => {
+  it("warns on the Companions pill when recruiting an ally would lose the +5, marks it conditional, and clears cleanly", async () => {
     const fx = await mountGame();
     arrangeContest(fx.dream);
     syncLayers(fx);
@@ -597,17 +597,22 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
 
     expect(companions.classList.contains("contest-pill--warning")).toBe(true);
     expect(companions.classList.contains("contest-pill--gain")).toBe(false);
-    expect(companions.dataset.delta).toBe("Allies Contest: +5 → 0");
-    expect(companions.getAttribute("aria-label")).toContain("Preview: Allies Contest: +5 → 0");
+    expect(companions.dataset.delta).toBe("Allies Contest: +5 → 0 (if recruited)");
+    expect(companions.getAttribute("aria-label")).toContain(
+      "Preview: Allies Contest: +5 → 0 (if recruited)",
+    );
+    expect(companions.getAttribute("title")).toContain(
+      "preview Allies Contest: +5 → 0 (if recruited)",
+    );
     expect(memories.classList.contains("contest-pill--warning")).toBe(false);
     expect(memories.classList.contains("contest-pill--gain")).toBe(false);
     expect(note.classList.contains("is-active")).toBe(true);
     expect(note.dataset.tone).toBe("warning");
-    expect(note.textContent).toContain("Allies Contest: +5 → 0");
+    expect(note.textContent).toContain("Allies Contest: +5 → 0 (if recruited)");
     expect(qa(".contest-delta-note__item--warning")).toHaveLength(1);
     expect(row.classList.contains("contest-drawer__row--warning")).toBe(true);
     expect(row.querySelector(".contest-drawer__delta")!.textContent).toBe(
-      "Allies Contest: +5 → 0",
+      "Allies Contest: +5 → 0 (if recruited)",
     );
     // Pure preview: memory, zones and totals are untouched.
     expect(JSON.stringify(fx.dream.snapshot)).toBe(before);

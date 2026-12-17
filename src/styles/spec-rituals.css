@@ -537,7 +537,7 @@ body.waking-ceremony-open {
   right: 8%;
   height: 6px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ffd36a 0%, #f3e6c4 48%, #b9a2f0 100%);
+  background: linear-gradient(90deg, var(--ochre-bright) 0%, #f3e6c4 48%, #b9a2f0 100%);
   box-shadow: 0 3px 12px rgba(4, 6, 22, 0.55), 0 0 14px rgba(255, 214, 130, 0.24);
   transform-origin: 50% 50%;
   transform: rotate(var(--beam-tilt));
@@ -844,7 +844,7 @@ body.waking-ceremony-open {
 
 .waking-skip:hover,
 .waking-skip:focus-visible {
-  border-color: #ffd36a;
+  border-color: var(--ochre-bright);
   background: rgba(20, 20, 44, 0.92);
   color: #fff3cf;
 }

@@ -129,7 +129,7 @@ describe("piano & violin music and SFX registry", () => {
       hearthSweep: "location_bright",
       sunbeamDissolve: "power_angel",
       memoryFade: "enemy_dark_singe",
-      toneShift: "location_uncertain",
+      toneShift: "location_dark",
       workDrain: "enemy_partner",
       bffEchoTether: "upgrade_pick",
       hellEscalationFlip: "card_deal",
@@ -181,6 +181,18 @@ describe("piano & violin music and SFX registry", () => {
       expect(sfxForCue(cue)?.key).toBe(expected[cue.kind]);
       expect(sfxUrl(expected[cue.kind])).toBeTruthy();
     }
+  });
+
+  it("maps toneShift to the SFX for the shifted tone", () => {
+    expect(sfxForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "b" } })?.key).toBe(
+      "location_bright",
+    );
+    expect(sfxForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "d" } })?.key).toBe(
+      "location_dark",
+    );
+    expect(sfxForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "?" } })?.key).toBe(
+      "location_uncertain",
+    );
   });
 
   it("selects strictly one BGM mood with hysteresis so tracks never overlap", () => {
@@ -345,6 +357,7 @@ describe("DreamAudio fallbacks without an AudioContext", () => {
       audio.toggleMute();
       audio.resetMood();
       audio.resetSubconscious();
+      audio.resyncSubconscious();
     }).not.toThrow();
   });
 
@@ -399,6 +412,74 @@ describe("DreamAudio fallbacks without an AudioContext", () => {
     audio.resetSubconscious();
     expect(audio.currentSubconsciousMode).toBe("lucid");
     audio.setSubconsciousMode("submerged");
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+  });
+
+  it("submerges on turnEnd only when the snapshot has acting dark cards", () => {
+    const audio = new DreamAudio(false);
+
+    // Empty scene: nothing resolves, so the filter stays lucid.
+    const empty = createHarness();
+    audio.playCue({ kind: "turnEnd" }, empty.dream.snapshot);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // Heaven suppresses every acting dark card even though the scene is stacked.
+    const heaven = createHarness();
+    setActiveLocation(heaven.dream, "heaven");
+    heaven.dream.zones.addToScene("dmem:0");
+    heaven.dream.zones.addToScene(enemyCardId("boss"));
+    audio.playCue({ kind: "turnEnd" }, heaven.dream.snapshot);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // A dark memory or an enemy makes the dark turn real.
+    const dark = createHarness();
+    dark.dream.zones.addToScene("dmem:0");
+    audio.playCue({ kind: "turnEnd" }, dark.dream.snapshot);
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.setDarkTurn(false);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    const enemy = createHarness();
+    enemy.dream.zones.addToScene(enemyCardId("boss"));
+    audio.playCue({ kind: "turnEnd" }, enemy.dream.snapshot);
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+
+    // `playCue` without a snapshot keeps its historical unconditional behaviour.
+    audio.setDarkTurn(false);
+    audio.playCue({ kind: "turnEnd" });
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+  });
+
+  it("resyncSubconscious re-derives submerged/lucid from grave or dark-turn state, even while muted", () => {
+    const audio = new DreamAudio(false);
+
+    audio.setLocationContext("grave");
+    audio.setSubconsciousMode("lucid");
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    audio.resyncSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+
+    audio.setLocationContext("home");
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    audio.setDarkTurn(true);
+    audio.setSubconsciousMode("lucid");
+    audio.resyncSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+
+    audio.setDarkTurn(false);
+    audio.setSubconsciousMode("submerged");
+    audio.resyncSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // A mode resynced while muted is remembered and applied when unmuted.
+    audio.toggleMute();
+    expect(audio.isMuted).toBe(true);
+    audio.setDarkTurn(true);
+    audio.setSubconsciousMode("lucid");
+    audio.resyncSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.toggleMute();
+    expect(audio.isMuted).toBe(false);
     expect(audio.currentSubconsciousMode).toBe("submerged");
   });
 });

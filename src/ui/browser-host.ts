@@ -85,21 +85,31 @@ export class BrowserHost implements DreamHost {
         this.deps.board.setCaption("");
         this.render();
         break;
-      case "cue":
+      case "cue": {
         this.render();
-        this.deps.audio?.playCue(event.cue);
-        await this.deps.board.playCue(event.cue, this.snapshot(), Boolean(this.deps.fast));
+        const snapshot = this.snapshot();
+        this.deps.audio?.playCue(event.cue, snapshot);
+        await this.deps.board.playCue(event.cue, snapshot, Boolean(this.deps.fast));
         break;
-      case "showCards":
-        await dialogs.showCards(
-          this.snapshot(),
-          event.title,
-          event.cardIds,
-          event.buttonLabel,
-          event.note,
-        );
+      }
+      case "showCards": {
+        const snapshot = this.snapshot();
+        const dreamPeek = activeLocationContentId(snapshot) === "dream";
+        if (dreamPeek) this.deps.audio?.setSubconsciousMode("submerged");
+        try {
+          await dialogs.showCards(
+            snapshot,
+            event.title,
+            event.cardIds,
+            event.buttonLabel,
+            event.note,
+          );
+        } finally {
+          if (dreamPeek) this.deps.audio?.resyncSubconscious();
+        }
         this.render();
         break;
+      }
       case "summary":
         // The dark turn is over: let the low-pass surface for the summary.
         this.deps.audio?.setDarkTurn(false);

@@ -874,4 +874,74 @@ describe("BrowserHost Phase 4.1 mood wiring", () => {
 
     board.stopAmbient();
   });
+
+  it("submerges for the Dream House locked-room peek and resyncs when the glimpse closes", async () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    setActiveLocation(dream, "dream");
+    const glimpseId = dream.zones.lockedRoomIdsInOrder[0]!;
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    const { audio, filter } = createRig();
+    const host = new BrowserHost({
+      board,
+      getDream: () => dream,
+      onFinished: () => {},
+      audio,
+      fast: true,
+    });
+
+    await host.present({ type: "render" });
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    const pending = host.present({
+      type: "showCards",
+      title: "A glimpse of the locked room. It stays face up.",
+      cardIds: [glimpseId],
+      buttonLabel: "Continue",
+    });
+
+    // The peek modal itself submerges the music while it is open.
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    expect(filter.frequency.events.at(-1)).toMatchObject({ type: "setTargetAtTime", value: 460 });
+
+    const close = [...document.querySelectorAll<HTMLButtonElement>("#dlg button")].find(
+      (item) => item.textContent === "Continue",
+    );
+    expect(close).toBeTruthy();
+    close!.click();
+    await pending;
+
+    // Closing the glimpse re-evaluates the stored state (Dream House is lucid).
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    expect(filter.frequency.events.at(-1)).toMatchObject({
+      type: "setTargetAtTime",
+      value: 18000,
+    });
+  });
+
+  it("still resyncs the filter if the peek dialog throws", async () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    setActiveLocation(dream, "dream");
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    const { audio } = createRig();
+    const host = new BrowserHost({
+      board,
+      getDream: () => dream,
+      onFinished: () => {},
+      audio,
+      fast: true,
+    });
+    await host.present({ type: "render" });
+    document.getElementById("dlg")?.remove();
+
+    await expect(
+      host.present({
+        type: "showCards",
+        title: "A glimpse of the locked room. It stays face up.",
+        cardIds: [dream.zones.lockedRoomIdsInOrder[0]!],
+        buttonLabel: "Continue",
+      }),
+    ).rejects.toThrow("Missing element #dlg");
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+  });
 });

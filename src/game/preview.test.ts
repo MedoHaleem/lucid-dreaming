@@ -69,6 +69,7 @@ describe("computeEndTurnPreview", () => {
       locTransition: "NONE",
       locationRound: 0,
       heldByToyStoreUid: null,
+      heldByToyStoreProjected: false,
       locationId: null,
     });
 
@@ -244,6 +245,129 @@ describe("computeEndTurnPreview", () => {
     expect(computeEndTurnPreview(empty.dream.snapshot)).toMatchObject({
       locTransition: "STAY_ROUND_2",
       heldByToyStoreUid: null,
+      heldByToyStoreProjected: false,
+    });
+  });
+
+  it("projects a surviving Annoying Neighbor banishing a bright location instead of Stay or Memory", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    const store = setActiveLocation(dream, "store");
+    zones.card(store).rounds = 1;
+    zones.addToScene("bmem:0");
+    zones.addToScene(enemyCardId("neighbor"));
+    const raw = JSON.stringify(dream.snapshot);
+
+    let preview = computeEndTurnPreview(dream.snapshot);
+
+    expect(preview).toMatchObject({
+      locTransition: "BANISHED_BY_NEIGHBOR",
+      locationId: store,
+      locationRound: 1,
+      heldByToyStoreUid: null,
+      heldByToyStoreProjected: false,
+    });
+    expect(preview.executionOrder.map((entry) => entry.uid)).toContain(enemyCardId("neighbor"));
+    // The location will be banished, not projected into memory, so Places stays empty.
+    const delta = simulateMemoryDelta(dream.snapshot, "embrace", "bmem:0")!;
+    expect(delta.contests[2]).toMatchObject({
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 0,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 0,
+    });
+    expect(JSON.stringify(dream.snapshot)).toBe(raw);
+
+    // Any bright active location is at risk, and round two/fear do not turn it into a drift.
+    const homeHarness = createHarness();
+    const homeZones = homeHarness.dream.zones;
+    const home = setActiveLocation(homeHarness.dream, "home");
+    homeZones.addToScene(enemyCardId("neighbor"));
+    expect(computeEndTurnPreview(homeHarness.dream.snapshot)).toMatchObject({
+      locTransition: "BANISHED_BY_NEIGHBOR",
+      heldByToyStoreUid: null,
+    });
+    homeZones.card(home).rounds = 2;
+    expect(computeEndTurnPreview(homeHarness.dream.snapshot).locTransition).toBe(
+      "BANISHED_BY_NEIGHBOR",
+    );
+  });
+
+  it("does not banish under Heaven or a dark location", () => {
+    const heavenHarness = createHarness();
+    const heavenZones = heavenHarness.dream.zones;
+    const heaven = setActiveLocation(heavenHarness.dream, "heaven");
+    heavenZones.card(heaven).rounds = 0;
+    heavenZones.addToScene(enemyCardId("neighbor"));
+    heavenZones.addToScene("dmem:0");
+    const heavenPreview = computeEndTurnPreview(heavenHarness.dream.snapshot);
+    expect(heavenPreview).toMatchObject({
+      heavenActive: true,
+      locTransition: "STAY_ROUND_2",
+      heldByToyStoreUid: null,
+      heldByToyStoreProjected: false,
+    });
+    expect(heavenPreview.executionOrder).toEqual([]);
+
+    const darkHarness = createHarness();
+    const darkZones = darkHarness.dream.zones;
+    const prison = setActiveLocation(darkHarness.dream, "prison");
+    darkZones.card(prison).rounds = 0;
+    darkZones.addToScene(enemyCardId("neighbor"));
+    const darkPreview = computeEndTurnPreview(darkHarness.dream.snapshot);
+    expect(darkPreview).toMatchObject({
+      heavenActive: false,
+      locTransition: "STAY_ROUND_2",
+      heldByToyStoreUid: null,
+    });
+    expect(darkPreview.executionOrder.map((entry) => entry.uid)).toContain(
+      enemyCardId("neighbor"),
+    );
+  });
+
+  it("flags the Toy Store hold as projected only when dark cards can act before the store", () => {
+    const quiet = createHarness();
+    const quietZones = quiet.dream.zones;
+    const quietStore = setActiveLocation(quiet.dream, "store");
+    quietZones.card(quietStore).rounds = 1;
+    quietZones.addToScene("bmem:0");
+    expect(computeEndTurnPreview(quiet.dream.snapshot)).toMatchObject({
+      locTransition: "STAY_ROUND_2",
+      heldByToyStoreUid: "bmem:0",
+      heldByToyStoreProjected: false,
+      executionOrder: [],
+    });
+
+    // A dark memory will resolve before STORE.afterDark, so the pin is only a projection.
+    quietZones.addToScene("dmem:0");
+    let preview = computeEndTurnPreview(quiet.dream.snapshot);
+    expect(preview.executionOrder.length).toBeGreaterThan(0);
+    expect(preview).toMatchObject({
+      heldByToyStoreUid: "bmem:0",
+      heldByToyStoreProjected: true,
+    });
+
+    // An enemy also makes the hold projected (it can shove or otherwise remove the candidate).
+    const threatened = createHarness();
+    const threatenedZones = threatened.dream.zones;
+    const threatenedStore = setActiveLocation(threatened.dream, "store");
+    threatenedZones.card(threatenedStore).rounds = 1;
+    threatenedZones.addToScene("bmem:0");
+    threatenedZones.addToScene(enemyCardId("boss"));
+    preview = computeEndTurnPreview(threatened.dream.snapshot);
+    expect(preview).toMatchObject({
+      heldByToyStoreUid: "bmem:0",
+      heldByToyStoreProjected: true,
+    });
+
+    // No projected hold when there is no hold at all.
+    quietZones.card(quietStore).rounds = 2;
+    expect(computeEndTurnPreview(quiet.dream.snapshot)).toMatchObject({
+      locTransition: "DRIFT_TO_MEMORY",
+      heldByToyStoreUid: null,
+      heldByToyStoreProjected: false,
     });
   });
 
@@ -326,6 +450,7 @@ describe("simulateMemoryDelta", () => {
     expect(delta).not.toBeNull();
     expect(delta.mode).toBe("recruit");
     expect(delta.targetUid).toBe(powerCardId("bff"));
+    expect(delta.conditional).toBe(true);
     expect(delta.contests.map((contest) => contest.id)).toEqual([
       "companions",
       "memories",
@@ -431,6 +556,7 @@ describe("simulateMemoryDelta", () => {
 
     expect(delta.mode).toBe("embrace");
     expect(delta.targetUid).toBe(powerCardId("bff"));
+    expect(delta.conditional).toBe(false);
     for (const contest of delta.contests) {
       expect(contest.changed).toBe(false);
       expect(contest.brightAfter).toBe(contest.brightBefore);
@@ -452,6 +578,7 @@ describe("simulateMemoryDelta", () => {
 
     const delta = simulateMemoryDelta(dream.snapshot, "makePeace", "dmem:0")!;
 
+    expect(delta.conditional).toBe(false);
     const memories = delta.contests[1]!;
     expect(memories).toMatchObject({
       brightBefore: 0,
@@ -511,6 +638,7 @@ describe("simulateMemoryDelta", () => {
 
     const delta = simulateMemoryDelta(snapshot, "collapse", enemyCardId("boss"))!;
 
+    expect(delta.conditional).toBe(false);
     const companions = delta.contests[0]!;
     expect(companions).toEqual({
       id: "companions",

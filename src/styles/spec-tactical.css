@@ -105,6 +105,16 @@
   color: #fb7185;
 }
 
+.preview-location-pill--banished {
+  border-color: rgba(244, 63, 94, 0.78);
+  background: linear-gradient(180deg, rgba(88, 20, 36, 0.97), rgba(38, 10, 22, 0.98));
+  color: #ffe4e6;
+}
+
+.preview-location-pill--banished::before {
+  color: #fb7185;
+}
+
 /* ── Toy Store's held bright card ────────────────────────────────────────── */
 
 .card.toystore-held-pin {
@@ -138,6 +148,31 @@
   content: "✦";
   font-size: 8px;
   line-height: 1;
+}
+
+/* Projected hold: dark resolution happens before the Toy Store picks its keep. */
+.card.toystore-held-pin[data-projected="true"] {
+  outline: 1px dashed rgba(165, 243, 252, 0.72);
+  outline-offset: 3px;
+}
+
+.toystore-held-pin-badge[data-projected="true"] {
+  border-style: dashed;
+  background: linear-gradient(180deg, rgba(165, 243, 252, 0.92) 0%, rgba(34, 211, 238, 0.88) 100%);
+}
+
+/* ── Screen-reader preview summary ───────────────────────────────────────── */
+
+.tactical-preview-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ── Worst-fear warning on #bEnd ─────────────────────────────────────────── */

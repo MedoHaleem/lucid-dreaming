@@ -107,6 +107,13 @@ function spentSnapshot(base: DreamSnapshot): DreamSnapshot {
   };
 }
 
+/** Board's untouched default HUD markup (the layer must leave it alone outside Hospital). */
+function expectBoardDefaultHud(acts: HTMLElement, left: number, max = 3): void {
+  expect(acts.innerHTML).toBe(
+    `Actions left <b>${left}</b>${"●".repeat(left)}<span class="e">${"○".repeat(Math.max(0, max - left))}</span>`,
+  );
+}
+
 describe("Phase 2.2 diegetic location restrictions", () => {
   beforeEach(mountDom);
 
@@ -160,39 +167,24 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(document.querySelectorAll("#stage .card")).toHaveLength(expectedCards);
     });
 
-    it("renders a clean non-locked pip HUD outside the Hospital", () => {
+    it("leaves Board's default action HUD untouched outside the Hospital", () => {
       const { board, dream } = mountRestrictions("home");
       const acts = actsElement();
       expect(acts.textContent).toContain("Actions left");
       expect(acts.textContent).toContain("Actions left 3");
       expect(acts.querySelector("b")?.textContent).toBe("3");
-      expect(acts.dataset.apHud).toBe("standard");
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.dataset.restriction).toBeUndefined();
       expect(acts.hasAttribute("title")).toBe(false);
-
-      const pips = [...acts.querySelectorAll<HTMLElement>(".ap-pip")];
-      expect(pips).toHaveLength(3);
-      expect(pips.every((pip) => pip.classList.contains("ap-pip--filled"))).toBe(true);
-      expect(acts.querySelector(".ap-pip--hospital-locked")).toBeNull();
-      expect(acts.querySelector(".ap-pip--hollow")).toBeNull();
-      expect(acts.querySelector(".ap-pip--flatlined")).toBeNull();
-      expect(acts.querySelector(".ap-hint")).toBeNull();
-      expect(acts.querySelector<HTMLElement>(".ap-pips")!.hasAttribute("title")).toBe(false);
-      expect(acts.querySelector<HTMLElement>(".ap-pips")!.getAttribute("aria-label")).toBe(
-        "Actions left: 3 of 3.",
-      );
+      expectBoardDefaultHud(acts, 3);
+      expect(acts.querySelector(".ap-pip, .ap-pips, .ap-hint")).toBeNull();
 
       // Using an action outside the Hospital never locks or flatlines pips.
       const spent = spentSnapshot(dream.snapshot);
       board.sync(spent);
       expect(acts.textContent).toContain("Actions left 2");
-      const after = [...acts.querySelectorAll<HTMLElement>(".ap-pip")];
-      // Per the pip contract, pips 1..left stay filled; the last pip is spent.
-      expect(after.map((pip) => pip.className)).toEqual([
-        "ap-pip ap-pip--filled",
-        "ap-pip ap-pip--filled",
-        "ap-pip ap-pip--spent",
-      ]);
+      expectBoardDefaultHud(acts, 2);
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.querySelectorAll(".ap-pip--hospital-locked, .ap-pip--hollow, .ap-pip--flatlined")).toHaveLength(0);
     });
   });
@@ -291,6 +283,30 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(acts.querySelectorAll(".ap-pip--hollow")).toHaveLength(2);
       expect(acts.querySelectorAll(".ap-pip--flatlined")).toHaveLength(0);
     });
+
+    it("restores Board's plain action counter when the Hospital HUD is reset or destroyed", () => {
+      const { board, dream, ctx } = mountRestrictions("hospital");
+      expect(actsElement().dataset.apHud).toBe("hospital");
+      expect(actsElement().querySelectorAll(".ap-pip")).toHaveLength(3);
+
+      restrictionsLayer.onReset?.(ctx);
+      let acts = actsElement();
+      expect(acts.dataset.apHud).toBeUndefined();
+      expect(acts.dataset.restriction).toBeUndefined();
+      expect(acts.hasAttribute("title")).toBe(false);
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
+      expectBoardDefaultHud(acts, 3);
+
+      // A fresh sync rebuilds the Hospital pips; destroying restores Board's markup again.
+      board.sync(dream.snapshot);
+      expect(actsElement().dataset.apHud).toBe("hospital");
+      expect(actsElement().querySelectorAll(".ap-pip")).toHaveLength(3);
+      restrictionsLayer.destroy?.();
+      acts = actsElement();
+      expect(acts.dataset.apHud).toBeUndefined();
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
+      expectBoardDefaultHud(acts, 3);
+    });
   });
 
   describe("Grave: Run and Collapse are Tomb-bound", () => {
@@ -329,10 +345,10 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(run.dataset.playable).toBe("false");
       expect(run.classList.contains("off")).toBe(true);
       const acts = actsElement();
-      expect(acts.dataset.apHud).toBe("standard");
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.dataset.restriction).toBe("grave");
-      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(3);
-      expect(acts.querySelectorAll(".ap-pip--hospital-locked")).toHaveLength(0);
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
+      expectBoardDefaultHud(acts, 3);
       expect(dream.snapshot.zones.activeLocation).toBe(locationCardId("grave"));
     });
 
@@ -416,9 +432,10 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       board.sync(dream.snapshot);
       expect(document.querySelectorAll("#stage .actor-lock-overlay--prison")).toHaveLength(3);
       const acts = actsElement();
-      expect(acts.dataset.apHud).toBe("standard");
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.dataset.restriction).toBe("prison");
-      expect(acts.querySelectorAll(".ap-pip--hospital-locked")).toHaveLength(0);
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
+      expectBoardDefaultHud(acts, 3);
     });
   });
 
@@ -476,8 +493,9 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(challengeEl.classList.contains("off")).toBe(false);
       expect(card(abilityActorId("fight")).classList.contains("off")).toBe(true);
       const acts = actsElement();
-      expect(acts.dataset.apHud).toBe("standard");
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.dataset.restriction).toBe("school");
+      expectBoardDefaultHud(acts, 3);
 
       // Stable on repeated syncs.
       board.sync(snapshot);
@@ -501,8 +519,8 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       ).toHaveLength(0);
       const acts = actsElement();
       expect(acts.querySelector("b")?.textContent).toBe("2");
-      expect(acts.querySelectorAll(".ap-pip--filled")).toHaveLength(2);
-      expect(acts.querySelectorAll(".ap-pip--spent")).toHaveLength(1);
+      expectBoardDefaultHud(acts, 2);
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
 
       // uses back at 0 but Challenge resting: no spotlight either.
       const restingChallenge: DreamSnapshot = {
@@ -584,13 +602,15 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       activate(dream, "home");
       board.sync(dream.snapshot);
       acts = actsElement();
-      expect(acts.dataset.apHud).toBe("standard");
+      expect(acts.dataset.apHud).toBeUndefined();
       expect(acts.dataset.restriction).toBeUndefined();
       expect(acts.hasAttribute("title")).toBe(false);
       expect(
         acts.querySelectorAll(".ap-pip--hospital-locked, .ap-pip--hollow, .ap-pip--flatlined"),
       ).toHaveLength(0);
+      expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
       expect(acts.querySelector("b")?.textContent).toBe("3");
+      expectBoardDefaultHud(acts, 3);
 
       // Mapping survives every location switch; actor cards keep their own state.
       expect(card(abilityActorId("run")).dataset.actorKey).toBe("run");
@@ -603,6 +623,7 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(document.querySelectorAll("#stage .actor-lock-badge")).toHaveLength(2);
 
       // A manual onReset (what Board.resetView fires) removes all our artifacts + HUD.
+      const boardHudBeforeReset = actsElement().innerHTML;
       restrictionsLayer.onReset?.(ctx);
       expect(
         document.querySelectorAll(
@@ -611,6 +632,7 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       ).toHaveLength(0);
       expect(actsElement().dataset.apHud).toBeUndefined();
       expect(actsElement().hasAttribute("title")).toBe(false);
+      expect(actsElement().innerHTML).toBe(boardHudBeforeReset);
       expect(card(abilityActorId("run")).hasAttribute("data-actor-key")).toBe(false);
 
       // A real reset rebuilds the stage; the next sync re-applies exactly once.
@@ -621,6 +643,7 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(card(abilityActorId("run")).dataset.actorKey).toBe("run");
 
       // Destroy removes our HUD + dressing but restores Board's plain action counter.
+      const boardHudBeforeDestroy = actsElement().innerHTML;
       restrictionsLayer.destroy?.();
       expect(
         document.querySelectorAll(
@@ -633,6 +656,7 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(acts.hasAttribute("title")).toBe(false);
       expect(acts.textContent).toContain("Actions left");
       expect(acts.querySelector("b")?.textContent).toBe("3");
+      expect(acts.innerHTML).toBe(boardHudBeforeDestroy);
     });
   });
 
