@@ -1,10 +1,13 @@
-import type { DreamSnapshot } from "../game/types";
-import { faceFor } from "./card-face";
-import { byId } from "./dom";
+import type { DreamCue, DreamSnapshot, SpotTone } from "../game/types";
+import { stageBackgroundUrls } from "./card-art";
+import { cardBackMarkup, faceFor } from "./card-face";
+import { byId, escapeHtml } from "./dom";
+import { playBoardCue, triggerAbilitySheen } from "./effects";
 
 export interface BoardCallbacks {
   onCardClick(cardId: string): void;
   onOpenRoom(): void;
+  onAbilityRefresh?(): void;
 }
 
 interface Rect {
@@ -50,6 +53,7 @@ interface CardElement extends HTMLDivElement {
   _y?: number;
   _sig?: string;
   _zt?: number;
+  _prevRest?: number;
 }
 
 const MARK_ICONS = {
@@ -72,7 +76,9 @@ export class Board {
 
   busy = false;
   spotId: string | null = null;
+  spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
+  private lastLayout: Layout | null = null;
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
@@ -84,9 +90,19 @@ export class Board {
     this.elements.clear();
     this.captionTimer = null;
     this.spotId = null;
+    this.spotTone = "boon";
     this.selectionIds = null;
+    this.lastLayout = null;
+    this.stage.dataset.atmo = "none";
+    this.stage.dataset.lean = "neutral";
+
+    const bg = stageBackgroundUrls();
+    const bgImg = (cls: string, url: string | null) =>
+      url ? `<img class="bg-layer ${cls}" src="${escapeHtml(url)}" alt="" draggable="false">` : "";
 
     this.stage.innerHTML =
+      `<div id="stage-bg">${bgImg("bg-neutral", bg.neutral)}${bgImg("bg-bright", bg.bright)}${bgImg("bg-dark", bg.dark)}<div class="stage-atmo"></div></div>` +
+      '<div id="fx-layer"></div>' +
       '<div id="strip"></div><div id="acts"></div>' +
       '<button type="button" id="bRoom">Open the locked room</button>';
     const roomButton = byId<HTMLButtonElement>("bRoom");
@@ -127,6 +143,8 @@ export class Board {
 
   sync(snapshot: DreamSnapshot): void {
     const layout = this.computeLayout(snapshot);
+    this.lastLayout = layout;
+    this.updateBackdrop(snapshot);
     const ids = [
       ...Object.keys(snapshot.cards),
       ...snapshot.actors.filter((actor) => actor.kind === "ability").map((actor) => actor.id),
@@ -147,6 +165,55 @@ export class Board {
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
   }
 
+  async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
+    const fxLayer = document.getElementById("fx-layer") as HTMLDivElement | null;
+    if (!fxLayer) return;
+    await playBoardCue(
+      {
+        stage: this.stage,
+        fxLayer,
+        cardElement: (cardId) => this.elements.get(cardId),
+        zoneRect: (zoneId) => {
+          if (!this.lastLayout) return null;
+          if (zoneId === "zLoc") return this.lastLayout.zLoc;
+          if (zoneId === "zVis") return this.lastLayout.zVis;
+          if (zoneId === "zRoom") return this.lastLayout.zRoom;
+          if (zoneId === "zBan") return this.lastLayout.zBan;
+          if (zoneId === "zMem") return this.lastLayout.zMem;
+          return null;
+        },
+        fast,
+      },
+      cue,
+      snapshot,
+    );
+  }
+
+  private updateBackdrop(snapshot: DreamSnapshot): void {
+    const delta = snapshot.score.bright - snapshot.score.dark;
+    const brightOpacity = delta > 0 ? Math.min(1, 0.25 + (delta / 20) * 0.75) : 0;
+    const darkOpacity = delta < 0 ? Math.min(1, 0.25 + (-delta / 20) * 0.75) : 0;
+
+    const brightEl = this.stage.querySelector<HTMLElement>(".bg-bright");
+    const darkEl = this.stage.querySelector<HTMLElement>(".bg-dark");
+    if (brightEl) brightEl.style.opacity = brightOpacity.toFixed(3);
+    if (darkEl) darkEl.style.opacity = darkOpacity.toFixed(3);
+    this.stage.dataset.lean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
+
+    const activeLoc = snapshot.zones.activeLocation
+      ? snapshot.cards[snapshot.zones.activeLocation]
+      : null;
+    let atmo = "none";
+    if (activeLoc) {
+      if (activeLoc.contentId === "hell") atmo = "hell";
+      else if (activeLoc.contentId === "heaven") atmo = "heaven";
+      else if (activeLoc.tone === "b") atmo = "bright";
+      else if (activeLoc.tone === "d") atmo = "dark";
+      else atmo = "uncertain";
+    }
+    this.stage.dataset.atmo = atmo;
+  }
+
   private ensureZones(): void {
     const zones: [string, string][] = [
       ["zLoc", "Locations"],
@@ -155,18 +222,24 @@ export class Board {
       ["zBan", "Banished"],
       ["zMem", "Your memory"],
     ];
+    const anchor = document.getElementById("fx-layer");
     for (const [key, title] of zones) {
       let zone = document.getElementById(key);
       if (!zone) {
         zone = document.createElement("div");
         zone.id = key;
         zone.className = "zone";
-        this.stage.prepend(zone);
         const label = document.createElement("div");
         label.id = `${key}L`;
         label.className = "zl";
         label.textContent = title;
-        this.stage.prepend(label);
+        if (anchor) {
+          this.stage.insertBefore(zone, anchor);
+          this.stage.insertBefore(label, anchor);
+        } else {
+          this.stage.prepend(zone);
+          this.stage.prepend(label);
+        }
       }
     }
   }
@@ -261,7 +334,11 @@ export class Board {
     element.dataset.cardId = cardId;
     element.innerHTML = '<div class="in"><div class="f"></div><div class="k"></div></div>';
     const back = element.querySelector<HTMLDivElement>(".k");
-    if (back) back.className = `k ${snapshot.cards[cardId]?.kind === "loc" ? "bl" : "bv"}`;
+    if (back) {
+      const isLoc = snapshot.cards[cardId]?.kind === "loc";
+      back.className = `k ${isLoc ? "bl" : "bv"}`;
+      back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision");
+    }
     element.addEventListener("click", () => this.callbacks.onCardClick(cardId));
     this.stage.appendChild(element);
     this.elements.set(cardId, element);
@@ -287,10 +364,17 @@ export class Board {
     const actor = snapshot.actors.find((item) => item.id === cardId);
     const card = snapshot.cards[cardId];
     if (actor) {
+      const recovered = element._prevRest !== undefined && element._prevRest > 0 && actor.rest === 0;
+      element._prevRest = actor.rest;
       element.dataset.actor = actor.kind;
       element.dataset.rest = String(actor.rest);
       element.dataset.playable = String(actor.playable);
+      if (recovered) {
+        triggerAbilitySheen(element);
+        this.callbacks.onAbilityRefresh?.();
+      }
     } else {
+      element._prevRest = undefined;
       delete element.dataset.actor;
       delete element.dataset.rest;
       delete element.dataset.playable;
@@ -324,7 +408,10 @@ export class Board {
       element.style.zIndex = String(target.z);
     }
 
-    element.classList.toggle("spot", this.spotId === cardId);
+    const spotted = this.spotId === cardId;
+    element.classList.toggle("spot", spotted);
+    if (spotted) element.dataset.spotTone = this.spotTone;
+    else delete element.dataset.spotTone;
     const candidate = this.selectionIds?.has(cardId) ?? false;
     element.classList.toggle("cand", candidate);
     element.classList.toggle("dim", this.selectionIds !== null && !candidate);

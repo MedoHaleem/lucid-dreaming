@@ -51,11 +51,13 @@ const HOME: LocationRule = {
     const scene = ctx.zones.sceneCards();
     if (!scene.some((card) => HOME_NAMES.has(card.name))) return;
 
-    for (const card of scene.filter((item) => ctx.zones.alignmentOf(item.id) !== "bright")) {
+    const darkCards = scene.filter((item) => ctx.zones.alignmentOf(item.id) !== "bright");
+    for (const card of darkCards) {
       ctx.zones.returnToVisions(card.id, { shuffle: true, fresh: true });
       ctx.log(`Home sends away ${card.name}.`);
       await ctx.settle();
     }
+    if (darkCards.length > 0) await ctx.cue({ kind: "deckShuffle" });
   },
 };
 
@@ -116,6 +118,7 @@ const TREE: LocationRule = {
     ctx.zones.addToScene(toyId);
     ctx.zones.shuffleVisions();
     ctx.log("your Favorite Toy is waiting in the tree house.");
+    await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   },
 };

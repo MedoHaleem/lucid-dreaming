@@ -66,6 +66,7 @@ const DAD: PowerRule = {
     if (!ordered) return false;
     ctx.zones.reorderTopVisions(ordered);
     ctx.log("your Dad puts things in order.");
+    await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
     return true;
   },
@@ -111,6 +112,7 @@ const IMAG: PowerRule = {
     card.kind = "bmem";
     card.text = "Seen in a new light.";
     ctx.log(`${card.name} turns bright.`);
+    await ctx.cue({ kind: "imagTransmute", cardId: chosen });
     await ctx.settle();
     return true;
   },
@@ -181,8 +183,11 @@ const TOY: PowerRule = {
     return toyTargets(ctx).length > 0 ? ok() : no("nothing dark left to lighten");
   },
   async resolve(ctx) {
-    for (const card of toyTargets(ctx)) card.v = 0;
+    const targets = toyTargets(ctx);
+    const items = targets.map((card) => ({ cardId: card.id, from: card.v }));
+    for (const card of targets) card.v = 0;
     ctx.log("your Favorite Toy takes the weight off. The darkness here counts 0.");
+    if (items.length > 0) await ctx.cue({ kind: "toyZero", items });
     await ctx.settle();
     return true;
   },
@@ -216,6 +221,7 @@ const ANGEL: PowerRule = {
       true,
     );
     if (!chosen) return false;
+    if (!ctx.fear.isFear(chosen)) await ctx.cue({ kind: "angelBanish", cardId: chosen });
     const escaped = await ctx.banishFromScene(chosen);
     if (!escaped) {
       ctx.log(`your Guardian Angel banishes ${ctx.zones.card(chosen).name}.`);
@@ -250,6 +256,7 @@ const PET: PowerRule = {
     if (!chosen) return false;
     ctx.zones.addToScene(chosen);
     ctx.log(`your Pet brings back ${ctx.zones.card(chosen).name}.`);
+    await ctx.cue({ kind: "petReturn", cardId: chosen });
     await ctx.settle();
     return true;
   },

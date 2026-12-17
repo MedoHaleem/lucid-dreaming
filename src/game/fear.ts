@@ -31,6 +31,9 @@ export class FearLifecycle {
     const card = ctx.zones.card(cardId);
 
     if (this.appearances >= 4) {
+      ctx.zones.addToScene(cardId);
+      await ctx.settle(260);
+      await ctx.cue({ kind: "fearCrumble", cardId });
       ctx.zones.moveToBanished(cardId);
       ctx.log("YOUR WORST FEAR appears a fourth time and crumbles away.");
       await ctx.settle();
@@ -44,9 +47,11 @@ export class FearLifecycle {
 
   /** The fear leaves the scene by the player's hand, reshuffles, and earns an upgrade. */
   async escape(ctx: DreamContext, cardId: string = this.cardId): Promise<void> {
+    await ctx.cue({ kind: "fearEscape", cardId });
     ctx.zones.returnToVisions(cardId, { shuffle: true, fresh: true });
     this.pendingUpgrades += 1;
     ctx.log("You escape YOUR WORST FEAR. It slips back into the depths of the dream.");
+    await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   }
 

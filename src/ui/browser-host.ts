@@ -6,6 +6,7 @@ import type {
   DreamHost,
   DreamSnapshot,
 } from "../game/types";
+import type { DreamAudio } from "./audio";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
@@ -14,6 +15,7 @@ export interface BrowserHostDeps {
   board: Board;
   getDream(): Dream | null;
   onFinished(snapshot: DreamSnapshot): void;
+  audio?: DreamAudio;
   fast?: boolean;
 }
 
@@ -56,7 +58,11 @@ export class BrowserHost implements DreamHost {
 
   private render(): void {
     const dream = this.deps.getDream();
-    if (dream) this.deps.board.sync(dream.snapshot);
+    if (dream) {
+      const snapshot = dream.snapshot;
+      this.deps.board.sync(snapshot);
+      this.deps.audio?.updateMood(snapshot.score);
+    }
   }
 
   async present(event: DreamEvent): Promise<void> {
@@ -69,13 +75,20 @@ export class BrowserHost implements DreamHost {
         break;
       case "spot":
         this.deps.board.spotId = event.cardId;
+        this.deps.board.spotTone = event.tone ?? "boon";
         this.deps.board.setCaption(event.caption);
         this.render();
         break;
       case "unspot":
         this.deps.board.spotId = null;
+        this.deps.board.spotTone = "boon";
         this.deps.board.setCaption("");
         this.render();
+        break;
+      case "cue":
+        this.render();
+        this.deps.audio?.playCue(event.cue);
+        await this.deps.board.playCue(event.cue, this.snapshot(), Boolean(this.deps.fast));
         break;
       case "showCards":
         await dialogs.showCards(

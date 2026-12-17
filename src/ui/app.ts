@@ -1,5 +1,6 @@
 import { Dream } from "../game/dream";
 import type { DreamSnapshot, MemoryRanks } from "../game/types";
+import { DreamAudio } from "./audio";
 import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
 import * as dialogs from "./dialogs";
@@ -9,6 +10,7 @@ import { SetupScreen } from "./setup";
 export class App {
   private dream: Dream | null = null;
   private busy = false;
+  private readonly audio: DreamAudio;
   private readonly board: Board;
   private readonly host: BrowserHost;
   private readonly setup: SetupScreen;
@@ -16,6 +18,7 @@ export class App {
 
   constructor() {
     this.fast = new URLSearchParams(window.location.search).has("fast");
+    this.audio = new DreamAudio(this.fast);
     this.board = new Board({
       onCardClick: (cardId) => this.handleCardClick(cardId),
       onOpenRoom: () => {
@@ -23,21 +26,37 @@ export class App {
           await this.dream?.openLockedRoom();
         });
       },
+      onAbilityRefresh: () => this.audio.playSfx("ability_refresh"),
     });
     this.host = new BrowserHost({
       board: this.board,
       getDream: () => this.dream,
       onFinished: (snapshot) => this.showEnd(snapshot),
+      audio: this.audio,
       fast: this.fast,
     });
-    this.setup = new SetupScreen(byId("app"), (ranks) => this.startDream(ranks));
+    this.setup = new SetupScreen(
+      byId("app"),
+      (ranks) => this.startDream(ranks),
+      () => this.audio.playSfx("ui_click"),
+    );
 
     byId("bEnd").addEventListener("click", () => {
       void this.runGame(async () => {
         await this.dream?.endTurn();
       });
     });
-    byId("bJour").addEventListener("click", () => this.openJournal());
+    byId("bJour").addEventListener("click", () => {
+      this.audio.playSfx("ui_click");
+      this.openJournal();
+    });
+    const audioBtn = document.getElementById("bAudio") as HTMLButtonElement | null;
+    audioBtn?.addEventListener("click", () => {
+      const muted = this.audio.toggleMute();
+      audioBtn.textContent = muted ? "Sound: Muted" : "Sound: On";
+      audioBtn.setAttribute("aria-pressed", String(muted));
+      if (!muted) this.audio.playSfx("ui_click");
+    });
     window.addEventListener("resize", () => {
       if (this.dream && !byId("wrap").hidden) this.syncBoard();
     });
@@ -48,6 +67,7 @@ export class App {
     this.dream = null;
     this.busy = false;
     this.board.busy = false;
+    this.audio.resetMood();
     byId("app").hidden = false;
     byId("wrap").hidden = true;
     hideVeil();
@@ -70,7 +90,11 @@ export class App {
   }
 
   private syncBoard(): void {
-    if (this.dream) this.board.sync(this.dream.snapshot);
+    if (this.dream) {
+      const snapshot = this.dream.snapshot;
+      this.board.sync(snapshot);
+      this.audio.updateMood(snapshot.score);
+    }
   }
 
   private async runGame(work: () => Promise<void>): Promise<void> {
@@ -117,10 +141,12 @@ export class App {
     if (!card) return;
     const { zones } = snapshot;
     if (zones.banished.includes(cardId)) {
+      this.audio.playSfx("ui_click");
       dialogs.showPile(snapshot, "banished");
       return;
     }
     if (zones.lockedRoom.includes(cardId)) {
+      this.audio.playSfx("ui_click");
       dialogs.showPile(snapshot, "lockedRoom");
       return;
     }
@@ -129,7 +155,10 @@ export class App {
       zones.scene.includes(cardId) ||
       zones.activeLocation === cardId ||
       zones.held === cardId;
-    if (faceUp) dialogs.showCardPreview(snapshot, cardId);
+    if (faceUp) {
+      this.audio.playSfx("ui_click");
+      dialogs.showCardPreview(snapshot, cardId);
+    }
   }
 
   private openJournal(): void {
@@ -142,9 +171,16 @@ export class App {
   }
 
   private showEnd(snapshot: DreamSnapshot): void {
+    this.audio.playWaking(snapshot.score);
     dialogs.showEnd(snapshot, {
-      onDreamAgain: () => this.showSetup(),
-      onJournal: () => this.openJournal(),
+      onDreamAgain: () => {
+        this.audio.playSfx("ui_click");
+        this.showSetup();
+      },
+      onJournal: () => {
+        this.audio.playSfx("ui_click");
+        this.openJournal();
+      },
     });
   }
 }

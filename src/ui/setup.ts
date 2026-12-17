@@ -1,5 +1,6 @@
 import { BRIGHT_MEMORIES, DARK_MEMORIES } from "../game/memories";
 import type { MemoryRanks } from "../game/types";
+import { cardArtUrl } from "./card-art";
 import { escapeHtml } from "./dom";
 
 const HELP_HTML = `<details class="box"><summary>How to play</summary><ul>
@@ -20,6 +21,7 @@ export class SetupScreen {
   constructor(
     private readonly root: HTMLElement,
     private readonly onStart: (ranks: MemoryRanks) => void,
+    private readonly onClickSound?: () => void,
   ) {}
 
   showIntro(): void {
@@ -34,6 +36,7 @@ export class SetupScreen {
       HELP_HTML +
       `<div class="row"><button type="button" class="go" data-action="begin">Begin a new dream</button></div>`;
     this.root.querySelector<HTMLButtonElement>('[data-action="begin"]')?.addEventListener("click", () => {
+      this.onClickSound?.();
       this.selected.clear();
       this.bright = null;
       this.dark = null;
@@ -55,12 +58,18 @@ export class SetupScreen {
       `<h2>${this.side === "b" ? "Your bright memories" : "Your dark memories"}</h2>` +
       `<p>Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Tap a numbered card to take its number back.</p>` +
       `<div class="grid">${list
-        .map(
-          (memory, index) =>
+        .map((memory, index) => {
+          const art = cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${index}`);
+          const artMarkup = art
+            ? `<img class="rk-art" src="${escapeHtml(art)}" alt="" draggable="false">`
+            : "";
+          return (
             `<button type="button" class="rk ${this.side}" data-rank-index="${index}">` +
+            artMarkup +
             `<span class="v">${this.selected.get(index) ?? "·"}</span>` +
-            `<span>${escapeHtml(memory)}</span></button>`,
-        )
+            `<span class="rk-nm">${escapeHtml(memory)}</span></button>`
+          );
+        })
         .join("")}</div>` +
       `<div class="row"><button type="button" class="go" data-action="done" ${selectedCount < 10 ? "disabled" : ""}>` +
       `${this.side === "b" ? "Next: dark memories" : "Fall asleep"}</button>` +
@@ -68,12 +77,17 @@ export class SetupScreen {
 
     this.root.querySelectorAll<HTMLButtonElement>("[data-rank-index]").forEach((button) => {
       const index = Number(button.dataset.rankIndex);
-      button.addEventListener("click", () => this.tapRank(index));
+      button.addEventListener("click", () => {
+        this.onClickSound?.();
+        this.tapRank(index);
+      });
     });
     this.root.querySelector<HTMLButtonElement>('[data-action="done"]')?.addEventListener("click", () => {
+      this.onClickSound?.();
       this.doneRank();
     });
     this.root.querySelector<HTMLButtonElement>('[data-action="clear"]')?.addEventListener("click", () => {
+      this.onClickSound?.();
       this.selected.clear();
       this.drawRank();
     });

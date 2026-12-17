@@ -1,0 +1,16 @@
+{
+  "id": "91001323-77f4-4396-93cd-c773671e0494",
+  "title": "Sunlit Waltz",
+  "duration_s": 205.344,
+  "sound_prompt": "This is an upbeat, joyful, and radiant classical chamber duet composed in a bright major key with a warm, polished concert hall studio production. The piece is purely instrumental with no vocals or percussion, driven by a rich acoustic grand piano and an expressive, soaring solo violin. The piano provides lively, sparkling arpeggiated figures and rich chordal counter-melodies in a flowing, gentle triple-meter waltz feel. The solo violin takes center stage with a bright, warm, and melodious tone, performing uplifting themes with fluid phrasing and expressive vibrato. The track's structure is dynamic and fluid, alternating between sparkling piano-led motifs, soaring melodic violin phrases, and harmonious ensemble crescendos designed for loopable game background music. The production is clean, polished, and high-fidelity, featuring a focused, centered mix with natural concert hall reverberation adding spacious acoustic depth.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "d3b97522-a864-48ae-ac8c-a28855b6791e",
+  "source_clip_id": null,
+  "created_at": "2026-12-17T17:57:28.177078Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/91001323-77f4-4396-93cd-c773671e0494.wav",
+  "audio_url": "https://media.flowmusic.app/clips/91001323-77f4-4396-93cd-c773671e0494.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/91001323-77f4-4396-93cd-c773671e0494"
+}

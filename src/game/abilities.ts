@@ -1,5 +1,5 @@
 import type { DreamContext } from "./contracts";
-import type { AbilityKey, ChoiceOption, Resolution } from "./types";
+import { abilityActorId, type AbilityKey, type ChoiceOption, type Resolution } from "./types";
 
 export interface AbilityCost {
   actionPoints: number;
@@ -51,6 +51,7 @@ const HELP: AbilityRule = {
     if (!helperId) return false;
 
     const helper = ctx.zones.card(helperId);
+    await ctx.cue({ kind: "helpLink", sourceId: abilityActorId("help"), targetId: helperId });
     const full = ctx.zones.allySlots.length >= ctx.state.slots;
     const options: ChoiceOption[] = [];
     if (ctx.canUsePower(helper.id)) {
@@ -77,6 +78,7 @@ const HELP: AbilityRule = {
         if (!oldAllyId) return false;
         ctx.log(`${ctx.zones.card(oldAllyId).name} retreats to the locked room.`);
       }
+      await ctx.cue({ kind: "recruitValFade", cardId: helperId });
       ctx.zones.recruitAllyFromScene(helperId, oldAllyId);
       ctx.log(`${helper.name} joins you.`);
       await ctx.settle(500);
@@ -106,6 +108,7 @@ const FIGHT: AbilityRule = {
       true,
     );
     if (!first) return false;
+    if (!ctx.fear.isFear(first)) await ctx.cue({ kind: "fightPush", cardId: first });
     await ctx.pushAway(first);
 
     if (upgraded && ctx.zones.sceneIdsInOrder.length > 0) {
@@ -114,7 +117,10 @@ const FIGHT: AbilityRule = {
         ctx.zones.sceneIdsInOrder,
         true,
       );
-      if (second) await ctx.pushAway(second);
+      if (second) {
+        if (!ctx.fear.isFear(second)) await ctx.cue({ kind: "fightPush", cardId: second });
+        await ctx.pushAway(second);
+      }
     }
     return true;
   },
@@ -143,7 +149,11 @@ const EMBRACE: AbilityRule = {
     if (!cardId) return false;
 
     const card = ctx.zones.card(cardId);
-    if (upgraded && ctx.zones.alignmentOf(cardId) === "dark") card.v = 0;
+    if (upgraded && ctx.zones.alignmentOf(cardId) === "dark") {
+      await ctx.cue({ kind: "makePeaceZero", cardId });
+      card.v = 0;
+    }
+    await ctx.cue({ kind: "embraceGlow", cardId });
     ctx.zones.moveToMemory(cardId);
     ctx.log(`You embrace ${card.name}.`);
     await ctx.settle();
@@ -176,6 +186,7 @@ const CHALLENGE: AbilityRule = {
 
     ctx.state.challenged = true;
     ctx.log(`You challenge the dream: ${ctx.zones.card(cardId).name}.`);
+    await ctx.cue({ kind: "challengeReveal", cardId });
     await ctx.revealVision(cardId);
     if (ctx.zones.alignmentOf(cardId) === "bright") {
       await ctx.refresh("A bright vision. Refresh 1 ability.");
@@ -214,6 +225,7 @@ const RUN: AbilityRule = {
     }
 
     ctx.log("You run.");
+    await ctx.cue({ kind: "runWind", cardIds: drift });
     for (const cardId of drift) await ctx.pushAway(cardId);
     await ctx.leaveLocation(true);
     return "end";
@@ -240,6 +252,12 @@ const COLLAPSE: AbilityRule = {
     }
 
     ctx.log("The scene collapses.");
+    const crumbleIds: string[] = [];
+    if (ctx.zones.activeLocationId) crumbleIds.push(ctx.zones.activeLocationId);
+    if (chosen && !ctx.fear.isFear(chosen)) crumbleIds.push(chosen);
+    if (crumbleIds.length > 0) {
+      await ctx.cue({ kind: "collapseCrumble", cardIds: crumbleIds });
+    }
     if (chosen) {
       const escaped = await ctx.banishFromScene(chosen);
       if (!escaped) {

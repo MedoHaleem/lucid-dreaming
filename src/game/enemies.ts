@@ -19,6 +19,7 @@ const BOSS: EnemyRule = {
     for (const actorId of ready) ctx.setActorRest(actorId, 2);
     if (ready.length > 0) {
       ctx.log(`your Boss exhausts ${ready.map((id) => ctx.actorName(id)).join(" and ")}.`);
+      await ctx.cue({ kind: "bossSlam", actorIds: ready });
     }
     await ctx.settle(700);
   },
@@ -33,6 +34,9 @@ const EX: EnemyRule = {
     const bright = ctx.zones
       .sceneCards()
       .filter((card) => ctx.zones.alignmentOf(card.id) === "bright");
+    if (bright.length > 0) {
+      await ctx.cue({ kind: "exLock", cardIds: bright.map((card) => card.id) });
+    }
     for (const card of bright) {
       ctx.zones.lockInRoom(card.id, true);
       ctx.log(`your Ex locks ${card.name} in the locked room.`);
@@ -85,10 +89,15 @@ const PARTNER: EnemyRule = {
   value: 4,
   text: "Lowers all bright cards in the scene by 2.",
   async resolveDark(ctx) {
+    const drainedIds: string[] = [];
     for (const card of ctx.zones.sceneCards()) {
-      if (ctx.zones.alignmentOf(card.id) === "bright") card.v = Math.max(0, card.v - 2);
+      if (ctx.zones.alignmentOf(card.id) === "bright") {
+        card.v = Math.max(0, card.v - 2);
+        drainedIds.push(card.id);
+      }
     }
     ctx.log("your Business Partner drains 2 from each bright card here.");
+    if (drainedIds.length > 0) await ctx.cue({ kind: "partnerDrain", cardIds: drainedIds });
     await ctx.settle(700);
   },
 };
@@ -115,6 +124,7 @@ const NEIGHBOR: EnemyRule = {
     const location = ctx.zones.activeLocation();
     if (location && ctx.zones.alignmentOf(location.id) === "bright") {
       ctx.log(`your Annoying Neighbor ruins ${location.name}. It is banished.`);
+      await ctx.cue({ kind: "darkSinge", cardId: location.id });
       ctx.zones.moveActiveLocationTo("banished");
     }
     await ctx.settle(700);
@@ -129,6 +139,7 @@ const ROOMMATE: EnemyRule = {
   async resolveDark(ctx) {
     ctx.zones.shuffleVisions();
     ctx.log("your Room Mate shuffles everything around.");
+    await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle(700);
   },
 };

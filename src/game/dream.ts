@@ -21,6 +21,7 @@ import {
   type CardView,
   type ChoiceOption,
   type DreamChoice,
+  type DreamCue,
   type DreamHost,
   type DreamSnapshot,
   type DreamState,
@@ -28,6 +29,7 @@ import {
   type MemoryRanks,
   type RandomSource,
   type Resolution,
+  type SpotTone,
 } from "./types";
 import { DreamZones } from "./zones";
 
@@ -189,14 +191,18 @@ export class Dream implements DreamContext {
     await this.wait(ms);
   }
 
-  async spot(cardId: string, caption: string): Promise<void> {
-    await this.host.present({ type: "spot", cardId, caption });
+  async spot(cardId: string, caption: string, tone: SpotTone = "boon"): Promise<void> {
+    await this.host.present({ type: "spot", cardId, caption, tone });
     await this.wait(900);
   }
 
   async unspot(): Promise<void> {
     await this.host.present({ type: "unspot" });
     await this.wait(220);
+  }
+
+  async cue(cue: DreamCue): Promise<void> {
+    await this.host.present({ type: "cue", cue });
   }
 
   async pickOnBoard(
@@ -336,9 +342,13 @@ export class Dream implements DreamContext {
     }
 
     const location = this.zones.activeLocationCard();
+    const firstVisit = (location.rounds ?? 0) === 0;
     location.rounds = (location.rounds ?? 0) + 1;
     this.state.round += 1;
     this.log(`${location.name}${(location.rounds ?? 0) > 1 ? " returns" : ""}.`);
+    if (firstVisit) {
+      await this.cue({ kind: "locationArrive", cardId: location.id, tone: location.tone ?? "?" });
+    }
 
     this.zones.beginSceneFromHeld();
     await this.settle(200);
@@ -373,7 +383,13 @@ export class Dream implements DreamContext {
     const survives = await this.fear.appear(this, cardId);
     if (!survives) return;
     this.zones.addToScene(cardId);
+    if (!this.fear.isFear(cardId)) {
+      await this.cue({ kind: "cardDeal", cardId });
+    }
     await this.settle(400);
+    if (this.fear.isFear(cardId)) {
+      await this.cue({ kind: "fearEnter", cardId, appearances: this.fear.appearances });
+    }
   }
 
   async drawVision(): Promise<void> {
@@ -415,12 +431,23 @@ export class Dream implements DreamContext {
     if (!chosen) return;
     this.setActorRest(chosen, 0);
     this.log(`${this.actorName(chosen)} is ready again.`);
+    await this.cue({ kind: "abilityRefresh", actorId: chosen });
     await this.settle();
   }
 
   private async resolveEndTurn(): Promise<void> {
+    await this.cue({ kind: "turnEnd" });
     const activeRule = currentLocationRule(this);
-    if (!activeRule?.blocksDarkTurn) {
+    if (activeRule?.blocksDarkTurn) {
+      const blockedIds = this.zones
+        .sceneCards()
+        .filter((card) => this.zones.alignmentOf(card.id) === "dark")
+        .map((card) => card.id);
+      if (blockedIds.length > 0) {
+        await this.cue({ kind: "heavenShield", cardIds: blockedIds });
+        await this.settle(320);
+      }
+    } else {
       const done: string[] = [];
       for (;;) {
         const darkCard = this.zones
@@ -429,7 +456,11 @@ export class Dream implements DreamContext {
           .sort((a, b) => b.v - a.v)[0];
         if (!darkCard) break;
         done.push(darkCard.id);
-        await this.spot(darkCard.id, `${darkCard.name}: ${darkCard.text}`);
+        await this.spot(
+          darkCard.id,
+          `${darkCard.name}: ${darkCard.text}`,
+          darkCard.contentId === "devil" ? "fear" : "threat",
+        );
         await this.resolveDarkCard(darkCard);
         await this.unspot();
       }
@@ -443,9 +474,11 @@ export class Dream implements DreamContext {
         if (victimPool.length === 0) continue;
         const victim = this.rng.pick(victimPool);
         const enemy = this.zones.card(enemyId);
-        await this.spot(enemyId, `${enemy.name} pushes an ally away.`);
+        await this.spot(enemyId, `${enemy.name} pushes an ally away.`, "threat");
+        await this.cue({ kind: "enemyShove", enemyId, victimId: victim.id });
         this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
         this.log(`${victim.name} drifts away, back into the dream.`);
+        await this.cue({ kind: "deckShuffle" });
         await this.unspot();
       }
     }
@@ -464,6 +497,7 @@ export class Dream implements DreamContext {
       const victims = this.zones.sceneCards().filter((item) => item.kind === "bmem");
       if (victims.length === 0) return;
       const victim = this.rng.pick(victims);
+      await this.cue({ kind: "darkSinge", cardId: victim.id });
       this.zones.moveToBanished(victim.id);
       this.log(`${card.name} banishes ${victim.name}.`);
       await this.settle(700);
@@ -497,6 +531,7 @@ export class Dream implements DreamContext {
     await this.showSummary();
 
     if (caught) {
+      await this.cue({ kind: "nightmareJolt" });
       this.finish("YOUR WORST FEAR caught up with you. You jolt awake.");
       return;
     }
@@ -524,6 +559,7 @@ export class Dream implements DreamContext {
   private async unlock(): Promise<void> {
     if (this.zones.lockedRoomIdsInOrder.length === 0 || this.state.over) return;
     this.log("You open the locked room.");
+    await this.cue({ kind: "unlockRoom" });
     const cards = this.zones.drainLockedRoom();
     for (const cardId of cards) {
       await this.revealVision(cardId);
@@ -571,6 +607,7 @@ export class Dream implements DreamContext {
         }
       }
       this.log("Your lucid state deepens.");
+      await this.cue({ kind: "upgradeChosen" });
       await this.settle();
     }
   }

@@ -1,4 +1,12 @@
-import type { AbilityKey, ChoiceOption, DreamState, RandomSource, Resolution } from "./types";
+import type {
+  AbilityKey,
+  ChoiceOption,
+  DreamCue,
+  DreamState,
+  RandomSource,
+  Resolution,
+  SpotTone,
+} from "./types";
 import type { DreamZones } from "./zones";
 import type { FearLifecycle } from "./fear";
 
@@ -25,8 +33,9 @@ export interface DreamContext {
 
   log(text: string): void;
   settle(ms?: number): Promise<void>;
-  spot(cardId: string, caption: string): Promise<void>;
+  spot(cardId: string, caption: string, tone?: SpotTone): Promise<void>;
   unspot(): Promise<void>;
+  cue(cue: DreamCue): Promise<void>;
 
   pickOnBoard(title: string, candidateIds: readonly string[], cancelable?: boolean): Promise<string | null>;
   pickFromFan(title: string, cardIds: readonly string[], cancelable?: boolean): Promise<string | null>;

@@ -185,11 +185,45 @@ export type DreamAnswer =
   | { kind: "pickFromFan"; cardId: string | null }
   | { kind: "orderCards"; cardIds: string[] | null };
 
+export type SpotTone = "boon" | "threat" | "fear";
+
+export type DreamCue =
+  | { kind: "fightPush"; cardId: string }
+  | { kind: "makePeaceZero"; cardId: string }
+  | { kind: "embraceGlow"; cardId: string }
+  | { kind: "collapseCrumble"; cardIds: string[] }
+  | { kind: "runWind"; cardIds: string[] }
+  | { kind: "helpLink"; sourceId: string; targetId: string }
+  | { kind: "recruitValFade"; cardId: string }
+  | { kind: "abilityRefresh"; actorId: string }
+  | { kind: "imagTransmute"; cardId: string }
+  | { kind: "toyZero"; items: { cardId: string; from: number }[] }
+  | { kind: "angelBanish"; cardId: string }
+  | { kind: "petReturn"; cardId: string }
+  | { kind: "deckShuffle" }
+  | { kind: "unlockRoom" }
+  | { kind: "fearEnter"; cardId: string; appearances: number }
+  | { kind: "fearCrumble"; cardId: string }
+  | { kind: "fearEscape"; cardId: string }
+  | { kind: "nightmareJolt" }
+  | { kind: "heavenShield"; cardIds: string[] }
+  | { kind: "partnerDrain"; cardIds: string[] }
+  | { kind: "bossSlam"; actorIds: string[] }
+  | { kind: "exLock"; cardIds: string[] }
+  | { kind: "darkSinge"; cardId: string }
+  | { kind: "enemyShove"; enemyId: string; victimId: string }
+  | { kind: "cardDeal"; cardId: string }
+  | { kind: "locationArrive"; cardId: string; tone: Tone }
+  | { kind: "challengeReveal"; cardId: string }
+  | { kind: "upgradeChosen" }
+  | { kind: "turnEnd" };
+
 export type DreamEvent =
   | { type: "render" }
   | { type: "wait"; ms: number }
-  | { type: "spot"; cardId: string; caption: string }
+  | { type: "spot"; cardId: string; caption: string; tone?: SpotTone }
   | { type: "unspot" }
+  | { type: "cue"; cue: DreamCue }
   | {
       type: "showCards";
       title: string;
