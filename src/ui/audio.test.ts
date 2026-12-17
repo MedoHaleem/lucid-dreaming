@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { abilityActorId, enemyCardId, FEAR_CARD_ID, type DreamCue } from "../game/types";
-import { selectMusicMood, sfxForCue } from "./audio";
+import { createHarness, setActiveLocation } from "../test/helpers";
+import {
+  activeLocationContentId,
+  AWAKEN_SWEEP,
+  DreamAudio,
+  isSubmergedLocation,
+  PROCEDURAL_NAMES,
+  PROCEDURAL_SPEC,
+  proceduralForCue,
+  selectMusicMood,
+  sfxForCue,
+  SUBMERGED_LOCATIONS,
+  SUBCONSCIOUS_TARGETS,
+} from "./audio";
 import { ALL_SFX_KEYS, musicUrl, sfxUrl, type SfxKey } from "./sound-assets";
 
 describe("piano & violin music and SFX registry", () => {
@@ -179,5 +192,213 @@ describe("piano & violin music and SFX registry", () => {
     expect(selectMusicMood({ bright: 5, dark: 10 }, "neutral")).toBe("dark");
     expect(selectMusicMood({ bright: 7, dark: 10 }, "dark")).toBe("dark");
     expect(selectMusicMood({ bright: 8, dark: 10 }, "dark")).toBe("neutral");
+  });
+});
+
+describe("Phase 4.1 subconscious filter targets and procedural cue mapping", () => {
+  it("uses the spec's low-pass cutoff, Q and time constants for lucid and submerged", () => {
+    expect(SUBCONSCIOUS_TARGETS).toEqual({
+      lucid: { frequency: 18000, q: 0.7, timeConstant: 0.25 },
+      submerged: { frequency: 460, q: 1.4, timeConstant: 0.18 },
+    });
+    expect(AWAKEN_SWEEP).toEqual({ fromHz: 460, toHz: 18000, durationS: 0.55, q: 0.7 });
+  });
+
+  it("submerges only the grave and the hospital room", () => {
+    expect(SUBMERGED_LOCATIONS).toEqual(["grave", "hospital"]);
+    for (const id of ["grave", "hospital"]) expect(isSubmergedLocation(id)).toBe(true);
+    for (const id of [
+      "home",
+      "school",
+      "store",
+      "tree",
+      "hang",
+      "dream",
+      "hell",
+      "heaven",
+      "dorm",
+      "prison",
+      "happy",
+      "work",
+      "nursing",
+    ]) {
+      expect(isSubmergedLocation(id)).toBe(false);
+    }
+    expect(isSubmergedLocation(null)).toBe(false);
+    expect(isSubmergedLocation(undefined)).toBe(false);
+  });
+
+  it("matches the spec recipes for all six zero-asset micro-synths", () => {
+    expect(PROCEDURAL_NAMES).toEqual([
+      "embraceGlow",
+      "deckShuffle",
+      "fearHeartbeat",
+      "warmPadBright",
+      "warmPadDark",
+      "wakingChime",
+    ]);
+    expect(PROCEDURAL_SPEC.embraceGlow).toMatchObject({
+      frequencies: [587.33, 880],
+      detuneCents: 4,
+      attackS: 0.008,
+      decayS: 0.42,
+      peakGain: 0.08,
+    });
+    expect(PROCEDURAL_SPEC.deckShuffle).toMatchObject({
+      noiseDurationS: 0.35,
+      bursts: 4,
+      burstS: 0.045,
+      spacingS: 0.055,
+      centreFromHz: 1400,
+      centreToHz: 2200,
+      q: 2.2,
+      peakGain: 0.06,
+    });
+    expect(PROCEDURAL_SPEC.fearHeartbeat.thumps).toEqual([
+      { startS: 0, fromHz: 62, toHz: 38, durationS: 0.11 },
+      { startS: 0.16, fromHz: 54, toHz: 34, durationS: 0.13 },
+    ]);
+    expect(PROCEDURAL_SPEC.fearHeartbeat.peakGain).toBe(0.14);
+    expect(PROCEDURAL_SPEC.warmPad).toMatchObject({
+      brightHz: [293.66, 440],
+      darkHz: [293.66, 349.23],
+      lowpassHz: 900,
+      swellS: 0.35,
+      releaseS: 0.4,
+      peakGain: 0.05,
+    });
+    expect(PROCEDURAL_SPEC.wakingChime).toMatchObject({
+      frequencies: [392, 587.33],
+      peakGain: 0.06,
+    });
+  });
+
+  it("maps cues to the right micro-synth, including the toneShift chord", () => {
+    expect(proceduralForCue({ kind: "embraceGlow", cardId: "bmem:0" })).toEqual([
+      "embraceGlow",
+    ]);
+    expect(proceduralForCue({ kind: "deckShuffle" })).toEqual(["deckShuffle"]);
+    expect(
+      proceduralForCue({ kind: "fearEnter", cardId: FEAR_CARD_ID, appearances: 1 }),
+    ).toEqual(["fearHeartbeat"]);
+    expect(
+      proceduralForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "b" } }),
+    ).toEqual(["warmPadBright"]);
+    expect(
+      proceduralForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "d" } }),
+    ).toEqual(["warmPadDark"]);
+    expect(
+      proceduralForCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "?" } }),
+    ).toEqual(["warmPadBright"]);
+    expect(
+      proceduralForCue({
+        kind: "hearthSweep",
+        sourceId: "loc:home",
+        targetIds: ["dmem:0"],
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      }),
+    ).toEqual(["warmPadBright"]);
+    // unlockRoom / abilityRefresh trigger the filter sweep, not a synth.
+    expect(proceduralForCue({ kind: "unlockRoom" })).toEqual([]);
+    expect(proceduralForCue({ kind: "abilityRefresh", actorId: abilityActorId("fight") })).toEqual(
+      [],
+    );
+    expect(proceduralForCue({ kind: "turnEnd" })).toEqual([]);
+  });
+
+  it("derives the active location contentId from a real snapshot for the filter context", () => {
+    const { dream } = createHarness();
+    expect(activeLocationContentId(dream.snapshot)).toBeNull();
+    setActiveLocation(dream, "grave");
+    expect(activeLocationContentId(dream.snapshot)).toBe("grave");
+    expect(isSubmergedLocation(activeLocationContentId(dream.snapshot))).toBe(true);
+  });
+});
+
+describe("DreamAudio fallbacks without an AudioContext", () => {
+  it("never throws when Web Audio is unavailable (node) across every public audio hook", () => {
+    const audio = new DreamAudio(false);
+    expect(() => {
+      audio.setSubconsciousMode("submerged");
+      audio.setLocationContext("grave");
+      audio.updateMood({ bright: 99, dark: 0 }, "hospital");
+      audio.awakenSweep();
+      for (const name of PROCEDURAL_NAMES) audio.playProcedural(name);
+      audio.playCue({ kind: "embraceGlow", cardId: "bmem:0" });
+      audio.playCue({ kind: "deckShuffle" });
+      audio.playCue({ kind: "fearEnter", cardId: FEAR_CARD_ID, appearances: 1 });
+      audio.playCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "d" } });
+      audio.playCue({
+        kind: "hearthSweep",
+        sourceId: "loc:home",
+        targetIds: [],
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      });
+      audio.playCue({ kind: "turnEnd" });
+      audio.playCue({ kind: "unlockRoom" });
+      audio.playCue({ kind: "abilityRefresh", actorId: abilityActorId("fight") });
+      audio.playSfx("ui_click");
+      audio.playWaking({ bright: 9, dark: 3 });
+      audio.toggleMute();
+      audio.toggleMute();
+      audio.resetMood();
+      audio.resetSubconscious();
+    }).not.toThrow();
+  });
+
+  it("silent mode (fast/e2e) is a complete no-op and never throws", () => {
+    const audio = new DreamAudio(true);
+    expect(() => {
+      audio.setSubconsciousMode("submerged");
+      audio.playProcedural("fearHeartbeat");
+      audio.playProcedural("deckShuffle");
+      audio.playCue({ kind: "embraceGlow", cardId: "bmem:0" });
+      audio.playCue({ kind: "turnEnd" });
+      audio.playCue({ kind: "unlockRoom" });
+      audio.awakenSweep();
+      audio.playSfx("ui_click");
+      audio.toggleMute();
+      audio.resetSubconscious();
+    }).not.toThrow();
+  });
+
+  it("still tracks the desired mood state before a context exists", () => {
+    const audio = new DreamAudio(false);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    audio.setLocationContext("grave");
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.setLocationContext("home");
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    audio.setLocationContext("hospital");
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.setLocationContext(null);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // Dark-turn resolution submerges; re-rendering a lucid location mid-turn
+    // must not surface the music early.
+    audio.playCue({ kind: "turnEnd" });
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.updateMood({ bright: 99, dark: 0 }, "home");
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.setDarkTurn(false);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // unlockRoom / abilityRefresh sweep the filter fully open.
+    audio.setDarkTurn(true);
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.playCue({ kind: "unlockRoom" });
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    audio.playCue({ kind: "abilityRefresh", actorId: abilityActorId("fight") });
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    audio.playCue({ kind: "turnEnd" });
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.resetSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    audio.setSubconsciousMode("submerged");
+    expect(audio.currentSubconsciousMode).toBe("submerged");
   });
 });
