@@ -21,7 +21,9 @@
 
 .rk.b[data-weight-tier="heavy"] .v,
 .rk.b[data-weight-tier="apex"] .v {
-  position: relative;
+  /* The numeral stays absolutely anchored at the card's top-left corner (base
+     `.rk .v`); keeping it in flow would push the name plate down and make the
+     heavy/apex cards taller than the rest of the row. */
   border-color: #ffe6ad;
   background: radial-gradient(circle at 34% 26%, #fffbe9 0%, #ffe7a8 46%, #eeb955 100%);
   color: #452706;
@@ -127,7 +129,7 @@
 
 .rk.d[data-weight-tier="heavy"] .v,
 .rk.d[data-weight-tier="apex"] .v {
-  position: relative;
+  /* Absolutely anchored like every other rank badge: only the glow changes. */
   border-color: #c0adff;
   background: radial-gradient(circle at 34% 26%, #2b245a 0%, #171a3c 56%, #0d1029 100%);
   color: #fbf5ff;

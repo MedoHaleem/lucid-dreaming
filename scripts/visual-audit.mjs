@@ -300,18 +300,64 @@ try {
   }
   await sleep(180);
   await cdp.screenshot("02-memory-ranking.png");
-  const ranking = await cdp.evaluate(`(() => {
+  // Weight tiers 8–10 light up the numeral badge; they must not move the
+  // badge, the name plate or the card. This expression is reused for the dark
+  // memories screen so both rankings prove identical geometry.
+  const rankGeometryExpression = `(() => {
     const cards = [...document.querySelectorAll('.rk')];
     const overflows = cards.filter((card) => {
       const body = card.querySelector('.rk-body');
       return body && (body.scrollHeight > body.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1);
     }).length;
     const rects = cards.slice(0, 2).map((c) => { const r = c.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
-    return { count: cards.length, selected: cards.filter((c) => c.querySelector('.v').textContent.trim() !== '·').length, overflows, rects, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth };
-  })()`);
+    const geometries = cards.map((card) => {
+      const r = card.getBoundingClientRect();
+      const badge = card.querySelector('.v');
+      const b = badge.getBoundingClientRect();
+      const plate = card.querySelector('.rk-body').getBoundingClientRect();
+      return {
+        size: [Math.round(r.width), Math.round(r.height)],
+        badge: [Math.round(b.left - r.left), Math.round(b.top - r.top), Math.round(b.width), Math.round(b.height)],
+        // Name plates are bottom-aligned and grow upward with wrapped names,
+        // so their height varies by copy; the anchored frame is the invariant.
+        plate: [Math.round(plate.width), Math.round(plate.left - r.left), Math.round(r.bottom - plate.bottom)],
+        tier: card.dataset.weightTier || '',
+        badgePosition: getComputedStyle(badge).position,
+        badgeShadow: getComputedStyle(badge).boxShadow,
+      };
+    });
+    const same = (key) => geometries.every((g) => g[key].join() === geometries[0][key].join());
+    const tiered = geometries.filter((g) => g.tier);
+    const neutralShadow = geometries.find((g) => !g.tier)?.badgeShadow ?? '';
+    return {
+      count: cards.length,
+      selected: cards.filter((c) => c.querySelector('.v').textContent.trim() !== '·').length,
+      overflows,
+      rects,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      geometry: {
+        uniformSize: same('size'),
+        alignedBadges: same('badge'),
+        alignedPlates: same('plate'),
+        tiered: tiered.length,
+        tieredAnchored: tiered.every((g) => g.badgePosition === 'absolute'),
+        tieredGlowing: tiered.every((g) => g.badgeShadow !== 'none' && g.badgeShadow !== neutralShadow),
+      },
+    };
+  })()`;
+  const ranking = await cdp.evaluate(rankGeometryExpression);
   check(ranking.count === 10 && ranking.selected === 10, "ten bright memories can be ranked");
   check(ranking.overflows === 0, "ranking cards contain their labels without overflow");
   check(ranking.scrollWidth <= ranking.innerWidth, "ranking page has no horizontal overflow");
+  check(
+    ranking.geometry.uniformSize && ranking.geometry.alignedBadges && ranking.geometry.alignedPlates,
+    "bright weight tiers keep every card, badge and name plate in the same place",
+  );
+  check(
+    ranking.geometry.tiered === 3 && ranking.geometry.tieredAnchored && ranking.geometry.tieredGlowing,
+    "bright heavy/apex badges glow in place and stay absolutely anchored",
+  );
 
   await cdp.evaluate('document.querySelector(\'[data-action="done"]\').click()');
   await waitFor(cdp, 'document.querySelector("#app h2")?.textContent === "Your dark memories"', "dark ranking");
@@ -319,6 +365,18 @@ try {
     await cdp.evaluate(`document.querySelector('[data-rank-index="${index}"]').click()`);
     await sleep(8);
   }
+  await sleep(180);
+  const darkRanking = await cdp.evaluate(rankGeometryExpression);
+  check(
+    darkRanking.count === 10 &&
+      darkRanking.geometry.tiered === 3 &&
+      darkRanking.geometry.uniformSize &&
+      darkRanking.geometry.alignedBadges &&
+      darkRanking.geometry.alignedPlates &&
+      darkRanking.geometry.tieredAnchored &&
+      darkRanking.geometry.tieredGlowing,
+    "dark weight tiers keep every card, badge and name plate in the same place",
+  );
   await cdp.evaluate('document.querySelector(\'[data-action="done"]\').click()');
 
   async function dialogState() {
@@ -760,7 +818,7 @@ try {
     viewport: { desktop: [1440, 1100], mobile: [390, 844] },
     checks,
     failures,
-    metrics: { fontStatus, introBox, ranking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile },
+    metrics: { fontStatus, introBox, ranking, darkRanking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile },
   };
   writeFileSync(reportFile, JSON.stringify(report, null, 2));
   console.log(`\nAudit report written to ${path.relative(root, reportFile)}`);

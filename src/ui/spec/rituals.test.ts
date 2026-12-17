@@ -30,6 +30,7 @@ import {
 
 const CSS_PATH = resolve(process.cwd(), "src/styles/spec-rituals.css");
 const CSS = readFileSync(CSS_PATH, "utf8");
+const BASE_CSS = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
 const DEFAULT_CONTESTS: ContestResult[] = [
   {
@@ -245,6 +246,64 @@ describe("pre-game weight tiers on the setup screen", () => {
       bright: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       dark: [1, 2, 3, 4, 5, 6, 7, 8, 10, 9],
     });
+  });
+
+  it("keeps heavy/apex rank badges absolutely anchored so no card drops or grows", () => {
+    const style = document.createElement("style");
+    style.textContent = `${BASE_CSS}\n${CSS}`;
+    document.head.appendChild(style);
+    try {
+      mountSetup();
+      for (let index = 0; index < 10; index += 1) tap(index);
+
+      const brightCards = [...document.querySelectorAll<HTMLElement>(".rk")];
+      const brightTiered = brightCards.filter((element) => element.dataset.weightTier);
+      expect(brightTiered).toHaveLength(3);
+      expect(brightTiered.map((element) => element.dataset.weightTier)).toEqual([
+        "heavy",
+        "heavy",
+        "apex",
+      ]);
+      for (const element of brightCards) {
+        const badge = element.querySelector<HTMLElement>(".v")!;
+        // The base `.rk .v` absolute corners must survive every tier rule: the
+        // circle lights up in place instead of joining the flex flow and
+        // pushing the name plate (and the card) downward.
+        expect(getComputedStyle(badge).position).toBe("absolute");
+        expect(getComputedStyle(badge).top).toBe("8px");
+        expect(getComputedStyle(badge).left).toBe("8px");
+      }
+      // ...and the tier still glows.
+      expect(
+        getComputedStyle(brightTiered[0]!.querySelector<HTMLElement>(".v")!).boxShadow,
+      ).not.toBe("none");
+      // happy-dom keeps the authored hex; browsers normalise it to rgb().
+      expect(getComputedStyle(brightTiered[0]!).borderColor.toLowerCase()).toMatch(
+        /^(#ffe2a6|rgb\(255, 226, 166\))$/,
+      );
+
+      document.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+      expect(document.querySelector("#app h2")?.textContent).toBe("Your dark memories");
+      for (let index = 0; index < 10; index += 1) tap(index);
+
+      const darkCards = [...document.querySelectorAll<HTMLElement>(".rk")];
+      const darkTiered = darkCards.filter((element) => element.dataset.weightTier);
+      expect(darkTiered).toHaveLength(3);
+      for (const element of darkCards) {
+        const badge = element.querySelector<HTMLElement>(".v")!;
+        expect(getComputedStyle(badge).position).toBe("absolute");
+        expect(getComputedStyle(badge).top).toBe("8px");
+        expect(getComputedStyle(badge).left).toBe("8px");
+      }
+      expect(
+        getComputedStyle(darkTiered[0]!.querySelector<HTMLElement>(".v")!).boxShadow,
+      ).not.toBe("none");
+      expect(getComputedStyle(darkTiered[0]!).borderColor.toLowerCase()).toMatch(
+        /^(#a997ea|rgb\(169, 151, 234\))$/,
+      );
+    } finally {
+      style.remove();
+    }
   });
 });
 

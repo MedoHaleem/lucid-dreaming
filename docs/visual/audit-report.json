@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T22:57:10.257Z",
+  "generatedAt": "2026-12-17T23:08:22.729Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -34,6 +34,18 @@
     },
     {
       "ok": true,
+      "message": "bright weight tiers keep every card, badge and name plate in the same place"
+    },
+    {
+      "ok": true,
+      "message": "bright heavy/apex badges glow in place and stay absolutely anchored"
+    },
+    {
+      "ok": true,
+      "message": "dark weight tiers keep every card, badge and name plate in the same place"
+    },
+    {
+      "ok": true,
       "message": "board renders 58 cards with a populated scene"
     },
     {
@@ -46,7 +58,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3254 lit pixels)"
+      "message": "flow-field canvas is drawing (3252 lit pixels)"
     },
     {
       "ok": true,
@@ -86,7 +98,7 @@
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0.0012478)"
+      "message": "pointer glow eases back after exit (aura 0.000306779)"
     },
     {
       "ok": true,
@@ -150,7 +162,7 @@
     },
     {
       "ok": true,
-      "message": "resting sideways ability is dimmed and flattened (ability:fight, opacity 0.733654)"
+      "message": "resting sideways ability is dimmed and flattened (ability:fight, opacity 0.74)"
     },
     {
       "ok": true,
@@ -198,7 +210,40 @@
         }
       ],
       "scrollWidth": 1440,
-      "innerWidth": 1440
+      "innerWidth": 1440,
+      "geometry": {
+        "uniformSize": true,
+        "alignedBadges": true,
+        "alignedPlates": true,
+        "tiered": 3,
+        "tieredAnchored": true,
+        "tieredGlowing": true
+      }
+    },
+    "darkRanking": {
+      "count": 10,
+      "selected": 10,
+      "overflows": 0,
+      "rects": [
+        {
+          "w": 210,
+          "h": 164
+        },
+        {
+          "w": 210,
+          "h": 164
+        }
+      ],
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "geometry": {
+        "uniformSize": true,
+        "alignedBadges": true,
+        "alignedPlates": true,
+        "tiered": 3,
+        "tieredAnchored": true,
+        "tieredGlowing": true
+      }
     },
     "board": {
       "stage": {
@@ -230,8 +275,8 @@
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3254,
-        "alphaSum": 104648
+        "ink": 3252,
+        "alphaSum": 104612
       },
       "bgLayers": [
         {
@@ -356,13 +401,13 @@
     "hover": {
       "translate": "0px -5px",
       "filter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.77778",
+      "pointerAura": "0.750644",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0.0012478"
+      "auraOpacity": "0.000306779"
     },
     "focus": {
       "active": true,
@@ -376,7 +421,7 @@
       "dimmed": 55,
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
-      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.663) 0px 0px 17.2536px 0px, rgba(250, 177, 72, 0.27) 0px 0px 37.0086px 0px",
+      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.714) 0px 0px 18.7357px 0px, rgba(250, 177, 72, 0.306) 0px 0px 40.5656px 0px",
       "candLift": "0px -4px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
@@ -422,8 +467,8 @@
       "endTurnBg": "rgba(0, 0, 0, 0)",
       "restingStyle": {
         "id": "ability:fight",
-        "opacity": "0.733654",
-        "filter": "saturate(0.740237)",
+        "opacity": "0.74",
+        "filter": "saturate(0.75)",
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
       },

@@ -103,13 +103,13 @@ The layers in `src/ui/spec/layers/` load their own `src/styles/spec-*.css` sheet
 Run all three gates from the repository root:
 
 ```bash
-npm test             # 295 unit/DOM tests across 30 files
+npm test             # 296 unit/DOM tests across 30 files
 npm run test:e2e     # build + real-browser smoke and full autoplay
 npm run test:media   # embedded art + full music decode/start (offline)
-npm run test:visual  # build + 39 checks + screenshots/audit-report.json
+npm run test:visual  # build + 42 checks + screenshots/audit-report.json
 ```
 
-The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game with the seeded deterministic deck. Latest run: **39/39 checks passed**, including:
+The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game with the seeded deterministic deck. Latest run: **42/42 checks passed**, including:
 
 - 58 rendered cards, 0 clipped face-up cards, 11 keyboard-focusable cards all with accessible names;
 - all three backdrop layers loaded; flow-field canvas active (≈3.3k lit pixels in the capture);
@@ -117,7 +117,8 @@ The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game 
 - reading rules 15px/400, names 22px italic Georgia;
 - ready hover lift `0px -5px` and pointer aura eases to 0 on exit;
 - candidate ring `rgb(255,211,106)` / 3px, non-candidate opacity .34 and no lift;
-- resting ability after round two: opacity .48, saturate(.35), lift false, rotate 90° with its “Rests 2” pill;
+- resting ability after round two: opacity .48 / saturate(.35) at rest 2 (or .74 / .75 when it wakes next round), lift false, rotate 90° with its resting pill;
+- weight-tier ranking cards on both the bright and the dark memory screens: all ten cards, 36px badges and name plates keep identical geometry while the 8–10 badges glow and stay `position: absolute`;
 - grayscale+blur ready frames and primary button still separate;
 - no console errors; mobile page has no page-level horizontal overflow (the 760px board scrolls inside `#wrap`).
 
