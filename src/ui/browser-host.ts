@@ -6,7 +6,7 @@ import type {
   DreamHost,
   DreamSnapshot,
 } from "../game/types";
-import type { DreamAudio } from "./audio";
+import { activeLocationContentId, type DreamAudio } from "./audio";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
@@ -61,7 +61,7 @@ export class BrowserHost implements DreamHost {
     if (dream) {
       const snapshot = dream.snapshot;
       this.deps.board.sync(snapshot);
-      this.deps.audio?.updateMood(snapshot.score);
+      this.deps.audio?.updateMood(snapshot.score, activeLocationContentId(snapshot));
     }
   }
 
@@ -101,10 +101,14 @@ export class BrowserHost implements DreamHost {
         this.render();
         break;
       case "summary":
+        // The dark turn is over: let the low-pass surface for the summary.
+        this.deps.audio?.setDarkTurn(false);
         await dialogs.showSummary(event.lines);
         this.render();
         break;
       case "finished":
+        // A finished dream settles fully lucid before the waking presentation.
+        this.deps.audio?.resetSubconscious();
         this.deps.onFinished(this.snapshot());
         break;
     }
