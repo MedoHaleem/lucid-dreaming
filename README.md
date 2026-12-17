@@ -8,8 +8,9 @@ This is the modular refactor of the `prototype 0.4` single-file game. The playab
 npm install
 npm run dev       # Vite development server
 npm run build     # type-check, inline everything -> dist/index.html + zip-ready release/
-npm test          # 105 unit / DOM tests (Vitest)
+npm test          # 104 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
+npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
 ```
 
@@ -22,9 +23,12 @@ npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy 
 ```text
 dist/index.html                          the whole game, one file
 release/Lucid-Dreaming/index.html        same file in a clean folder
+release/Lucid-Dreaming/media/            optional copies of the embedded art/audio/font
 release/Lucid-Dreaming/README.txt        short how-to-play / troubleshooting note
-release/Lucid-Dreaming.zip               zip with index.html + README.txt at its root
+release/Lucid-Dreaming.zip               zip with index.html, README.txt and media/
 ```
+
+The art and music are **inside `index.html`** as embedded `data:image/webp` and `data:audio/mpeg` payloads (63 illustrations, 38 audio tracks and the Caveat font), which is why the single file is ~10 MB. The `media/` folder is an optional duplicate of those assets for inspection or reuse — the game still runs if you delete `media/` and share only `index.html`.
 
 Send `release/Lucid-Dreaming.zip` (or zip the `release/Lucid-Dreaming/` folder yourself). The recipient only has to **extract the archive and double-click `index.html`** — no install, internet connection, local server or sibling files are needed. A modern Chrome, Edge, Firefox or Safari browser works from `file://`; the first click unlocks sound, and the built-in Sound button can mute it. The archive uses a dependency-free Node zip writer, so `npm run build` produces it on Windows, macOS and Linux. `dist/` and `release/` are build outputs and are git-ignored.
 
@@ -111,7 +115,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 ## Tests
 
-`npm test` runs 105 tests across 19 files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs 104 tests across 19 files. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.
@@ -127,6 +131,8 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `flow-field.test.ts`, `ornaments.test.ts`, `design-system.test.ts`, `card-face.test.ts`, `board-states.test.ts` — the perimeter flow field, motif/halo markup, palette and contrast tokens, card scale thresholds, accessible card roles, lift/focus states and target dimming.
 
 `npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run; the smoke test seeds `Math.random` and accepts `E2E_SEED` for reproducible runs.
+
+`npm run test:media` opens the game in normal (non-silent) mode with external HTTP/HTTPS blocked, checks that ranking art and board illustrations decode from embedded WebP URLs, unlocks audio with a real click, waits for all three full music tracks to decode and a track to start, and reports any audio/decode errors. Point `MEDIA_HTML` at an extracted `index.html` to run the same check against a release zip. Set `E2E_OFFLINE=1 E2E_HTML=<extracted>/index.html` for the full offline e2e journey against an extracted zip.
 
 `npm run test:visual` launches the same built single file at 1440×1100 (plus a 390×844 mobile pass), drives the real UI through ranking, a turn, target selection, a zoomed card preview, the Dream Journal and a crowded second-round board, and writes `docs/visual/audit-report.json` with the measured checks. It also saves backdrop-only frames for each score mood. Set `E2E_SEED` to audit a different full game.
 

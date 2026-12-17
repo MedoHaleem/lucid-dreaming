@@ -1,0 +1,351 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+/**
+ * Proves that the offline single file really carries its art and music:
+ * - opens the extracted release through file:// with external requests blocked
+ * - loads the ranking art (10 memory illustrations)
+ * - unlocks audio with a real trusted click
+ * - waits for all three music buffers to decode and the first source to start
+ * - loads the board and counts every rendered illustration
+ *
+ * Usage: MEDIA_HTML=<extracted>/index.html node scripts/media-smoke.mjs
+ */
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const mediaHtml = path.resolve(process.env.MEDIA_HTML ?? path.join(root, "dist", "index.html"));
+const chromeCandidates = [
+  process.env.CHROME_PATH,
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].filter(Boolean);
+const chromePath = chromeCandidates.find((candidate) => existsSync(candidate));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const failures = [];
+function check(ok, message) {
+  if (ok) console.log(`✓ ${message}`);
+  else {
+    failures.push(message);
+    console.error(`✗ ${message}`);
+  }
+}
+
+if (!chromePath) {
+  console.error("No Chrome/Edge binary found. Set CHROME_PATH to run the media smoke test.");
+  process.exit(1);
+}
+if (!existsSync(mediaHtml)) {
+  console.error(`Missing media test HTML: ${mediaHtml}`);
+  process.exit(1);
+}
+
+async function waitForFile(file, timeoutMs) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (existsSync(file)) return;
+    await sleep(50);
+  }
+  throw new Error(`Timed out waiting for ${file}`);
+}
+async function waitJson(url, timeoutMs = 10000) {
+  const started = Date.now();
+  for (;;) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return await response.json();
+    } catch {
+      // Chrome may still be starting.
+    }
+    if (Date.now() - started > timeoutMs) throw new Error(`Timed out fetching ${url}`);
+    await sleep(100);
+  }
+}
+class Devtools {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 0;
+    this.pending = new Map();
+    this.errors = [];
+    this.requests = [];
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id) {
+        const pending = this.pending.get(message.id);
+        if (!pending) return;
+        this.pending.delete(message.id);
+        if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
+        else pending.resolve(message.result);
+        return;
+      }
+      if (message.method === "Runtime.exceptionThrown") {
+        this.errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+      }
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+        this.errors.push(message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" "));
+      }
+      if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
+        this.errors.push(message.params.entry.text);
+      }
+      if (message.method === "Network.requestWillBeSent") this.requests.push(message.params.request.url);
+    };
+  }
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++this.nextId;
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async evaluate(expression) {
+    const result = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    }
+    return result.result.value;
+  }
+}
+
+async function waitFor(cdp, expression, description, timeoutMs = 8000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (await cdp.evaluate(expression)) return;
+    await sleep(40);
+  }
+  throw new Error(`Timed out waiting for: ${description}`);
+}
+
+const profile = mkdtempSync(path.join(tmpdir(), "lucid-media-smoke-"));
+const chrome = spawn(
+  chromePath,
+  [
+    "--headless=new",
+    "--disable-gpu",
+    "--disable-extensions",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    "--autoplay-policy=no-user-gesture-required",
+    `--user-data-dir=${profile}`,
+    "--window-size=1440,1100",
+    "about:blank",
+  ],
+  { stdio: "ignore" },
+);
+
+let ws;
+try {
+  const portFile = path.join(profile, "DevToolsActivePort");
+  await waitForFile(portFile, 15000);
+  const port = Number(readFileSync(portFile, "utf8").split(/\r?\n/)[0]);
+  await waitJson(`http://127.0.0.1:${port}/json/version`);
+  const pages = await waitJson(`http://127.0.0.1:${port}/json/list`);
+  const target = pages.find((page) => page.type === "page");
+  if (!target) throw new Error("Chrome did not expose a page target");
+
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = reject;
+  });
+  const cdp = new Devtools(ws);
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  await cdp.send("Log.enable");
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setBlockedURLs", { urls: ["http://*", "https://*"] });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
+
+  // Instrument Web Audio before any module executes, without changing game code.
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const dbg = (window.__mediaDebug = { contexts: 0, decoded: [], started: [], errors: [] });
+      const Original = window.AudioContext || window.webkitAudioContext;
+      if (!Original) return;
+      class InstrumentedAudioContext extends Original {
+        constructor(...args) {
+          super(...args);
+          dbg.contexts++;
+        }
+        decodeAudioData(...args) {
+          return super.decodeAudioData(...args).then((buffer) => {
+            dbg.decoded.push({ duration: +buffer.duration.toFixed(2), channels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+            return buffer;
+          }).catch((error) => {
+            dbg.errors.push(String(error));
+            throw error;
+          });
+        }
+        createBufferSource() {
+          const source = super.createBufferSource();
+          const originalStart = source.start.bind(source);
+          source.start = (...args) => {
+            dbg.started.push({ duration: source.buffer ? +source.buffer.duration.toFixed(2) : null });
+            return originalStart(...args);
+          };
+          return source;
+        }
+      }
+      window.AudioContext = InstrumentedAudioContext;
+      if (window.webkitAudioContext) window.webkitAudioContext = InstrumentedAudioContext;
+    })();`,
+  });
+  // Do not use ?fast=1 here: fast mode intentionally makes DreamAudio silent.
+  await cdp.send("Page.navigate", { url: pathToFileURL(mediaHtml).href });
+  await waitFor(cdp, 'document.readyState === "complete" && !!document.querySelector("#app h1")', "setup screen");
+
+  // Trusted click on "Begin a new dream" -> pointerdown unlocks Web Audio.
+  const beginPoint = await cdp.evaluate(`(() => {
+    const r = document.querySelector('[data-action="begin"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: beginPoint.x, y: beginPoint.y });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: beginPoint.x, y: beginPoint.y, button: "left", clickCount: 1 });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: beginPoint.x, y: beginPoint.y, button: "left", clickCount: 1 });
+  await waitFor(cdp, 'document.querySelector("#app h2")?.textContent === "Your bright memories"', "bright ranking screen");
+
+  // 1. Ranking illustrations: all 10 images decoded from embedded WebP data URLs.
+  await waitFor(
+    cdp,
+    `(() => { const imgs = [...document.querySelectorAll('.rk-art')]; return imgs.length === 10 && imgs.every((i) => i.complete && i.naturalWidth > 0); })()`,
+    "ranking artwork",
+    8000,
+  );
+  const rankingArt = await cdp.evaluate(`(() => {
+    const imgs = [...document.querySelectorAll('.rk-art')];
+    return {
+      count: imgs.length,
+      loaded: imgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+      dataUrls: imgs.filter((i) => i.currentSrc.startsWith('data:image/webp;base64,')).length,
+      sample: imgs.slice(0, 2).map((i) => ({ w: i.naturalWidth, h: i.naturalHeight, bytes: i.currentSrc.length })),
+    };
+  })()`);
+  check(rankingArt.count === 10 && rankingArt.loaded === 10, `ranking art decoded: ${rankingArt.loaded}/${rankingArt.count} embedded WebP images`);
+  check(rankingArt.dataUrls === 10, "every ranking illustration is an embedded data:image/webp URL");
+
+  // 2. Audio: all three BGM tracks decoded and the first source started.
+  let audio;
+  try {
+    await waitFor(
+      cdp,
+      `(() => {
+        const d = window.__mediaDebug;
+        return d && d.contexts > 0
+          && d.decoded.filter((b) => b.duration > 30).length >= 3
+          && d.started.some((s) => s.duration > 30);
+      })()`,
+      "embedded music decode + start",
+      15000,
+    );
+    audio = await cdp.evaluate("window.__mediaDebug");
+  } catch (error) {
+    audio = await cdp.evaluate("window.__mediaDebug ?? null");
+    check(false, `embedded music decode + start (${error.message}; debug=${JSON.stringify(audio)})`);
+  }
+  if (audio) {
+    const musicBuffers = audio.decoded.filter((b) => b.duration > 30);
+    const musicSources = audio.started.filter((s) => s.duration > 30);
+    check(musicBuffers.length >= 3, `music decoded from embedded audio: ${musicBuffers.length} full tracks (${musicBuffers.map((b) => `${b.duration}s`).join(", ")})`);
+    check(musicSources.length >= 1, `music source started: ${musicSources.length} full track(s) playing (${musicSources.map((s) => `${s.duration}s`).join(", ")})`);
+    check(audio.errors.length === 0, `no audio decode errors (${audio.errors.length})`);
+  }
+
+  // 3. Finish ranking and load the real board; count every rendered illustration.
+  for (const heading of ["Your bright memories", "Your dark memories"]) {
+    await waitFor(cdp, `document.querySelector("#app h2")?.textContent === ${JSON.stringify(heading)}`, heading);
+    for (let index = 0; index < 10; index++) {
+      await cdp.evaluate(`document.querySelector('[data-rank-index="${index}"]').click()`);
+      await sleep(8);
+    }
+    await cdp.evaluate('document.querySelector(\'[data-action="done"]\').click()');
+  }
+  await waitFor(
+    cdp,
+    `(() => { const over = !!document.querySelector('#dlg [data-action="again"]'); return !document.getElementById('wrap').hidden && !over; })()`,
+    "game board",
+    12000,
+  );
+  // Dismiss any opening prompts (e.g. location peek / summary) until ready.
+  for (let step = 0; step < 30; step++) {
+    const state = await cdp.evaluate(`(() => {
+      const veil = document.getElementById("veil");
+      const open = !veil.hidden;
+      const buttons = open ? [...document.querySelectorAll("#dlg button:not(:disabled)")].map((b) => b.textContent.trim()) : [];
+      return { open, buttons, disabled: document.getElementById('bEnd').disabled, cands: document.querySelectorAll('.card.cand').length };
+    })()`);
+    if (!state.open && !state.disabled && state.cands === 0) break;
+    if (state.open && state.buttons.includes("Continue")) {
+      await cdp.evaluate('[...document.querySelectorAll("#dlg button")].find((b) => b.textContent.trim() === "Continue").click()');
+    } else if (state.cands > 0) {
+      await cdp.evaluate('document.querySelector(".card.cand")?.click()');
+    } else if (state.open) {
+      await cdp.evaluate('document.querySelector("#dlg .fanc")?.click()');
+    }
+    await sleep(60);
+  }
+  await sleep(500);
+  await waitFor(
+    cdp,
+    `(() => { const imgs = [...document.querySelectorAll('#stage .card:not(.down) img.art')]; return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0); })()`,
+    "board card artwork",
+    8000,
+  );
+  const boardArt = await cdp.evaluate(`(() => {
+    const faceImgs = [...document.querySelectorAll('#stage .card:not(.down) img.art')];
+    const bgImgs = [...document.querySelectorAll('#stage-bg img.bg-layer')];
+    const all = [...faceImgs, ...bgImgs];
+    const broken = all.filter((i) => !(i.complete && i.naturalWidth > 0));
+    const classes = {};
+    for (const img of faceImgs) {
+      const face = img.closest('.f')?.className || 'unknown';
+      classes[face] = (classes[face] || 0) + 1;
+    }
+    return {
+      faceCount: faceImgs.length,
+      bgCount: bgImgs.length,
+      bgLoaded: bgImgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+      loaded: all.length - broken.length,
+      total: all.length,
+      dataUrls: all.filter((i) => i.currentSrc.startsWith('data:image/webp;base64,')).length,
+      classes,
+      broken: broken.map((i) => i.className),
+    };
+  })()`);
+  check(boardArt.faceCount > 0 && boardArt.bgCount === 3 && boardArt.loaded === boardArt.total, `board art decoded: ${boardArt.loaded}/${boardArt.total} images (${boardArt.faceCount} face-up cards + ${boardArt.bgCount} backdrops)`);
+  check(boardArt.dataUrls === boardArt.total, "every board illustration and backdrop is an embedded data:image/webp URL");
+  const external = cdp.requests.filter((url) => /^https?:\/\//i.test(url));
+  check(external.length === 0, `no external network requests while art and music loaded (${external.length})`);
+  check(cdp.errors.length === 0, `no browser console errors (${cdp.errors.length})`);
+
+  console.log(`\nArt: ${rankingArt.loaded} ranking images + ${boardArt.faceCount} card faces + ${boardArt.bgLoaded} backdrops loaded from data URLs.`);
+  console.log(`Music: ${audio?.decoded?.filter((b) => b.duration > 30).length ?? 0} full tracks decoded, ${audio?.started?.filter((s) => s.duration > 30).length ?? 0} full track source(s) started.`);
+  if (failures.length > 0) {
+    console.error(`\n${failures.length} media check(s) failed.`);
+    process.exitCode = 1;
+  } else {
+    console.log("Offline media smoke passed: art and music are embedded and working.");
+  }
+} catch (error) {
+  console.error("Offline media smoke failed:", error);
+  process.exitCode = 1;
+} finally {
+  try {
+    ws?.close();
+  } catch {
+    // Chrome may already have closed.
+  }
+  chrome.kill();
+  await sleep(160);
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch {
+    // A lingering Chrome process can keep a temp profile open; harmless.
+  }
+}

@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -75,14 +76,36 @@ rmSync(releaseDir, { recursive: true, force: true });
 mkdirSync(stageDir, { recursive: true });
 copyFileSync(distFile, path.join(stageDir, "index.html"));
 
+// Optional copies of the same art / music that is embedded in index.html.
+// Shipping them in the folder makes the media easy to inspect, while the game
+// itself still works if someone deletes media/ and shares only index.html.
+const assetTypes = ["cards", "backgrounds", "music", "sfx", "fonts"];
+let mediaFiles = 0;
+for (const type of assetTypes) {
+  const source = path.join(root, "src", "assets", type);
+  if (!existsSync(source)) continue;
+  const target = path.join(stageDir, "media", type);
+  mkdirSync(target, { recursive: true });
+  for (const file of readdirSync(source, { withFileTypes: true }).filter((entry) => entry.isFile())) {
+    copyFileSync(path.join(source, file.name), path.join(target, file.name));
+    mediaFiles++;
+  }
+}
+
 const readme = [
   "LUCID DREAMING",
   "A solo card game about waking with more bright than dark in your memory.",
   "",
+  "WHAT'S INSIDE",
+  "- index.html: the complete playable game. CSS, JavaScript, 63 illustrations, 38 audio tracks and the Caveat font are embedded inside this one file.",
+  "- media/: optional copies of the same art and audio (cards, backgrounds, music, sound effects and font), included for inspection or reuse.",
+  "  You do NOT need the media folder to play: index.html contains its own copy of every asset and works all by itself.",
+  "- README.txt: this file.",
+  "",
   "HOW TO PLAY",
   "1. Unzip this folder (or the Lucid-Dreaming.zip archive).",
   "2. Double-click index.html to open the game in your web browser.",
-  "3. No internet connection, install, or web server is needed. Everything is in that one HTML file.",
+  "3. No internet connection, install, or web server is needed. Everything needed to play is already inside index.html.",
   "",
   "CONTROLS",
   "- Click or tap cards and buttons. Keyboard: Tab / Shift+Tab moves focus, Enter or Space activates a focused card.",
@@ -100,7 +123,7 @@ const readme = [
   "- If double-clicking opens a text editor, right-click index.html and choose Open with > Chrome, Edge, Firefox, or Safari.",
   "- If you see a ZIP folder instead of the game, extract the archive first and open the extracted folder's index.html.",
   "- If sound is silent, click once on the page, then toggle the Sound button. Headless/remote desktops may not provide audio.",
-  "- This is a single-file build, so index.html does not need the zip, a local server, or any other file beside it.",
+  "- This is a single-file build. index.html does not need the media folder, the zip, a local server, or any other file beside it.",
   "",
   `Version ${version} — built for offline play.`,
   "",
@@ -148,10 +171,25 @@ function zipEntry(fileName, data) {
   return { name, data, compressed, checksum, local: Buffer.concat([local, name]) };
 }
 
-const entries = [
-  zipEntry("index.html", html),
-  zipEntry("README.txt", Buffer.from(readme, "utf8")),
-];
+function listStageFiles(directory, prefix = "") {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...listStageFiles(path.join(directory, entry.name), relative));
+    else files.push(relative);
+  }
+  return files;
+}
+
+const stagedFiles = listStageFiles(stageDir);
+stagedFiles.sort((a, b) => {
+  if (a === "index.html") return -1;
+  if (b === "index.html") return 1;
+  if (a === "README.txt") return -1;
+  if (b === "README.txt") return 1;
+  return a.localeCompare(b);
+});
+const entries = stagedFiles.map((fileName) => zipEntry(fileName, readFileSync(path.join(stageDir, fileName))));
 
 const localParts = [];
 let localOffset = 0;
@@ -201,8 +239,9 @@ writeFileSync(zipFile, zip);
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 console.log("\nOffline release ready:");
 console.log(`  release/${releaseName}/index.html  (${mb(statSync(path.join(stageDir, "index.html")).size)}, single file)`);
+console.log(`  release/${releaseName}/media/       (${mediaFiles} optional art/music/font files)`);
 console.log(`  release/${releaseName}/README.txt  (unzip + double-click instructions)`);
-console.log(`  release/${releaseName}.zip          (${mb(zip.length)}, ${entries.length} files at archive root)`);
+console.log(`  release/${releaseName}.zip          (${mb(zip.length)}, ${entries.length} files)`);
 console.log(
   `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
 );
