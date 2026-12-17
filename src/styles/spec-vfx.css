@@ -1,1 +1,991 @@
-/* Phase 1 cue VFX (filled in by the Phase 1 VFX ticket). */
+/* Lucid Dreaming — Phase 1.2 resolver cue VFX (spec §1.2 A–C + §5).
+   Owned by the cue-VFX ticket. Temporary nodes live in #fx-layer (or the stage)
+   and never carry `.card`, so the 58-card board invariants stay intact. */
+
+/* ── Temporary card ghosts & clones ─────────────────────────────────────────── */
+
+.ghost-card-back {
+  position: absolute;
+  z-index: 40;
+  overflow: hidden;
+  border: 1px solid rgba(190, 168, 236, 0.55);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(138, 114, 224, 0.45), transparent 56%),
+    repeating-linear-gradient(135deg, rgba(203, 184, 244, 0.08) 0 2px, transparent 2px 10px),
+    linear-gradient(155deg, #221d4a 0%, #141633 46%, #0d0f28 100%);
+  box-shadow: 0 10px 22px rgba(5, 7, 25, 0.5), inset 0 0 0 1px rgba(255, 235, 190, 0.08);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+
+.ghost-card-back::before {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border: 1px solid rgba(221, 191, 133, 0.26);
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 236, 170, 0.16) 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 50%, transparent 0 21%, rgba(221, 191, 133, 0.18) 22% 23%, transparent 24%);
+}
+
+/* Dentist: the pulled-back card backs sit at the bottom of the pile and slam home. */
+.ghost-card-back--dentist {
+  border-color: rgba(221, 191, 133, 0.55);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(150, 126, 232, 0.4), transparent 56%),
+    linear-gradient(155deg, #262150 0%, #151735 46%, #0e1029 100%);
+}
+
+/* Mom: a warm amber silhouette sliding down behind the visions pile. */
+.ghost-card-back--mom {
+  z-index: 1;
+  border-color: rgba(251, 191, 36, 0.5);
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255, 226, 140, 0.55), transparent 62%),
+    linear-gradient(180deg, rgba(251, 191, 36, 0.42), rgba(251, 191, 36, 0.35) 55%, rgba(180, 110, 28, 0.35));
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.3), inset 0 0 0 1px rgba(255, 236, 180, 0.28);
+}
+
+.ghost-card-back--mom::before {
+  border-color: rgba(255, 236, 180, 0.38);
+}
+
+/* Soul Mate: two opposing slabs with a soft rose-gold rim. */
+.ghost-slab {
+  border-color: rgba(251, 191, 36, 0.52);
+  background:
+    linear-gradient(150deg, rgba(255, 228, 170, 0.22), transparent 42%),
+    radial-gradient(circle at 50% 40%, rgba(244, 114, 182, 0.28), transparent 58%),
+    linear-gradient(160deg, #2a2248 0%, #1a1736 50%, #0f1028 100%);
+}
+
+.ghost-card-back--promoted {
+  border-color: rgba(255, 228, 170, 0.66);
+  box-shadow:
+    0 0 22px rgba(251, 191, 36, 0.42),
+    0 0 32px rgba(244, 114, 182, 0.32),
+    inset 0 0 0 1px rgba(255, 228, 170, 0.56);
+}
+
+.ghost-card-back--buried {
+  border-color: rgba(244, 114, 182, 0.46);
+  box-shadow: 0 8px 22px rgba(5, 7, 25, 0.5), 0 0 16px rgba(244, 114, 182, 0.26);
+}
+
+/* CSS fallbacks used only when Element.animate() is unavailable. */
+.ghost-card-back--css-slam {
+  animation: ghost-slam-kf 420ms cubic-bezier(0.24, 0.82, 0.3, 1) both;
+}
+
+@keyframes ghost-slam-kf {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  52% {
+    transform: translate(-48px, -18px) rotate(-4deg) scale(1.06);
+  }
+  72% {
+    transform: translate(-38px, -10px) rotate(-2deg) scale(1.03);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.75), 0 0 6px rgba(255, 255, 255, 0.9);
+  }
+}
+
+.ghost-card-back--css-mom {
+  animation: ghost-mom-kf 480ms cubic-bezier(0.3, 0.6, 0.4, 1) both;
+}
+
+@keyframes ghost-mom-kf {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  55% {
+    transform: translateY(8px) scale(0.98);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(18px) scale(0.94);
+    opacity: 0;
+  }
+}
+
+.ghost-card-back--css-promoted {
+  animation: ghost-slab-promoted-kf 450ms cubic-bezier(0.22, 0.82, 0.28, 1) both;
+}
+
+@keyframes ghost-slab-promoted-kf {
+  0% {
+    transform: translateY(-14px) scale(0.96);
+    opacity: 0.35;
+  }
+  55% {
+    transform: translateY(-6px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.ghost-card-back--css-buried {
+  animation: ghost-slab-buried-kf 450ms cubic-bezier(0.26, 0.7, 0.32, 1) 60ms both;
+}
+
+@keyframes ghost-slab-buried-kf {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 0.9;
+  }
+  55% {
+    transform: translateY(6px) scale(0.96);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(14px) scale(0.93);
+    opacity: 0;
+  }
+}
+
+/* Cloned face-up cards for Home / Happy Place / Nursing Home. They deliberately
+   drop `.card`; the essential anatomy is recreated under `.ghost-clone`. */
+.ghost-clone {
+  --card-radius: 0.72em;
+  position: absolute;
+  z-index: 1800;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 50% 55%;
+  filter: drop-shadow(0 10px 16px rgba(5, 7, 25, 0.55));
+  will-change: transform, opacity, filter;
+}
+
+.ghost-clone .in {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  transform-style: preserve-3d;
+}
+
+.ghost-clone .f,
+.ghost-clone .k {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  isolation: isolate;
+}
+
+.ghost-clone .f {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: 0.38em;
+  border: 1.5px solid var(--card-frame, #7d73a5);
+  background: var(--card-base, #141632);
+  color: var(--plate-ink, var(--twilight-ink));
+  font-family: var(--sans);
+  line-height: 1.2;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.ghost-clone[data-kind="enemy"] .f.fd {
+  --card-frame: #a68dde;
+  --card-base: #21183f;
+  --sigil: #d3baff;
+}
+
+.ghost-clone[data-kind="dmem"] .f.fd {
+  --card-frame: #8393d3;
+  --card-base: #111f40;
+  --sigil: #b8c1f4;
+}
+
+.ghost-clone--css-hearth {
+  animation: ghost-hearth-kf 460ms cubic-bezier(0.24, 0.78, 0.3, 1) both;
+}
+
+@keyframes ghost-hearth-kf {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--hearth-dx, 0px), var(--hearth-dy, 0px)) rotate(-6deg) scale(0.75);
+    opacity: 0;
+  }
+}
+
+.ghost-clone--css-sunbeam {
+  animation: ghost-sunbeam-kf 520ms cubic-bezier(0.22, 0.72, 0.28, 1) both;
+}
+
+@keyframes ghost-sunbeam-kf {
+  0% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1) blur(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-22px) scale(1.04);
+    filter: brightness(2.2) blur(4px);
+    opacity: 0;
+  }
+}
+
+.ghost-clone--css-memory-fade {
+  animation: ghost-memory-fade-kf 750ms cubic-bezier(0.3, 0.2, 0.35, 1) both;
+}
+
+@keyframes ghost-memory-fade-kf {
+  0% {
+    transform: translate(0, 0);
+    filter: sepia(0.85) contrast(0.8) blur(5px);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(10px, -8px);
+    filter: sepia(0.85) contrast(0.8) blur(5px);
+    opacity: 0;
+  }
+}
+
+/* ── Devil: crimson/obsidian veins + tremor on the visions pile ─────────────── */
+
+#zVis.cue-devil-veins {
+  border-color: rgba(225, 29, 72, 0.78);
+  background:
+    radial-gradient(
+      ellipse at 50% 46%,
+      rgba(244, 63, 94, 0.5) 0%,
+      rgba(190, 24, 45, 0.5) 34%,
+      rgba(40, 14, 30, 0.74) 66%,
+      rgba(20, 10, 26, 0.88) 100%
+    );
+  box-shadow: 0 0 26px 4px rgba(190, 24, 45, 0.6), inset 0 0 32px rgba(20, 8, 24, 0.66);
+}
+
+.devil-veins-overlay {
+  position: absolute;
+  z-index: 62;
+  pointer-events: none;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      ellipse at 50% 48%,
+      rgba(244, 63, 94, 0.34) 0%,
+      rgba(190, 24, 45, 0.42) 32%,
+      rgba(38, 13, 30, 0.66) 64%,
+      transparent 86%
+    ),
+    repeating-conic-gradient(
+      from 10deg at 50% 50%,
+      rgba(255, 138, 152, 0.26) 0deg 4deg,
+      transparent 4deg 22deg
+    );
+  box-shadow: 0 0 30px rgba(190, 24, 45, 0.35);
+  animation: cue-devil-veins-kf 550ms ease-out both;
+}
+
+@keyframes cue-devil-veins-kf {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  60% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+
+/* ── Persistent "fear is on top" throb (driven by fear-imminent.layer.ts) ───── */
+
+#zVis.visions-fear-imminent {
+  border-color: rgba(225, 29, 72, 0.68);
+  animation: visions-fear-throb 2.4s ease-in-out infinite;
+}
+
+@keyframes visions-fear-throb {
+  0%,
+  100% {
+    box-shadow: 0 0 8px 1px rgba(190, 24, 45, 0.35), inset 0 0 20px rgba(190, 24, 45, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 14px 2px rgba(190, 24, 45, 0.65), inset 0 0 28px rgba(190, 24, 45, 0.3);
+  }
+}
+
+/* ── Soul Mate: rose-gold glow on the locations pile ─────────────────────────── */
+
+#zLoc.cue-mate-split {
+  border-color: rgba(251, 191, 36, 0.58);
+  box-shadow:
+    0 0 24px rgba(251, 191, 36, 0.32),
+    0 0 34px rgba(244, 114, 182, 0.26),
+    inset 0 0 24px rgba(251, 113, 133, 0.18);
+}
+
+/* ── Tension lines: Bully yank + Best Friend echo tether ────────────────────── */
+
+.tether-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1600;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tether {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bully-tether {
+  stroke: rgba(255, 190, 130, 0.95);
+  stroke-width: 2.4;
+  stroke-dasharray: 8 5;
+  filter: drop-shadow(0 0 6px rgba(251, 113, 133, 0.8));
+  animation: bully-tether-draw 180ms linear both;
+}
+
+@keyframes bully-tether-draw {
+  0% {
+    stroke-dashoffset: 64;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.9;
+  }
+}
+
+.bff-tether {
+  stroke: #7ef9e6;
+  stroke-width: 2.6;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 6px rgba(103, 232, 249, 0.88)) drop-shadow(0 0 14px rgba(52, 211, 153, 0.5));
+  animation: bff-tether-flow 480ms linear both;
+}
+
+@keyframes bff-tether-flow {
+  0% {
+    stroke-dashoffset: 150;
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* Bully: only the WAAPI FLIP (or the CSS fallback) moves the target card. */
+.card.fx-bully-yank {
+  z-index: 1500 !important;
+  filter: drop-shadow(0 0 16px rgba(251, 113, 133, 0.75))
+    drop-shadow(0 14px 18px rgba(5, 7, 25, 0.72)) !important;
+}
+
+.card.fx-bully-yank--css .in {
+  animation: fx-bully-yank-kf 380ms cubic-bezier(0.2, 1.35, 0.4, 1) 180ms both;
+}
+
+@keyframes fx-bully-yank-kf {
+  0% {
+    transform: translate(-72px, -46px) rotate(-9deg) scale(0.84);
+  }
+  55% {
+    transform: translate(8px, 6px) rotate(2deg) scale(1.05);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+/* ── Home: hearth ring + dark cards drifting back into visions ──────────────── */
+
+.hearth-ring {
+  position: absolute;
+  z-index: 1500;
+  border: 2px solid rgba(253, 224, 71, 0.6);
+  border-radius: 50%;
+  box-shadow:
+    0 0 20px rgba(253, 224, 71, 0.5),
+    0 0 46px rgba(251, 191, 36, 0.22),
+    inset 0 0 30px rgba(253, 224, 71, 0.24);
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.hearth-ring--css {
+  animation: hearth-ring-kf 600ms cubic-bezier(0.16, 0.8, 0.3, 1) both;
+}
+
+@keyframes hearth-ring-kf {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.95;
+  }
+  48% {
+    transform: scale(1.15);
+    opacity: 0.82;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+.card.fx-hearth-loc {
+  filter: drop-shadow(0 0 22px rgba(253, 224, 71, 0.8)) drop-shadow(0 0 36px rgba(251, 191, 36, 0.5)) !important;
+}
+
+.card.fx-hearth-source .in {
+  animation: fx-hearth-source-kf 460ms ease-in both;
+}
+
+@keyframes fx-hearth-source-kf {
+  0% {
+    opacity: 1;
+    filter: brightness(1);
+  }
+  38% {
+    opacity: 1;
+    filter: brightness(1.15) drop-shadow(0 0 12px rgba(253, 224, 71, 0.7));
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(1.25);
+  }
+}
+
+/* ── Happy Place: diagonal golden shaft dissolving the clone upward ─────────── */
+
+.sunbeam-shaft {
+  position: absolute;
+  z-index: 1700;
+  border-radius: 14px;
+  background: linear-gradient(
+    125deg,
+    transparent 30%,
+    rgba(254, 240, 138, 0.75) 50%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+  filter: drop-shadow(0 0 16px rgba(254, 240, 138, 0.6));
+  pointer-events: none;
+  animation: sunbeam-shaft-kf 520ms ease-out both;
+}
+
+@keyframes sunbeam-shaft-kf {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px) scaleX(0.8);
+  }
+  28% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(10px) scaleX(1.06);
+  }
+}
+
+.card.fx-sunbeam-source .in {
+  animation: fx-sunbeam-source-kf 520ms ease-in both;
+}
+
+@keyframes fx-sunbeam-source-kf {
+  0% {
+    opacity: 1;
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(2.4) blur(2px);
+  }
+}
+
+/* ── Nursing Home: sepia memory fading sideways ─────────────────────────────── */
+
+.card.fx-memory-fade-source .in {
+  animation: fx-memory-fade-source-kf 750ms ease-in both;
+}
+
+@keyframes fx-memory-fade-source-kf {
+  0% {
+    opacity: 1;
+    filter: sepia(0) contrast(1) blur(0);
+  }
+  30% {
+    opacity: 0.85;
+    filter: sepia(0.6) contrast(0.9) blur(2px);
+  }
+  100% {
+    opacity: 0;
+    filter: sepia(0.85) contrast(0.8) blur(5px);
+  }
+}
+
+/* ── Dormitory: directional tone wash + tone-badge flip ─────────────────────── */
+
+.tone-wash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1700;
+  pointer-events: none;
+  opacity: 0;
+  animation: tone-wash-kf 550ms cubic-bezier(0.22, 0.7, 0.3, 1) both;
+}
+
+.tone-wash--bright {
+  background: linear-gradient(
+    102deg,
+    transparent 4%,
+    rgba(125, 211, 252, 0.18) 22%,
+    rgba(253, 224, 71, 0.34) 46%,
+    rgba(255, 236, 170, 0.44) 54%,
+    rgba(125, 211, 252, 0.16) 74%,
+    transparent 96%
+  );
+  mix-blend-mode: screen;
+}
+
+.tone-wash--dark {
+  background: linear-gradient(
+    102deg,
+    transparent 4%,
+    rgba(49, 46, 129, 0.55) 26%,
+    rgba(76, 29, 149, 0.62) 48%,
+    rgba(30, 27, 75, 0.66) 64%,
+    transparent 96%
+  );
+  mix-blend-mode: multiply;
+}
+
+.tone-wash--uncertain {
+  background: linear-gradient(
+    102deg,
+    transparent 5%,
+    rgba(196, 181, 253, 0.22) 28%,
+    rgba(165, 243, 252, 0.24) 52%,
+    rgba(221, 214, 254, 0.18) 72%,
+    transparent 96%
+  );
+  mix-blend-mode: screen;
+}
+
+@keyframes tone-wash-kf {
+  0% {
+    opacity: 0;
+    transform: translateX(-6%);
+  }
+  22% {
+    opacity: 0.9;
+  }
+  58% {
+    opacity: 0.8;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(5%);
+  }
+}
+
+#stage-bg.tone-wash-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  animation: tone-bg-wipe 550ms cubic-bezier(0.22, 0.7, 0.3, 1) both;
+}
+
+#stage-bg.tone-wash-bg--bright::after {
+  background: linear-gradient(
+    102deg,
+    transparent 2%,
+    rgba(125, 211, 252, 0.22) 26%,
+    rgba(253, 224, 71, 0.36) 50%,
+    transparent 84%
+  );
+  mix-blend-mode: screen;
+}
+
+#stage-bg.tone-wash-bg--dark::after {
+  background: linear-gradient(
+    102deg,
+    transparent 2%,
+    rgba(49, 46, 129, 0.55) 28%,
+    rgba(76, 29, 149, 0.6) 52%,
+    transparent 86%
+  );
+  mix-blend-mode: multiply;
+}
+
+#stage-bg.tone-wash-bg--uncertain::after {
+  background: linear-gradient(
+    102deg,
+    transparent 2%,
+    rgba(196, 181, 253, 0.24) 30%,
+    rgba(165, 243, 252, 0.24) 54%,
+    transparent 86%
+  );
+  mix-blend-mode: screen;
+}
+
+@keyframes tone-bg-wipe {
+  0% {
+    opacity: 0;
+    transform: translateX(-8%);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(6%);
+  }
+}
+
+.card.fx-tone-wash .in::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+  background-size: 220% 100%;
+  animation: tone-card-wipe 550ms cubic-bezier(0.22, 0.7, 0.3, 1) both;
+}
+
+.card.fx-tone-wash--bright .in::after {
+  background-image: linear-gradient(
+    105deg,
+    transparent 8%,
+    rgba(125, 211, 252, 0.36) 34%,
+    rgba(253, 224, 71, 0.5) 54%,
+    transparent 88%
+  );
+}
+
+.card.fx-tone-wash--dark .in::after {
+  background-image: linear-gradient(
+    105deg,
+    transparent 8%,
+    rgba(49, 46, 129, 0.55) 34%,
+    rgba(109, 40, 217, 0.5) 54%,
+    transparent 88%
+  );
+}
+
+.card.fx-tone-wash--uncertain .in::after {
+  background-image: linear-gradient(
+    105deg,
+    transparent 8%,
+    rgba(196, 181, 253, 0.36) 34%,
+    rgba(165, 243, 252, 0.36) 54%,
+    transparent 88%
+  );
+}
+
+@keyframes tone-card-wipe {
+  0% {
+    opacity: 0;
+    background-position: 130% 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: -60% 0;
+  }
+}
+
+.card .tg.fx-tone-flip {
+  display: inline-block;
+  backface-visibility: visible;
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: tone-badge-flip 550ms cubic-bezier(0.35, 0.1, 0.25, 1) both;
+}
+
+@keyframes tone-badge-flip {
+  0% {
+    transform: rotateY(0deg);
+  }
+  50% {
+    transform: rotateY(180deg);
+  }
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+/* ── Work Place: slate tax ripple, micro-depress + rest-badge pulse ─────────── */
+
+.card.fx-work-drain--css {
+  animation: fx-work-drain-css 140ms ease-out both;
+}
+
+@keyframes fx-work-drain-css {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  30%,
+  68% {
+    translate: 0 3px;
+  }
+}
+
+.tax-ripple {
+  position: absolute;
+  z-index: 1600;
+  border: 2px solid rgba(148, 163, 184, 0.62);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(100, 116, 139, 0.34), rgba(51, 65, 85, 0.28));
+  box-shadow: 0 0 0 6px rgba(148, 163, 184, 0.08), inset 0 0 24px rgba(15, 23, 42, 0.45);
+  pointer-events: none;
+  animation: tax-ripple-kf 480ms cubic-bezier(0.2, 0.82, 0.3, 1) both;
+}
+
+@keyframes tax-ripple-kf {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(1.04);
+  }
+  24% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  62% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(3px) scale(0.98);
+  }
+}
+
+.tax-rest-badge {
+  position: absolute;
+  z-index: 1620;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(203, 213, 225, 0.62);
+  border-radius: 50%;
+  background: rgba(30, 41, 59, 0.92);
+  color: #dbe4f0;
+  box-shadow: 0 2px 10px rgba(5, 7, 25, 0.5), 0 0 14px rgba(148, 163, 184, 0.35);
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  animation: tax-rest-badge-kf 560ms ease-out both;
+}
+
+.tax-rest-badge svg {
+  display: block;
+}
+
+@keyframes tax-rest-badge-kf {
+  0% {
+    opacity: 0;
+    scale: 0.7;
+  }
+  24% {
+    opacity: 1;
+    scale: 1.12;
+  }
+  46% {
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+/* ── Best Friend: luminous echo tether + pill above the borrowed ability ────── */
+
+.bff-echo-pill {
+  position: absolute;
+  z-index: 1700;
+  transform: translate(-50%, -100%);
+  padding: 4px 10px 4px 11px;
+  border: 1px solid rgba(134, 250, 226, 0.68);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(18, 52, 60, 0.94), rgba(10, 30, 42, 0.94));
+  color: #d8fff4;
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 10px rgba(103, 232, 249, 0.7);
+  box-shadow:
+    0 0 16px rgba(103, 232, 249, 0.46),
+    0 0 30px rgba(52, 211, 153, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+  animation: bff-echo-pill-kf 480ms cubic-bezier(0.18, 0.82, 0.28, 1) both;
+}
+
+.bff-echo-pill--upgraded {
+  border-color: rgba(253, 224, 71, 0.66);
+  color: #fffbe0;
+  text-shadow: 0 0 10px rgba(253, 224, 71, 0.8);
+  box-shadow:
+    0 0 18px rgba(103, 232, 249, 0.52),
+    0 0 34px rgba(253, 224, 71, 0.32),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+@keyframes bff-echo-pill-kf {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -80%) scale(0.82);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(-50%, -108%) scale(1.06);
+  }
+  48% {
+    transform: translate(-50%, -100%) scale(1);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -112%) scale(0.98);
+  }
+}
+
+.card.fx-bff-source {
+  filter: drop-shadow(0 0 16px rgba(110, 231, 249, 0.85))
+    drop-shadow(0 0 28px rgba(52, 211, 153, 0.55)) !important;
+}
+
+.card.fx-bff-target {
+  filter: drop-shadow(0 0 18px rgba(134, 250, 226, 0.9))
+    drop-shadow(0 0 30px rgba(103, 232, 249, 0.5)) !important;
+}
+
+/* ── Hell: escalating ember vignette + accelerated deal ─────────────────────── */
+
+#app-root.hell-vignette-host,
+#stage.hell-vignette-host {
+  box-shadow: inset 0 0 calc(40px + var(--hell-vignette, 0) * 90px) rgba(220, 38, 38, var(--hell-vignette, 0));
+  transition: box-shadow 650ms ease-out;
+}
+
+.card.fx-hell-flip {
+  box-shadow: 0 0 26px rgba(220, 38, 38, 0.55), 0 0 6px rgba(255, 163, 112, 0.6);
+}
+
+.card.fx-hell-flip--css .in {
+  animation: fx-hell-deal-kf var(--hell-deal-ms, 300ms) cubic-bezier(0.2, 1.12, 0.35, 1) both;
+}
+
+@keyframes fx-hell-deal-kf {
+  0% {
+    transform: translateY(-34px) rotate(-8deg) scale(0.86);
+    opacity: 0.25;
+    filter: brightness(2.6) saturate(1.4);
+  }
+  62% {
+    transform: translateY(4px) rotate(2deg) scale(1.03);
+    opacity: 1;
+    filter: brightness(1.3) saturate(1.15);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+    opacity: 1;
+    filter: brightness(1) saturate(1);
+  }
+}
+
+/* ── Reduced motion: only the heavy tremor is gated; the global reduce rule
+   already collapses the remaining keyframes to an instant state. ──────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  #zVis.cue-devil-veins {
+    animation: cue-devil-tremor 550ms linear both;
+  }
+
+  @keyframes cue-devil-tremor {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    8% {
+      transform: translateX(-1.5px);
+    }
+    16% {
+      transform: translateX(1.5px);
+    }
+    24% {
+      transform: translateX(-1.5px);
+    }
+    32% {
+      transform: translateX(1.5px);
+    }
+    40% {
+      transform: translateX(-1.5px);
+    }
+    48% {
+      transform: translateX(1.5px);
+    }
+    56% {
+      transform: translateX(-1.5px);
+    }
+    64% {
+      transform: translateX(1.5px);
+    }
+    72% {
+      transform: translateX(-1.5px);
+    }
+    80% {
+      transform: translateX(1.5px);
+    }
+    88% {
+      transform: translateX(-1.5px);
+    }
+    96% {
+      transform: translateX(1.5px);
+    }
+  }
+}
