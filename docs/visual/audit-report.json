@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T19:59:53.263Z",
+  "generatedAt": "2026-12-17T20:34:28.450Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -46,7 +46,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3269 lit pixels)"
+      "message": "flow-field canvas is drawing (3280 lit pixels)"
     },
     {
       "ok": true,
@@ -179,7 +179,7 @@
       "innerWidth": 1440
     },
     "introBox": {
-      "top": 487,
+      "top": 481,
       "height": 79,
       "fontSize": "82px"
     },
@@ -202,8 +202,8 @@
     },
     "board": {
       "stage": {
-        "w": 1100,
-        "h": 914,
+        "w": 1416,
+        "h": 814,
         "atmo": "hell",
         "lean": "neutral"
       },
@@ -222,16 +222,16 @@
       "invalid": [],
       "overflow": [],
       "text": {
-        "min": 10.2064,
-        "median": 11.5149,
-        "max": 14.1962,
-        "nameMedian": 15.8681
+        "min": 12.9979,
+        "median": 12.9979,
+        "max": 16.0413,
+        "nameMedian": 16.1681
       },
       "canvas": {
-        "w": 1100,
-        "h": 914,
-        "ink": 3269,
-        "alphaSum": 104446
+        "w": 1416,
+        "h": 814,
+        "ink": 3280,
+        "alphaSum": 104932
       },
       "bgLayers": [
         {
@@ -257,13 +257,13 @@
         }
       ],
       "halo": {
-        "w": 271,
-        "h": 271,
+        "w": 305,
+        "h": 305,
         "rings": 4
       },
       "cypress": {
-        "w": 236,
-        "h": 939.359375
+        "w": 254.515625,
+        "h": 836.359375
       },
       "tabbable": 11,
       "roleButtons": 13,
@@ -356,7 +356,7 @@
     "hover": {
       "translate": "0px -5px",
       "filter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.654418",
+      "pointerAura": "0.654323",
       "pointing": true,
       "cursor": "pointer"
     },
@@ -376,7 +376,7 @@
       "dimmed": 55,
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
-      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.72) 0px 0px 18.9559px 0px, rgba(250, 177, 72, 0.31) 0px 0px 41.0942px 0px",
+      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.72) 0px 0px 18.9556px 0px, rgba(250, 177, 72, 0.31) 0px 0px 41.0934px 0px",
       "candLift": "0px -4px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
@@ -424,7 +424,7 @@
         "opacity": "0.62",
         "filter": "saturate(0.5) brightness(0.76)",
         "lift": "false",
-        "transform": "translate(173px, 720px) rotate(90deg) scale(1)"
+        "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
       },
       "goldCount": 53
     },

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../test/helpers";
 import { abilityActorId, enemyCardId, FEAR_CARD_ID, locationCardId, type DreamCue } from "../game/types";
 import { Board } from "./board";
+import { playBoardCue } from "./effects";
+import type { ParticleStage } from "./particles-stage";
 
 function mountBoardDom(): void {
   document.body.innerHTML =
@@ -137,5 +139,68 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     expect(fxLayer.querySelector(".fx-heaven-shield")).not.toBeNull();
     expect(fxLayer.querySelector(".fx-wind-sweep")).not.toBeNull();
     expect(fxLayer.querySelector(".fx-nightmare-jolt")).not.toBeNull();
+  });
+
+  it("dispatches all six tsParticles mechanics from their DreamCues", async () => {
+    const { dream } = createHarness();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    const homeId = locationCardId("home");
+    dream.zones.addToScene("bmem:0");
+    dream.zones.addToScene("dmem:0");
+    dream.zones.addToScene(FEAR_CARD_ID);
+    const snapshot = dream.snapshot;
+    snapshot.zones.activeLocation = homeId;
+    board.sync(snapshot);
+
+    const particles: ParticleStage = {
+      ready: () => Promise.resolve(),
+      resize: vi.fn(),
+      setSkyMood: vi.fn(),
+      setFearAura: vi.fn(),
+      clearFearAura: vi.fn(),
+      playImagTransmute: vi.fn(),
+      playMemoryRibbon: vi.fn(),
+      playLocationFlake: vi.fn(),
+      playFearEscape: vi.fn(),
+      playFearDissolve: vi.fn(),
+      playUnlockRoom: vi.fn(),
+      playAbilityWake: vi.fn(),
+      destroy: vi.fn(),
+    };
+
+    const stage = document.getElementById("stage") as HTMLDivElement;
+    const fxLayer = document.getElementById("fx-layer") as HTMLDivElement;
+    const ctx = {
+      stage,
+      fxLayer,
+      cardElement: (id: string) =>
+        stage.querySelector<HTMLDivElement>(`.card[data-card-id="${id}"]`) ?? undefined,
+      zoneRect: () => ({ x: 900, y: 500, w: 150, h: 225 }),
+      particles,
+      fast: true,
+    };
+
+    await playBoardCue(ctx, { kind: "imagTransmute", cardId: "dmem:0" }, snapshot);
+    await playBoardCue(ctx, { kind: "embraceGlow", cardId: "dmem:0", bleached: true }, snapshot);
+    await playBoardCue(ctx, { kind: "collapseCrumble", cardIds: [homeId] }, snapshot);
+    await playBoardCue(ctx, { kind: "darkSinge", cardId: homeId }, snapshot);
+    await playBoardCue(ctx, { kind: "fearEscape", cardId: FEAR_CARD_ID }, snapshot);
+    await playBoardCue(ctx, { kind: "fearCrumble", cardId: FEAR_CARD_ID }, snapshot);
+    await playBoardCue(ctx, { kind: "unlockRoom" }, snapshot);
+    await playBoardCue(ctx, { kind: "abilityRefresh", actorId: abilityActorId("fight") }, snapshot);
+
+    expect(particles.playImagTransmute).toHaveBeenCalledTimes(1);
+    expect(particles.playMemoryRibbon).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.any(Object),
+      "dark",
+      true,
+    );
+    expect(particles.playLocationFlake).toHaveBeenCalledTimes(2);
+    expect(particles.playFearEscape).toHaveBeenCalledTimes(1);
+    expect(particles.playFearDissolve).toHaveBeenCalledTimes(1);
+    expect(particles.playUnlockRoom).toHaveBeenCalledTimes(1);
+    expect(particles.playAbilityWake).toHaveBeenCalledTimes(1);
   });
 });

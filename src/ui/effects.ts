@@ -1,11 +1,13 @@
 import type { DreamCue, DreamSnapshot } from "../game/types";
 import { sleep } from "./dom";
+import type { ParticleStage } from "./particles-stage";
 
 export interface EffectsContext {
   stage: HTMLDivElement;
   fxLayer: HTMLDivElement;
   cardElement(cardId: string): HTMLDivElement | undefined;
   zoneRect(zoneId: string): { x: number; y: number; w: number; h: number } | null;
+  particles?: ParticleStage | null;
   fast: boolean;
 }
 
@@ -141,8 +143,19 @@ export async function playBoardCue(
       const el = ctx.cardElement(cue.cardId);
       addTransientClass(el, "fx-embrace", 950);
       const box = cardBox(ctx.stage, el);
+      const mem = ctx.zoneRect("zMem");
       if (box) {
         spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-gold", 680);
+        if (mem) {
+          const card = snapshot.cards[cue.cardId];
+          const tone =
+            card?.kind === "bmem" || card?.kind === "ally" || card?.tone === "b"
+              ? "bright"
+              : card?.kind === "dmem" || card?.kind === "enemy" || card?.kind === "fear" || card?.tone === "d"
+                ? "dark"
+                : "uncertain";
+          ctx.particles?.playMemoryRibbon(box, mem, tone, Boolean(cue.bleached));
+        }
       }
       await wait(140);
       break;
@@ -159,6 +172,9 @@ export async function playBoardCue(
           cracks.style.top = `${Math.round(box.y)}px`;
           cracks.style.width = `${Math.round(box.w)}px`;
           cracks.style.height = `${Math.round(box.h)}px`;
+          if (snapshot.cards[id]?.kind === "loc") {
+            ctx.particles?.playLocationFlake(box, "collapse");
+          }
           spawnParticles(
             ctx.fxLayer,
             box.x + box.w / 2,
@@ -208,7 +224,10 @@ export async function playBoardCue(
     }
 
     case "abilityRefresh": {
-      triggerAbilitySheen(ctx.cardElement(cue.actorId));
+      const el = ctx.cardElement(cue.actorId);
+      triggerAbilitySheen(el);
+      const box = cardBox(ctx.stage, el);
+      if (box) ctx.particles?.playAbilityWake(box);
       await wait(160);
       break;
     }
@@ -223,6 +242,7 @@ export async function playBoardCue(
         wipe.style.top = `${Math.round(box.y)}px`;
         wipe.style.width = `${Math.round(box.w)}px`;
         wipe.style.height = `${Math.round(box.h)}px`;
+        ctx.particles?.playImagTransmute(box);
         spawnParticles(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, 10, "fx-p-gold", 68, 680, -16);
       }
       await wait(440);
@@ -300,6 +320,7 @@ export async function playBoardCue(
         key.style.top = `${Math.round(cy)}px`;
         key.innerHTML =
           '<svg width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="9" r="4"/><path d="M10 12h4l1.5 8h-7z"/></svg>';
+        ctx.particles?.playUnlockRoom(room);
         spawnParticles(ctx.fxLayer, cx, cy, 12, "fx-p-gold", 85, 640);
       }
       await wait(360);
@@ -327,7 +348,8 @@ export async function playBoardCue(
         cracks.style.top = `${Math.round(box.y)}px`;
         cracks.style.width = `${Math.round(box.w)}px`;
         cracks.style.height = `${Math.round(box.h)}px`;
-        spawnParticles(ctx.fxLayer, cx, cy, 20, "fx-p-ember", 110, 1050, -55);
+        ctx.particles?.playFearDissolve(box);
+        spawnParticles(ctx.fxLayer, cx, cy, 20, "fx-p-ash", 110, 1050, -55);
       }
       await wait(880);
       break;
@@ -341,6 +363,7 @@ export async function playBoardCue(
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
         spawnRing(ctx.fxLayer, cx, cy, "fx-ring fx-ring-lucid", 780);
+        ctx.particles?.playFearEscape(box);
         spawnParticles(ctx.fxLayer, cx, cy, 18, "fx-p-gold", 115, 820, -25);
       }
       await wait(420);
@@ -418,6 +441,10 @@ export async function playBoardCue(
       addTransientClass(el, "fx-dark-singe", 520);
       const box = cardBox(ctx.stage, el);
       if (box) {
+        const card = snapshot.cards[cue.cardId];
+        if (card?.kind === "loc") {
+          ctx.particles?.playLocationFlake(box, card.tone === "b" ? "bright" : "dark");
+        }
         spawnParticles(
           ctx.fxLayer,
           box.x + box.w / 2,

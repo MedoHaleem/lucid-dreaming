@@ -54,6 +54,8 @@ describe("keyboard and tactile card states", () => {
     expect(document.querySelector(".cypress-left")).not.toBeNull();
     expect(document.querySelector(".frame-swirls")).not.toBeNull();
     expect(document.querySelector("#flow-field")).not.toBeNull();
+    expect(document.querySelector("#sky-particles")).not.toBeNull();
+    expect(document.querySelector("#fx-particles")).not.toBeNull();
     expect(document.querySelectorAll(".bg-layer")).toHaveLength(3);
 
     const cards = [...document.querySelectorAll<HTMLElement>(".card")];
@@ -64,6 +66,8 @@ describe("keyboard and tactile card states", () => {
     board.resetView();
     board.sync(dream.snapshot);
     expect(document.querySelectorAll("#stage-bg")).toHaveLength(1);
+    expect(document.querySelectorAll("#sky-particles")).toHaveLength(1);
+    expect(document.querySelectorAll("#fx-particles")).toHaveLength(1);
     expect(document.querySelectorAll(".halo-memory")).toHaveLength(1);
   });
 
@@ -135,5 +139,31 @@ describe("keyboard and tactile card states", () => {
     expect(visionEl.dataset.lift).toBe("true");
     expect(visionEl.tabIndex).toBe(0);
     expect(visionEl.getAttribute("aria-label")).toContain("locked room");
+  });
+
+  it("expands to fill widescreen viewports with larger cards and clean lane clearance", async () => {
+    const { board, dream } = await mountBoard();
+    const wrap = document.getElementById("wrap")!;
+    const stage = document.getElementById("stage")!;
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(wrap, "clientWidth", { value: 1896, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
+    try {
+      board.sync(dream.snapshot);
+      expect(parseInt(stage.style.width, 10)).toBeGreaterThan(1600);
+      expect(parseInt(stage.style.height, 10)).toBeGreaterThan(850);
+      expect(parseInt(stage.style.height, 10)).toBeLessThanOrEqual(920);
+      const sceneCardId = dream.snapshot.zones.scene[0]!;
+      const sceneCard = document.querySelector<HTMLElement>(`.card[data-card-id="${sceneCardId}"]`)!;
+      expect(parseInt(sceneCard.style.width, 10)).toBeGreaterThan(150);
+      // In widescreen mode, Visions tucks below Locations instead of sitting beside it.
+      const zLoc = document.getElementById("zLoc")!;
+      const zVis = document.getElementById("zVis")!;
+      expect(parseInt(zVis.style.top, 10)).toBeGreaterThan(
+        parseInt(zLoc.style.top, 10) + parseInt(zLoc.style.height, 10),
+      );
+    } finally {
+      Object.defineProperty(window, "innerHeight", { value: origInnerHeight, configurable: true });
+    }
   });
 });

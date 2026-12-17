@@ -7,13 +7,26 @@ This is the modular refactor of the `prototype 0.4` single-file game. The playab
 ```bash
 npm install
 npm run dev       # Vite development server
-npm run build     # type-check, bundle and inline everything -> dist/index.html
-npm test          # 90 unit / DOM tests (Vitest)
+npm run build     # type-check, inline everything -> dist/index.html + zip-ready release/
+npm test          # 105 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
 ```
 
-`dist/index.html` is self-contained: CSS and JavaScript are inlined and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
+`dist/index.html` is self-contained: CSS, JavaScript, all 63 WebP images, all 38 audio tracks and the Caveat font are inlined, and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
+
+### Share it as a zip (offline, no server)
+
+`npm run build` finishes by running `scripts/package-release.mjs`, which verifies the single-file build has no external references and creates:
+
+```text
+dist/index.html                          the whole game, one file
+release/Lucid-Dreaming/index.html        same file in a clean folder
+release/Lucid-Dreaming/README.txt        short how-to-play / troubleshooting note
+release/Lucid-Dreaming.zip               zip with index.html + README.txt at its root
+```
+
+Send `release/Lucid-Dreaming.zip` (or zip the `release/Lucid-Dreaming/` folder yourself). The recipient only has to **extract the archive and double-click `index.html`** — no install, internet connection, local server or sibling files are needed. A modern Chrome, Edge, Firefox or Safari browser works from `file://`; the first click unlocks sound, and the built-in Sound button can mute it. The archive uses a dependency-free Node zip writer, so `npm run build` produces it on Windows, macOS and Linux. `dist/` and `release/` are build outputs and are git-ignored.
 
 ## Architecture
 
@@ -39,6 +52,8 @@ src/
     card-art.ts              generated Starry Night card / backdrop registry
     ornaments.ts             sun, crescent, cypress and impasto vector ornaments
     flow-field.ts            DOM-free ambient current + canvas pointer reaction
+    particles-config.ts      tsParticles sky profiles and event-burst blueprints
+    particles-stage.ts       dual-layer tsParticles sky / overlay lifecycle
     effects.ts               turn feedback cues and card micro-animations
     audio.ts, sound-assets.ts adaptive trio, sound effects and mute control
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
@@ -84,7 +99,7 @@ The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule r
 - **Two silhouettes, one language.** Bright cards carry a concentric sun/star sigil, bright parchment plate and ochre-edged frame. Dark enemies and memories carry a crescent + cypress-flame sigil and a twilight reading plate; fear uses a crimson eclipse. Abilities stay quiet indigo until their `data-playable="true"` + `data-rest="0"` state lets them wear gold.
 - **Painted around a hole.** Three gflow-generated night-sky backdrops are layered behind a radial mask and a calm central wash. The Dream Scene lane stays low-contrast while the outer perimeter keeps swirling cloud eddies and warm star clusters; four concentric impasto halo rings sit behind the Memory pile, and a matching halo fires when an ability refreshes. Dark cypress silhouettes frame the bottom-left ability bar and top-right Locked Room.
 - **Card anatomy.** `.val` and `.tg` are anchored at the top, names use italic Georgia and dominate the plate, and rules sit on normal-weight sans-serif at 15px in enlarged reading cards. `.bd` parchment/twilight washes carry >9:1 measured contrast, while the inner frame radius is half the outer card radius.
-- **Restrained motion.** A 2D flow field drifts 66 faint brushstroke dashes along four perimeter eddies (74% gold, 26% sparse indigo drift) and keeps the centre nearly still. Pointer proximity raises alpha and size only slightly and eases back out; `prefers-reduced-motion` paints a single static frame. Hover lifts actionable cards with a tinted shadow, keyboard focus has a double high-contrast ring, and resting/sideways or invalid abilities are dimmed and kept flat.
+- **Restrained motion.** A 2D flow field drifts 66 faint brushstroke dashes along four perimeter eddies (74% gold, 26% sparse indigo drift) and keeps the centre nearly still. A tsParticles sky layer grades the night with location-specific night/halo/ember/mist profiles and adds event bursts (memory ribbons, fear aura, location flakes, ability wakes, unlocks) on a pass-through overlay. Pointer proximity raises alpha and size only slightly and eases back out; `prefers-reduced-motion` paints a single static frame. Hover lifts actionable cards with a tinted shadow, keyboard focus has a double high-contrast ring, and resting/sideways or invalid abilities are dimmed and kept flat.
 
 See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, interaction states and audit results. `npm run test:visual` regenerates the screenshots in [docs/visual](docs/visual) and checks contrast, overflow, accessible names, hover/focus states, ambient canvas output and the grayscale + blur pass.
 
@@ -96,7 +111,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 ## Tests
 
-`npm test` runs 90 tests across 17 files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs 105 tests across 19 files. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.
@@ -108,6 +123,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `scoring.test.ts` — card values, contests, ties and uncertain places.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
 - `audio.test.ts`, `effects.test.ts` — adaptive music selection, sound cue mapping, every visual cue and stage atmosphere.
+- `particles-config.test.ts`, `particles-stage.test.ts` — sky profiles, memory-ribbon traces, event burst schedules, dual-container lifecycle and timer cleanup.
 - `flow-field.test.ts`, `ornaments.test.ts`, `design-system.test.ts`, `card-face.test.ts`, `board-states.test.ts` — the perimeter flow field, motif/halo markup, palette and contrast tokens, card scale thresholds, accessible card roles, lift/focus states and target dimming.
 
 `npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run; the smoke test seeds `Math.random` and accepts `E2E_SEED` for reproducible runs.

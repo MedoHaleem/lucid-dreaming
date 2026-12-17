@@ -5,7 +5,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const builtFile = path.join(root, "dist", "index.html");
+// E2E_HTML lets the package check run the same journey against an extracted zip.
+const builtFile = process.env.E2E_HTML
+  ? path.resolve(process.env.E2E_HTML)
+  : path.join(root, "dist", "index.html");
 const chromeCandidates = [
   process.env.CHROME_PATH,
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -62,6 +65,7 @@ class Devtools {
     this.nextId = 0;
     this.pending = new Map();
     this.errors = [];
+    this.requests = [];
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.id) {
@@ -81,6 +85,9 @@ class Devtools {
       }
       if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
         this.errors.push(message.params.entry.text);
+      }
+      if (message.method === "Network.requestWillBeSent") {
+        this.requests.push(message.params.request.url);
       }
     };
   }
@@ -151,6 +158,11 @@ try {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
   await cdp.send("Log.enable");
+  await cdp.send("Network.enable");
+  if (process.env.E2E_OFFLINE) {
+    // Prove the game is self-contained: external requests are blocked outright.
+    await cdp.send("Network.setBlockedURLs", { urls: ["http://*", "https://*"] });
+  }
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 1100,
@@ -479,6 +491,12 @@ try {
   console.log("✓ ending, journal return, and Dream again reset");
 
   await sleep(100);
+  const externalRequests = cdp.requests.filter((url) => /^https?:\/\//i.test(url));
+  assert(
+    externalRequests.length === 0,
+    `The game attempted external network requests: ${externalRequests.slice(0, 5).join(", ")}`,
+  );
+  console.log("✓ zero external network requests (file/data only)");
   assert(cdp.errors.length === 0, `Browser console errors:\n${cdp.errors.join("\n")}`);
   console.log("E2E smoke passed.");
 } catch (error) {

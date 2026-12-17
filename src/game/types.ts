@@ -190,7 +190,7 @@ export type SpotTone = "boon" | "threat" | "fear";
 export type DreamCue =
   | { kind: "fightPush"; cardId: string }
   | { kind: "makePeaceZero"; cardId: string }
-  | { kind: "embraceGlow"; cardId: string }
+  | { kind: "embraceGlow"; cardId: string; bleached?: boolean }
   | { kind: "collapseCrumble"; cardIds: string[] }
   | { kind: "runWind"; cardIds: string[] }
   | { kind: "helpLink"; sourceId: string; targetId: string }

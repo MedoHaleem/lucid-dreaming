@@ -1,10 +1,12 @@
-import type { DreamCue, DreamSnapshot, SpotTone } from "../game/types";
+import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone } from "../game/types";
 import { stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor } from "./card-face";
 import { byId, escapeHtml } from "./dom";
 import { playBoardCue, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
+import type { RibbonTone } from "./particles-config";
+import { mountParticleStage, type ParticleStage } from "./particles-stage";
 
 export interface BoardCallbacks {
   onCardClick(cardId: string): void;
@@ -20,6 +22,7 @@ interface Rect {
 }
 
 interface Layout {
+  mode: "classic" | "wide";
   cw: number;
   ch: number;
   lw: number;
@@ -36,6 +39,10 @@ interface Layout {
   by: number;
   H: number;
   W: number;
+  pad: number;
+  actorStartX: number;
+  laneLeft: number;
+  laneRight: number;
   off: number;
   zLoc: Rect;
   zVis: Rect;
@@ -82,6 +89,10 @@ export class Board {
   selectionIds: ReadonlySet<string> | null = null;
   private lastLayout: Layout | null = null;
   private ambient: AmbientField | null = null;
+  private particles: ParticleStage | null = null;
+  private readonly cardBoxes = new Map<string, Rect>();
+  private readonly knownMemoryIds = new Set<string>();
+  private readonly embraceRibboned = new Set<string>();
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
@@ -89,6 +100,8 @@ export class Board {
   stopAmbient(): void {
     this.ambient?.destroy();
     this.ambient = null;
+    this.particles?.destroy();
+    this.particles = null;
   }
 
   resetView(): void {
@@ -98,6 +111,9 @@ export class Board {
     }
     if (this.captionTimer !== null) clearTimeout(this.captionTimer);
     this.elements.clear();
+    this.cardBoxes.clear();
+    this.knownMemoryIds.clear();
+    this.embraceRibboned.clear();
     this.captionTimer = null;
     this.spotId = null;
     this.spotTone = "boon";
@@ -114,13 +130,18 @@ export class Board {
     this.stage.innerHTML =
       `<div id="stage-bg">${bgImg("bg-neutral", bg.neutral)}${bgImg("bg-bright", bg.bright)}${bgImg("bg-dark", bg.dark)}` +
       '<div class="stage-calm" aria-hidden="true"></div><div class="stage-atmo" aria-hidden="true"></div>' +
+      '<div id="sky-particles" aria-hidden="true"></div>' +
       '<canvas id="flow-field" aria-hidden="true"></canvas><div class="pointer-aura" aria-hidden="true"></div></div>' +
       `<div id="stage-ornaments" aria-hidden="true">${stageOrnamentsMarkup()}</div>` +
+      '<div id="fx-particles" aria-hidden="true"></div>' +
       '<div id="fx-layer"></div>' +
       '<div id="strip" role="status" aria-live="polite"></div><div id="acts"></div>' +
       '<button type="button" id="bRoom">Open the locked room</button>';
     const canvas = this.stage.querySelector<HTMLCanvasElement>("#flow-field");
     this.ambient = canvas ? mountFlowField(this.stage, canvas) : null;
+    const skyHost = this.stage.querySelector<HTMLElement>("#sky-particles");
+    const fxHost = this.stage.querySelector<HTMLElement>("#fx-particles");
+    this.particles = skyHost && fxHost ? mountParticleStage(skyHost, fxHost) : null;
     const roomButton = byId<HTMLButtonElement>("bRoom");
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
 
@@ -161,11 +182,13 @@ export class Board {
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
     this.updateBackdrop(snapshot);
+    this.emitMemorySweepRibbons(snapshot, layout);
     const ids = [
       ...Object.keys(snapshot.cards),
       ...snapshot.actors.filter((actor) => actor.kind === "ability").map((actor) => actor.id),
     ];
     for (const id of ids) this.renderCard(snapshot, id, layout);
+    this.syncFearAura(snapshot, layout);
     this.renderMarkers(snapshot);
 
     const { max, left } = snapshot.actions;
@@ -184,6 +207,9 @@ export class Board {
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
     const fxLayer = document.getElementById("fx-layer") as HTMLDivElement | null;
     if (!fxLayer) return;
+    if (cue.kind === "embraceGlow") {
+      this.embraceRibboned.add(cue.cardId);
+    }
     await playBoardCue(
       {
         stage: this.stage,
@@ -198,6 +224,7 @@ export class Board {
           if (zoneId === "zMem") return this.lastLayout.zMem;
           return null;
         },
+        particles: this.particles,
         fast,
       },
       cue,
@@ -230,6 +257,50 @@ export class Board {
     this.stage.dataset.atmo = atmo;
     const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
     this.ambient?.setMood(lean, atmo);
+    this.particles?.setSkyMood({
+      lean,
+      atmo,
+      locationId: (activeLoc?.contentId as LocationId | undefined) ?? null,
+    });
+  }
+
+  private emitMemorySweepRibbons(snapshot: DreamSnapshot, layout: Layout): void {
+    const currentMemory = new Set(snapshot.zones.memory);
+    for (const cardId of snapshot.zones.memory) {
+      if (this.knownMemoryIds.has(cardId)) continue;
+      if (this.embraceRibboned.has(cardId)) {
+        this.embraceRibboned.delete(cardId);
+        continue;
+      }
+      const prevBox = this.cardBoxes.get(cardId);
+      const card = snapshot.cards[cardId];
+      if (!prevBox || !card) continue;
+      const tone: RibbonTone =
+        card.kind === "bmem" || card.kind === "ally" || card.tone === "b"
+          ? "bright"
+          : card.kind === "dmem" || card.kind === "enemy" || card.kind === "fear" || card.tone === "d"
+            ? "dark"
+            : "uncertain";
+      this.particles?.playMemoryRibbon(prevBox, layout.zMem, tone, false);
+    }
+    this.knownMemoryIds.clear();
+    for (const cardId of currentMemory) this.knownMemoryIds.add(cardId);
+  }
+
+  private syncFearAura(snapshot: DreamSnapshot, layout: Layout): void {
+    if (!snapshot.zones.scene.includes(FEAR_CARD_ID)) {
+      this.particles?.clearFearAura();
+      return;
+    }
+    const target = this.targetFor(snapshot, FEAR_CARD_ID, layout);
+    if (!target) {
+      this.particles?.clearFearAura();
+      return;
+    }
+    this.particles?.setFearAura(
+      { x: target.x, y: target.y, w: target.w, h: target.h },
+      Math.max(1, snapshot.fear.appearances),
+    );
   }
 
   private ensureZones(): void {
@@ -264,58 +335,154 @@ export class Board {
 
   private computeLayout(snapshot: DreamSnapshot): Layout {
     const stage = this.stage;
-    const W = Math.max(760, stage.parentElement?.clientWidth ?? 760);
+    const parentW = stage.parentElement?.clientWidth ?? 760;
+    const availW = Math.max(760, parentW);
+    const ctl = document.getElementById("ctl");
+    const ctlH = ctl?.offsetHeight ?? 0;
+    const chromeH = (ctlH > 0 ? ctlH : 58) + 30;
+    const hMax = Math.max(580, window.innerHeight - chromeH);
+    const W = Math.max(760, Math.min(availW, Math.round(hMax * 2.15)));
     stage.style.width = `${W}px`;
-    const actorCount = 6 + snapshot.slots;
-    const hMax = Math.max(600, window.innerHeight - 110);
-    let cw = Math.min(132, Math.floor((W - 32) / (7 + 6 * 0.14)));
+    if (ctl) ctl.style.maxWidth = `${W}px`;
 
-    const dimensions = (cardWidth: number) => {
+    const actorCount = 6 + snapshot.slots;
+    const pad = Math.round(Math.min(24, Math.max(16, W * 0.014)));
+    const maxCardWidth = 240;
+
+    const buildClassic = (cardWidth: number): Layout => {
       const ch = Math.round(cardWidth * 1.5);
       const lw = Math.round(cardWidth * 2.1);
       const lh = Math.round(lw * 0.62);
       const gap = Math.round(cardWidth * 0.14);
       const top = 14;
-      const sy = top + ch + 34;
-      const ly = sy + ch + gap + 6;
+      const sy = top + ch + 46;
+      const ly = sy + ch + gap + 8;
       const stripY = ly + lh + 6;
-      const slot = Math.floor((W - 32 - cardWidth - 24) / actorCount);
-      const aw = Math.min(cardWidth, Math.floor(slot * 0.9));
+      const rawSlot = Math.floor((W - pad * 2 - cardWidth - 24) / actorCount);
+      const aw = Math.min(cardWidth, Math.floor(rawSlot * 0.9));
       const ah = Math.round(aw * 1.45);
-      const actsY = stripY + 44;
-      const by = actsY + 30;
-      const H = by + ah + 24;
-      return { cw: cardWidth, ch, lw, lh, gap, top, sy, ly, stripY, slot, aw, ah, actsY, by, H };
+      const slot = Math.min(rawSlot, Math.round(aw * 1.24));
+      const off = Math.round((ah - aw) / 2);
+      const actsY = stripY + 38;
+      const by = actsY + 38;
+      const H = by + ah + 22;
+      const rx = Math.round(cardWidth * 0.34);
+      return {
+        mode: "classic",
+        cw: cardWidth,
+        ch,
+        lw,
+        lh,
+        gap,
+        top,
+        sy,
+        ly,
+        stripY,
+        slot,
+        aw,
+        ah,
+        actsY,
+        by,
+        H,
+        W,
+        pad,
+        actorStartX: pad + off,
+        laneLeft: pad,
+        laneRight: W - pad,
+        off,
+        zLoc: { x: pad, y: top, w: lw, h: lh },
+        zVis: { x: pad + lw + gap * 2, y: top, w: cardWidth, h: ch },
+        zRoom: { x: W - pad - cardWidth - rx, y: top, w: cardWidth, h: ch },
+        zBan: { x: W - pad - 2 * cardWidth - rx - gap * 3, y: top, w: cardWidth, h: ch },
+        zMem: { x: W - pad - cardWidth, y: H - ch - 52, w: cardWidth, h: ch },
+      };
     };
 
-    let P = dimensions(cw);
-    while (P.H > hMax && cw > 66) {
-      cw -= 2;
-      P = dimensions(cw);
-    }
+    const buildWide = (cardWidth: number): Layout => {
+      const ch = Math.round(cardWidth * 1.5);
+      const lw = Math.round(cardWidth * 2.1);
+      const lh = Math.round(lw * 0.62);
+      const gap = Math.round(cardWidth * 0.14);
+      const top = 16;
+      const rx = Math.round(cardWidth * 0.34);
+      const zLoc: Rect = { x: pad, y: top, w: lw, h: lh };
+      const zVis: Rect = { x: pad, y: top + lh + 48, w: cardWidth, h: ch };
+      const zRoom: Rect = { x: W - pad - cardWidth - rx, y: top, w: cardWidth, h: ch };
+      const zBan: Rect = { x: zRoom.x - gap * 2 - cardWidth, y: top, w: cardWidth, h: ch };
+      const sideGap = Math.max(20, Math.round(cardWidth * 0.2));
+      const laneLeft = zLoc.x + zLoc.w + sideGap;
+      const laneRight = zBan.x - sideGap;
+      const sy = top + 4;
+      const ly = sy + ch + gap + 8;
+      const stripY = ly + lh + 6;
+      const rawSlot = Math.floor((W - pad * 2 - cardWidth - 24) / actorCount);
+      const aw = Math.min(cardWidth, Math.floor(rawSlot * 0.9));
+      const ah = Math.round(aw * 1.45);
+      const slot = Math.min(rawSlot, Math.round(aw * 1.24));
+      const off = Math.round((ah - aw) / 2);
+      const leftWingBottom = zVis.y + ch + 48;
+      const actsY = Math.max(stripY + 38, leftWingBottom + 8);
+      const by = actsY + 40;
+      const H = by + ah + 20;
+      return {
+        mode: "wide",
+        cw: cardWidth,
+        ch,
+        lw,
+        lh,
+        gap,
+        top,
+        sy,
+        ly,
+        stripY,
+        slot,
+        aw,
+        ah,
+        actsY,
+        by,
+        H,
+        W,
+        pad,
+        actorStartX: pad + off,
+        laneLeft,
+        laneRight,
+        off,
+        zLoc,
+        zVis,
+        zRoom,
+        zBan,
+        zMem: { x: W - pad - cardWidth, y: H - ch - 52, w: cardWidth, h: ch },
+      };
+    };
 
-    const { ch, lw, lh, gap, top, H } = P;
+    const solve = (maxW: number, builder: (cardWidth: number) => Layout): Layout => {
+      let cw = Math.max(66, Math.min(maxCardWidth, maxW));
+      let candidate = builder(cw);
+      while (candidate.H > hMax && cw > 66) {
+        cw -= 2;
+        candidate = builder(cw);
+      }
+      return candidate;
+    };
+
+    const classic = solve(Math.floor((W - pad * 2) / 7.5), buildClassic);
+    const wideMaxCw = Math.floor((W - pad * 2) / 9.2);
+    const wide = W >= 1120 && wideMaxCw >= 86 ? solve(wideMaxCw, buildWide) : null;
+    const layout = wide && wide.cw >= classic.cw + 8 ? wide : classic;
+    const { cw, ch, top, H } = layout;
     const rx = Math.round(cw * 0.34);
-    const layout: Layout = {
-      ...P,
-      W,
-      off: Math.round((P.ah - P.aw) / 2),
-      zLoc: { x: 16, y: top, w: lw, h: lh },
-      zVis: { x: 16 + lw + gap * 2, y: top, w: cw, h: ch },
-      zRoom: { x: W - 16 - cw - rx, y: top, w: cw, h: ch },
-      zBan: { x: W - 16 - 2 * cw - rx - gap * 3, y: top, w: cw, h: ch },
-      zMem: { x: W - 16 - cw, y: H - ch - 46, w: cw, h: ch },
-    };
+
     stage.style.height = `${H}px`;
     const halo = this.stage.querySelector<HTMLElement>(".halo-memory");
     if (halo) {
-      const size = Math.round(Math.min(340, Math.max(210, cw * 2.05)));
+      const size = Math.round(Math.min(480, Math.max(210, cw * 2.05)));
       halo.style.width = `${size}px`;
       halo.style.height = `${size}px`;
       halo.style.left = `${Math.round(layout.zMem.x + layout.zMem.w / 2 - size / 2)}px`;
       halo.style.top = `${Math.round(layout.zMem.y + layout.zMem.h / 2 - size / 2)}px`;
     }
     this.ambient?.resize(W, H);
+    this.particles?.resize(W, H);
     this.ensureZones();
 
     const zoneEntries: [keyof Pick<Layout, "zLoc" | "zVis" | "zRoom" | "zBan" | "zMem">, string][] = [
@@ -334,18 +501,31 @@ export class Board {
       element.style.height = `${zone.h}px`;
       const label = byId<HTMLDivElement>(`${id}L`);
       label.style.left = `${zone.x}px`;
-      label.style.top = `${zone.y + zone.h + 26}px`;
+      const labelGap = key === "zLoc" && layout.mode === "wide" ? 16 : 26;
+      label.style.top = `${zone.y + zone.h + labelGap}px`;
     }
 
+    const bRoomBottom = top + ch + 84;
+    const mkStep = cw < 115 ? 36 : 42;
+    const mkTop = Math.max(bRoomBottom + 8, layout.zMem.y - (mkStep * 2 + 44));
     for (let index = 0; index < 3; index++) {
       const marker = document.getElementById(`mk${index}`);
       if (!marker) continue;
       marker.style.left = `${layout.zMem.x + Math.round(cw / 2) - 41}px`;
-      marker.style.top = `${layout.zMem.y - 132 + index * 42}px`;
+      marker.style.top = `${mkTop + index * mkStep}px`;
     }
 
-    byId("strip").style.top = `${P.stripY}px`;
-    byId("acts").style.top = `${P.actsY}px`;
+    const strip = byId("strip");
+    strip.style.top = `${layout.stripY}px`;
+    const stripInset = layout.mode === "wide" ? 0 : Math.round(W * 0.08);
+    strip.style.left = `${layout.laneLeft + stripInset}px`;
+    strip.style.width = `${Math.max(320, layout.laneRight - layout.laneLeft - stripInset * 2)}px`;
+    strip.style.right = "auto";
+
+    const acts = byId("acts");
+    acts.style.top = `${layout.actsY}px`;
+    acts.style.left = `${layout.pad + 4}px`;
+
     const roomButton = byId<HTMLButtonElement>("bRoom");
     roomButton.style.left = `${layout.zRoom.x}px`;
     roomButton.style.top = `${top + ch + 46}px`;
@@ -406,6 +586,7 @@ export class Board {
       element.dataset.playable = String(actor.playable);
       if (recovered) {
         triggerAbilitySheen(element);
+        this.particles?.playAbilityWake({ x: target.x, y: target.y, w: target.w, h: target.h });
         this.callbacks.onAbilityRefresh?.();
       }
     } else {
@@ -420,21 +601,37 @@ export class Board {
     element.style.height = `${target.h}px`;
     element.style.fontSize = `${target.w / fontUnit}px`;
 
-    const scale = this.spotId === cardId ? 1.55 : 1;
-    const x = Math.round(target.x);
-    const y = Math.round(target.y);
+    const spotted = this.spotId === cardId;
+    const scale = spotted ? Math.max(1.22, Math.min(1.55, 340 / target.w)) : 1;
+    let x = Math.round(target.x);
+    let y = Math.round(target.y);
+    if (spotted) {
+      const margin = 16;
+      const extraX = target.w * 0.5 * (scale - 1);
+      const extraTop = target.h * 0.6 * (scale - 1);
+      const extraBottom = target.h * 0.4 * (scale - 1);
+      if (x - extraX < margin) x = Math.round(margin + extraX);
+      if (x + target.w + extraX > layout.W - margin) {
+        x = Math.round(layout.W - margin - target.w - extraX);
+      }
+      if (y - extraTop < margin) y = Math.round(margin + extraTop);
+      if (y + target.h + extraBottom > layout.H - margin) {
+        y = Math.round(layout.H - margin - target.h - extraBottom);
+      }
+    }
     element.style.transform = `translate(${x}px,${y}px) rotate(${target.rot ?? 0}deg) scale(${scale})`;
     element.classList.toggle("down", !target.up);
 
     const moved = element._x !== undefined && (element._x !== x || element._y !== y);
     element._x = x;
     element._y = y;
+    this.cardBoxes.set(cardId, { x: target.x, y: target.y, w: target.w, h: target.h });
     if (element._zt !== undefined) {
       clearTimeout(element._zt);
       element._zt = undefined;
     }
-    if (moved || this.spotId === cardId) {
-      element.style.zIndex = String(this.spotId === cardId ? 1500 : 900);
+    if (moved || spotted) {
+      element.style.zIndex = String(spotted ? 1500 : 900);
       element._zt = window.setTimeout(() => {
         element.style.zIndex = String(target.z);
         element._zt = undefined;
@@ -443,7 +640,6 @@ export class Board {
       element.style.zIndex = String(target.z);
     }
 
-    const spotted = this.spotId === cardId;
     element.classList.toggle("spot", spotted);
     if (spotted) element.dataset.spotTone = this.spotTone;
     else delete element.dataset.spotTone;
@@ -550,7 +746,7 @@ export class Board {
           .filter((item) => item.kind === "ability")
           .findIndex((item) => item.id === cardId);
         return {
-          x: 16 + L.off + index * L.slot,
+          x: L.actorStartX + index * L.slot,
           y: L.by,
           w: L.aw,
           h: L.ah,
@@ -561,7 +757,7 @@ export class Board {
       }
       const index = snapshot.zones.allies.findIndex((slot) => slot.cardId === cardId);
       return {
-        x: 16 + L.off + (6 + index) * L.slot,
+        x: L.actorStartX + (6 + index) * L.slot,
         y: L.by,
         w: L.aw,
         h: L.ah,
@@ -579,14 +775,18 @@ export class Board {
     if (index >= 0) return pile(L.zVis, index, false, 60);
     index = z.locations.indexOf(cardId);
     if (index >= 0) return pile(L.zLoc, index, false, 60);
+    const laneW = L.laneRight - L.laneLeft;
+    const clampToLane = (desiredX: number, width: number) =>
+      Math.max(L.laneLeft, Math.min(L.laneRight - width, desiredX));
     index = z.scene.indexOf(cardId);
     if (index >= 0) {
       const n = z.scene.length;
-      const sw = Math.min(L.cw, Math.floor((L.W - 32 - (n - 1) * L.gap) / n));
+      const sw = Math.min(L.cw, Math.floor((laneW - (n - 1) * L.gap) / n));
       const sh = Math.round(sw * 1.5);
       const total = n * sw + (n - 1) * L.gap;
+      const startX = clampToLane((L.W - total) / 2, total);
       return {
-        x: (L.W - total) / 2 + index * (sw + L.gap),
+        x: startX + index * (sw + L.gap),
         y: L.sy + Math.round((L.ch - sh) / 2),
         w: sw,
         h: sh,
@@ -594,12 +794,13 @@ export class Board {
         z: 100 + index,
       };
     }
+    const locX = clampToLane((L.W - L.lw) / 2, L.lw);
     if (z.activeLocation === cardId) {
-      return { x: (L.W - L.lw) / 2, y: L.ly, w: L.lw, h: L.lh, up: true, z: 90 };
+      return { x: locX, y: L.ly, w: L.lw, h: L.lh, up: true, z: 90 };
     }
     if (z.held === cardId) {
       return {
-        x: (L.W + L.lw) / 2 + L.gap,
+        x: locX + L.lw + L.gap,
         y: L.ly,
         w: Math.round(L.lh / 1.5),
         h: L.lh,

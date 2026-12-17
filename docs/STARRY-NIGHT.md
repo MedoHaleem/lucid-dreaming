@@ -80,7 +80,7 @@ Every face is built in three layers:
 
 `src/ui/flow-field.ts` holds a DOM-free `FlowFieldModel` and a canvas controller:
 
-- **Curved flow paths**: four golden perimeter eddies plus a broad, slow central valley and two small counter-eddies form a curl-like vector field.
+- **Curved flow paths**: four golden perimeter eddies plus a broad, slow central valley and two small counter-eddies form a curl-like vector field. A paired tsParticles sky layer adds slower location-tinted (`night`, `halo`, `ember`, `mist`) drift, while a pass-through overlay paints memory ribbons, Fear aura, location flakes, ability wakes, unlocks and fear/ember bursts.
 - **Density as hierarchy**: 66 faint brushstroke dashes, 74% gold clustered around the four warm eddies and 26% smaller indigo strokes in the valley. The darker the score lean, the lower the share and alpha of gold strokes; the centre's movement is damped to 24% of the perimeter's.
 - **Pointer response**: `pointermove` sets a target strength (0.42 over the stage, 0.95 over a liftable card). Particles near the pointer gain at most ~1.95× alpha and ~1.35× width; the canvas interpolates toward the target at ~6/s and eases to zero on `pointerleave`. A separate radial `.pointer-aura` at 15% peak opacity fades over 0.7s. Baseline stroke alpha is roughly 0.15–0.32 (gold) and 0.08–0.12 (indigo).
 - **Reduced motion**: `prefers-reduced-motion: reduce` paints a single static frame and disables pointer motion; CSS animation/transition durations collapse. The canvas is a no-op when 2D context is unavailable (happy-dom).
@@ -93,7 +93,7 @@ Every face is built in three layers:
 Run all three gates from the repository root:
 
 ```bash
-npm test             # 90 unit/DOM tests across 17 files
+npm test             # 105 unit/DOM tests across 19 files
 npm run test:e2e     # build + real-browser smoke and full autoplay
 npm run test:visual  # build + 39 checks + screenshots/audit-report.json
 ```

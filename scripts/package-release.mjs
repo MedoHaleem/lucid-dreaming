@@ -1,0 +1,209 @@
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { deflateRawSync } from "node:zlib";
+
+/**
+ * Turns dist/index.html into a double-click playable release:
+ *
+ *   release/Lucid-Dreaming/index.html   (self-contained, no server needed)
+ *   release/Lucid-Dreaming/README.txt
+ *   release/Lucid-Dreaming.zip          (index.html + README.txt at archive root)
+ *
+ * Runs automatically at the end of `npm run build`. Uses only Node built-ins
+ * and no external zip tool, so the build works on Windows, macOS and Linux.
+ */
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const distFile = path.join(root, "dist", "index.html");
+const releaseDir = path.join(root, "release");
+const releaseName = "Lucid-Dreaming";
+const stageDir = path.join(releaseDir, releaseName);
+const zipFile = path.join(releaseDir, `${releaseName}.zip`);
+const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+
+function fail(message) {
+  console.error(`\nBuild packaging failed: ${message}`);
+  process.exit(1);
+}
+
+if (!existsSync(distFile)) fail("dist/index.html is missing; run `vite build` first.");
+
+const html = readFileSync(distFile);
+const version = String(packageJson.version ?? "0.0.0");
+
+// ── Guard: the built page must not depend on any sibling file or remote URL. ──
+const htmlText = html.toString("utf8");
+const inlineCss = [...htmlText.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+  .map((match) => match[1])
+  .join("\n");
+const markupOnly = htmlText
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "<script></script>")
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "<style></style>");
+const externalRefs = [...markupOnly.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)]
+  .map((match) => match[1])
+  .filter((value) => !value.startsWith("data:") && !value.startsWith("#") && !value.startsWith("blob:"));
+if (externalRefs.length > 0) {
+  fail(`the page still has external src/href references: ${externalRefs.slice(0, 5).join(", ")}`);
+}
+const externalCssUrls = [...inlineCss.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)]
+  .map((match) => match[1].trim())
+  .filter((value) => !value.startsWith("data:") && !value.startsWith("#"));
+if (externalCssUrls.length > 0) {
+  fail(`the inlined CSS still requests external files: ${externalCssUrls.slice(0, 5).join(", ")}`);
+}
+if (/https?:\/\//i.test(htmlText)) fail("the page still contains an http(s) URL");
+if (!htmlText.includes("data:font/woff2")) fail("the Caveat WOFF2 font was not inlined");
+if (!/<script[^>]*type=["']module["'][^>]*>/i.test(htmlText)) fail("the inlined game module is missing");
+if (!/<style[^>]*>/i.test(htmlText)) fail("the inlined stylesheet is missing");
+
+const embeddedImages = (htmlText.match(/data:image\/webp/g) ?? []).length;
+const embeddedAudio = (htmlText.match(/data:audio\/[a-z0-9.+-]+/gi) ?? []).length;
+if (embeddedImages < 60) fail(`expected at least 60 embedded WebP images, found ${embeddedImages}`);
+if (embeddedAudio < 38) fail(`expected at least 38 embedded audio tracks, found ${embeddedAudio}`);
+
+// ── Stage the clean, zip-ready folder. ───────────────────────────────────────
+rmSync(releaseDir, { recursive: true, force: true });
+mkdirSync(stageDir, { recursive: true });
+copyFileSync(distFile, path.join(stageDir, "index.html"));
+
+const readme = [
+  "LUCID DREAMING",
+  "A solo card game about waking with more bright than dark in your memory.",
+  "",
+  "HOW TO PLAY",
+  "1. Unzip this folder (or the Lucid-Dreaming.zip archive).",
+  "2. Double-click index.html to open the game in your web browser.",
+  "3. No internet connection, install, or web server is needed. Everything is in that one HTML file.",
+  "",
+  "CONTROLS",
+  "- Click or tap cards and buttons. Keyboard: Tab / Shift+Tab moves focus, Enter or Space activates a focused card.",
+  "- Before sleeping, rank each bright and dark memory from lightest (1) to heaviest (10).",
+  "- Each turn you can use up to three ready abilities, then press End turn.",
+  "- Sound starts after your first click (browsers require a gesture before playing audio). Use the Sound button to mute or unmute.",
+  "- Dream journal opens the story so far; press Escape on the board to cancel a target choice when allowed.",
+  "",
+  "TIPS",
+  "- Bright abilities waiting for a move wear a warm gold frame. Used abilities turn sideways and rest.",
+  "- Click any face-up card to inspect it at reading size.",
+  "- When a target is requested, valid cards glow with a gold ring and everything else dims.",
+  "",
+  "TROUBLESHOOTING",
+  "- If double-clicking opens a text editor, right-click index.html and choose Open with > Chrome, Edge, Firefox, or Safari.",
+  "- If you see a ZIP folder instead of the game, extract the archive first and open the extracted folder's index.html.",
+  "- If sound is silent, click once on the page, then toggle the Sound button. Headless/remote desktops may not provide audio.",
+  "- This is a single-file build, so index.html does not need the zip, a local server, or any other file beside it.",
+  "",
+  `Version ${version} — built for offline play.`,
+  "",
+  "CREDITS",
+  "Lucid Dreaming rules and writing: from the original Lucid Dreaming prototype. Art, music and sound effects were generated for this project.",
+  "Caveat handwriting font: The Caveat Project Authors, SIL Open Font License 1.1.",
+  "",
+].join("\r\n");
+writeFileSync(path.join(stageDir, "README.txt"), readme, "utf8");
+
+// ── Minimal standards-compliant ZIP writer (deflate, UTF-8 names). ───────────
+const crcTable = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  crcTable[n] = c >>> 0;
+}
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buffer.length; i++) crc = crcTable[(crc ^ buffer[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+const builtAt = new Date();
+const dosTime = (builtAt.getHours() << 11) | (builtAt.getMinutes() << 5) | (builtAt.getSeconds() >> 1);
+const dosDate =
+  ((Math.max(1980, builtAt.getFullYear()) - 1980) << 9) | ((builtAt.getMonth() + 1) << 5) | builtAt.getDate();
+
+function zipEntry(fileName, data) {
+  const name = Buffer.from(fileName, "utf8");
+  const compressed = deflateRawSync(data, { level: 9 });
+  const checksum = crc32(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); // local file header
+  local.writeUInt16LE(20, 4); // version needed: 2.0
+  local.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+  local.writeUInt16LE(8, 8); // deflate
+  local.writeUInt16LE(dosTime, 10);
+  local.writeUInt16LE(dosDate, 12);
+  local.writeUInt32LE(checksum, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  local.writeUInt16LE(0, 28); // extra field length
+  return { name, data, compressed, checksum, local: Buffer.concat([local, name]) };
+}
+
+const entries = [
+  zipEntry("index.html", html),
+  zipEntry("README.txt", Buffer.from(readme, "utf8")),
+];
+
+const localParts = [];
+let localOffset = 0;
+for (const entry of entries) {
+  entry.offset = localOffset;
+  localParts.push(entry.local, entry.compressed);
+  localOffset += entry.local.length + entry.compressed.length;
+}
+
+const centralParts = [];
+for (const entry of entries) {
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); // central directory header signature
+  central.writeUInt16LE(20, 4); // version made by
+  central.writeUInt16LE(20, 6); // version needed
+  central.writeUInt16LE(0x0800, 8); // UTF-8 filename flag
+  central.writeUInt16LE(8, 10); // deflate
+  central.writeUInt16LE(dosTime, 12);
+  central.writeUInt16LE(dosDate, 14);
+  central.writeUInt32LE(entry.checksum, 16);
+  central.writeUInt32LE(entry.compressed.length, 20);
+  central.writeUInt32LE(entry.data.length, 24);
+  central.writeUInt16LE(entry.name.length, 28);
+  central.writeUInt16LE(0, 30); // extra length
+  central.writeUInt16LE(0, 32); // comment length
+  central.writeUInt16LE(0, 34); // disk number start
+  central.writeUInt16LE(0, 36); // internal attributes
+  central.writeUInt32LE(0x81a40000, 38); // external attrs: unix file mode 0644
+  central.writeUInt32LE(entry.offset, 42);
+  centralParts.push(central, entry.name);
+}
+const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+
+const eocd = Buffer.alloc(22);
+eocd.writeUInt32LE(0x06054b50, 0); // end of central directory
+eocd.writeUInt16LE(0, 4); // this disk
+eocd.writeUInt16LE(0, 6); // central directory disk
+eocd.writeUInt16LE(entries.length, 8);
+eocd.writeUInt16LE(entries.length, 10);
+eocd.writeUInt32LE(centralSize, 12);
+eocd.writeUInt32LE(localOffset, 16);
+eocd.writeUInt16LE(0, 20); // comment length
+
+const zip = Buffer.concat([...localParts, ...centralParts, eocd]);
+writeFileSync(zipFile, zip);
+
+const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+console.log("\nOffline release ready:");
+console.log(`  release/${releaseName}/index.html  (${mb(statSync(path.join(stageDir, "index.html")).size)}, single file)`);
+console.log(`  release/${releaseName}/README.txt  (unzip + double-click instructions)`);
+console.log(`  release/${releaseName}.zip          (${mb(zip.length)}, ${entries.length} files at archive root)`);
+console.log(
+  `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
+);
+console.log("  share the zip; recipients extract it and double-click index.html.");

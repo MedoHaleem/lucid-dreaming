@@ -454,7 +454,7 @@ try {
     return { x: r.left, y: r.top, width: r.width, height: r.height };
   })()`);
   await cdp.evaluate(`(() => {
-    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#flow-field', '.pointer-aura'];
+    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#fx-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
     for (const el of document.querySelectorAll(selectors.join(','))) el.style.visibility = 'hidden';
     for (const img of document.querySelectorAll('#stage-bg .bg-layer')) img.style.transition = 'none';
   })()`);
@@ -470,7 +470,7 @@ try {
     await cdp.screenshot(`backdrop-${mode}.png`, stageClip);
   }
   await cdp.evaluate(`(() => {
-    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#flow-field', '.pointer-aura'];
+    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#fx-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
     for (const el of document.querySelectorAll(selectors.join(','))) el.style.visibility = '';
     const stage = document.getElementById('stage');
     stage.dataset.atmo = ${JSON.stringify(boardMetrics.stage.atmo)};
@@ -492,7 +492,20 @@ try {
     })()`);
     if (!rect) return null;
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rect.x, y: rect.y });
-    await sleep(360);
+    // Let the lift transition finish even when the particle layer is still warming up.
+    await waitFor(
+      cdp,
+      `(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return false;
+        const value = getComputedStyle(el).translate;
+        const y = parseFloat(value.split(/\\s+/)[1] ?? "0");
+        return y <= -4.98;
+      })()`,
+      "ready ability hover lift",
+      3000,
+    ).catch(() => {});
+    await sleep(120);
     return cdp.evaluate(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
