@@ -6,7 +6,11 @@ import type { ParticleStage } from "./particles-stage";
 export interface EffectsContext {
   stage: HTMLDivElement;
   fxLayer: HTMLDivElement;
+  /** Element that carries stage-wide ambient chrome (`#app-root`, fallback `#stage`). */
+  root?: HTMLElement;
   cardElement(cardId: string): HTMLDivElement | undefined;
+  /** Stage-pixel box of a card on the previous sync, for FLIP-like moves. */
+  previousCardBox?(cardId: string): { x: number; y: number; w: number; h: number } | null;
   zoneRect(zoneId: string): { x: number; y: number; w: number; h: number } | null;
   particles?: ParticleStage | null;
   embraceBleached?: boolean;
@@ -22,11 +26,191 @@ interface Box {
 
 function addTransientClass(element: Element | null | undefined, cls: string, ms: number): void {
   if (!element) return;
-  element.classList.remove(cls);
+  const classes = cls.split(/\s+/).filter(Boolean);
+  if (classes.length === 0) return;
+  element.classList.remove(...classes);
   // Restart keyframe if the same effect triggers back-to-back.
   if (element instanceof HTMLElement) void element.offsetWidth;
-  element.classList.add(cls);
-  window.setTimeout(() => element.classList.remove(cls), ms);
+  element.classList.add(...classes);
+  window.setTimeout(() => element.classList.remove(...classes), ms);
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
+function parseTranslate(transform: string): { x: number; y: number } | null {
+  const match = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/.exec(transform);
+  if (!match) return null;
+  return { x: parseFloat(match[1]!), y: parseFloat(match[2]!) };
+}
+
+/**
+ * Stage-pixel bounding box for a board element. Real browsers measure the
+ * rendered rect; happy-dom returns zeros, so fall back to the inline translate
+ * and size that Board.renderCard writes.
+ */
+function elementBox(stage: HTMLElement, element: HTMLElement | null | undefined): Box | null {
+  if (!element) return null;
+  const stageRect = stage.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    // Children are positioned from the stage's padding box (inside its 1px border).
+    const originX = stageRect.left + stage.clientLeft;
+    const originY = stageRect.top + stage.clientTop;
+    return {
+      x: rect.left - originX,
+      y: rect.top - originY,
+      w: rect.width,
+      h: rect.height,
+    };
+  }
+  const w = parseFloat(element.style.width) || 100;
+  const h = parseFloat(element.style.height) || Math.round(w * 1.5);
+  const position = parseTranslate(element.style.transform || "");
+  if (position) return { x: position.x, y: position.y, w, h };
+  return { x: parseFloat(element.style.left) || 0, y: parseFloat(element.style.top) || 0, w, h };
+}
+
+function zoneBox(ctx: EffectsContext, zoneId: string): Box | null {
+  const layout = ctx.zoneRect(zoneId);
+  if (layout && layout.w > 0 && layout.h > 0) {
+    return { x: layout.x, y: layout.y, w: layout.w, h: layout.h };
+  }
+  const element = document.getElementById(zoneId);
+  return element ? elementBox(ctx.stage, element) : null;
+}
+
+function stageSize(stage: HTMLElement): { w: number; h: number } {
+  const rect = stage.getBoundingClientRect();
+  const w = parseFloat(stage.style.width) || rect.width || stage.clientWidth || 960;
+  const h = parseFloat(stage.style.height) || rect.height || stage.clientHeight || 640;
+  return { w, h };
+}
+
+function centerOf(box: Box): { x: number; y: number } {
+  return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+}
+
+/** Removes a temporary node when its animation settles, with a timer fallback. */
+function finishLater(node: Element, ms: number, animation?: Animation | null): void {
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    node.remove();
+  };
+  window.setTimeout(remove, ms);
+  if (animation) {
+    try {
+      animation.finished.then(remove, remove);
+    } catch {
+      /* older engines may not expose a thenable `finished` */
+    }
+  }
+}
+
+/** Runs WAAPI keyframes on a temporary node, falling back to a CSS class and timer. */
+function animateTemporary(
+  node: HTMLElement,
+  keyframes: Keyframe[],
+  options: KeyframeAnimationOptions,
+  fallbackClass: string,
+  cleanupMs: number,
+): void {
+  let animation: Animation | null = null;
+  if (typeof node.animate === "function") {
+    try {
+      animation = node.animate(keyframes, { fill: "both", ...options });
+    } catch {
+      animation = null;
+    }
+  }
+  if (!animation) {
+    if (fallbackClass) node.classList.add(fallbackClass);
+    window.setTimeout(() => node.remove(), cleanupMs);
+    return;
+  }
+  finishLater(node, cleanupMs, animation);
+}
+
+/** Removes a CSS-animated overlay once its keyframes finish (timer fallback included). */
+function removeOnAnimationEnd(node: Element, ms: number): void {
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    node.remove();
+  };
+  node.addEventListener("animationend", remove, { once: true });
+  window.setTimeout(remove, ms);
+}
+
+/** Clones a face-up card's artwork into a temporary non-`.card` overlay element. */
+function cloneCardFace(element: HTMLElement, box: Box, extraClass: string): HTMLDivElement {
+  const clone = document.createElement("div");
+  clone.className = `ghost-clone ${extraClass}`;
+  clone.setAttribute("aria-hidden", "true");
+  const cardId = element.dataset.cardId;
+  if (cardId) clone.dataset.cardId = cardId;
+  const kind = element.dataset.kind;
+  if (kind) clone.dataset.kind = kind;
+  clone.style.left = `${Math.round(box.x)}px`;
+  clone.style.top = `${Math.round(box.y)}px`;
+  clone.style.width = `${Math.round(box.w)}px`;
+  clone.style.height = `${Math.round(box.h)}px`;
+  clone.style.fontSize = element.style.fontSize || `${box.w / 10}px`;
+  const inner = element.querySelector<HTMLElement>(".in");
+  if (inner) clone.appendChild(inner.cloneNode(true));
+  return clone;
+}
+
+/** Builds a stage-sized tether SVG through the HTML parser (keeps the bundle URL-free). */
+function createTetherSvg(
+  svgClass: string,
+  pathClass: string,
+  d: string,
+  dims: { w: number; h: number },
+): SVGSVGElement {
+  const host = document.createElement("div");
+  host.innerHTML =
+    `<svg class="tether-svg ${svgClass}" viewBox="0 0 ${Math.round(dims.w)} ${Math.round(dims.h)}" ` +
+    `width="${Math.round(dims.w)}" height="${Math.round(dims.h)}" aria-hidden="true">` +
+    `<path class="tether ${pathClass}" d="${d}"></path></svg>`;
+  const svg = host.querySelector("svg");
+  if (!svg) throw new Error("tether svg failed to build");
+  return svg;
+}
+
+/* ── Persistent ember vignette (hellEscalationFlip) ─────────────────────────── */
+
+let hellHost: HTMLElement | null = null;
+let hellDecayTimer: number | null = null;
+let hellClassTimer: number | null = null;
+
+function clearHellTimers(): void {
+  if (hellDecayTimer !== null) {
+    window.clearTimeout(hellDecayTimer);
+    hellDecayTimer = null;
+  }
+  if (hellClassTimer !== null) {
+    window.clearTimeout(hellClassTimer);
+    hellClassTimer = null;
+  }
+}
+
+/** Clears cross-cue ambient state (pending hell decay) when the board resets. */
+export function resetCueVfx(): void {
+  clearHellTimers();
+  if (hellHost) {
+    hellHost.style.removeProperty("--hell-vignette");
+    hellHost.classList.remove("hell-vignette-host");
+    hellHost = null;
+  }
 }
 
 function cardBox(stage: HTMLElement, card: HTMLElement | undefined): Box | null {
@@ -114,6 +298,10 @@ export async function playBoardCue(
   const wait = async (ms: number) => {
     if (!ctx.fast) await sleep(ms);
   };
+  const reducedMotion = prefersReducedMotion();
+  /** New resolver cue animations collapse to a brief beat when reduced motion is requested. */
+  const dur = (ms: number) => (reducedMotion ? Math.min(ms, 90) : ms);
+  const stagger = reducedMotion ? 0 : 70;
 
   switch (cue.kind) {
     case "fightPush": {
@@ -460,25 +648,566 @@ export async function playBoardCue(
       break;
     }
 
+    /* ── Phase 1.2 resolver cue VFX (spec §1.2 A–C) ─────────────────────────── */
+
+    case "dentistPullFront": {
+      const zone = zoneBox(ctx, "zVis");
+      const count = Math.max(0, Math.min(3, Math.floor(cue.meta.count)));
+      if (zone && count > 0) {
+        const duration = dur(420);
+        for (let index = 0; index < count; index++) {
+          const ghost = document.createElement("div");
+          ghost.className = "ghost-card-back ghost-card-back--dentist";
+          ghost.setAttribute("aria-hidden", "true");
+          ghost.style.left = `${Math.round(zone.x + 10)}px`;
+          ghost.style.top = `${Math.round(zone.y + 14)}px`;
+          ghost.style.width = `${Math.round(zone.w)}px`;
+          ghost.style.height = `${Math.round(zone.h)}px`;
+          ghost.style.zIndex = "40";
+          ctx.fxLayer.appendChild(ghost);
+          animateTemporary(
+            ghost,
+            [
+              {
+                transform: "translate(0px, 0px) rotate(0deg) scale(1)",
+                boxShadow: "0 10px 22px rgba(5, 7, 25, 0.5), inset 0 0 0 1px rgba(255, 235, 190, 0.08)",
+                offset: 0,
+              },
+              {
+                transform: "translate(-48px, -18px) rotate(-4deg) scale(1.06)",
+                boxShadow: "0 18px 34px rgba(5, 7, 25, 0.6), 0 0 12px rgba(255, 255, 255, 0.18)",
+                offset: 0.52,
+              },
+              { transform: "translate(-38px, -10px) rotate(-2deg) scale(1.03)", offset: 0.72 },
+              {
+                transform: "translate(0px, 0px) rotate(0deg) scale(1)",
+                boxShadow: "0 0 18px rgba(255, 255, 255, 0.75), 0 0 6px rgba(255, 255, 255, 0.9)",
+                offset: 1,
+              },
+            ],
+            { duration, delay: index * stagger, easing: "cubic-bezier(0.24, 0.82, 0.3, 1)" },
+            "ghost-card-back--css-slam",
+            duration + index * stagger + 110,
+          );
+        }
+      }
+      await wait(dur(320));
+      break;
+    }
+
+    case "devilSummonTop": {
+      const zone = zoneBox(ctx, "zVis");
+      const zoneEl = document.getElementById("zVis");
+      addTransientClass(zoneEl, "cue-devil-veins", dur(550));
+      if (zone) {
+        const overlay = document.createElement("div");
+        overlay.className = "devil-veins-overlay";
+        overlay.setAttribute("aria-hidden", "true");
+        overlay.style.left = `${Math.round(zone.x - 16)}px`;
+        overlay.style.top = `${Math.round(zone.y - 16)}px`;
+        overlay.style.width = `${Math.round(zone.w + 32)}px`;
+        overlay.style.height = `${Math.round(zone.h + 32)}px`;
+        ctx.fxLayer.appendChild(overlay);
+        removeOnAnimationEnd(overlay, dur(620));
+      }
+      await wait(dur(380));
+      break;
+    }
+
+    case "momTuckBottom": {
+      // The persistent flag is driven by visionKnowledge in fear-imminent.layer;
+      // clearing here keeps direct cue playback honest too.
+      document.getElementById("zVis")?.classList.remove("visions-fear-imminent");
+      const zone = zoneBox(ctx, "zVis");
+      if (zone) {
+        const ghost = document.createElement("div");
+        ghost.className = "ghost-card-back ghost-card-back--mom";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.style.left = `${Math.round(zone.x)}px`;
+        ghost.style.top = `${Math.round(zone.y)}px`;
+        ghost.style.width = `${Math.round(zone.w)}px`;
+        ghost.style.height = `${Math.round(zone.h)}px`;
+        ghost.style.zIndex = "1";
+        ctx.fxLayer.appendChild(ghost);
+        animateTemporary(
+          ghost,
+          [
+            { transform: "translateY(0px) scale(1)", opacity: 1 },
+            { transform: "translateY(8px) scale(0.98)", opacity: 0.85, offset: 0.55 },
+            { transform: "translateY(18px) scale(0.94)", opacity: 0 },
+          ],
+          { duration: dur(480), easing: "cubic-bezier(0.3, 0.6, 0.4, 1)" },
+          "ghost-card-back--css-mom",
+          dur(480) + 110,
+        );
+      }
+      await wait(dur(300));
+      break;
+    }
+
+    case "mateSplitLocations": {
+      const zone = zoneBox(ctx, "zLoc");
+      if (zone) {
+        const promoted = document.createElement("div");
+        promoted.className = "ghost-card-back ghost-slab ghost-card-back--promoted";
+        promoted.setAttribute("aria-hidden", "true");
+        promoted.style.left = `${Math.round(zone.x)}px`;
+        promoted.style.top = `${Math.round(zone.y)}px`;
+        promoted.style.width = `${Math.round(zone.w)}px`;
+        promoted.style.height = `${Math.round(zone.h)}px`;
+        promoted.style.zIndex = "61";
+        ctx.fxLayer.appendChild(promoted);
+        animateTemporary(
+          promoted,
+          [
+            {
+              transform: "translateY(-14px) scale(0.96)",
+              opacity: 0.35,
+              boxShadow: "0 0 0 rgba(251, 191, 36, 0)",
+              offset: 0,
+            },
+            {
+              transform: "translateY(-6px) scale(1)",
+              opacity: 1,
+              boxShadow:
+                "0 0 22px rgba(251, 191, 36, 0.42), 0 0 32px rgba(244, 114, 182, 0.32), inset 0 0 0 1px rgba(255, 228, 170, 0.55)",
+              offset: 0.55,
+            },
+            {
+              transform: "translateY(0px) scale(1)",
+              opacity: 1,
+              boxShadow:
+                "0 0 24px rgba(251, 191, 36, 0.5), 0 0 36px rgba(244, 114, 182, 0.38), inset 0 0 0 1px rgba(255, 228, 170, 0.68)",
+              offset: 1,
+            },
+          ],
+          { duration: dur(450), easing: "cubic-bezier(0.22, 0.82, 0.28, 1)" },
+          "ghost-card-back--css-promoted",
+          dur(450) + 120,
+        );
+        if (cue.meta.buriedId) {
+          const buried = document.createElement("div");
+          buried.className = "ghost-card-back ghost-slab ghost-card-back--buried";
+          buried.setAttribute("aria-hidden", "true");
+          buried.style.left = `${Math.round(zone.x)}px`;
+          buried.style.top = `${Math.round(zone.y)}px`;
+          buried.style.width = `${Math.round(zone.w)}px`;
+          buried.style.height = `${Math.round(zone.h)}px`;
+          buried.style.zIndex = "58";
+          ctx.fxLayer.appendChild(buried);
+          const delay = reducedMotion ? 0 : 60;
+          animateTemporary(
+            buried,
+            [
+              { transform: "translateY(0px) scale(1)", opacity: 0.9 },
+              { transform: "translateY(6px) scale(0.96)", opacity: 0.7, offset: 0.55 },
+              { transform: "translateY(14px) scale(0.93)", opacity: 0 },
+            ],
+            {
+              duration: dur(450),
+              delay,
+              easing: "cubic-bezier(0.26, 0.7, 0.32, 1)",
+            },
+            "ghost-card-back--css-buried",
+            dur(450) + delay + 120,
+          );
+        }
+      }
+      addTransientClass(document.getElementById("zLoc"), "cue-mate-split", dur(450));
+      await wait(dur(320));
+      break;
+    }
+
+    case "bullyYankEnemy": {
+      const targetId = cue.targetIds[0];
+      const targetEl = targetId ? ctx.cardElement(targetId) : undefined;
+      const zvis = zoneBox(ctx, "zVis");
+      const sourceBox = elementBox(ctx.stage, ctx.cardElement(cue.sourceId));
+      const targetBox = elementBox(ctx.stage, targetEl);
+      const start = sourceBox ? centerOf(sourceBox) : zvis ? { x: zvis.x + zvis.w / 2, y: zvis.y } : null;
+      const end = zvis ? { x: zvis.x + zvis.w / 2, y: zvis.y + zvis.h } : null;
+      if (start && end) {
+        const dims = stageSize(ctx.stage);
+        const midX = (start.x + end.x) / 2 + 10;
+        const midY = (start.y + end.y) / 2 - 24;
+        const svg = createTetherSvg(
+          "bully-tether-svg",
+          "bully-tether",
+          `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
+          dims,
+        );
+        ctx.fxLayer.appendChild(svg);
+        removeOnAnimationEnd(svg, dur(240));
+      }
+      if (targetEl && targetId) {
+        const duration = dur(380);
+        const lead = dur(180);
+        addTransientClass(targetEl, "fx-bully-yank", duration + lead + 100);
+        const to = targetEl.style.transform;
+        let from = ctx.previousCardBox?.(targetId) ?? null;
+        if (
+          !from ||
+          !targetBox ||
+          (Math.abs(from.x - targetBox.x) < 0.5 && Math.abs(from.y - targetBox.y) < 0.5)
+        ) {
+          from = zvis;
+        }
+        if (to && from) {
+          const fromT = `translate(${Math.round(from.x)}px, ${Math.round(from.y)}px) rotate(-8deg) scale(0.86)`;
+          let animation: Animation | null = null;
+          if (typeof targetEl.animate === "function") {
+            try {
+              animation = targetEl.animate(
+                [
+                  { transform: fromT, filter: "brightness(0.82) saturate(0.7)" },
+                  { transform: to, filter: "brightness(1.08) saturate(1.05)" },
+                ],
+                {
+                  duration,
+                  delay: lead,
+                  easing: "cubic-bezier(0.2, 1.35, 0.4, 1)",
+                  fill: "backwards",
+                },
+              );
+            } catch {
+              animation = null;
+            }
+          }
+          if (!animation) addTransientClass(targetEl, "fx-bully-yank--css", duration + lead + 80);
+        }
+      }
+      await wait(dur(560));
+      break;
+    }
+
+    case "hearthSweep": {
+      const dims = stageSize(ctx.stage);
+      const locEl = ctx.cardElement(cue.sourceId);
+      const locBox = elementBox(ctx.stage, locEl);
+      const zloc = zoneBox(ctx, "zLoc");
+      const center = locBox ? centerOf(locBox) : zloc ? centerOf(zloc) : null;
+      if (center) {
+        const base = Math.round(Math.min(dims.w, dims.h) * 0.42);
+        const ring = document.createElement("div");
+        ring.className = "hearth-ring hearth-sweep-ring";
+        ring.setAttribute("aria-hidden", "true");
+        ring.style.left = `${Math.round(center.x - base / 2)}px`;
+        ring.style.top = `${Math.round(center.y - base / 2)}px`;
+        ring.style.width = `${base}px`;
+        ring.style.height = `${base}px`;
+        ctx.fxLayer.appendChild(ring);
+        animateTemporary(
+          ring,
+          [
+            { transform: "scale(0.2)", opacity: 0.95, borderWidth: "3px" },
+            { transform: "scale(1.15)", opacity: 0.82, borderWidth: "2px", offset: 0.48 },
+            { transform: "scale(2.8)", opacity: 0, borderWidth: "1px" },
+          ],
+          { duration: dur(600), easing: "cubic-bezier(0.16, 0.8, 0.3, 1)" },
+          "hearth-ring--css",
+          dur(600) + 110,
+        );
+      }
+      if (locEl) addTransientClass(locEl, "fx-hearth-loc", dur(640));
+      const zvis = zoneBox(ctx, "zVis");
+      const dest = zvis ? centerOf(zvis) : null;
+      cue.targetIds.forEach((id, index) => {
+        const el = ctx.cardElement(id);
+        if (!el) return;
+        addTransientClass(el, "fx-hearth-source", dur(520));
+        const box = elementBox(ctx.stage, el);
+        if (!box || !dest) return;
+        const clone = cloneCardFace(el, box, "ghost-clone--hearth hearth-clone");
+        const dx = dest.x - (box.x + box.w / 2);
+        const dy = dest.y - (box.y + box.h / 2);
+        clone.style.setProperty("--hearth-dx", `${Math.round(dx)}px`);
+        clone.style.setProperty("--hearth-dy", `${Math.round(dy)}px`);
+        ctx.fxLayer.appendChild(clone);
+        const delay = reducedMotion ? 0 : index * 45;
+        const duration = dur(460);
+        animateTemporary(
+          clone,
+          [
+            { transform: "translate(0px, 0px) rotate(0deg) scale(1)", opacity: 1 },
+            {
+              transform: `translate(${Math.round(dx * 0.5)}px, ${Math.round(dy * 0.5 - 18)}px) rotate(-3deg) scale(0.88)`,
+              opacity: 0.94,
+              offset: 0.52,
+            },
+            {
+              transform: `translate(${Math.round(dx)}px, ${Math.round(dy)}px) rotate(-6deg) scale(0.75)`,
+              opacity: 0,
+            },
+          ],
+          { duration, delay, easing: "cubic-bezier(0.24, 0.78, 0.3, 1)" },
+          "ghost-clone--css-hearth",
+          duration + delay + 110,
+        );
+      });
+      await wait(dur(400));
+      break;
+    }
+
+    case "sunbeamDissolve": {
+      for (const id of cue.targetIds) {
+        const el = ctx.cardElement(id);
+        if (!el) continue;
+        const box = elementBox(ctx.stage, el);
+        addTransientClass(el, "fx-sunbeam-source", dur(560));
+        if (!box) continue;
+        const shaft = document.createElement("div");
+        shaft.className = "sunbeam-shaft";
+        shaft.setAttribute("aria-hidden", "true");
+        shaft.style.left = `${Math.round(box.x - box.w * 0.16)}px`;
+        shaft.style.top = `${Math.round(box.y - 12)}px`;
+        shaft.style.width = `${Math.round(box.w * 1.32)}px`;
+        shaft.style.height = `${Math.round(box.h + 24)}px`;
+        ctx.fxLayer.appendChild(shaft);
+        removeOnAnimationEnd(shaft, dur(580));
+        const clone = cloneCardFace(el, box, "ghost-clone--sunbeam sunbeam-clone");
+        ctx.fxLayer.appendChild(clone);
+        animateTemporary(
+          clone,
+          [
+            { transform: "translateY(0px) scale(1)", filter: "brightness(1) blur(0px)", opacity: 1 },
+            { transform: "translateY(-22px) scale(1.04)", filter: "brightness(2.2) blur(4px)", opacity: 0 },
+          ],
+          { duration: dur(520), easing: "cubic-bezier(0.22, 0.72, 0.28, 1)" },
+          "ghost-clone--css-sunbeam",
+          dur(520) + 110,
+        );
+      }
+      await wait(dur(360));
+      break;
+    }
+
+    case "memoryFade": {
+      const filter = "sepia(0.85) contrast(0.8) blur(5px)";
+      for (const id of cue.targetIds) {
+        const el = ctx.cardElement(id);
+        if (!el) continue;
+        const box = elementBox(ctx.stage, el);
+        addTransientClass(el, "fx-memory-fade-source", dur(800));
+        if (!box) continue;
+        const clone = cloneCardFace(el, box, "ghost-clone--memory-fade memory-fade-clone");
+        ctx.fxLayer.appendChild(clone);
+        animateTemporary(
+          clone,
+          [
+            { transform: "translate(0px, 0px)", filter, opacity: 1 },
+            { transform: "translate(10px, -8px)", filter, opacity: 0 },
+          ],
+          { duration: dur(750), easing: "cubic-bezier(0.3, 0.2, 0.35, 1)" },
+          "ghost-clone--css-memory-fade",
+          dur(750) + 110,
+        );
+      }
+      await wait(dur(440));
+      break;
+    }
+
+    case "toneShift": {
+      const toneKey = cue.meta.tone === "b" ? "bright" : cue.meta.tone === "d" ? "dark" : "uncertain";
+      const dims = stageSize(ctx.stage);
+      const wash = document.createElement("div");
+      wash.className = `tone-wash tone-wipe tone-wash--${toneKey}`;
+      wash.setAttribute("aria-hidden", "true");
+      wash.style.width = `${Math.round(dims.w)}px`;
+      wash.style.height = `${Math.round(dims.h)}px`;
+      ctx.fxLayer.appendChild(wash);
+      removeOnAnimationEnd(wash, dur(600));
+      addTransientClass(
+        document.getElementById("stage-bg"),
+        `tone-wash-bg tone-wash-bg--${toneKey}`,
+        dur(560),
+      );
+      const el = ctx.cardElement(cue.sourceId);
+      if (el) {
+        addTransientClass(el, `fx-tone-wash fx-tone-wash--${toneKey}`, dur(560));
+        const badge = el.querySelector<HTMLElement>(".tg");
+        if (badge) addTransientClass(badge, "fx-tone-flip", dur(560));
+      }
+      await wait(dur(380));
+      break;
+    }
+
+    case "workDrain": {
+      const targetId = cue.targetIds[0];
+      const el = targetId ? ctx.cardElement(targetId) : undefined;
+      const box = elementBox(ctx.stage, el);
+      if (el) {
+        const duration = dur(480);
+        const depressMs = dur(140);
+        addTransientClass(el, "fx-work-drain", duration);
+        let animation: Animation | null = null;
+        if (typeof el.animate === "function") {
+          try {
+            animation = el.animate(
+              [
+                { translate: "0 0", offset: 0 },
+                { translate: "0 3px", offset: 0.3 },
+                { translate: "0 3px", offset: 0.68 },
+                { translate: "0 0", offset: 1 },
+              ],
+              { duration: depressMs, easing: "ease-out" },
+            );
+          } catch {
+            animation = null;
+          }
+        }
+        if (!animation) addTransientClass(el, "fx-work-drain--css", depressMs + 40);
+        const inner = el.querySelector<HTMLElement>(".in");
+        if (inner && typeof inner.animate === "function") {
+          try {
+            inner.animate(
+              [
+                { filter: "saturate(1)", offset: 0 },
+                { filter: "saturate(0.6)", offset: 0.22 },
+                { filter: "saturate(0.6)", offset: 0.72 },
+                { filter: "saturate(1)", offset: 1 },
+              ],
+              { duration, easing: "ease-out" },
+            );
+          } catch {
+            /* resting tint from the board still communicates the drained state */
+          }
+        }
+      }
+      if (box) {
+        const ripple = document.createElement("div");
+        ripple.className = "tax-ripple";
+        ripple.setAttribute("aria-hidden", "true");
+        ripple.style.left = `${Math.round(box.x - 5)}px`;
+        ripple.style.top = `${Math.round(box.y - 5)}px`;
+        ripple.style.width = `${Math.round(box.w + 10)}px`;
+        ripple.style.height = `${Math.round(box.h + 10)}px`;
+        ctx.fxLayer.appendChild(ripple);
+        removeOnAnimationEnd(ripple, dur(540));
+        const badge = document.createElement("div");
+        badge.className = "tax-rest-badge";
+        badge.setAttribute("aria-hidden", "true");
+        badge.innerHTML =
+          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></svg>';
+        badge.style.left = `${Math.round(box.x + box.w / 2)}px`;
+        badge.style.top = `${Math.round(box.y - 8)}px`;
+        ctx.fxLayer.appendChild(badge);
+        removeOnAnimationEnd(badge, dur(600));
+      }
+      await wait(dur(260));
+      break;
+    }
+
+    case "bffEchoTether": {
+      const targetId = cue.targetIds[0];
+      const sourceEl = ctx.cardElement(cue.sourceId);
+      const targetEl = targetId ? ctx.cardElement(targetId) : undefined;
+      const sourceBox = elementBox(ctx.stage, sourceEl);
+      const targetBox = elementBox(ctx.stage, targetEl);
+      const zvis = zoneBox(ctx, "zVis");
+      const sourceCenter = sourceBox ? centerOf(sourceBox) : zvis ? centerOf(zvis) : null;
+      if (sourceCenter && targetBox) {
+        const dims = stageSize(ctx.stage);
+        const end = { x: targetBox.x + targetBox.w / 2, y: targetBox.y + 4 };
+        const controlX = (sourceCenter.x + end.x) / 2;
+        const controlY =
+          Math.min(sourceCenter.y, end.y) -
+          Math.max(54, Math.min(150, Math.abs(end.x - sourceCenter.x) * 0.24));
+        const svg = createTetherSvg(
+          "bff-tether-svg",
+          "bff-tether",
+          `M ${sourceCenter.x.toFixed(1)} ${sourceCenter.y.toFixed(1)} Q ${controlX.toFixed(1)} ${controlY.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
+          dims,
+        );
+        ctx.fxLayer.appendChild(svg);
+        removeOnAnimationEnd(svg, dur(580));
+
+        const pill = document.createElement("div");
+        pill.className = `bff-echo-pill${cue.meta.upgraded ? " bff-echo-pill--upgraded" : ""}`;
+        pill.setAttribute("aria-hidden", "true");
+        pill.textContent = cue.meta.upgraded ? "UPGRADED ECHO" : "ECHO";
+        pill.style.left = `${Math.round(end.x)}px`;
+        pill.style.top = `${Math.round(targetBox.y - 10)}px`;
+        ctx.fxLayer.appendChild(pill);
+        removeOnAnimationEnd(pill, dur(620));
+      }
+      if (sourceEl) addTransientClass(sourceEl, "fx-bff-source", dur(580));
+      if (targetEl) addTransientClass(targetEl, "fx-bff-target", dur(580));
+      await wait(dur(340));
+      break;
+    }
+
+    case "hellEscalationFlip": {
+      const step = Math.max(1, Math.floor(cue.meta.step));
+      const dealMs = dur(Math.max(120, 340 - step * 35));
+      const targetId = cue.targetIds[0];
+      const el = targetId ? ctx.cardElement(targetId) : undefined;
+      if (el) {
+        el.style.setProperty("--hell-deal-ms", `${dealMs}ms`);
+        addTransientClass(el, "fx-hell-flip", dealMs + 260);
+        const inner = el.querySelector<HTMLElement>(".in");
+        if (inner) {
+          let animation: Animation | null = null;
+          if (typeof inner.animate === "function") {
+            try {
+              animation = inner.animate(
+                [
+                  {
+                    transform: "translateY(-34px) rotate(-8deg) scale(0.86)",
+                    opacity: 0.25,
+                    filter: "brightness(2.6) saturate(1.4)",
+                  },
+                  {
+                    transform: "translateY(4px) rotate(2deg) scale(1.03)",
+                    opacity: 1,
+                    filter: "brightness(1.3) saturate(1.15)",
+                    offset: 0.62,
+                  },
+                  {
+                    transform: "translateY(0px) rotate(0deg) scale(1)",
+                    opacity: 1,
+                    filter: "brightness(1) saturate(1)",
+                  },
+                ],
+                { duration: dealMs, easing: "cubic-bezier(0.2, 1.12, 0.35, 1)", fill: "both" },
+              );
+            } catch {
+              animation = null;
+            }
+          }
+          if (!animation) addTransientClass(el, "fx-hell-flip--css", dealMs + 40);
+        }
+      }
+
+      const root = ctx.root ?? document.getElementById("app-root") ?? ctx.stage;
+      if (hellHost && hellHost !== root) {
+        hellHost.style.removeProperty("--hell-vignette");
+        hellHost.classList.remove("hell-vignette-host");
+      }
+      hellHost = root;
+      clearHellTimers();
+      root.classList.add("hell-vignette-host");
+      root.style.setProperty("--hell-vignette", String(Math.min(0.75, step * 0.12)));
+      // Hold the embers while Hell keeps flipping, then let the box-shadow ease out.
+      hellDecayTimer = window.setTimeout(() => {
+        hellDecayTimer = null;
+        root.style.setProperty("--hell-vignette", "0");
+        hellClassTimer = window.setTimeout(() => {
+          hellClassTimer = null;
+          if (hellHost === root) {
+            root.classList.remove("hell-vignette-host");
+            hellHost = null;
+          }
+        }, 700);
+      }, 650);
+      await wait(dealMs);
+      break;
+    }
+
     case "cardDeal":
     case "locationArrive":
     case "challengeReveal":
     case "upgradeChosen":
     case "turnEnd":
-    // T1 engine seam: the new resolver cues are emitted and typed here;
-    // T2 (spec §1.2 A–C) owns their DOM/CSS recipes in this switch.
-    case "dentistPullFront":
-    case "devilSummonTop":
-    case "momTuckBottom":
-    case "mateSplitLocations":
-    case "bullyYankEnemy":
-    case "hearthSweep":
-    case "sunbeamDissolve":
-    case "memoryFade":
-    case "toneShift":
-    case "workDrain":
-    case "bffEchoTether":
-    case "hellEscalationFlip":
       break;
   }
 }
