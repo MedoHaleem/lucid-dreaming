@@ -276,7 +276,11 @@
 
 /* ── School Playground: Challenge first ─────────────────────────────────── */
 
-#stage .card.actor-dim--playground:not(.dim):not(.cand):not(.spot) {
+/* `:where(...)` keeps the guard at zero specificity: the ID still beats base
+   `.off`/resting opacities, but the rest-stage rules added later by the
+   materiality layer (`.actor--rest-1`/`.actor--rest-2`) can still take over
+   for resting actors, and `.dim`/`.cand`/`.spot` states are never touched. */
+#stage .card.actor-dim--playground:where(:not(.dim):not(.cand):not(.spot)) {
   opacity: 0.62;
 }
 
