@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/package-release.mjs",
+    "build:single": "tsc --noEmit && vite build && node scripts/package-release.mjs --single",
+    "build:single-only": "tsc --noEmit && vite build && node scripts/package-release.mjs --single-only",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "npm run build && node scripts/e2e-smoke.mjs",

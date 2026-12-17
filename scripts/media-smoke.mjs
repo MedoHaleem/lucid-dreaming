@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * - loads the board and counts every rendered illustration
  *
  * Usage: MEDIA_HTML=<extracted>/index.html node scripts/media-smoke.mjs
+ *        MEDIA_HTML=release/Lucid-Dreaming.html node scripts/media-smoke.mjs
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

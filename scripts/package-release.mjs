@@ -16,11 +16,19 @@ import { deflateRawSync } from "node:zlib";
  * Turns dist/index.html into a double-click playable release:
  *
  *   release/Lucid-Dreaming/index.html   (self-contained, no server needed)
+ *   release/Lucid-Dreaming/media/       (optional copies of embedded art/music/font)
  *   release/Lucid-Dreaming/README.txt
- *   release/Lucid-Dreaming.zip          (index.html + README.txt at archive root)
+ *   release/Lucid-Dreaming.zip          (index.html + README.txt + media/)
  *
- * Runs automatically at the end of `npm run build`. Uses only Node built-ins
- * and no external zip tool, so the build works on Windows, macOS and Linux.
+ * Flags:
+ *   --single        also emit release/Lucid-Dreaming.html (one standalone HTML
+ *                   with all art and music embedded)
+ *   --single-only   emit only that standalone HTML file (skip media/, README and zip)
+ *   --single-html   alias for --single
+ *
+ * Runs automatically at the end of `npm run build`, `npm run build:single` and
+ * `npm run build:single-only`. Uses only Node built-ins and no external zip
+ * tool, so the build works on Windows, macOS and Linux.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,6 +38,22 @@ const releaseName = "Lucid-Dreaming";
 const stageDir = path.join(releaseDir, releaseName);
 const zipFile = path.join(releaseDir, `${releaseName}.zip`);
 const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+const cliArgs = process.argv.slice(2);
+const allowedFlags = new Set(["--single", "--single-html", "--single-only", "--help", "-h"]);
+const unknownFlags = cliArgs.filter((arg) => !allowedFlags.has(arg));
+if (unknownFlags.length > 0) {
+  console.error(`Unknown flag(s): ${unknownFlags.join(" ")}`);
+  console.error("Usage: node scripts/package-release.mjs [--single | --single-only]");
+  process.exit(1);
+}
+if (cliArgs.includes("--help") || cliArgs.includes("-h")) {
+  console.log("Usage: node scripts/package-release.mjs [--single | --single-only]");
+  console.log("  --single       standard release + release/Lucid-Dreaming.html (one embedded HTML file)");
+  console.log("  --single-only  only release/Lucid-Dreaming.html (no media/, README.txt or zip)");
+  process.exit(0);
+}
+const singleOnly = cliArgs.includes("--single-only");
+const wantSingle = singleOnly || cliArgs.includes("--single") || cliArgs.includes("--single-html");
 
 function fail(message) {
   console.error(`\nBuild packaging failed: ${message}`);
@@ -71,8 +95,25 @@ const embeddedAudio = (htmlText.match(/data:audio\/[a-z0-9.+-]+/gi) ?? []).lengt
 if (embeddedImages < 60) fail(`expected at least 60 embedded WebP images, found ${embeddedImages}`);
 if (embeddedAudio < 38) fail(`expected at least 38 embedded audio tracks, found ${embeddedAudio}`);
 
-// ── Stage the clean, zip-ready folder. ───────────────────────────────────────
+// ── Stage the clean release directory. ───────────────────────────────────────
 rmSync(releaseDir, { recursive: true, force: true });
+mkdirSync(releaseDir, { recursive: true });
+const singleFile = path.join(releaseDir, `${releaseName}.html`);
+
+if (wantSingle) {
+  copyFileSync(distFile, singleFile);
+  if (singleOnly) {
+    const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    console.log("\nStandalone single HTML ready:");
+    console.log(`  release/${releaseName}.html  (${mb(html.length)}, art + music + font embedded — double-click to play)`);
+    console.log(
+      `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
+    );
+    console.log("  share just this one file; no folder, zip or sibling assets are needed.");
+    process.exit(0);
+  }
+}
+
 mkdirSync(stageDir, { recursive: true });
 copyFileSync(distFile, path.join(stageDir, "index.html"));
 
@@ -242,7 +283,14 @@ console.log(`  release/${releaseName}/index.html  (${mb(statSync(path.join(stage
 console.log(`  release/${releaseName}/media/       (${mediaFiles} optional art/music/font files)`);
 console.log(`  release/${releaseName}/README.txt  (unzip + double-click instructions)`);
 console.log(`  release/${releaseName}.zip          (${mb(zip.length)}, ${entries.length} files)`);
+if (wantSingle) {
+  console.log(`  release/${releaseName}.html        (${mb(html.length)}, standalone single HTML — art + music embedded)`);
+}
 console.log(
   `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
 );
-console.log("  share the zip; recipients extract it and double-click index.html.");
+console.log(
+  wantSingle
+    ? "  share the zip (extract + click index.html) or just the standalone .html file (double-click)."
+    : "  share the zip; recipients extract it and double-click index.html.",
+);

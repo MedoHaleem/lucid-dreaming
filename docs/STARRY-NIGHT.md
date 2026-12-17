@@ -93,7 +93,7 @@ Every face is built in three layers:
 Run all three gates from the repository root:
 
 ```bash
-npm test             # 104 unit/DOM tests across 19 files
+npm test             # 271 unit/DOM tests across 30 files
 npm run test:e2e     # build + real-browser smoke and full autoplay
 npm run test:media   # embedded art + full music decode/start (offline)
 npm run test:visual  # build + 39 checks + screenshots/audit-report.json
