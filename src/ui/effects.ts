@@ -465,6 +465,20 @@ export async function playBoardCue(
     case "challengeReveal":
     case "upgradeChosen":
     case "turnEnd":
+    // T1 engine seam: the new resolver cues are emitted and typed here;
+    // T2 (spec §1.2 A–C) owns their DOM/CSS recipes in this switch.
+    case "dentistPullFront":
+    case "devilSummonTop":
+    case "momTuckBottom":
+    case "mateSplitLocations":
+    case "bullyYankEnemy":
+    case "hearthSweep":
+    case "sunbeamDissolve":
+    case "memoryFade":
+    case "toneShift":
+    case "workDrain":
+    case "bffEchoTether":
+    case "hellEscalationFlip":
       break;
   }
 }

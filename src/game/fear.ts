@@ -1,5 +1,5 @@
 import type { DreamContext } from "./contracts";
-import { FEAR_CARD_ID } from "./types";
+import { FEAR_CARD_ID, powerCardId } from "./types";
 import type { DreamZones } from "./zones";
 
 /**
@@ -67,6 +67,13 @@ export class FearLifecycle {
   async hideFromMom(ctx: DreamContext): Promise<void> {
     ctx.zones.moveVisionToBottom(this.cardId);
     this.momUsed = true;
+    await ctx.cue({
+      kind: "momTuckBottom",
+      sourceId: powerCardId("mom"),
+      targetIds: [this.cardId],
+      zoneFrom: "visions",
+      zoneTo: "visions",
+    });
     ctx.log("your Mom keeps the fear far away.");
     await ctx.settle();
   }

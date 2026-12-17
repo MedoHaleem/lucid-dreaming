@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { abilityActorId, enemyCardId, FEAR_CARD_ID, type DreamCue } from "../game/types";
 import { selectMusicMood, sfxForCue } from "./audio";
-import { ALL_SFX_KEYS, musicUrl, sfxUrl } from "./sound-assets";
+import { ALL_SFX_KEYS, musicUrl, sfxUrl, type SfxKey } from "./sound-assets";
 
 describe("piano & violin music and SFX registry", () => {
   it("bundles all 3 Lyria background music moods and all 35 piano/violin SFX", () => {
@@ -47,12 +47,126 @@ describe("piano & violin music and SFX registry", () => {
       { kind: "challengeReveal", cardId: "bmem:0" },
       { kind: "upgradeChosen" },
       { kind: "turnEnd" },
+      {
+        kind: "dentistPullFront",
+        targetIds: ["bmem:0", "bmem:1", "bmem:2"],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+        meta: { count: 3 },
+      },
+      {
+        kind: "devilSummonTop",
+        sourceId: enemyCardId("devil"),
+        targetIds: [FEAR_CARD_ID],
+        zoneTo: "visions",
+      },
+      {
+        kind: "momTuckBottom",
+        sourceId: "ally:mom",
+        targetIds: [FEAR_CARD_ID],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+      },
+      {
+        kind: "mateSplitLocations",
+        sourceId: "ally:mate",
+        meta: { promotedId: "loc:home", buriedId: "loc:school" },
+      },
+      {
+        kind: "bullyYankEnemy",
+        sourceId: enemyCardId("bully"),
+        targetIds: [enemyCardId("boss")],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      },
+      {
+        kind: "hearthSweep",
+        sourceId: "loc:home",
+        targetIds: ["enemy:boss"],
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      },
+      { kind: "sunbeamDissolve", sourceId: "loc:happy", targetIds: ["dmem:0"] },
+      { kind: "memoryFade", sourceId: "loc:nursing", targetIds: ["bmem:0"] },
+      { kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "b" } },
+      { kind: "workDrain", sourceId: "loc:work", targetIds: [abilityActorId("fight")] },
+      {
+        kind: "bffEchoTether",
+        sourceId: "ally:bff",
+        targetIds: [abilityActorId("fight")],
+        meta: { upgraded: false },
+      },
+      { kind: "hellEscalationFlip", targetIds: ["enemy:boss"], meta: { step: 1 } },
     ];
 
     for (const cue of cues) {
       const mapped = sfxForCue(cue);
       expect(mapped).not.toBeNull();
       expect(sfxUrl(mapped!.key)).toBeTruthy();
+    }
+  });
+
+  it("maps the new resolver cues to embedded existing SFX keys", () => {
+    const expected: Record<string, SfxKey> = {
+      dentistPullFront: "deck_shuffle",
+      devilSummonTop: "fear_enter",
+      momTuckBottom: "card_deal",
+      mateSplitLocations: "card_deal",
+      bullyYankEnemy: "enemy_shove",
+      hearthSweep: "location_bright",
+      sunbeamDissolve: "power_angel",
+      memoryFade: "enemy_dark_singe",
+      toneShift: "location_uncertain",
+      workDrain: "enemy_partner",
+      bffEchoTether: "upgrade_pick",
+      hellEscalationFlip: "card_deal",
+    };
+    const cues: DreamCue[] = [
+      {
+        kind: "dentistPullFront",
+        targetIds: ["bmem:0"],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+        meta: { count: 1 },
+      },
+      { kind: "devilSummonTop", sourceId: "enemy:devil", targetIds: [FEAR_CARD_ID], zoneTo: "visions" },
+      {
+        kind: "momTuckBottom",
+        sourceId: "ally:mom",
+        targetIds: [FEAR_CARD_ID],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+      },
+      { kind: "mateSplitLocations", sourceId: "ally:mate", meta: { promotedId: "loc:home", buriedId: null } },
+      {
+        kind: "bullyYankEnemy",
+        sourceId: "enemy:bully",
+        targetIds: ["enemy:boss"],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      },
+      {
+        kind: "hearthSweep",
+        sourceId: "loc:home",
+        targetIds: ["dmem:0"],
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      },
+      { kind: "sunbeamDissolve", sourceId: "loc:happy", targetIds: ["dmem:0"] },
+      { kind: "memoryFade", sourceId: "loc:nursing", targetIds: ["bmem:0"] },
+      { kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "d" } },
+      { kind: "workDrain", sourceId: "loc:work", targetIds: [abilityActorId("help")] },
+      {
+        kind: "bffEchoTether",
+        sourceId: "ally:bff",
+        targetIds: [abilityActorId("help")],
+        meta: { upgraded: true },
+      },
+      { kind: "hellEscalationFlip", targetIds: ["dmem:0"], meta: { step: 2 } },
+    ];
+    for (const cue of cues) {
+      expect(sfxForCue(cue)?.key).toBe(expected[cue.kind]);
+      expect(sfxUrl(expected[cue.kind])).toBeTruthy();
     }
   });
 

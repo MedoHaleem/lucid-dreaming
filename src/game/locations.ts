@@ -47,11 +47,21 @@ const HOME: LocationRule = {
   value: 4,
   announce: true,
   text: "With Mom, Dad, Favorite Toy or Fort here, all dark cards drift away.",
-  async enter(ctx) {
+  async enter(ctx, location) {
     const scene = ctx.zones.sceneCards();
     if (!scene.some((card) => HOME_NAMES.has(card.name))) return;
 
     const darkCards = scene.filter((item) => ctx.zones.alignmentOf(item.id) !== "bright");
+    if (darkCards.length > 0) {
+      // Emitted before the removal loop so the scene cards still have rects.
+      await ctx.cue({
+        kind: "hearthSweep",
+        sourceId: location.id,
+        targetIds: darkCards.map((card) => card.id),
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      });
+    }
     for (const card of darkCards) {
       ctx.zones.returnToVisions(card.id, { shuffle: true, fresh: true });
       ctx.log(`Home sends away ${card.name}.`);
@@ -165,11 +175,19 @@ const HELL: LocationRule = {
   announce: true,
   text: "Reveals until most cards are dark (3 to 7 cards).",
   async enter(ctx) {
+    let step = 0;
     while (ctx.zones.sceneIdsInOrder.length < 7 && ctx.zones.visionCount() > 0) {
       const scene = ctx.zones.sceneCards();
       const darkCount = scene.filter((card) => ctx.zones.alignmentOf(card.id) !== "bright").length;
       if (darkCount * 2 > scene.length) break;
-      await ctx.drawVision();
+      const drawn = await ctx.drawVision();
+      if (!drawn) break;
+      step += 1;
+      await ctx.cue({
+        kind: "hellEscalationFlip",
+        targetIds: [drawn],
+        meta: { step },
+      });
     }
   },
 };
@@ -196,8 +214,10 @@ const DORM: LocationRule = {
     const scene = ctx.zones.sceneCards();
     const dark = scene.filter((card) => ctx.zones.alignmentOf(card.id) !== "bright").length;
     const bright = scene.length - dark;
-    location.tone = bright > dark ? "b" : dark > bright ? "d" : "?";
-    ctx.log(`The dormitory feels ${location.tone === "b" ? "bright" : location.tone === "d" ? "dark" : "uncertain"}.`);
+    const tone: Tone = bright > dark ? "b" : dark > bright ? "d" : "?";
+    location.tone = tone;
+    await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone } });
+    ctx.log(`The dormitory feels ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertain"}.`);
   },
 };
 
@@ -250,12 +270,17 @@ const HAPPY: LocationRule = {
   value: 4,
   announce: true,
   text: "If a bright memory is here, a dark memory is banished.",
-  async enter(ctx) {
+  async enter(ctx, location) {
     const scene = ctx.zones.sceneCards();
     if (!scene.some((card) => card.kind === "bmem")) return;
     const darkMemories = scene.filter((card) => card.kind === "dmem");
     if (darkMemories.length === 0) return;
     const banished = ctx.rng.pick(darkMemories);
+    await ctx.cue({
+      kind: "sunbeamDissolve",
+      sourceId: location.id,
+      targetIds: [banished.id],
+    });
     ctx.zones.moveToBanished(banished.id);
     ctx.log(`The happy place banishes ${banished.name}.`);
     await ctx.settle();
@@ -270,11 +295,12 @@ const WORK: LocationRule = {
   value: 4,
   announce: true,
   text: "One random ability is marked used.",
-  async enter(ctx) {
+  async enter(ctx, location) {
     const ready = ctx.actorIds().filter((id) => ctx.actorRest(id) === 0);
     if (ready.length === 0) return;
     const drained = ctx.rng.pick(ready);
     ctx.setActorRest(drained, 1);
+    await ctx.cue({ kind: "workDrain", sourceId: location.id, targetIds: [drained] });
     ctx.log(`Work drains ${ctx.actorName(drained)}.`);
     await ctx.settle();
   },
@@ -288,10 +314,15 @@ const NURSING: LocationRule = {
   value: 4,
   announce: true,
   text: "1 card is randomly banished.",
-  async enter(ctx) {
+  async enter(ctx, location) {
     const candidates = ctx.zones.sceneCards().filter((card) => !ctx.fear.isFear(card.id));
     if (candidates.length === 0) return;
     const banished = ctx.rng.pick(candidates);
+    await ctx.cue({
+      kind: "memoryFade",
+      sourceId: location.id,
+      targetIds: [banished.id],
+    });
     ctx.zones.moveToBanished(banished.id);
     ctx.log(`${banished.name} is banished at the nursing home.`);
     await ctx.settle();

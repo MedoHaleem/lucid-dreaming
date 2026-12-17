@@ -1,0 +1,394 @@
+import { FEAR_CARD_ID, type Alignment, type CardView, type DreamSnapshot } from "./types";
+
+/**
+ * Pure "what happens if…" selectors for the end-turn preview and target
+ * simulation. They read a DreamSnapshot only: no DOM, no mutation, no in-place
+ * sorting, so they are safe on deep-frozen snapshots.
+ */
+
+export type ContestId = "companions" | "memories" | "places";
+
+export interface ContestProjection {
+  id: ContestId;
+  label: string;
+  title: string;
+  brightLabel: string;
+  darkLabel: string;
+  bright: number;
+  dark: number;
+  /** +5 when bright wins, -5 when dark wins, 0 on a tie (bright perspective). */
+  bonus: number;
+}
+
+export interface EndTurnPreview {
+  heavenActive: boolean;
+  fearInScene: boolean;
+  fearUid: string | null;
+  executionOrder: { uid: string; step: number }[];
+  threatArcs: {
+    fromUid: string;
+    toUid: string;
+    kind: "corrupt-risk" | "shove-risk";
+    probabilistic: boolean;
+  }[];
+  locTransition: "STAY_ROUND_2" | "DRIFT_TO_MEMORY" | "NONE";
+  locationRound: number;
+  heldByToyStoreUid: string | null;
+  locationId: string | null;
+}
+
+export type TargetPreviewMode = "embrace" | "makePeace" | "collapse" | "recruit";
+
+export interface MemoryDeltaContest {
+  id: ContestId;
+  label: string;
+  brightBefore: number;
+  darkBefore: number;
+  brightAfter: number;
+  darkAfter: number;
+  bonusBefore: number;
+  bonusAfter: number;
+  changed: boolean;
+  text: string;
+}
+
+export interface MemoryDeltaPreview {
+  mode: TargetPreviewMode;
+  targetUid: string;
+  contests: MemoryDeltaContest[];
+  warnings: MemoryDeltaContest[];
+  gains: MemoryDeltaContest[];
+  brightDelta: number;
+  darkDelta: number;
+}
+
+interface ContestDefinition {
+  id: ContestId;
+  label: string;
+  fallbackTitle: string;
+  brightLabel: string;
+  darkLabel: string;
+}
+
+const CONTEST_DEFINITIONS: readonly ContestDefinition[] = [
+  {
+    id: "companions",
+    label: "Allies Contest",
+    fallbackTitle: "Allies and enemies",
+    brightLabel: "allies",
+    darkLabel: "enemies",
+  },
+  {
+    id: "memories",
+    label: "Memories Contest",
+    fallbackTitle: "Memories",
+    brightLabel: "bright memories",
+    darkLabel: "dark memories",
+  },
+  {
+    id: "places",
+    label: "Places Contest",
+    fallbackTitle: "Places",
+    brightLabel: "bright places",
+    darkLabel: "dark places",
+  },
+];
+
+/** Mirrors DreamZones.alignmentOf using only the plain snapshot card view. */
+function viewAlignment(card: CardView): Alignment {
+  if (card.kind === "fear") return "fear";
+  if (card.kind === "loc") {
+    return card.tone === "b" ? "bright" : card.tone === "d" ? "dark" : "uncertain";
+  }
+  return card.kind === "ally" || card.kind === "bmem" ? "bright" : "dark";
+}
+
+function sceneCardsOf(snapshot: DreamSnapshot): CardView[] {
+  const cards: CardView[] = [];
+  for (const id of snapshot.zones.scene) {
+    const card = snapshot.cards[id];
+    if (card) cards.push(card);
+  }
+  return cards;
+}
+
+/**
+ * Mirrors Dream.resolveEndTurn / afterScene / STORE.afterDark for the current
+ * board without touching the real state. Returns fresh objects every call.
+ */
+export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
+  const sceneCards = sceneCardsOf(snapshot);
+  const activeId = snapshot.zones.activeLocation;
+  const active = activeId ? snapshot.cards[activeId] ?? null : null;
+  const heavenActive = active?.contentId === "heaven";
+
+  const fearCard = sceneCards.find((card) => card.id === FEAR_CARD_ID || card.kind === "fear");
+  const fearInScene = Boolean(fearCard);
+  const fearUid = fearCard?.id ?? null;
+
+  // 1. Execution order of dark resolvers: dmem/enemy only (fear never acts in
+  // the dark loop), descending by value, scene order breaking ties.
+  const executionOrder: EndTurnPreview["executionOrder"] = [];
+  if (!heavenActive) {
+    const darkResolvers = sceneCards
+      .map((card, index) => ({ card, index }))
+      .filter(({ card }) => card.kind === "dmem" || card.kind === "enemy")
+      .sort((a, b) => b.card.v - a.card.v || a.index - b.index);
+    darkResolvers.forEach(({ card }, index) => {
+      executionOrder.push({ uid: card.id, step: index + 1 });
+    });
+  }
+
+  // 2. Threat arcs: every potential pair. Both rules pick a target at random.
+  const threatArcs: EndTurnPreview["threatArcs"] = [];
+  if (!heavenActive) {
+    const dmems = sceneCards.filter((card) => card.kind === "dmem");
+    const bmems = sceneCards.filter((card) => card.kind === "bmem");
+    for (const dark of dmems) {
+      for (const bright of bmems) {
+        threatArcs.push({
+          fromUid: dark.id,
+          toUid: bright.id,
+          kind: "corrupt-risk",
+          probabilistic: true,
+        });
+      }
+    }
+    const enemies = sceneCards.filter((card) => card.kind === "enemy");
+    const allies = sceneCards.filter((card) => card.kind === "ally");
+    for (const enemy of enemies) {
+      for (const ally of allies) {
+        threatArcs.push({
+          fromUid: enemy.id,
+          toUid: ally.id,
+          kind: "shove-risk",
+          probabilistic: true,
+        });
+      }
+    }
+  }
+
+  // 3. Location transition: mirrors afterScene: rounds>=2 || finalScene || caught.
+  const locationRound = active?.rounds ?? 0;
+  let locTransition: EndTurnPreview["locTransition"];
+  if (!active) locTransition = "NONE";
+  else if (locationRound < 2 && !snapshot.zones.finalScene && !fearInScene) {
+    locTransition = "STAY_ROUND_2";
+  } else {
+    locTransition = "DRIFT_TO_MEMORY";
+  }
+
+  // 4. Toy Store keeps the highest bright scene card (ties: first in scene).
+  let heldByToyStoreUid: string | null = null;
+  if (active?.contentId === "store" && locTransition === "STAY_ROUND_2") {
+    let best: CardView | null = null;
+    for (const card of sceneCards) {
+      if (viewAlignment(card) !== "bright") continue;
+      if (!best || card.v > best.v) best = card;
+    }
+    heldByToyStoreUid = best?.id ?? null;
+  }
+
+  return {
+    heavenActive,
+    fearInScene,
+    fearUid,
+    executionOrder,
+    threatArcs,
+    locTransition,
+    locationRound,
+    heldByToyStoreUid,
+    locationId: active ? active.id : null,
+  };
+}
+
+interface Tally {
+  brightValues: number;
+  darkValues: number;
+  brightCounts: number[];
+  darkCounts: number[];
+  bonuses: number[];
+  brightTotal: number;
+  darkTotal: number;
+}
+
+/** Scores a projected memory list with the exact scoreDream value/contest rules. */
+function tallyCards(
+  snapshot: DreamSnapshot,
+  ids: readonly string[],
+  zeroUid: string | null,
+): Tally {
+  const brightCounts = [0, 0, 0];
+  const darkCounts = [0, 0, 0];
+  let brightValues = 0;
+  let darkValues = 0;
+
+  for (const id of ids) {
+    const card = snapshot.cards[id];
+    if (!card) continue;
+    const value = id === zeroUid ? 0 : card.v;
+    const alignment = viewAlignment(card);
+    if (alignment === "bright") brightValues += value;
+    else if (alignment === "dark" || alignment === "fear") darkValues += value;
+
+    switch (card.kind) {
+      case "ally":
+        brightCounts[0] += 1;
+        break;
+      case "enemy":
+        darkCounts[0] += 1;
+        break;
+      case "bmem":
+        brightCounts[1] += 1;
+        break;
+      case "dmem":
+        darkCounts[1] += 1;
+        break;
+      case "loc":
+        if (alignment === "bright") brightCounts[2] += 1;
+        else if (alignment === "dark") darkCounts[2] += 1;
+        break;
+      case "fear":
+        break;
+    }
+  }
+
+  const bonuses = CONTEST_DEFINITIONS.map((_, index) => {
+    const bright = brightCounts[index];
+    const dark = darkCounts[index];
+    return bright > dark ? 5 : dark > bright ? -5 : 0;
+  });
+
+  let brightTotal = brightValues;
+  let darkTotal = darkValues;
+  for (const bonus of bonuses) {
+    if (bonus > 0) brightTotal += bonus;
+    else if (bonus < 0) darkTotal += -bonus;
+  }
+
+  return { brightValues, darkValues, brightCounts, darkCounts, bonuses, brightTotal, darkTotal };
+}
+
+function projectContests(snapshot: DreamSnapshot, tally: Tally): ContestProjection[] {
+  return CONTEST_DEFINITIONS.map((definition, index) => {
+    const scored = snapshot.score?.contests?.[index];
+    return {
+      id: definition.id,
+      label: definition.label,
+      title: scored?.title ?? definition.fallbackTitle,
+      brightLabel: scored?.brightLabel ?? definition.brightLabel,
+      darkLabel: scored?.darkLabel ?? definition.darkLabel,
+      bright: tally.brightCounts[index],
+      dark: tally.darkCounts[index],
+      bonus: tally.bonuses[index],
+    };
+  });
+}
+
+function formatBonus(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+/**
+ * Counterfactual target preview: what the projected memory (current memory +
+ * the scene, plus a drifting location) would score after using the selected
+ * targeting action on `hoveredCardId`. Returns null when the target is not a
+ * known scene card.
+ */
+export function simulateMemoryDelta(
+  snapshot: DreamSnapshot,
+  mode: TargetPreviewMode,
+  hoveredCardId: string,
+): MemoryDeltaPreview | null {
+  const target = snapshot.cards[hoveredCardId];
+  if (!target || !snapshot.zones.scene.includes(hoveredCardId)) return null;
+
+  const preview = computeEndTurnPreview(snapshot);
+
+  // Baseline: what end of turn would put into memory without this action.
+  const projectedBefore: string[] = [...snapshot.zones.memory, ...snapshot.zones.scene];
+  if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
+    projectedBefore.push(preview.locationId);
+  }
+
+  let projectedAfter = [...projectedBefore];
+  let zeroUid: string | null = null;
+  switch (mode) {
+    case "embrace":
+      // Stays in projected memory; nothing changes.
+      break;
+    case "makePeace":
+      // Make Peace zeroes a dark target's value; the counts stay the same.
+      if (viewAlignment(target) === "dark") zeroUid = hoveredCardId;
+      break;
+    case "collapse":
+      // Collapse banishes the chosen card and the active location.
+      projectedAfter = projectedAfter.filter(
+        (id) => id !== hoveredCardId && id !== preview.locationId,
+      );
+      break;
+    case "recruit":
+      // A recruited ally becomes an actor and stops counting for score.
+      projectedAfter = projectedAfter.filter((id) => id !== hoveredCardId);
+      break;
+  }
+
+  const beforeTally = tallyCards(snapshot, projectedBefore, null);
+  const afterTally = tallyCards(snapshot, projectedAfter, zeroUid);
+  const beforeContests = projectContests(snapshot, beforeTally);
+  const afterContests = projectContests(snapshot, afterTally);
+
+  const contests: MemoryDeltaContest[] = beforeContests.map((before, index) => {
+    const after = afterContests[index]!;
+    const changed = before.bonus !== after.bonus;
+    return {
+      id: before.id,
+      label: before.label,
+      brightBefore: before.bright,
+      darkBefore: before.dark,
+      brightAfter: after.bright,
+      darkAfter: after.dark,
+      bonusBefore: before.bonus,
+      bonusAfter: after.bonus,
+      changed,
+      text: `${before.label}: ${formatBonus(before.bonus)} → ${formatBonus(after.bonus)}`,
+    };
+  });
+
+  const warnings = contests.filter(
+    (contest) => contest.changed && contest.bonusAfter < contest.bonusBefore,
+  );
+  const gains = contests.filter(
+    (contest) => contest.changed && contest.bonusAfter > contest.bonusBefore,
+  );
+
+  return {
+    mode,
+    targetUid: hoveredCardId,
+    contests,
+    warnings,
+    gains,
+    brightDelta: afterTally.brightTotal - beforeTally.brightTotal,
+    darkDelta: afterTally.darkTotal - beforeTally.darkTotal,
+  };
+}
+
+/**
+ * Maps the active board-pick title to the preview mode it represents. The
+ * prefixes come from abilities.ts (Embrace/Make Peace, Reshape Collapse, Help).
+ */
+export function targetingModeFromSelection(
+  snapshot: DreamSnapshot,
+  selectionTitle: string | null,
+): TargetPreviewMode | null {
+  if (!selectionTitle) return null;
+  if (selectionTitle.startsWith("Embrace which card")) {
+    const embrace = snapshot.actors.find(
+      (actor) => actor.kind === "ability" && actor.key === "embrace",
+    );
+    return embrace?.upgraded ? "makePeace" : "embrace";
+  }
+  if (selectionTitle.startsWith("Banish which card with the location")) return "collapse";
+  if (selectionTitle.startsWith("Whom do you ask for help")) return "recruit";
+  return null;
+}

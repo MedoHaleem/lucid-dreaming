@@ -47,7 +47,8 @@ export interface DreamContext {
   takeVision(cardId?: string): string | null;
   checkFinalScene(): void;
   revealVision(cardId: string): Promise<void>;
-  drawVision(): Promise<void>;
+  /** Draw and reveal the top vision; returns the drawn card id (or null when the pile is empty). */
+  drawVision(): Promise<string | null>;
   pushAway(cardId: string): Promise<void>;
   /** Returns true when the card was YOUR WORST FEAR and escaped instead of being banished. */
   banishFromScene(cardId: string): Promise<boolean>;

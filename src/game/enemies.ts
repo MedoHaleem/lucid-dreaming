@@ -1,5 +1,5 @@
 import type { DreamContext } from "./contracts";
-import type { EnemyId } from "./types";
+import { FEAR_CARD_ID, enemyCardId, type EnemyId } from "./types";
 
 export interface EnemyRule {
   id: EnemyId;
@@ -64,6 +64,13 @@ const BULLY: EnemyRule = {
     ctx.takeVision(dragged);
     ctx.checkFinalScene();
     ctx.zones.addToScene(dragged);
+    await ctx.cue({
+      kind: "bullyYankEnemy",
+      sourceId: enemyCardId("bully"),
+      targetIds: [dragged],
+      zoneFrom: "visions",
+      zoneTo: "scene",
+    });
     ctx.log(`your Bully drags in ${ctx.zones.card(dragged).name}.`);
     await ctx.settle(600);
   },
@@ -76,7 +83,15 @@ const DENTIST: EnemyRule = {
   text: "Brings the 3 farthest visions close.",
   async resolveDark(ctx) {
     if (ctx.zones.visionCount() > 3) {
+      const moved = ctx.zones.visionIdsInOrder.slice(-3);
       ctx.zones.moveLastVisionsToFront(3);
+      await ctx.cue({
+        kind: "dentistPullFront",
+        targetIds: moved,
+        zoneFrom: "visions",
+        zoneTo: "visions",
+        meta: { count: moved.length },
+      });
       ctx.log("your Dentist drags back what was far away.");
     }
     await ctx.settle(700);
@@ -93,6 +108,7 @@ const PARTNER: EnemyRule = {
     for (const card of ctx.zones.sceneCards()) {
       if (ctx.zones.alignmentOf(card.id) === "bright") {
         card.v = Math.max(0, card.v - 2);
+        card.altered.drained = true;
         drainedIds.push(card.id);
       }
     }
@@ -109,6 +125,12 @@ const DEVIL: EnemyRule = {
   text: "Puts YOUR WORST FEAR on top of the visions.",
   async resolveDark(ctx) {
     if (ctx.fear.summonByDevil()) {
+      await ctx.cue({
+        kind: "devilSummonTop",
+        sourceId: enemyCardId("devil"),
+        targetIds: [FEAR_CARD_ID],
+        zoneTo: "visions",
+      });
       ctx.log("The Devil calls YOUR WORST FEAR. It is coming next.");
     }
     await ctx.settle(700);
