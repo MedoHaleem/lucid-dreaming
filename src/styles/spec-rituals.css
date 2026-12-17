@@ -1,1 +1,1296 @@
-/* Phase 4.2 bookend rituals: memory weight tiers and the waking ceremony. */
+/* ─────────────────────────────────────────────────────────────────────────────
+   Phase 4.2 — Bookend rituals (spec §4.2)
+   A. Pre-game memory weight tiers: heavy (8–9) / apex (10), first on the setup
+      cards and then persisted onto the board's bright and dark memory cards.
+   B. The waking ceremony: balance-beam weighing of the three +5 contests over
+      a pose-specific waking backdrop that stays behind the ending dialog.
+   Loaded after the base sheet and the other spec layers. Motion is additive:
+   every loop lives under `prefers-reduced-motion: no-preference`, so the
+   static tier / backdrop styling still reads with motion reduced.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ═══ A1. Setup — memory weight tiers on the ranked cards ═══════════════════ */
+
+/* Bright heavy: golden numeral badge + a delicate starlight dust border. */
+.rk.b[data-weight-tier="heavy"],
+.rk.b[data-weight-tier="apex"] {
+  border-color: #ffe2a6;
+  box-shadow: 0 10px 26px rgba(5, 7, 24, 0.44), 0 0 0 1px rgba(255, 226, 166, 0.5),
+    0 0 20px rgba(255, 205, 110, 0.34);
+}
+
+.rk.b[data-weight-tier="heavy"] .v,
+.rk.b[data-weight-tier="apex"] .v {
+  position: relative;
+  border-color: #ffe6ad;
+  background: radial-gradient(circle at 34% 26%, #fffbe9 0%, #ffe7a8 46%, #eeb955 100%);
+  color: #452706;
+  text-shadow: 0 1px 0 rgba(255, 250, 230, 0.62);
+  box-shadow: 0 3px 12px rgba(5, 7, 24, 0.48), 0 0 0 1px rgba(255, 240, 198, 0.6),
+    0 0 14px rgba(255, 208, 112, 0.72);
+}
+
+.rk.b[data-weight-tier="heavy"]::after,
+.rk.b[data-weight-tier="apex"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 9% 12%, rgba(255, 249, 224, 0.95) 0 1.2px, transparent 2.6px),
+    radial-gradient(circle at 33% 5%, rgba(255, 236, 190, 0.9) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 72% 7%, rgba(255, 249, 224, 0.92) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 94% 31%, rgba(255, 236, 190, 0.88) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 4% 63%, rgba(255, 236, 190, 0.82) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 96% 71%, rgba(255, 249, 224, 0.86) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 18% 92%, rgba(255, 249, 224, 0.86) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 57% 96%, rgba(255, 236, 190, 0.82) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 84% 94%, rgba(255, 249, 224, 0.88) 0 1px, transparent 2.4px);
+  box-shadow: inset 0 0 0 1px rgba(255, 226, 166, 0.55), inset 0 0 16px rgba(255, 208, 118, 0.22);
+  opacity: 0.86;
+}
+
+/* Bright apex: an extra luminous crown/halo ring around the whole card. */
+.rk.b[data-weight-tier="apex"] {
+  border-color: #fff0c4;
+  box-shadow: 0 12px 30px rgba(5, 7, 24, 0.48), 0 0 0 1px rgba(255, 236, 184, 0.72),
+    0 0 24px 2px rgba(255, 205, 110, 0.5), 0 0 46px rgba(255, 190, 82, 0.25);
+}
+
+.rk.b[data-weight-tier="apex"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 4;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 247, 214, 0.16) 0%,
+    rgba(255, 247, 214, 0.98) 28%,
+    rgba(255, 205, 108, 0.36) 46%,
+    rgba(255, 250, 228, 0.98) 64%,
+    rgba(255, 247, 214, 0.16) 100%
+  );
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0.86;
+}
+
+.rk.b[data-weight-tier="apex"] .v {
+  border-color: #fff6da;
+  box-shadow: 0 3px 12px rgba(5, 7, 24, 0.48), 0 0 0 2px rgba(255, 244, 208, 0.66),
+    0 0 18px 2px rgba(255, 208, 112, 0.95), 0 0 32px rgba(255, 190, 80, 0.55);
+}
+
+.rk.b[data-weight-tier="apex"] .v::after {
+  content: "✦";
+  position: absolute;
+  top: -9px;
+  right: -8px;
+  color: #fff6d8;
+  font: 700 12px/1 var(--serif);
+  text-shadow: 0 0 6px rgba(255, 214, 130, 0.95), 0 0 12px rgba(255, 190, 80, 0.8);
+}
+
+/* Dark heavy: deeper abyssal shadow vignette + heavy serif numeral glow. */
+.rk.d[data-weight-tier="heavy"],
+.rk.d[data-weight-tier="apex"] {
+  border-color: #a997ea;
+  box-shadow: 0 10px 28px rgba(4, 5, 20, 0.54), inset 0 0 28px rgba(5, 6, 22, 0.72),
+    0 0 20px rgba(122, 100, 208, 0.32);
+}
+
+.rk.d[data-weight-tier="heavy"]::after,
+.rk.d[data-weight-tier="apex"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    transparent 50%,
+    rgba(6, 7, 24, 0.46) 78%,
+    rgba(7, 7, 28, 0.82) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(169, 151, 234, 0.44), inset 0 0 24px rgba(4, 5, 20, 0.62);
+}
+
+.rk.d[data-weight-tier="heavy"] .v,
+.rk.d[data-weight-tier="apex"] .v {
+  position: relative;
+  border-color: #c0adff;
+  background: radial-gradient(circle at 34% 26%, #2b245a 0%, #171a3c 56%, #0d1029 100%);
+  color: #fbf5ff;
+  text-shadow: 0 0 8px rgba(204, 186, 255, 0.92), 0 0 16px rgba(143, 116, 240, 0.72);
+  box-shadow: 0 3px 10px rgba(4, 5, 20, 0.55), 0 0 14px rgba(139, 114, 236, 0.6),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.07);
+}
+
+/* Dark apex: faint core-trauma pulse in the numeral and the abyssal rim. */
+.rk.d[data-weight-tier="apex"] {
+  border-color: #c9b8ff;
+  box-shadow: 0 10px 30px rgba(4, 5, 20, 0.58), inset 0 0 30px rgba(5, 6, 22, 0.8),
+    0 0 24px rgba(150, 118, 240, 0.44);
+}
+
+.rk.d[data-weight-tier="apex"] .v {
+  border-color: #d6c8ff;
+  text-shadow: 0 0 9px rgba(214, 196, 255, 0.98), 0 0 18px rgba(170, 116, 240, 0.85),
+    0 0 26px rgba(232, 121, 170, 0.42);
+  box-shadow: 0 3px 10px rgba(4, 5, 20, 0.55), 0 0 16px rgba(163, 120, 244, 0.74),
+    0 0 26px rgba(233, 108, 160, 0.32), inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+}
+
+/* ═══ A2. Persisted memory tiers on the board ════════════════════════════════ */
+
+/* Bright memory (8–10): starlight dust rim on the card (also on its back),
+   a dusty inner border, and a golden numeral badge on the face. */
+#stage .card[data-kind="bmem"][data-weight-tier]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 3% 26%, rgba(255, 250, 226, 0.95) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 5% 58%, rgba(255, 232, 176, 0.9) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 12% 88%, rgba(255, 246, 210, 0.88) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 38% 96%, rgba(255, 232, 176, 0.86) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 72% 95%, rgba(255, 250, 226, 0.9) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 93% 82%, rgba(255, 232, 176, 0.88) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 96% 48%, rgba(255, 250, 226, 0.92) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 91% 16%, rgba(255, 232, 176, 0.88) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 68% 5%, rgba(255, 250, 226, 0.92) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 34% 4%, rgba(255, 232, 176, 0.86) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 12% 9%, rgba(255, 250, 226, 0.88) 0 1px, transparent 2.4px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 226, 164, 0.82), 0 0 12px rgba(255, 208, 122, 0.42);
+  opacity: 0.86;
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier="heavy"] > .in > .f {
+  border-color: #ffe2a6;
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 180, 0.52), inset 0 0 16px rgba(255, 210, 120, 0.28),
+    0 0 12px rgba(255, 204, 110, 0.34);
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier] > .in > .f::before {
+  border-color: rgba(255, 238, 196, 0.86);
+  opacity: 1;
+  background:
+    radial-gradient(circle at 8% 20%, rgba(255, 250, 226, 0.95) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 9% 64%, rgba(255, 232, 176, 0.9) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 24% 90%, rgba(255, 250, 226, 0.9) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 62% 93%, rgba(255, 232, 176, 0.88) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 88% 82%, rgba(255, 250, 226, 0.92) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 92% 42%, rgba(255, 232, 176, 0.88) 0 1px, transparent 2.2px),
+    radial-gradient(circle at 80% 10%, rgba(255, 250, 226, 0.92) 0 1px, transparent 2.4px),
+    radial-gradient(circle at 44% 6%, rgba(255, 232, 176, 0.86) 0 1px, transparent 2.2px);
+  box-shadow: 0 0 10px rgba(255, 214, 130, 0.34), inset 0 0 12px rgba(255, 214, 130, 0.24);
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier] .val {
+  position: relative;
+  border-color: #ffe7ae;
+  background-image: radial-gradient(circle at 34% 28%, #fffdf2 0%, #ffedbd 46%, #f3c666 100%);
+  color: #452706;
+  text-shadow: 0 1px 0 rgba(255, 252, 238, 0.62);
+  box-shadow: 0 2px 8px rgba(4, 6, 22, 0.5), 0 0 0 1px rgba(255, 240, 200, 0.62),
+    0 0 12px rgba(255, 210, 118, 0.78);
+}
+
+/* Bright 10: lighter crown/halo ring around the card plus a badge star. */
+#stage .card[data-kind="bmem"][data-weight-tier="apex"] > .in > .f {
+  border-color: #fff0c4;
+  box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.6), inset 0 0 20px rgba(255, 214, 126, 0.42),
+    0 0 0 1px rgba(255, 236, 190, 0.75), 0 0 18px 2px rgba(255, 208, 118, 0.65),
+    0 0 40px rgba(255, 192, 84, 0.34);
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier="apex"]::before {
+  background: conic-gradient(
+    from 140deg,
+    rgba(255, 250, 226, 0.98),
+    rgba(255, 198, 82, 0.35) 20%,
+    rgba(255, 248, 218, 0.98) 42%,
+    rgba(255, 190, 70, 0.3) 62%,
+    rgba(255, 248, 218, 0.98) 82%,
+    rgba(255, 198, 82, 0.35)
+  );
+  padding: 2px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  box-shadow: none;
+  opacity: 1;
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier="apex"] .val {
+  border-color: #fff6da;
+  box-shadow: 0 2px 8px rgba(4, 6, 22, 0.5), 0 0 0 2px rgba(255, 244, 208, 0.65),
+    0 0 16px 2px rgba(255, 208, 112, 0.95), 0 0 28px rgba(255, 190, 80, 0.55);
+}
+
+#stage .card[data-kind="bmem"][data-weight-tier="apex"] .val::after {
+  content: "✦";
+  position: absolute;
+  top: -0.45em;
+  right: -0.42em;
+  color: #fff7dd;
+  font: 700 0.62em/1 var(--serif);
+  text-shadow: 0 0 6px rgba(255, 214, 130, 0.95), 0 0 12px rgba(255, 190, 80, 0.8);
+}
+
+/* Dark memory (8–10): deeper abyssal vignette under the reading plates and a
+   heavy serif numeral glow in the weight badge. The .val background colour is
+   left untouched so the visual contrast audit keeps its dark-badge pair. */
+#stage .card[data-kind="dmem"][data-weight-tier]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px rgba(164, 146, 236, 0.72), inset 0 0 22px rgba(5, 6, 22, 0.66),
+    0 0 12px rgba(106, 86, 196, 0.36);
+}
+
+#stage .card[data-kind="dmem"][data-weight-tier] > .in > .f {
+  border-color: #a998e8;
+  box-shadow: inset 0 0 34px rgba(5, 6, 22, 0.96), inset 0 0 62px rgba(17, 11, 46, 0.66),
+    0 8px 20px rgba(5, 6, 20, 0.55), 0 0 14px rgba(116, 94, 212, 0.34);
+}
+
+#stage .card[data-kind="dmem"][data-weight-tier] .val {
+  border-color: #c3b0ff;
+  background-image: radial-gradient(circle at 34% 26%, #2c255c 0%, #181b3f 56%, #0e112b 100%);
+  color: #fbf5ff;
+  text-shadow: 0 0 8px rgba(204, 186, 255, 0.92), 0 0 16px rgba(143, 116, 240, 0.72);
+  box-shadow: 0 2px 8px rgba(4, 6, 22, 0.55), 0 0 0 1px rgba(196, 178, 255, 0.35),
+    0 0 14px rgba(139, 114, 236, 0.6);
+}
+
+/* Dark 10: the core trauma breathes faintly in violet with a pinprick of rose. */
+#stage .card[data-kind="dmem"][data-weight-tier="apex"]::before {
+  box-shadow: inset 0 0 0 1.5px rgba(198, 180, 255, 0.84), inset 0 0 24px rgba(5, 6, 22, 0.72),
+    0 0 14px rgba(140, 108, 236, 0.44);
+}
+
+#stage .card[data-kind="dmem"][data-weight-tier="apex"] > .in > .f {
+  border-color: #c3b3ff;
+  box-shadow: inset 0 0 38px rgba(5, 6, 22, 0.98), inset 0 0 70px rgba(24, 10, 50, 0.72),
+    0 8px 22px rgba(5, 6, 20, 0.58), 0 0 18px rgba(134, 100, 232, 0.5);
+}
+
+#stage .card[data-kind="dmem"][data-weight-tier="apex"] .val {
+  border-color: #d9cbff;
+  text-shadow: 0 0 9px rgba(220, 204, 255, 0.98), 0 0 18px rgba(166, 116, 242, 0.86),
+    0 0 26px rgba(232, 112, 162, 0.44);
+  box-shadow: 0 2px 8px rgba(4, 6, 22, 0.55), 0 0 0 1px rgba(214, 198, 255, 0.5),
+    0 0 16px rgba(160, 120, 242, 0.78), 0 0 28px rgba(232, 106, 160, 0.34);
+}
+
+/* ═══ B1. Waking backdrop — body-level layer that outlives the ceremony ══════ */
+
+#waking-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4500;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+/* Peace: a soft golden-hour dawn that opens over 1.4s. The host pose class
+   (#app-root.waking-pose--*) and the backdrop's own class both drive the paint. */
+#app-root.waking-pose--peace ~ #waking-backdrop,
+.waking-backdrop--peace {
+  background:
+    radial-gradient(
+      ellipse 86% 48% at 50% 96%,
+      rgba(255, 244, 202, 0.88) 0%,
+      rgba(253, 230, 138, 0.38) 42%,
+      rgba(253, 230, 138, 0) 72%
+    ),
+    linear-gradient(180deg, #1e293b 0%, #9a3412 45%, #fde68a 100%);
+}
+
+.waking-dawn-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 76%,
+    rgba(255, 251, 232, 0.9) 0%,
+    rgba(255, 232, 164, 0.52) 13%,
+    rgba(255, 204, 120, 0.2) 31%,
+    transparent 54%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Troubled: a 180ms chromatic/static glitch snap into cold pre-dawn slate. */
+#app-root.waking-pose--troubled ~ #waking-backdrop,
+.waking-backdrop--troubled {
+  background: radial-gradient(ellipse 82% 58% at 50% 44%, #121a2c 0%, #0b101c 52%, #090d16 100%);
+}
+
+.waking-glitch {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.09) 0 1px, transparent 1px 4px),
+    linear-gradient(
+      90deg,
+      rgba(244, 63, 94, 0.34) 0%,
+      transparent 22%,
+      transparent 78%,
+      rgba(56, 189, 248, 0.34) 100%
+    );
+}
+
+.waking-glitch::before,
+.waking-glitch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.12) 0 2px,
+    transparent 2px 9px
+  );
+  mix-blend-mode: overlay;
+}
+
+.waking-glitch::before {
+  transform: translateX(-5px);
+  clip-path: inset(10% 0 58% 0);
+}
+
+.waking-glitch::after {
+  transform: translateX(6px);
+  clip-path: inset(52% 0 14% 0);
+}
+
+.waking-breath {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse 64% 58% at 50% 48%,
+    transparent 34%,
+    rgba(5, 8, 18, 0.72) 100%
+  );
+  opacity: 0.66;
+}
+
+/* Unsure: muted twilight lavender-gray with drifting translucent fog bands. */
+#app-root.waking-pose--unsure ~ #waking-backdrop,
+.waking-backdrop--unsure {
+  background: linear-gradient(180deg, #46435e 0%, #5f5c76 46%, #807d94 100%);
+}
+
+.waking-fog {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.waking-fog i {
+  position: absolute;
+  left: -35%;
+  width: 170%;
+  height: 30%;
+  border-radius: 50%;
+  opacity: 0.35;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(226, 222, 244, 0.95) 0%,
+    rgba(198, 194, 224, 0.5) 46%,
+    rgba(198, 194, 224, 0) 74%
+  );
+  filter: blur(22px);
+}
+
+.waking-fog i:nth-child(1) {
+  top: 8%;
+}
+
+.waking-fog i:nth-child(2) {
+  top: 38%;
+  height: 34%;
+}
+
+.waking-fog i:nth-child(3) {
+  top: 68%;
+  height: 28%;
+}
+
+/* ═══ B2. Waking ceremony overlay (never inside #veil / #dlg) ════════════════ */
+
+body.waking-ceremony-open {
+  overflow: hidden;
+}
+
+.waking-ceremony {
+  position: fixed;
+  inset: 0;
+  z-index: 4800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 18px;
+  overflow-y: auto;
+  color: var(--cream);
+  font-family: var(--sans);
+  background: transparent;
+}
+
+.waking-ceremony__panel {
+  position: relative;
+  width: min(620px, 100%);
+  margin: auto;
+  padding: 28px 30px 22px;
+  border: 1px solid rgba(255, 219, 150, 0.42);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(255, 208, 126, 0.14), transparent 64%),
+    linear-gradient(180deg, rgba(20, 22, 52, 0.93), rgba(9, 11, 28, 0.9));
+  box-shadow: 0 30px 90px rgba(4, 6, 20, 0.68), inset 0 1px 0 rgba(255, 240, 210, 0.14),
+    inset 0 0 60px rgba(6, 8, 26, 0.42);
+  backdrop-filter: blur(14px) saturate(1.05);
+  text-align: center;
+}
+
+.waking-ceremony[data-pose="troubled"] .waking-ceremony__panel {
+  border-color: rgba(150, 164, 204, 0.46);
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(88, 110, 168, 0.18), transparent 64%),
+    linear-gradient(180deg, rgba(17, 22, 42, 0.95), rgba(7, 10, 20, 0.93));
+  box-shadow: 0 30px 90px rgba(3, 5, 12, 0.78), inset 0 1px 0 rgba(196, 208, 238, 0.12),
+    inset 0 0 70px rgba(4, 7, 16, 0.55);
+}
+
+.waking-ceremony[data-pose="unsure"] .waking-ceremony__panel {
+  border-color: rgba(201, 194, 236, 0.46);
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(190, 184, 232, 0.16), transparent 64%),
+    linear-gradient(180deg, rgba(36, 34, 66, 0.93), rgba(17, 16, 38, 0.92));
+}
+
+.waking-eyebrow {
+  margin: 0 0 6px;
+  color: #e2d2b2;
+  font: 700 10.5px/1.3 var(--sans);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.waking-heading {
+  margin: 0 0 6px;
+  color: #fff0cc;
+  font: italic 700 clamp(26px, 4.2vw, 34px) / 1.12 var(--serif);
+  letter-spacing: 0.005em;
+  text-shadow: 0 2px 18px rgba(4, 6, 22, 0.6);
+}
+
+/* ── The balance beam: a gold-to-violet bar with bright and dark pans ─────── */
+
+.waking-beam {
+  --beam-tilt: 0deg;
+  position: relative;
+  width: min(430px, 100%);
+  height: 118px;
+  margin: 10px auto 8px;
+}
+
+.waking-beam[data-tilt="bright"] {
+  --beam-tilt: -6deg;
+}
+
+.waking-beam[data-tilt="dark"] {
+  --beam-tilt: 6deg;
+}
+
+.waking-beam[data-tilt="tie"] {
+  --beam-tilt: 0deg;
+}
+
+.waking-beam__bar {
+  position: absolute;
+  top: 48px;
+  left: 8%;
+  right: 8%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd36a 0%, #f3e6c4 48%, #b9a2f0 100%);
+  box-shadow: 0 3px 12px rgba(4, 6, 22, 0.55), 0 0 14px rgba(255, 214, 130, 0.24);
+  transform-origin: 50% 50%;
+  transform: rotate(var(--beam-tilt));
+  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.waking-beam__bar::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff8e0 0%, #e9b65a 58%, #7c4e1e 100%);
+  box-shadow: 0 0 0 3px rgba(18, 18, 44, 0.92), 0 0 14px rgba(255, 214, 130, 0.72);
+  transform: translate(-50%, -50%) rotate(calc(-1 * var(--beam-tilt)));
+  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.waking-ceremony[data-fast="true"] .waking-beam__bar,
+.waking-ceremony[data-fast="true"] .waking-beam__bar::after {
+  transition-duration: 0.05s;
+}
+
+.waking-beam__post {
+  position: absolute;
+  top: 57px;
+  left: 50%;
+  width: 22px;
+  height: 32px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(236, 210, 158, 0.8), rgba(72, 62, 124, 0.55));
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.waking-beam__foot {
+  position: absolute;
+  top: 86px;
+  left: 50%;
+  width: 128px;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 214, 130, 0.42) 0%, rgba(255, 214, 130, 0) 72%);
+}
+
+.waking-beam__pan {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 224, 166, 0.34);
+  border-radius: 999px;
+  background: rgba(11, 13, 34, 0.82);
+  box-shadow: 0 4px 12px rgba(4, 6, 20, 0.44);
+  white-space: nowrap;
+}
+
+.waking-beam__pan--bright {
+  left: 0;
+}
+
+.waking-beam__pan--dark {
+  right: 0;
+}
+
+.waking-beam__pan b {
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.waking-beam__pan--bright b {
+  color: #ffe2a0;
+}
+
+.waking-beam__pan--dark b {
+  color: #cbb9ff;
+}
+
+.waking-beam__pan i {
+  font: 700 17px/1 var(--serif);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.waking-beam__pan--bright i {
+  color: #fff6df;
+}
+
+.waking-beam__pan--dark i {
+  color: #ede6ff;
+}
+
+.waking-beam__contest {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  color: #e7d7b8;
+  font: 700 10px/1 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* ── The three contest rows, running total, outcome and skip control ─────── */
+
+.waking-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(440px, 100%);
+  margin: 8px auto 10px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.waking-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 10px 7px 14px;
+  border: 1px solid rgba(211, 190, 148, 0.16);
+  border-radius: 12px;
+  background: rgba(11, 13, 34, 0.52);
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.waking-step__name {
+  color: #f3e7cf;
+  font: italic 700 17px/1.15 var(--serif);
+}
+
+.waking-step__counts {
+  color: #b9b0d2;
+  font: 500 11px/1.3 var(--sans);
+  white-space: nowrap;
+}
+
+.waking-step__delta {
+  display: inline-grid;
+  place-items: center;
+  min-width: 42px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(190, 178, 224, 0.2);
+  border-radius: 999px;
+  background: rgba(18, 20, 48, 0.84);
+  color: #948cb4;
+  font: 700 14px/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.waking-step[data-state="active"] {
+  border-color: rgba(255, 211, 106, 0.62);
+  background: rgba(26, 24, 44, 0.8);
+  box-shadow: 0 0 18px rgba(255, 203, 104, 0.18), inset 0 0 0 1px rgba(255, 226, 166, 0.12);
+}
+
+.waking-step[data-state="active"] .waking-step__name {
+  color: #fff0cc;
+}
+
+.waking-step[data-state="resolved"] {
+  border-color: rgba(190, 178, 224, 0.24);
+  background: rgba(14, 16, 40, 0.62);
+}
+
+.waking-step[data-state="resolved"] .waking-step__delta[data-delta="+5"] {
+  border-color: #ffe2a0;
+  background: linear-gradient(180deg, #ffefc2, #f3c66d);
+  color: #452706;
+  box-shadow: 0 0 14px rgba(255, 208, 112, 0.7);
+}
+
+.waking-step[data-state="resolved"] .waking-step__delta[data-delta="-5"] {
+  border-color: rgba(244, 138, 170, 0.68);
+  background: linear-gradient(180deg, #5c2b48, #371d3a);
+  color: #ffe6ee;
+  box-shadow: 0 0 14px rgba(224, 104, 154, 0.36);
+}
+
+.waking-step[data-state="resolved"] .waking-step__delta[data-delta="0"] {
+  border-color: rgba(178, 168, 226, 0.55);
+  background: linear-gradient(180deg, #2b2a58, #1a1c42);
+  color: #ece8fb;
+}
+
+.waking-tally {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 2px auto 4px;
+  padding: 4px 14px;
+  border: 1px solid rgba(211, 190, 148, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 12, 32, 0.56);
+}
+
+.waking-tally__label {
+  color: #c9bfdc;
+  font: 700 10px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.waking-tally__value {
+  display: inline-block;
+  min-width: 46px;
+  color: #fff0cc;
+  font: 700 26px/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.waking-tally__value[data-sign="pos"] {
+  color: #ffe39e;
+}
+
+.waking-tally__value[data-sign="neg"] {
+  color: #ffc3d2;
+}
+
+.waking-tally__value[data-sign="zero"] {
+  color: #ded8f6;
+}
+
+.waking-final {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+  min-height: 74px;
+  margin-top: 4px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.waking-ceremony[data-state="revealed"] .waking-final {
+  opacity: 1;
+  transform: none;
+}
+
+.waking-outcome {
+  margin: 0;
+  color: #fff0cc;
+  font: italic 700 clamp(22px, 3.4vw, 29px) / 1.15 var(--serif);
+  text-shadow: 0 2px 18px rgba(4, 6, 22, 0.55);
+}
+
+.waking-ceremony[data-pose="peace"] .waking-outcome {
+  color: #ffe9b4;
+}
+
+.waking-ceremony[data-pose="troubled"] .waking-outcome {
+  color: #e9e4f5;
+}
+
+.waking-ceremony[data-pose="unsure"] .waking-outcome {
+  color: #eee9ff;
+}
+
+.waking-score {
+  margin: 0;
+  color: #d9cfee;
+  font: 600 12px/1.4 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.waking-hint {
+  margin: 10px 0 0;
+  color: #a49cbc;
+  font: 500 10.5px/1.4 var(--sans);
+  letter-spacing: 0.04em;
+}
+
+.waking-skip {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  z-index: 3;
+  min-height: 38px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 224, 170, 0.5);
+  border-radius: 999px;
+  background: rgba(10, 12, 32, 0.78);
+  color: #f7ecd6;
+  font: 700 11px/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.waking-skip:hover,
+.waking-skip:focus-visible {
+  border-color: #ffd36a;
+  background: rgba(20, 20, 44, 0.92);
+  color: #fff3cf;
+}
+
+.waking-skip:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Screen-reader running commentary; visuals are decorative/reading text. */
+.waking-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Ending sheet accent: the dialog inherits the waking mood ──────────────── */
+
+#dlg[data-waking-pose="peace"] {
+  border-color: rgba(255, 224, 158, 0.6);
+  box-shadow: 0 24px 80px rgba(6, 7, 23, 0.72), 0 0 0 1px rgba(255, 226, 168, 0.26),
+    0 0 60px rgba(255, 198, 108, 0.22);
+}
+
+#dlg[data-waking-pose="troubled"] {
+  border-color: rgba(160, 170, 204, 0.5);
+  box-shadow: 0 24px 80px rgba(4, 6, 16, 0.82), 0 0 0 1px rgba(176, 186, 220, 0.2),
+    0 0 60px rgba(56, 78, 128, 0.28);
+}
+
+#dlg[data-waking-pose="unsure"] {
+  border-color: rgba(198, 190, 232, 0.5);
+  box-shadow: 0 24px 80px rgba(8, 8, 26, 0.74), 0 0 0 1px rgba(210, 204, 242, 0.22),
+    0 0 60px rgba(158, 150, 210, 0.26);
+}
+
+/* ═══ Motion — additive only; every animation is gated on no-preference ═════ */
+
+@keyframes rk-starlight-dust {
+  0%,
+  100% {
+    opacity: 0.66;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes rk-crown-sheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+    opacity: 0.76;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 1;
+  }
+}
+
+@keyframes rk-abyss-breathe {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes rk-core-trauma {
+  0%,
+  100% {
+    text-shadow: 0 0 9px rgba(214, 196, 255, 0.98), 0 0 18px rgba(170, 116, 240, 0.85),
+      0 0 26px rgba(232, 121, 170, 0.42);
+    box-shadow: 0 3px 10px rgba(4, 5, 20, 0.55), 0 0 16px rgba(163, 120, 244, 0.74),
+      0 0 26px rgba(233, 108, 160, 0.32), inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+  }
+  50% {
+    text-shadow: 0 0 10px rgba(232, 218, 255, 1), 0 0 22px rgba(187, 128, 250, 0.95),
+      0 0 34px rgba(244, 118, 176, 0.68);
+    box-shadow: 0 3px 10px rgba(4, 5, 20, 0.55), 0 0 22px 2px rgba(183, 132, 250, 0.92),
+      0 0 38px 4px rgba(240, 104, 168, 0.58), inset 0 0 0 2px rgba(255, 255, 255, 0.1);
+  }
+}
+
+@keyframes ritual-starlight-dust {
+  0%,
+  100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ritual-abyss-breathe {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ritual-crown-sheen {
+  0%,
+  100% {
+    opacity: 0.72;
+    filter: brightness(0.92);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.22);
+  }
+}
+
+@keyframes ritual-apex-badge {
+  0%,
+  100% {
+    box-shadow: 0 2px 8px rgba(4, 6, 22, 0.5), 0 0 0 2px rgba(255, 244, 208, 0.62),
+      0 0 14px 1px rgba(255, 208, 112, 0.8), 0 0 26px rgba(255, 190, 80, 0.45);
+  }
+  50% {
+    box-shadow: 0 2px 8px rgba(4, 6, 22, 0.5), 0 0 0 2px rgba(255, 250, 228, 0.82),
+      0 0 20px 3px rgba(255, 214, 124, 0.98), 0 0 38px rgba(255, 196, 86, 0.62);
+  }
+}
+
+@keyframes ritual-core-trauma {
+  0%,
+  100% {
+    box-shadow: 0 2px 8px rgba(4, 6, 22, 0.55), 0 0 0 1px rgba(214, 198, 255, 0.45),
+      0 0 14px rgba(152, 114, 240, 0.62), 0 0 24px rgba(232, 106, 160, 0.22);
+  }
+  50% {
+    box-shadow: 0 2px 8px rgba(4, 6, 22, 0.55), 0 0 0 1px rgba(230, 214, 255, 0.68),
+      0 0 20px 2px rgba(168, 124, 250, 0.88), 0 0 34px 4px rgba(236, 104, 164, 0.58);
+  }
+}
+
+@keyframes waking-peace-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes waking-troubled-in {
+  0% {
+    filter: brightness(1.9) saturate(1.5) contrast(1.3);
+  }
+  25% {
+    filter: brightness(0.72) saturate(0.9);
+  }
+  100% {
+    filter: brightness(1) saturate(1) contrast(1);
+  }
+}
+
+@keyframes waking-unsure-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes waking-glitch {
+  0% {
+    opacity: 1;
+    transform: translateX(-4px) skewX(-1.4deg);
+    clip-path: inset(0 0 44% 0);
+    filter: hue-rotate(22deg) saturate(1.7);
+  }
+  35% {
+    opacity: 1;
+    transform: translateX(5px) skewX(1deg);
+    clip-path: inset(38% 0 22% 0);
+    filter: hue-rotate(-18deg) saturate(1.5);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translateX(-3px);
+    clip-path: inset(12% 0 62% 0);
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+    clip-path: inset(0);
+    filter: none;
+  }
+}
+
+@keyframes waking-gasp {
+  0% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+  25% {
+    opacity: 0.9;
+    transform: scale(1.02);
+  }
+  45% {
+    opacity: 0.58;
+    transform: scale(1.07);
+  }
+  70% {
+    opacity: 0.86;
+    transform: scale(0.99);
+  }
+  100% {
+    opacity: 0.66;
+    transform: scale(1);
+  }
+}
+
+@keyframes waking-dawn-breathe {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes waking-fog-drift-a {
+  from {
+    transform: translateX(-10%);
+  }
+  to {
+    transform: translateX(10%);
+  }
+}
+
+@keyframes waking-fog-drift-b {
+  from {
+    transform: translateX(9%);
+  }
+  to {
+    transform: translateX(-9%);
+  }
+}
+
+@keyframes waking-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes waking-badge-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.3;
+  }
+  60% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes waking-tally-pop {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.6;
+  }
+  55% {
+    transform: scale(1.24);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rk.b[data-weight-tier="heavy"]::after,
+  .rk.b[data-weight-tier="apex"]::after {
+    animation: rk-starlight-dust 4.6s ease-in-out infinite;
+  }
+
+  .rk.b[data-weight-tier="apex"]::before {
+    animation: rk-crown-sheen 4.2s ease-in-out infinite;
+  }
+
+  .rk.d[data-weight-tier="heavy"]::after,
+  .rk.d[data-weight-tier="apex"]::after {
+    animation: rk-abyss-breathe 5.2s ease-in-out infinite;
+  }
+
+  .rk.d[data-weight-tier="apex"] .v {
+    animation: rk-core-trauma 3.4s ease-in-out infinite;
+  }
+
+  #stage .card[data-kind="bmem"][data-weight-tier]::before,
+  #stage .card[data-kind="bmem"][data-weight-tier] > .in > .f::before {
+    animation: ritual-starlight-dust 4.8s ease-in-out infinite;
+  }
+
+  #stage .card[data-kind="bmem"][data-weight-tier="apex"]::before {
+    animation: ritual-crown-sheen 4.6s ease-in-out infinite;
+  }
+
+  #stage .card[data-kind="bmem"][data-weight-tier="apex"] .val {
+    animation: ritual-apex-badge 3.6s ease-in-out infinite;
+  }
+
+  #stage .card[data-kind="dmem"][data-weight-tier]::before {
+    animation: ritual-abyss-breathe 5.6s ease-in-out infinite;
+  }
+
+  #stage .card[data-kind="dmem"][data-weight-tier="apex"] .val {
+    animation: ritual-core-trauma 3.2s ease-in-out infinite;
+  }
+
+  #app-root.waking-pose--peace ~ #waking-backdrop,
+  .waking-backdrop--peace {
+    animation: waking-peace-in 1.4s cubic-bezier(0.4, 0.1, 0.2, 1) both;
+  }
+
+  .waking-dawn-glow {
+    animation: waking-dawn-breathe 6.4s ease-in-out infinite;
+  }
+
+  #app-root.waking-pose--troubled ~ #waking-backdrop,
+  .waking-backdrop--troubled {
+    animation: waking-troubled-in 0.9s ease-out both;
+  }
+
+  .waking-glitch {
+    animation: waking-glitch 180ms steps(2, end) 1 both;
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-glitch {
+    animation-duration: 12ms;
+  }
+
+  .waking-breath {
+    animation: waking-gasp 1.1s ease-out both;
+  }
+
+  #app-root.waking-pose--unsure ~ #waking-backdrop,
+  .waking-backdrop--unsure {
+    animation: waking-unsure-in 0.8s ease both;
+  }
+
+  .waking-fog i:nth-child(1) {
+    animation: waking-fog-drift-a 16s ease-in-out infinite alternate;
+  }
+
+  .waking-fog i:nth-child(2) {
+    animation: waking-fog-drift-b 21s ease-in-out infinite alternate;
+  }
+
+  .waking-fog i:nth-child(3) {
+    animation: waking-fog-drift-a 18s ease-in-out infinite alternate-reverse;
+  }
+
+  .waking-ceremony__panel {
+    animation: waking-panel-in 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-ceremony__panel {
+    animation-duration: 0.06s;
+  }
+
+  .waking-step__delta.is-popped {
+    animation: waking-badge-pop 0.42s cubic-bezier(0.22, 1.2, 0.36, 1);
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-step__delta.is-popped {
+    animation-duration: 0.1s;
+  }
+
+  .waking-tally__value.is-popping {
+    animation: waking-tally-pop 0.45s cubic-bezier(0.24, 0.9, 0.32, 1.24);
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-tally__value.is-popping {
+    animation-duration: 0.12s;
+  }
+}
+
+@media (max-width: 600px) {
+  .waking-ceremony {
+    align-items: flex-start;
+    padding: 56px 12px 18px;
+  }
+
+  .waking-ceremony__panel {
+    padding: 22px 16px 18px;
+    border-radius: 20px;
+  }
+
+  .waking-steps {
+    gap: 5px;
+  }
+
+  .waking-step {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name delta"
+      "counts delta";
+    row-gap: 2px;
+  }
+
+  .waking-step__name {
+    grid-area: name;
+  }
+
+  .waking-step__counts {
+    grid-area: counts;
+    white-space: normal;
+  }
+
+  .waking-step__delta {
+    grid-area: delta;
+    align-self: center;
+  }
+
+  .waking-beam {
+    height: 112px;
+  }
+
+  .waking-skip {
+    top: 12px;
+    right: 12px;
+  }
+}
