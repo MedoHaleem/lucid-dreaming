@@ -258,6 +258,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
       template.innerHTML = '<svg id="tactical-overlay-svg"></svg>';
       const overlay = template.content.firstElementChild as SVGSVGElement | null;
       if (overlay) {
+        overlay.setAttribute("width", String(width));
+        overlay.setAttribute("height", String(height));
         overlay.setAttribute("viewBox", `0 0 ${width} ${height}`);
         overlay.setAttribute("preserveAspectRatio", "none");
         overlay.setAttribute("aria-hidden", "true");

@@ -705,9 +705,11 @@ describe("tactical end-turn preview layer", () => {
     board.sync(dream.snapshot);
     const button = endButton();
 
-    // 1. Audio without playProcedural at all.
+    // 1. Audio without playProcedural at all; init alone derives the warning from the snapshot.
     const noAudio = track(createTacticalPreviewLayer());
     noAudio.init?.(makeContext(board, dream, { audio: {} as DreamAudio }));
+    expect(button.textContent).toBe("Jolt Awake");
+    expect(button.classList.contains("btn-fear-warning")).toBe(true);
     expect(() => hover(button)).not.toThrow();
     expect(document.querySelector(".eyelid-vignette")?.parentElement).toBe(document.body);
     expect(stepBadges()).toHaveLength(0);
