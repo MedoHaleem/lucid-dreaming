@@ -83,7 +83,7 @@ src/
     setup.ts                 intro and memory-ranking screens
     spec/
       registry.ts            auto-discovers the presentation layers in ./layers
-      waking-ceremony.ts     skippable 1.8s waking ritual and outcome backdrops
+      waking-ceremony.ts     skippable 2.9s waking ritual and outcome backdrops
       layers/*.layer.ts      tactical preview, restrictions, bookmarks, contest HUD,
                              materiality, fear-imminent pile, weight tiers
     card-face.ts, dom.ts, styles.css
@@ -130,7 +130,7 @@ The game-feel pass adds presentation and readability without moving a single rul
 - **Lucid Bookmarks and contest scale.** Known top/bottom visions (from Fight/Home/Run returns, Mom, Devil, Dad, Lucid Sight and cancelled fans) get coloured 2px stack slices and a hover popover that never names unknown cards; shuffles clear the knowledge and scatter the glints. The top `#contest-scale-bar` shows the three live `+5` contests with a hover breakdown.
 - **Card materiality.** `materiality.layer.ts` adds rAF pointer tilt with a foil highlight for bright/upgraded cards and a matte ink vignette for dark cards, the three fear void/fracture stages, two rest tiers (“Rests 2” closed eye, “Wakes Next” half-open eye), and value-delta ghosts (struck original numeral, Pacified / -2 / New Light).
 - **Audio.** `dream-audio-engine.ts` adds a low-pass `BiquadFilterNode` + `StereoPannerNode` to the BGM bus (`lucid` 18 kHz, `submerged` 460 Hz for dark turns, locked-room peeks, Grave and Hospital, plus a 0.55s `awakenSweep`) and zero-asset procedural synths (glass chime, paper riffle, fear heartbeat, warm pads, waking chime) that respect mute and never break `file://` playback.
-- **Rituals.** Memory ranks 8–9 get `data-weight-tier="heavy"` and 10 `"apex"` in the setup grid and persist onto the board cards; the numeral circle lights up in place, with the badge staying absolutely anchored so every card keeps the same size and position. A skippable 1.8s waking ceremony weighs Companions → Memories → Places on a balance beam before the end dialog, with peaceful-dawn, troubled-glitch and unsure-fog backdrops.
+- **Rituals.** Memory ranks 8–9 get `data-weight-tier="heavy"` and 10 `"apex"` in the setup grid and persist onto the board cards; the numeral circle lights up in place, with the badge staying absolutely anchored so every card keeps the same size and position. A skippable 2.9s waking ceremony (three 700ms weighings + an 800ms held reveal) weighs Companions → Memories → Places on a balance beam before the end dialog, with peaceful-dawn, troubled-glitch and unsure-fog backdrops.
 
 Each layer lives in `src/ui/spec/layers/*.layer.ts`, is auto-discovered by `mountSpecLayers` (`src/ui/spec/registry.ts`) and receives `init/onReset/onSync/onCue/destroy` hooks from the board. Adding a layer is additive: it owns its DOM overlays and its `src/styles/spec-*.css` file. Layers never edit `Dream` or its zones; every piece of UI state is derived from the snapshot or plain DOM. Two deliberate interpretations are worth knowing: Dad's `deckShuffle` riffle keeps bookmarks because reordering the top five is public information, and `simulateMemoryDelta` projects memory from the current board without guessing random dark-phase removals (Neighbor's location banish is the one deterministic exception the preview models).
 

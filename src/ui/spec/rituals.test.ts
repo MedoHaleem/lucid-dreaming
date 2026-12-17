@@ -23,6 +23,7 @@ import {
   contestDelta,
   playWakingCeremony,
   WAKING_CEREMONY_MS,
+  WAKING_HOLD_MS,
   WAKING_STEP_MS,
   wakingPoseFor,
   wakingTiming,
@@ -486,7 +487,7 @@ describe("waking ceremony", () => {
     return root.querySelector<HTMLElement>(".waking-beam") as HTMLElement;
   }
 
-  it("weighs Companions → Memories → Places, tilts the beam and pops +5 / -5 / 0 into the running total in ~1.8s", async () => {
+  it("weighs Companions → Memories → Places, tilts the beam and pops +5 / -5 / 0 into the running total in ~2.9s", async () => {
     const snapshot = endingSnapshot(); // 14 bright / 17 dark → troubled; contests +5, -5, 0
     const before = JSON.stringify(snapshot);
     const audio = {
@@ -542,7 +543,7 @@ describe("waking ceremony", () => {
     expect(audio.awakenSweep).not.toHaveBeenCalled();
     expect(audio.playProcedural).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 450ms
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 700ms
     expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
     expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
     expect(stepEl(overlay, 0).dataset.result).toBe("+5");
@@ -557,7 +558,7 @@ describe("waking ceremony", () => {
     expect(overlay.dataset.state).toBe("weighing");
     expect(settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 900ms
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1400ms
     expect(stepEl(overlay, 1).dataset.state).toBe("resolved");
     expect(stepEl(overlay, 1).dataset.result).toBe("-5");
     expect(deltaEl(overlay, 1).textContent).toBe("-5");
@@ -569,7 +570,7 @@ describe("waking ceremony", () => {
     expect(beamEl(overlay).dataset.beamContest).toBe("Places");
     expect(overlay.dataset.state).toBe("weighing");
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1350ms
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 2100ms
     expect(stepEl(overlay, 2).dataset.state).toBe("resolved");
     expect(stepEl(overlay, 2).dataset.result).toBe("0");
     expect(deltaEl(overlay, 2).textContent).toBe("0");
@@ -581,7 +582,7 @@ describe("waking ceremony", () => {
     expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 14 · Dark 17");
     expect(settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1800ms
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS); // 2900ms
     await pending;
     expect(settled).toBe(true);
     expect(document.getElementById("waking-ceremony")).toBeNull();
@@ -632,7 +633,7 @@ describe("waking ceremony", () => {
     expect(audio.playProcedural).toHaveBeenCalledTimes(1);
     expect(audio.playProcedural).toHaveBeenCalledWith("wakingChime");
 
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS * 2);
     expect(totalEl(overlay).textContent).toBe("+10");
     expect(totalEl(overlay).dataset.sign).toBe("pos");
     expect(deltaEl(overlay, 0).textContent).toBe("+5");
@@ -640,7 +641,7 @@ describe("waking ceremony", () => {
     expect(audio.playProcedural).toHaveBeenCalledTimes(1); // no double chime
     expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS + WAKING_HOLD_MS);
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(deltaEl(overlay, 2).textContent).toBe("0");
@@ -677,18 +678,18 @@ describe("waking ceremony", () => {
     expect(audio.playProcedural).not.toHaveBeenCalled();
 
     expect(beamEl(overlay).dataset.tilt).toBe("tie");
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
     expect(deltaEl(overlay, 0).textContent).toBe("0");
     expect(totalEl(overlay).textContent).toBe("0");
     expect(totalEl(overlay).dataset.sign).toBe("zero");
     expect(beamEl(overlay).dataset.tilt).toBe("tie");
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
     expect(deltaEl(overlay, 1).textContent).toBe("0");
     expect(totalEl(overlay).textContent).toBe("0");
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
     expect(deltaEl(overlay, 2).textContent).toBe("0");
     expect(overlay.dataset.state).toBe("revealed");
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 12 · Dark 12");
@@ -711,10 +712,12 @@ describe("waking ceremony", () => {
     expect(contestDelta({ brightCount: 3, darkCount: 1 })).toBe(5);
     expect(contestDelta({ brightCount: 1, darkCount: 3 })).toBe(-5);
     expect(contestDelta({ brightCount: 2, darkCount: 2 })).toBe(0);
-    expect(wakingTiming(false)).toMatchObject({ stepMs: 450, totalMs: 1800 });
+    expect(wakingTiming(false)).toMatchObject({ stepMs: 700, holdMs: 800, totalMs: 2900 });
     expect(wakingTiming(true).totalMs).toBeLessThan(1000);
-    expect(WAKING_CEREMONY_MS).toBe(1800);
-    expect(WAKING_STEP_MS).toBe(450);
+    expect(WAKING_CEREMONY_MS).toBe(2900);
+    expect(WAKING_STEP_MS).toBe(700);
+    expect(WAKING_HOLD_MS).toBe(800);
+    expect(WAKING_CEREMONY_MS).toBe(WAKING_STEP_MS * 3 + WAKING_HOLD_MS);
 
     // A nightmare reason wins even though the raw score is bright-positive.
     const nightmare = endingSnapshot({
@@ -743,7 +746,7 @@ describe("waking ceremony", () => {
     // Click anywhere on the overlay after the first beat.
     let pending = playWakingCeremony(snapshot);
     let overlay = overlayEl();
-    await vi.advanceTimersByTimeAsync(450);
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
     expect(deltaEl(overlay, 0).textContent).toBe("+5");
     overlay.click();
     await pending;

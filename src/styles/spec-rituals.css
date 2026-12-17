@@ -543,7 +543,8 @@ body.waking-ceremony-open {
   box-shadow: 0 3px 12px rgba(4, 6, 22, 0.55), 0 0 14px rgba(255, 214, 130, 0.24);
   transform-origin: 50% 50%;
   transform: rotate(var(--beam-tilt));
-  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+  /* Matches the slower 700ms weighing beat: the bar eases for most of a beat. */
+  transition: transform 0.55s cubic-bezier(0.3, 0.8, 0.3, 1);
 }
 
 .waking-beam__bar::after {
@@ -557,7 +558,7 @@ body.waking-ceremony-open {
   background: radial-gradient(circle at 34% 28%, #fff8e0 0%, #e9b65a 58%, #7c4e1e 100%);
   box-shadow: 0 0 0 3px rgba(18, 18, 44, 0.92), 0 0 14px rgba(255, 214, 130, 0.72);
   transform: translate(-50%, -50%) rotate(calc(-1 * var(--beam-tilt)));
-  transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+  transition: transform 0.55s cubic-bezier(0.3, 0.8, 0.3, 1);
 }
 
 .waking-ceremony[data-fast="true"] .waking-beam__bar,

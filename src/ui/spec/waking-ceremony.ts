@@ -22,9 +22,10 @@ export type WakingPose = "peace" | "troubled" | "unsure";
 
 export type WakingDelta = 5 | 0 | -5;
 
-/** Normal ceremony length: three 450ms weighings and a 450ms held reveal. */
-export const WAKING_STEP_MS = 450;
-export const WAKING_CEREMONY_MS = 1800;
+/** Normal ceremony length: three 700ms weighings and an 800ms held reveal. */
+export const WAKING_STEP_MS = 700;
+export const WAKING_HOLD_MS = 800;
+export const WAKING_CEREMONY_MS = WAKING_STEP_MS * 3 + WAKING_HOLD_MS;
 
 /** `?fast=1` shortens the same beats to a handful of frames (~48ms total). */
 export const WAKING_FAST_STEP_MS = 12;
@@ -75,7 +76,7 @@ export function wakingTiming(fast = false): WakingTiming {
   }
   return {
     stepMs: WAKING_STEP_MS,
-    holdMs: WAKING_STEP_MS,
+    holdMs: WAKING_HOLD_MS,
     totalMs: WAKING_CEREMONY_MS,
     glitchMs: WAKING_GLITCH_MS,
   };
@@ -275,7 +276,7 @@ export function clearWakingCeremony(): void {
 
 /**
  * Runs the skippable waking ceremony for a finished snapshot. Resolves once
- * the overlay has been removed (auto at ~1.8s, ~48ms in fast mode, or on the
+ * the overlay has been removed (auto at ~2.9s, ~48ms in fast mode, or on the
  * first click / Enter / Space / Escape). The backlog is left in place until
  * `clearWakingCeremony()` so the ending dialog keeps its atmosphere.
  */
@@ -473,9 +474,9 @@ export function playWakingCeremony(
     overlay.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown, true);
 
-    // Beat 1 begins immediately; each 450ms beat resolves one contest and
-    // tilts the beam toward the next. At 3×450ms the outcome is revealed and
-    // 450ms later the overlay leaves for the ending dialog.
+    // Beat 1 begins immediately; each 700ms beat resolves one contest and
+    // tilts the beam toward the next. At 3×700ms the outcome is revealed and
+    // 800ms later the overlay leaves for the ending dialog.
     if (steps.length > 0) activateStep(0);
     else setStatus("Weighing the dream…");
     for (let index = 0; index < steps.length; index += 1) {
