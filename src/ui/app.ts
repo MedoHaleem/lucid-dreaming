@@ -1,6 +1,6 @@
 import { Dream } from "../game/dream";
 import type { DreamSnapshot, MemoryRanks } from "../game/types";
-import { DreamAudio } from "./audio";
+import { activeLocationContentId, DreamAudio } from "./audio";
 import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
 import { stageBackgroundUrls } from "./card-art";
@@ -81,6 +81,7 @@ export class App {
     this.board.stopAmbient();
     this.board.busy = false;
     this.audio.resetMood();
+    this.audio.resetSubconscious();
     byId("app").hidden = false;
     byId("wrap").hidden = true;
     hideVeil();
@@ -106,7 +107,7 @@ export class App {
     if (this.dream) {
       const snapshot = this.dream.snapshot;
       this.board.sync(snapshot);
-      this.audio.updateMood(snapshot.score);
+      this.audio.updateMood(snapshot.score, activeLocationContentId(snapshot));
     }
   }
 

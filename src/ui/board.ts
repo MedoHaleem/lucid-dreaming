@@ -2,7 +2,7 @@ import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type 
 import { stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor } from "./card-face";
 import { byId, escapeHtml } from "./dom";
-import { playBoardCue, triggerAbilitySheen } from "./effects";
+import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
 import { cardRibbonTone } from "./particles-config";
@@ -91,6 +91,8 @@ export class Board {
   private ambient: AmbientField | null = null;
   private particles: ParticleStage | null = null;
   private readonly cardBoxes = new Map<string, Rect>();
+  /** Stage-pixel rectangles from the sync before the current one (FLIP "First"). */
+  private previousCardBoxes = new Map<string, Rect>();
   private readonly knownMemoryIds = new Set<string>();
   private readonly embraceRibboned = new Set<string>();
   private readonly peaceZeroed = new Set<string>();
@@ -113,12 +115,14 @@ export class Board {
 
   resetView(): void {
     this.stopAmbient();
+    resetCueVfx();
     for (const element of this.elements.values()) {
       if (element._zt !== undefined) clearTimeout(element._zt);
     }
     if (this.captionTimer !== null) clearTimeout(this.captionTimer);
     this.elements.clear();
     this.cardBoxes.clear();
+    this.previousCardBoxes.clear();
     this.knownMemoryIds.clear();
     this.embraceRibboned.clear();
     this.peaceZeroed.clear();
@@ -219,6 +223,7 @@ export class Board {
   sync(snapshot: DreamSnapshot): void {
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
+    const previousBoxes = new Map(this.cardBoxes);
     this.updateBackdrop(snapshot);
     this.emitMemorySweepRibbons(snapshot, layout);
     const ids = [
@@ -226,6 +231,7 @@ export class Board {
       ...snapshot.actors.filter((actor) => actor.kind === "ability").map((actor) => actor.id),
     ];
     for (const id of ids) this.renderCard(snapshot, id, layout);
+    this.previousCardBoxes = previousBoxes;
     this.syncFearAura(snapshot, layout);
     this.renderMarkers(snapshot);
 
@@ -246,6 +252,7 @@ export class Board {
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
     const fxLayer = document.getElementById("fx-layer") as HTMLDivElement | null;
     if (!fxLayer) return;
+    const previousBoxes = new Map(this.previousCardBoxes);
     for (const listener of this.cueListeners) listener(cue, snapshot);
     if (cue.kind === "makePeaceZero") {
       this.peaceZeroed.add(cue.cardId);
@@ -259,7 +266,9 @@ export class Board {
       {
         stage: this.stage,
         fxLayer,
+        root: document.getElementById("app-root") ?? this.stage,
         cardElement: (cardId) => this.elements.get(cardId),
+        previousCardBox: (cardId) => previousBoxes.get(cardId) ?? null,
         zoneRect: (zoneId) => {
           if (!this.lastLayout) return null;
           if (zoneId === "zLoc") return this.lastLayout.zLoc;
@@ -624,6 +633,9 @@ export class Board {
       const recovered = element._prevRest !== undefined && element._prevRest > 0 && actor.rest === 0;
       element._prevRest = actor.rest;
       element.dataset.actor = actor.kind;
+      element.dataset.actorId = actor.id;
+      if (actor.key) element.dataset.actorKey = actor.key;
+      else delete element.dataset.actorKey;
       element.dataset.rest = String(actor.rest);
       element.dataset.playable = String(actor.playable);
       if (recovered) {
@@ -634,6 +646,8 @@ export class Board {
     } else {
       element._prevRest = undefined;
       delete element.dataset.actor;
+      delete element.dataset.actorId;
+      delete element.dataset.actorKey;
       delete element.dataset.rest;
       delete element.dataset.playable;
     }
