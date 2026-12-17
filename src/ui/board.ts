@@ -94,6 +94,12 @@ export class Board {
   private readonly knownMemoryIds = new Set<string>();
   private readonly embraceRibboned = new Set<string>();
   private readonly peaceZeroed = new Set<string>();
+  private readonly syncListeners = new Set<(snapshot: DreamSnapshot) => void>();
+  private readonly resetListeners = new Set<() => void>();
+  private readonly cueListeners = new Set<(cue: DreamCue, snapshot: DreamSnapshot) => void>();
+
+  /** The caption/title of the active board pick, used by targeting previews. */
+  selectionTitle: string | null = null;
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
@@ -120,6 +126,7 @@ export class Board {
     this.spotId = null;
     this.spotTone = "boon";
     this.selectionIds = null;
+    this.selectionTitle = null;
     this.lastLayout = null;
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
@@ -164,6 +171,33 @@ export class Board {
       element.innerHTML = html;
       this.stage.appendChild(element);
     });
+    for (const listener of this.resetListeners) listener();
+  }
+
+  /** Presentation layers subscribe here; every hook returns its unsubscriber. */
+  addSyncListener(listener: (snapshot: DreamSnapshot) => void): () => void {
+    this.syncListeners.add(listener);
+    return () => this.syncListeners.delete(listener);
+  }
+
+  addResetListener(listener: () => void): () => void {
+    this.resetListeners.add(listener);
+    return () => this.resetListeners.delete(listener);
+  }
+
+  addCueListener(listener: (cue: DreamCue, snapshot: DreamSnapshot) => void): () => void {
+    this.cueListeners.add(listener);
+    return () => this.cueListeners.delete(listener);
+  }
+
+  /** The DOM element currently drawing a card or an actor, if it has one. */
+  elementFor(cardId: string): HTMLDivElement | undefined {
+    return this.elements.get(cardId);
+  }
+
+  /** The last computed rectangle for a board zone, in stage pixels. */
+  zoneRect(zoneId: "zLoc" | "zVis" | "zRoom" | "zBan" | "zMem"): Rect | null {
+    return this.lastLayout ? this.lastLayout[zoneId] : null;
   }
 
   setCaption(text: string): void {
@@ -206,11 +240,13 @@ export class Board {
     roomButton.hidden = snapshot.zones.lockedRoom.length === 0;
     roomButton.disabled = disabled;
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
+    for (const listener of this.syncListeners) listener(snapshot);
   }
 
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
     const fxLayer = document.getElementById("fx-layer") as HTMLDivElement | null;
     if (!fxLayer) return;
+    for (const listener of this.cueListeners) listener(cue, snapshot);
     if (cue.kind === "makePeaceZero") {
       this.peaceZeroed.add(cue.cardId);
     }

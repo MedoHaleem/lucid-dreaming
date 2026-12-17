@@ -7,6 +7,7 @@ import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
 import { byId, hideVeil } from "./dom";
 import { SetupScreen } from "./setup";
+import { mountSpecLayers } from "./spec/registry";
 
 export class App {
   private dream: Dream | null = null;
@@ -44,6 +45,13 @@ export class App {
       (ranks) => this.startDream(ranks),
       () => this.audio.playSfx("ui_click"),
     );
+    mountSpecLayers({
+      board: this.board,
+      audio: this.audio,
+      getSnapshot: () => this.dream?.snapshot ?? null,
+      getFast: () => this.fast,
+      root: byId("wrap"),
+    });
 
     byId("bEnd").addEventListener("click", () => {
       void this.runGame(async () => {

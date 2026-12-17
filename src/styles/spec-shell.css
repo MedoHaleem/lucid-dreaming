@@ -1,0 +1,6 @@
+/* Shared shell for the game-feel layers. Feature CSS lives in the sibling
+   spec-*.css files and is imported after the base Starry Night styles. */
+#app-root {
+  position: relative;
+  isolation: isolate;
+}

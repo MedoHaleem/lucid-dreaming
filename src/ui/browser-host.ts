@@ -164,6 +164,7 @@ export class BrowserHost implements DreamHost {
       const ids = new Set(candidateIds);
       this.activeSelection = { ids, cancelable, resolve };
       this.deps.board.selectionIds = ids;
+      this.deps.board.selectionTitle = title;
       this.deps.board.setCaption(
         title + (cancelable ? "   (click an empty space to cancel)" : ""),
       );
@@ -176,6 +177,7 @@ export class BrowserHost implements DreamHost {
     if (!active) return;
     this.activeSelection = null;
     this.deps.board.selectionIds = null;
+    this.deps.board.selectionTitle = null;
     this.deps.board.setCaption("");
     this.render();
     active.resolve(cardId);
