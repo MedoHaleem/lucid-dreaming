@@ -1,5 +1,28 @@
-import type { DreamCue, ScoreView } from "../game/types";
+import type { DreamCue, DreamSnapshot, ScoreView } from "../game/types";
+import {
+  AWAKEN_SWEEP,
+  SUBCONSCIOUS_TARGETS,
+  buildAudioGraph,
+  createWhiteNoiseBuffer,
+  isSubmergedLocation,
+  playProceduralName,
+  proceduralForCue,
+  type ProceduralName,
+  type SubconsciousMode,
+} from "./dream-audio-engine";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";
+
+export {
+  AWAKEN_SWEEP,
+  ENVELOPE_FLOOR,
+  PROCEDURAL_NAMES,
+  PROCEDURAL_SPEC,
+  SUBMERGED_LOCATIONS,
+  SUBCONSCIOUS_TARGETS,
+  isSubmergedLocation,
+  proceduralForCue,
+} from "./dream-audio-engine";
+export type { ProceduralName, SubconsciousMode } from "./dream-audio-engine";
 
 const BGM_VOLUME = 0.44;
 const SFX_VOLUME = 0.46;
@@ -116,6 +139,15 @@ export function sfxForCue(cue: DreamCue): { key: SfxKey; gain?: number } | null 
   }
 }
 
+/** Active location's contentId (e.g. "grave"), or null when no place is active. */
+export function activeLocationContentId(
+  snapshot: Pick<DreamSnapshot, "zones" | "cards">,
+): string | null {
+  const active = snapshot.zones.activeLocation;
+  if (!active) return null;
+  return snapshot.cards[active]?.contentId ?? null;
+}
+
 async function urlToArrayBuffer(url: string): Promise<ArrayBuffer> {
   if (url.startsWith("data:")) {
     const comma = url.indexOf(",");
@@ -140,6 +172,8 @@ interface BgmChannel {
  * - Plays strictly ONE Lyria piano/violin loop at a time, fading out completely
  *   before fading in a new mood so tracks never overlap or clash
  * - Plays 35 warm felt-piano and muted-violin SFX with zero external requests
+ * - Routes BGM through a low-pass "subconscious" filter + stereo panner
+ *   (lucid / submerged / awakening sweep) and schedules zero-asset micro-synths
  * - Unlocks cleanly on the first user gesture and fails silently in headless tests
  */
 export class DreamAudio {
@@ -147,6 +181,9 @@ export class DreamAudio {
   private master: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private proceduralBus: GainNode | null = null;
+  private filter: BiquadFilterNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private bgmBuffers = new Map<MusicMood, AudioBuffer>();
   private bgmLoading = new Map<MusicMood, Promise<AudioBuffer | null>>();
   private activeChannel: BgmChannel | null = null;
@@ -158,6 +195,14 @@ export class DreamAudio {
   private sfxLoading = new Map<SfxKey, Promise<AudioBuffer | null>>();
   private muted = false;
   private lastRefreshSfxAt = 0;
+  /** Desired low-pass state; remembered before the lazy AudioContext exists. */
+  private subconsciousMode: SubconsciousMode = "lucid";
+  private appliedSubconsciousMode: SubconsciousMode | null = null;
+  /** Dark-turn resolution submerges the music until the summary/finish. */
+  private darkTurn = false;
+  private locationSubmerged = false;
+  /** undefined = no location context has ever been reported yet. */
+  private locationContext: string | null | undefined = undefined;
 
   constructor(private readonly silent = false) {
     if (silent || typeof window === "undefined") return;
@@ -178,6 +223,11 @@ export class DreamAudio {
     return this.targetMood;
   }
 
+  /** The low-pass state the engine is aiming for ("lucid" | "submerged"). */
+  get currentSubconsciousMode(): SubconsciousMode {
+    return this.subconsciousMode;
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
     this.ensureStarted();
@@ -187,10 +237,21 @@ export class DreamAudio {
       this.master.gain.setValueAtTime(this.master.gain.value, now);
       this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 1, now + 0.14);
     }
+    // A mode requested while muted was remembered, not applied; catch up now.
+    if (!this.muted) this.applySubconsciousMode();
     return this.muted;
   }
 
-  updateMood(score: Pick<ScoreView, "bright" | "dark">): void {
+  /**
+   * Updates the adaptive BGM mood. The optional location contentId (e.g.
+   * "grave", "hospital") also feeds the subconscious filter so existing
+   * `updateMood(score)` callers/tests keep working unchanged.
+   */
+  updateMood(
+    score: Pick<ScoreView, "bright" | "dark">,
+    locationContentId?: string | null,
+  ): void {
+    if (locationContentId !== undefined) this.setLocationContext(locationContentId);
     const nextMood = selectMusicMood(score, this.targetMood);
     if (nextMood === this.targetMood) return;
     this.targetMood = nextMood;
@@ -201,6 +262,107 @@ export class DreamAudio {
     if (this.targetMood === "neutral") return;
     this.targetMood = "neutral";
     if (this.unlocked) void this.transitionTo("neutral");
+  }
+
+  /**
+   * Spec §4.1 subconscious low-pass state. Uses setTargetAtTime on both the
+   * cutoff and Q. If the AudioContext does not exist yet the desired state is
+   * remembered and applied when the graph is first built.
+   */
+  setSubconsciousMode(mode: SubconsciousMode): void {
+    this.subconsciousMode = mode;
+    if (this.silent || this.muted) return;
+    this.applySubconsciousMode();
+  }
+
+  /**
+   * Tells the filter which place is active: `grave` and `hospital` submerge
+   * the music, everything else is lucid. Re-applied only when the active place
+   * changes, so an awakenSweep (e.g. opening the locked room while in the
+   * grave) is not cancelled by the very next render.
+   */
+  setLocationContext(contentId: string | null): void {
+    if (contentId === this.locationContext) return;
+    this.locationContext = contentId;
+    this.locationSubmerged = isSubmergedLocation(contentId);
+    this.applyDesiredSubconsciousMode();
+  }
+
+  /**
+   * Dark-turn resolution submerges the music; the browser host clears this on
+   * `summary` / `finished` (or App resets it for a new dream).
+   */
+  setDarkTurn(active: boolean): void {
+    this.darkTurn = active;
+    this.applyDesiredSubconsciousMode();
+  }
+
+  /**
+   * Awakening sweep (unlockRoom / abilityRefresh): exponential 460 Hz → 18 kHz
+   * over 0.55 s with Q returning to 0.7. Ends in the lucid state. Safe to call
+   * before the AudioContext/filter exists.
+   */
+  awakenSweep(): void {
+    if (this.silent || this.muted) return;
+    this.subconsciousMode = "lucid";
+    const ctx = this.ctx;
+    const filter = this.filter;
+    if (!ctx || !filter) return;
+    try {
+      const now = ctx.currentTime;
+      filter.frequency.cancelScheduledValues(now);
+      filter.frequency.setValueAtTime(AWAKEN_SWEEP.fromHz, now);
+      filter.frequency.exponentialRampToValueAtTime(
+        AWAKEN_SWEEP.toHz,
+        now + AWAKEN_SWEEP.durationS,
+      );
+      filter.Q.cancelScheduledValues(now);
+      const qNow =
+        Number.isFinite(filter.Q.value) && filter.Q.value > 0
+          ? filter.Q.value
+          : AWAKEN_SWEEP.q;
+      filter.Q.setValueAtTime(qNow, now);
+      filter.Q.exponentialRampToValueAtTime(
+        AWAKEN_SWEEP.q,
+        now + AWAKEN_SWEEP.durationS,
+      );
+      this.appliedSubconsciousMode = "lucid";
+    } catch {
+      // Partial filter implementation: leave the current filter state alone.
+    }
+  }
+
+  /** Clears all mood overrides (new dream, or a finished dream settling awake). */
+  resetSubconscious(): void {
+    this.darkTurn = false;
+    this.locationSubmerged = false;
+    this.locationContext = undefined;
+    this.setSubconsciousMode("lucid");
+  }
+
+  /**
+   * Plays one of the zero-asset micro-synths from spec §4.1. Also exposed for
+   * T4's End-Turn fear hover (`playProcedural?.("fearHeartbeat")`) and T7's
+   * peaceful wake (`playProcedural?.("wakingChime")`). Respects mute/silent and
+   * never throws when Web Audio is missing.
+   */
+  playProcedural(name: ProceduralName): void {
+    if (this.silent || this.muted) return;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.proceduralBus) return;
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+      let noise = this.noiseBuffer;
+      if (name === "deckShuffle" && !noise) {
+        noise = createWhiteNoiseBuffer(ctx);
+        this.noiseBuffer = noise;
+      }
+      playProceduralName(ctx, this.proceduralBus, name, noise);
+    } catch {
+      // A micro-synth is decorative; a broken audio API must never hit gameplay.
+    }
   }
 
   playSfx(key: SfxKey, gainScale = 1): void {
@@ -228,8 +390,13 @@ export class DreamAudio {
   }
 
   playCue(cue: DreamCue): void {
+    // Mood triggers (spec §4.1): the low-pass dives during the dark resolution
+    // and reopens on unlockRoom / abilityRefresh.
+    if (cue.kind === "turnEnd") this.setDarkTurn(true);
+    if (cue.kind === "unlockRoom" || cue.kind === "abilityRefresh") this.awakenSweep();
     const mapped = sfxForCue(cue);
     if (mapped) this.playSfx(mapped.key, mapped.gain ?? 1);
+    for (const name of proceduralForCue(cue)) this.playProcedural(name);
   }
 
   playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
@@ -247,25 +414,56 @@ export class DreamAudio {
     if (!AudioCtor) return null;
     try {
       const ctx = new AudioCtor();
-      const master = ctx.createGain();
-      master.gain.value = this.muted ? 0 : 1;
-      master.connect(ctx.destination);
-
-      const bgmBus = ctx.createGain();
-      bgmBus.gain.value = BGM_VOLUME;
-      bgmBus.connect(master);
-
-      const sfxBus = ctx.createGain();
-      sfxBus.gain.value = SFX_VOLUME;
-      sfxBus.connect(master);
-
-      this.ctx = ctx;
-      this.master = master;
-      this.bgmBus = bgmBus;
-      this.sfxBus = sfxBus;
-      return ctx;
+      try {
+        const graph = buildAudioGraph(ctx, {
+          bgmVolume: BGM_VOLUME,
+          sfxVolume: SFX_VOLUME,
+          masterGain: this.muted ? 0 : 1,
+          initialMode: this.subconsciousMode,
+        });
+        this.ctx = ctx;
+        this.master = graph.master;
+        this.bgmBus = graph.bgmBus;
+        this.sfxBus = graph.sfxBus;
+        this.proceduralBus = graph.proceduralBus;
+        this.filter = graph.filter;
+        this.noiseBuffer = graph.noiseBuffer;
+        // The filter was created at the desired target, so nothing is pending.
+        this.appliedSubconsciousMode = graph.filter ? this.subconsciousMode : null;
+        return ctx;
+      } catch {
+        try {
+          void ctx.close();
+        } catch {
+          // Context may be partially constructed; nothing else to clean up.
+        }
+        return null;
+      }
     } catch {
       return null;
+    }
+  }
+
+  private applyDesiredSubconsciousMode(): void {
+    const submerged = this.darkTurn || this.locationSubmerged;
+    this.setSubconsciousMode(submerged ? "submerged" : "lucid");
+  }
+
+  private applySubconsciousMode(): void {
+    const ctx = this.ctx;
+    const filter = this.filter;
+    if (!ctx || !filter) return;
+    if (this.appliedSubconsciousMode === this.subconsciousMode) return;
+    const target = SUBCONSCIOUS_TARGETS[this.subconsciousMode];
+    try {
+      const now = ctx.currentTime;
+      filter.frequency.cancelScheduledValues(now);
+      filter.frequency.setTargetAtTime(target.frequency, now, target.timeConstant);
+      filter.Q.cancelScheduledValues(now);
+      filter.Q.setTargetAtTime(target.q, now, target.timeConstant);
+      this.appliedSubconsciousMode = this.subconsciousMode;
+    } catch {
+      // Partial/mocked AudioParam: leave the filter where it is.
     }
   }
 
