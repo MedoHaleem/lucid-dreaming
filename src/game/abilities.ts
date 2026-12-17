@@ -152,6 +152,7 @@ const EMBRACE: AbilityRule = {
     if (upgraded && ctx.zones.alignmentOf(cardId) === "dark") {
       await ctx.cue({ kind: "makePeaceZero", cardId });
       card.v = 0;
+      card.altered.pacified = true;
     }
     await ctx.cue({ kind: "embraceGlow", cardId });
     ctx.zones.moveToMemory(cardId);

@@ -4,6 +4,8 @@ import { createRandom } from "../game/random";
 import type {
   DreamAnswer,
   DreamChoice,
+  DreamCue,
+  DreamEvent,
   DreamSnapshot,
   LocationId,
   MemoryRanks,
@@ -122,4 +124,30 @@ export function abilityIn(snapshot: DreamSnapshot, actorId: string) {
 
 export function choiceTitle(request: DreamChoice): string {
   return request.title;
+}
+
+export interface CapturedCue {
+  cue: DreamCue;
+  /** The snapshot at the exact moment the cue was presented. */
+  snapshot: DreamSnapshot;
+}
+
+/**
+ * Records every cue together with the snapshot visible when it was emitted.
+ * Use this to assert pre-mutation cues (targets still in their source slot)
+ * and post-mutation cues (targets already in their new slot).
+ */
+export function captureCueSnapshots(harness: Harness): CapturedCue[] {
+  const captured: CapturedCue[] = [];
+  const original = harness.host.present.bind(harness.host);
+  harness.host.present = (event: DreamEvent): void => {
+    if (event.type === "cue") captured.push({ cue: event.cue, snapshot: harness.dream.snapshot });
+    original(event);
+  };
+  return captured;
+}
+
+/** Plain list of the cues a host has presented so far. */
+export function presentedCues(harness: Harness): DreamCue[] {
+  return harness.host.events.flatMap((event) => (event.type === "cue" ? [event.cue] : []));
 }

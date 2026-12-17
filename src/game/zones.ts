@@ -4,8 +4,12 @@ import type {
   Card,
   CardSnapshot,
   RandomSource,
+  VisionBookmark,
+  VisionBookmarkAlign,
+  VisionKnowledgeView,
   ZoneView,
 } from "./types";
+import { FEAR_CARD_ID } from "./types";
 
 export type ZoneName =
   | "visions"
@@ -48,6 +52,12 @@ export class DreamZones {
   private activePlaceId: string | null = null;
   private heldPlaceId: string | null = null;
   private _finalScene = false;
+  /**
+   * Lucid Bookmarks: cards whose identity the player has learned from public
+   * moves (bottom returns, Mom, Dad, the Devil, ...). Cards leave this map
+   * whenever they leave the visions; real shuffles clear it.
+   */
+  private readonly knownVisions = new Map<string, VisionBookmark>();
 
   constructor(
     cards: readonly Card[],
@@ -189,6 +199,7 @@ export class DreamZones {
   }
 
   private detach(cardId: string): void {
+    this.knownVisions.delete(cardId);
     removeOne(this.visionIds, cardId);
     removeOne(this.locationIds, cardId);
     removeOne(this.sceneIds, cardId);
@@ -207,6 +218,23 @@ export class DreamZones {
     card.kind = original.kind;
     card.v = original.v;
     card.text = original.text;
+    card.altered = { pacified: false, drained: false, transmuted: false };
+  }
+
+  /**
+   * Record that the player has seen where a vision sits. Fear uses its
+   * canonical label; uncertain places (never in the vision pile in normal
+   * play) fall back to dark so the bookmark type stays two-aligned.
+   */
+  private markKnown(cardId: string): void {
+    const card = this.card(cardId);
+    const alignment = this.alignmentOf(cardId);
+    const align: VisionBookmarkAlign =
+      alignment === "fear" ? "fear" : alignment === "bright" ? "bright" : "dark";
+    this.knownVisions.set(cardId, {
+      align,
+      label: alignment === "fear" ? "YOUR WORST FEAR" : card.name,
+    });
   }
 
   /** Remove the top vision, or a named vision, and mark when the draw pile empties. */
@@ -221,6 +249,7 @@ export class DreamZones {
       if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
       [taken] = this.visionIds.splice(index, 1) as [string];
     }
+    this.knownVisions.delete(taken);
     if (this.visionIds.length === 0) this._finalScene = true;
     return taken;
   }
@@ -229,15 +258,20 @@ export class DreamZones {
     this.detach(cardId);
     if (options.fresh) this.resetCard(cardId);
     if (options.shuffle) {
+      // A random insertion makes the whole pile unknowable again.
+      this.knownVisions.clear();
       const index = this.rng.int(this.visionIds.length + 1);
       this.visionIds.splice(index, 0, cardId);
     } else {
       this.visionIds.push(cardId);
+      // A deterministic push to the bottom is public knowledge.
+      this.markKnown(cardId);
     }
   }
 
   shuffleVisions(): void {
     this.rng.shuffle(this.visionIds);
+    this.knownVisions.clear();
   }
 
   /** Dad's power: replace the top N visions with a permutation of exactly those cards. */
@@ -247,6 +281,8 @@ export class DreamZones {
       throw new Error("The new order must be a permutation of the current top visions");
     }
     this.visionIds.splice(0, orderedIds.length, ...orderedIds);
+    // The player ordered these cards with Dad, so all of them are now known.
+    for (const id of orderedIds) this.markKnown(id);
   }
 
   moveVisionToTop(cardId: string): void {
@@ -254,6 +290,7 @@ export class DreamZones {
     if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
     this.visionIds.splice(index, 1);
     this.visionIds.unshift(cardId);
+    this.markKnown(cardId);
   }
 
   moveVisionToBottom(cardId: string): void {
@@ -261,6 +298,7 @@ export class DreamZones {
     if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
     this.visionIds.splice(index, 1);
     this.visionIds.push(cardId);
+    this.markKnown(cardId);
   }
 
   /** Soul Mate: put the chosen upcoming place first and the other farthest away. */
@@ -279,6 +317,7 @@ export class DreamZones {
     if (count <= 0 || this.visionIds.length <= count) return;
     const tail = this.visionIds.splice(-count);
     this.visionIds.unshift(...tail);
+    // Dentist only moves cards: whatever was known stays known, unknown stays unknown.
   }
 
   takeNextLocation(): string {
@@ -388,6 +427,19 @@ export class DreamZones {
       held: this.heldPlaceId,
       finalScene: this._finalScene,
     };
+  }
+
+  /** Plain-JSON view of the Lucid Bookmarks knowledge for the snapshot. */
+  visionKnowledge(): VisionKnowledgeView {
+    const known: Record<string, VisionBookmark> = {};
+    for (const id of this.visionIds) {
+      const bookmark = this.knownVisions.get(id);
+      if (bookmark) known[id] = { align: bookmark.align, label: bookmark.label };
+    }
+    const top = this.visionIds[0];
+    const topThreat =
+      top === FEAR_CARD_ID && known[FEAR_CARD_ID]?.align === "fear" ? FEAR_CARD_ID : null;
+    return { known, topThreat };
   }
 }
 

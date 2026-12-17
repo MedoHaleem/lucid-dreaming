@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../test/helpers";
-import { abilityActorId, enemyCardId, FEAR_CARD_ID, locationCardId, type DreamCue } from "../game/types";
+import {
+  abilityActorId,
+  enemyCardId,
+  FEAR_CARD_ID,
+  locationCardId,
+  powerCardId,
+  type DreamCue,
+} from "../game/types";
 import { Board } from "./board";
 import { playBoardCue } from "./effects";
 import type { ParticleStage } from "./particles-stage";
@@ -126,6 +133,52 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
       { kind: "exLock", cardIds: ["bmem:0"] },
       { kind: "darkSinge", cardId: "bmem:0" },
       { kind: "enemyShove", enemyId: enemyCardId("boss"), victimId: "bmem:0" },
+      // T1 resolver cues: no-op placeholders until T2 adds their VFX.
+      {
+        kind: "dentistPullFront",
+        targetIds: ["bmem:0"],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+        meta: { count: 1 },
+      },
+      { kind: "devilSummonTop", sourceId: enemyCardId("devil"), targetIds: [FEAR_CARD_ID], zoneTo: "visions" },
+      {
+        kind: "momTuckBottom",
+        sourceId: powerCardId("mom"),
+        targetIds: [FEAR_CARD_ID],
+        zoneFrom: "visions",
+        zoneTo: "visions",
+      },
+      {
+        kind: "mateSplitLocations",
+        sourceId: powerCardId("mate"),
+        meta: { promotedId: locationCardId("home"), buriedId: locationCardId("school") },
+      },
+      {
+        kind: "bullyYankEnemy",
+        sourceId: enemyCardId("bully"),
+        targetIds: ["dmem:0"],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      },
+      {
+        kind: "hearthSweep",
+        sourceId: locationCardId("home"),
+        targetIds: ["dmem:0"],
+        zoneFrom: "scene",
+        zoneTo: "visions",
+      },
+      { kind: "sunbeamDissolve", sourceId: locationCardId("happy"), targetIds: ["dmem:0"] },
+      { kind: "memoryFade", sourceId: locationCardId("nursing"), targetIds: ["bmem:0"] },
+      { kind: "toneShift", sourceId: locationCardId("dorm"), meta: { tone: "b" } },
+      { kind: "workDrain", sourceId: locationCardId("work"), targetIds: [abilityActorId("fight")] },
+      {
+        kind: "bffEchoTether",
+        sourceId: powerCardId("bff"),
+        targetIds: [abilityActorId("fight")],
+        meta: { upgraded: false },
+      },
+      { kind: "hellEscalationFlip", targetIds: ["dmem:0"], meta: { step: 1 } },
     ];
 
     for (const cue of cues) {

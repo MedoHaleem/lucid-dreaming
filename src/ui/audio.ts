@@ -89,6 +89,30 @@ export function sfxForCue(cue: DreamCue): { key: SfxKey; gain?: number } | null 
       return { key: "upgrade_pick" };
     case "turnEnd":
       return { key: "turn_end", gain: 0.62 };
+    case "dentistPullFront":
+      return { key: "deck_shuffle" };
+    case "devilSummonTop":
+      return { key: "fear_enter" };
+    case "momTuckBottom":
+      return { key: "card_deal" };
+    case "mateSplitLocations":
+      return { key: "card_deal" };
+    case "bullyYankEnemy":
+      return { key: "enemy_shove" };
+    case "hearthSweep":
+      return { key: "location_bright" };
+    case "sunbeamDissolve":
+      return { key: "power_angel" };
+    case "memoryFade":
+      return { key: "enemy_dark_singe" };
+    case "toneShift":
+      return { key: "location_uncertain" };
+    case "workDrain":
+      return { key: "enemy_partner" };
+    case "bffEchoTether":
+      return { key: "upgrade_pick" };
+    case "hellEscalationFlip":
+      return { key: "card_deal" };
   }
 }
 

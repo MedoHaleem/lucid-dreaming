@@ -36,6 +36,13 @@ export type Alignment = "bright" | "dark" | "uncertain" | "fear";
 /** An action can resolve normally, decline/cancel, or end the current scene. */
 export type Resolution = boolean | "end";
 
+/** In-scene value/alignment modifications that the board can narrate. */
+export interface CardAlterations {
+  pacified: boolean;
+  drained: boolean;
+  transmuted: boolean;
+}
+
 export interface CardSnapshot {
   kind: CardKind;
   v: number;
@@ -58,9 +65,17 @@ export interface Card {
   draw?: number;
   /** Locations only: how many rounds this place has been active. */
   rounds?: number;
+  /** Locations only: the rule's tone before any in-run change (e.g. Dorm's "?"). */
+  origTone?: Tone;
+  /** Value/alignment modifications applied in the scene. Cleared by a fresh reset. */
+  altered: CardAlterations;
 }
 
-export type CardView = Omit<Card, "orig">;
+export type CardView = Omit<Card, "orig" | "altered"> & {
+  /** The card's base/template value (orig.v), kept for value-delta storytelling. */
+  origV: number;
+  altered: CardAlterations;
+};
 
 export interface MemoryRanks {
   bright: number[];
@@ -120,9 +135,28 @@ export interface OutcomeView {
   title: string;
 }
 
+export type VisionBookmarkAlign = "bright" | "dark" | "fear";
+
+export interface VisionBookmark {
+  align: VisionBookmarkAlign;
+  label: string;
+}
+
+/**
+ * Deterministic knowledge about the vision stack's top and bottom, derived
+ * from public moves. Unknown cards are never listed.
+ */
+export interface VisionKnowledgeView {
+  /** Keyed by card id. */
+  known: Record<string, VisionBookmark>;
+  /** FEAR_CARD_ID when the top vision is known to be the fear, else null. */
+  topThreat: string | null;
+}
+
 export interface DreamSnapshot {
   cards: Record<string, CardView>;
   zones: ZoneView;
+  visionKnowledge: VisionKnowledgeView;
   actors: ActorView[];
   actions: {
     max: number;
@@ -216,7 +250,52 @@ export type DreamCue =
   | { kind: "locationArrive"; cardId: string; tone: Tone }
   | { kind: "challengeReveal"; cardId: string }
   | { kind: "upgradeChosen" }
-  | { kind: "turnEnd" };
+  | { kind: "turnEnd" }
+  | {
+      kind: "dentistPullFront";
+      targetIds: string[];
+      zoneFrom: "visions";
+      zoneTo: "visions";
+      meta: { count: number };
+    }
+  | { kind: "devilSummonTop"; sourceId: string; targetIds: string[]; zoneTo: "visions" }
+  | {
+      kind: "momTuckBottom";
+      sourceId: string;
+      targetIds: string[];
+      zoneFrom: "visions";
+      zoneTo: "visions";
+    }
+  | {
+      kind: "mateSplitLocations";
+      sourceId: string;
+      meta: { promotedId: string; buriedId: string | null };
+    }
+  | {
+      kind: "bullyYankEnemy";
+      sourceId: string;
+      targetIds: string[];
+      zoneFrom: "visions";
+      zoneTo: "scene";
+    }
+  | {
+      kind: "hearthSweep";
+      sourceId: string;
+      targetIds: string[];
+      zoneFrom: "scene";
+      zoneTo: "visions";
+    }
+  | { kind: "sunbeamDissolve"; sourceId: string; targetIds: string[] }
+  | { kind: "memoryFade"; sourceId: string; targetIds: string[] }
+  | { kind: "toneShift"; sourceId: string; meta: { tone: Tone } }
+  | { kind: "workDrain"; sourceId: string; targetIds: string[] }
+  | {
+      kind: "bffEchoTether";
+      sourceId: string;
+      targetIds: string[];
+      meta: { upgraded: boolean };
+    }
+  | { kind: "hellEscalationFlip"; targetIds: string[]; meta: { step: number } };
 
 export type DreamEvent =
   | { type: "render" }

@@ -111,6 +111,7 @@ const IMAG: PowerRule = {
     const card = ctx.zones.card(chosen);
     card.kind = "bmem";
     card.text = "Seen in a new light.";
+    card.altered.transmuted = true;
     ctx.log(`${card.name} turns bright.`);
     await ctx.cue({ kind: "imagTransmute", cardId: chosen });
     await ctx.settle();
@@ -135,6 +136,12 @@ const BFF: PowerRule = {
     );
     if (!chosen) return false;
     const key = chosen.slice("ability:".length) as AbilityKey;
+    await ctx.cue({
+      kind: "bffEchoTether",
+      sourceId: selfCardId,
+      targetIds: [abilityActorId(key)],
+      meta: { upgraded: ctx.state.abilities[key].upgraded },
+    });
     return ABILITY_RULES[key].resolve(ctx, ctx.state.abilities[key].upgraded);
   },
 };
@@ -147,7 +154,7 @@ const MATE: PowerRule = {
   available(ctx) {
     return ctx.zones.locationCount() > 0 ? ok() : no("no locations left");
   },
-  async resolve(ctx) {
+  async resolve(ctx, selfCardId) {
     const two = ctx.zones.locationIdsInOrder.slice(0, 2);
     const next = await ctx.pickFromFan(
       two.length > 1 ? "Which place comes next? The other goes farthest from you." : "The next location",
@@ -155,10 +162,16 @@ const MATE: PowerRule = {
       false,
     );
     if (!next) return false;
+    let other: string | null = null;
     if (two.length > 1) {
-      const other = two.find((id) => id !== next);
+      other = two.find((id) => id !== next) ?? null;
       if (other) ctx.zones.promoteLocation(next, other);
     }
+    await ctx.cue({
+      kind: "mateSplitLocations",
+      sourceId: selfCardId,
+      meta: { promotedId: next, buriedId: other },
+    });
     ctx.log("your Soul Mate looks ahead with you.");
     await ctx.settle();
     return true;
@@ -185,7 +198,10 @@ const TOY: PowerRule = {
   async resolve(ctx) {
     const targets = toyTargets(ctx);
     const items = targets.map((card) => ({ cardId: card.id, from: card.v }));
-    for (const card of targets) card.v = 0;
+    for (const card of targets) {
+      card.v = 0;
+      card.altered.pacified = true;
+    }
     ctx.log("your Favorite Toy takes the weight off. The darkness here counts 0.");
     if (items.length > 0) await ctx.cue({ kind: "toyZero", items });
     await ctx.settle();

@@ -151,6 +151,7 @@ export class Dream implements DreamContext {
     return {
       cards: cardViews,
       zones: this.zones.snapshot(),
+      visionKnowledge: this.zones.visionKnowledge(),
       actors: this.actorIds().map((id) => this.actorView(id)),
       actions: {
         max,
@@ -392,10 +393,11 @@ export class Dream implements DreamContext {
     }
   }
 
-  async drawVision(): Promise<void> {
-    if (this.zones.visionCount() === 0) return;
+  async drawVision(): Promise<string | null> {
+    if (this.zones.visionCount() === 0) return null;
     const cardId = this.zones.takeFromVisions();
     await this.revealVision(cardId);
+    return cardId;
   }
 
   async pushAway(cardId: string): Promise<void> {
@@ -767,11 +769,12 @@ function buildCards(ranks: MemoryRanks): BuiltCards {
   const visionIds: string[] = [];
   const locationIds: string[] = [];
 
-  const add = (card: Omit<Card, "orig" | "seen">): Card => {
+  const add = (card: Omit<Card, "orig" | "seen" | "altered">): Card => {
     const built: Card = {
       ...card,
       seen: false,
       orig: { kind: card.kind, v: card.v, text: card.text },
+      altered: { pacified: false, drained: false, transmuted: false },
     };
     cards.push(built);
     return built;
@@ -851,6 +854,7 @@ function buildCards(ranks: MemoryRanks): BuiltCards {
       v: rule.value,
       text: rule.text,
       tone: rule.tone,
+      origTone: rule.tone,
       draw: rule.draw,
       rounds: 0,
     });
@@ -869,8 +873,11 @@ function toCardView(card: Card): CardView {
     v: card.v,
     text: card.text,
     seen: card.seen,
+    origV: card.orig.v,
+    altered: { ...card.altered },
   };
   if (card.tone !== undefined) view.tone = card.tone;
+  if (card.origTone !== undefined) view.origTone = card.origTone;
   if (card.draw !== undefined) view.draw = card.draw;
   if (card.rounds !== undefined) view.rounds = card.rounds;
   return view;
