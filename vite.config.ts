@@ -9,7 +9,6 @@ export default defineConfig({
     cssCodeSplit: false,
     assetsInlineLimit: 100_000_000,
     chunkSizeWarningLimit: 2_000,
-    minify: "esbuild",
     sourcemap: false,
     outDir: "dist",
   },

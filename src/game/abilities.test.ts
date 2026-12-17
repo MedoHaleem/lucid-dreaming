@@ -204,6 +204,41 @@ describe("action abilities", () => {
     expect(dream.state.uses).toBe(1);
     expect(dream.actorAvailability(abilityActorId("fight")).whyNot).toBe("no actions left");
   });
+
+  it("still charges the action when a recruited Best Friend borrows Help and replaces itself", async () => {
+    const bff = powerCardId("bff");
+    const helper = powerCardId("dad");
+    const harness = createHarness({
+      responder: (request) => {
+        if (request.kind === "pickOnBoard") {
+          if (request.title === "Which ability does your Best Friend do?") {
+            return pickBoard(abilityActorId("help"));
+          }
+          if (request.title === "Whom do you ask for help?") return pickBoard(helper);
+          if (request.title === "Which ally steps back into the locked room?") {
+            return pickBoard(bff);
+          }
+        }
+        if (request.kind === "chooseOption" && request.title === "your Dad") {
+          return pickOption("recruit");
+        }
+        throw new Error(`Unexpected choice: ${request.title}`);
+      },
+    });
+    const { dream } = harness;
+    dream.zones.addToScene(bff);
+    dream.zones.recruitAllyFromScene(bff, null);
+    dream.zones.addToScene(helper);
+
+    await dream.play(bff);
+
+    expect(dream.state.used).toBe(1);
+    expect(dream.state.uses).toBe(1);
+    expect(dream.zones.allySlots.map((slot) => slot.cardId)).toEqual([helper]);
+    expect(dream.zones.zoneOf(bff)).toBe("lockedRoom");
+    expect(dream.zones.card(bff).seen).toBe(true);
+    expect(dream.snapshot.log.some((line) => line.endsWith("joins you."))).toBe(true);
+  });
 });
 
 describe("location restrictions in availability", () => {

@@ -1,0 +1,76 @@
+import type { DreamSnapshot } from "../game/types";
+import { escapeHtml } from "./dom";
+
+export interface CardFace {
+  cls: string;
+  html: string;
+}
+
+function faceHtml(value: number | null, tag: string, name: string, text: string): string {
+  const valueMarkup = value !== null ? `<b class="val">${value}</b>` : "<span></span>";
+  return (
+    `<div class="hd">${valueMarkup}<span class="tg">${tag}</span></div>` +
+    `<div class="nm">${escapeHtml(name)}</div>` +
+    `<div class="tx">${escapeHtml(text)}</div>`
+  );
+}
+
+/** Turns a snapshot card or ability actor into the face the board and fans draw. */
+export function faceFor(snapshot: DreamSnapshot, id: string): CardFace {
+  const actor = snapshot.actors.find((item) => item.id === id);
+  if (actor?.kind === "ability") {
+    return { cls: "fa", html: faceHtml(null, "ABILITY", actor.name, actor.text) };
+  }
+
+  const card = snapshot.cards[id];
+  if (!card) throw new Error(`No face for ${id}`);
+
+  if (card.kind === "loc") {
+    const cls = card.tone === "b" ? "fb" : card.tone === "d" ? "fd" : "fn";
+    return {
+      cls,
+      html: faceHtml(card.v, "LOCATION", card.name, `${card.text} Draw ${card.draw ?? 0}.`),
+    };
+  }
+
+  const bright = card.kind === "ally" || card.kind === "bmem";
+  const cls = card.kind === "fear" ? "ff" : bright ? "fb" : "fd";
+  const recruited = snapshot.zones.allies.some((slot) => slot.cardId === id);
+  const tag = {
+    ally: "ALLY",
+    enemy: "ENEMY",
+    bmem: "MEMORY",
+    dmem: "MEMORY",
+    fear: "FEAR",
+    loc: "LOCATION",
+  }[card.kind];
+  return { cls, html: faceHtml(recruited ? null : card.v, tag, card.name, card.text) };
+}
+
+export function staticFaceElement(
+  snapshot: DreamSnapshot,
+  cardId: string,
+  width: number,
+): HTMLDivElement {
+  const card = snapshot.cards[cardId];
+  if (!card) throw new Error(`No card in snapshot: ${cardId}`);
+  const element = document.createElement("div");
+  element.className = "card static";
+  element.style.width = `${width}px`;
+  element.style.height = `${card.kind === "loc" ? width * 0.62 : width * 1.5}px`;
+  element.style.fontSize = `${card.kind === "loc" ? width / 16 : width / 10}px`;
+  const face = faceFor(snapshot, cardId);
+  element.innerHTML = `<div class="in" style="transform:none"><div class="f ${face.cls}">${face.html}</div></div>`;
+  return element;
+}
+
+export function cardBackElement(width: number): HTMLDivElement {
+  const element = document.createElement("div");
+  element.className = "card static";
+  element.style.width = `${width}px`;
+  element.style.height = `${width * 1.5}px`;
+  element.style.fontSize = `${width / 10}px`;
+  element.innerHTML =
+    '<div class="in" style="transform:none"><div class="k bv" style="transform:none"></div></div>';
+  return element;
+}

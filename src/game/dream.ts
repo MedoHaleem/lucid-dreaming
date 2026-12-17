@@ -123,7 +123,7 @@ export class Dream implements DreamContext {
       }
       if (!result) return;
 
-      this.applyCost(actorId);
+      this.applyCost(actor);
       await this.settle();
       await this.offerUpgrade();
       if (result === "end") await this.afterScene();
@@ -624,11 +624,12 @@ export class Dream implements DreamContext {
     return ALLY_POWER_COST;
   }
 
-  private applyCost(actorId: string): void {
-    const actor = this.findActor(actorId);
-    if (!actor) throw new Error(`Unknown actor: ${actorId}`);
+  private applyCost(actor: ActorRef): void {
     const cost = this.costFor(actor);
-    this.setActorRest(actorId, cost.restTurns);
+    // An effect can remove its own actor (Best Friend borrowing Help and
+    // choosing itself to step back, for example). The action was still taken,
+    // so its budget and hospital use are charged; a vanished actor needs no rest.
+    if (this.findActor(actor.id)) this.setActorRest(actor.id, cost.restTurns);
     this.state.uses += cost.hospitalUses;
     this.state.used += cost.actionPoints;
   }
