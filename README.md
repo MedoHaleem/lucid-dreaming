@@ -10,7 +10,7 @@ npm run dev       # Vite development server
 npm run build     # type-check, inline everything -> dist/index.html + zip-ready release/
 npm run build:single # standard release + standalone release/Lucid-Dreaming.html
 npm run build:single-only # only the standalone release/Lucid-Dreaming.html file
-npm test          # 271 unit / DOM tests (Vitest)
+npm test          # 295 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
 npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
@@ -64,6 +64,7 @@ src/
     enemies.ts               the eight enemy dark-phase rules
     fear.ts                  YOUR WORST FEAR's whole lifecycle
     scoring.ts               values and the three +5 contests
+    preview.ts               pure end-turn consequence + target-delta selectors
     headless-host.ts         DreamHost adapter for tests and tools
     types.ts, random.ts, memories.ts
   ui/                        browser adapter only
@@ -77,9 +78,16 @@ src/
     particles-stage.ts       dual-layer tsParticles sky / overlay lifecycle
     effects.ts               turn feedback cues and card micro-animations
     audio.ts, sound-assets.ts adaptive trio, sound effects and mute control
+    dream-audio-engine.ts    low-pass filter graph, subconscious modes, procedural micro-synths
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
     setup.ts                 intro and memory-ranking screens
+    spec/
+      registry.ts            auto-discovers the presentation layers in ./layers
+      waking-ceremony.ts     skippable 1.8s waking ritual and outcome backdrops
+      layers/*.layer.ts      tactical preview, restrictions, bookmarks, contest HUD,
+                             materiality, fear-imminent pile, weight tiers
     card-face.ts, dom.ts, styles.css
+  styles/spec-*.css          layer stylesheets, loaded after the base Starry Night sheet
   test/helpers.ts            deterministic setup helpers for rule tests
 ```
 
@@ -112,6 +120,20 @@ Everything the browser needs to draw comes from the immutable, plain-data `snaps
 
 The UI no longer decides legality. `snapshot.actors` carries `playable` and `whyNot`; the board only renders those answers and forwards clicks.
 
+### Game-feel layers
+
+The game-feel pass adds presentation and readability without moving a single rule out of the DOM-free core. The snapshot stays plain JSON: `cards[id].origV`, `origTone` and `altered {pacified, drained, transmuted}`, plus `visionKnowledge {known, topThreat}` for the Lucid Bookmarks, are serialisable metadata that the layers read but never mutate.
+
+- **Resolver cues and VFX.** The 12 resolver moments (Dentist, Devil, Mom, Soul Mate, Bully, Childhood Home, Happy Place, Nursing Home, Dormitory, Work Place, Best Friend, Hell) emit typed cues with source/target ids; `effects.ts` plays the WAAPI/CSS recipes (ghost cards, tethers, auras, sweeps, embers) and always cleans up its temporary nodes. Legacy cue names are unchanged. `fear-imminent.layer.ts` keeps the crimson `.visions-fear-imminent` throb on the visions pile whenever the known top card is YOUR WORST FEAR.
+- **Tactical preview.** `src/game/preview.ts` computes the end-turn consequence purely from a snapshot: dark-card execution badges, probabilistic threat arcs, location round status (including a Neighbor banish), Toy Store pin (flagged when projected), and the worst-fear `Jolt Awake` treatment. The same module simulates a hovered target's memory-delta for Embrace, Make Peace, Reshape/Collapse and Ask for Help recruit (marked “if recruited”).
+- **Diegetic restrictions.** `restrictions.layer.ts` draws Hospital flatlined AP pips, Grave “Tomb-bound” roots, Prison iron bars, and the School Playground Challenge spotlight. Only the Hospital replaces the held AP HUD; other locations keep the board's own counter.
+- **Lucid Bookmarks and contest scale.** Known top/bottom visions (from Fight/Home/Run returns, Mom, Devil, Dad, Lucid Sight and cancelled fans) get coloured 2px stack slices and a hover popover that never names unknown cards; shuffles clear the knowledge and scatter the glints. The top `#contest-scale-bar` shows the three live `+5` contests with a hover breakdown.
+- **Card materiality.** `materiality.layer.ts` adds rAF pointer tilt with a foil highlight for bright/upgraded cards and a matte ink vignette for dark cards, the three fear void/fracture stages, two rest tiers (“Rests 2” closed eye, “Wakes Next” half-open eye), and value-delta ghosts (struck original numeral, Pacified / -2 / New Light).
+- **Audio.** `dream-audio-engine.ts` adds a low-pass `BiquadFilterNode` + `StereoPannerNode` to the BGM bus (`lucid` 18 kHz, `submerged` 460 Hz for dark turns, locked-room peeks, Grave and Hospital, plus a 0.55s `awakenSweep`) and zero-asset procedural synths (glass chime, paper riffle, fear heartbeat, warm pads, waking chime) that respect mute and never break `file://` playback.
+- **Rituals.** Memory ranks 8–9 get `data-weight-tier="heavy"` and 10 `"apex"` in the setup grid and persist onto the board cards. A skippable 1.8s waking ceremony weighs Companions → Memories → Places on a balance beam before the end dialog, with peaceful-dawn, troubled-glitch and unsure-fog backdrops.
+
+Each layer lives in `src/ui/spec/layers/*.layer.ts`, is auto-discovered by `mountSpecLayers` (`src/ui/spec/registry.ts`) and receives `init/onReset/onSync/onCue/destroy` hooks from the board. Adding a layer is additive: it owns its DOM overlays and its `src/styles/spec-*.css` file. Layers never edit `Dream` or its zones; every piece of UI state is derived from the snapshot or plain DOM. Two deliberate interpretations are worth knowing: Dad's `deckShuffle` riffle keeps bookmarks because reordering the top five is public information, and `simulateMemoryDelta` projects memory from the current board without guessing random dark-phase removals (Neighbor's location banish is the one deterministic exception the preview models).
+
 ### Starry Night visual system
 
 The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule rather than a filter:
@@ -132,7 +154,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 ## Tests
 
-`npm test` runs 271 tests across 30 files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs 295 tests across 30 files. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.
@@ -142,8 +164,11 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `enemies.test.ts` — all enemy dark rules that change zones, values or actors.
 - `dream.test.ts` — full round transitions, locked room, upgrade offers, final scene and waking.
 - `scoring.test.ts` — card values, contests, ties and uncertain places.
+- `cues.test.ts`, `card-enrichment.test.ts`, `vision-knowledge.test.ts`, `preview.test.ts` — resolver cue timing/payloads, `origV`/`altered` flags, bookmark knowledge rules, and the pure end-turn/target-delta selectors.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
 - `audio.test.ts`, `effects.test.ts` — adaptive music selection, sound cue mapping, every visual cue and stage atmosphere.
+- `spec/audio-circuit.test.ts` — low-pass graph topology and automation, procedural synth parameters, subconscious triggers and mute/silent fallbacks.
+- `spec/tactical-preview.test.ts`, `spec/restrictions.test.ts`, `spec/readability.test.ts`, `spec/materiality.test.ts`, `spec/vfx.test.ts`, `spec/rituals.test.ts` — every layer's DOM state, cleanup, reduced-motion and purity guarantees.
 - `particles-config.test.ts`, `particles-stage.test.ts` — sky profiles, memory-ribbon traces, event burst schedules, dual-container lifecycle and timer cleanup.
 - `flow-field.test.ts`, `ornaments.test.ts`, `design-system.test.ts`, `card-face.test.ts`, `board-states.test.ts` — the perimeter flow field, motif/halo markup, palette and contrast tokens, card scale thresholds, accessible card roles, lift/focus states and target dimming.
 

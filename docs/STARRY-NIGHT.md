@@ -15,7 +15,7 @@ This is the design and verification record for the visual-polish pass built on t
 | Twilight (dark) | `#131633` plate + `#f3eeff` ink | dark cards, enemies, abilities |
 | Fear | `#27132a` plate + `#ffe8e4` ink, `#de7288` rim | YOUR WORST FEAR and nightmare feedback |
 
-The stylesheet contains no `#000`, `black`, or `rgba(0,0,0,…)`; dark depth comes from indigo, Prussian blue and umber-violet shadows. `#ffd36a` appears only as the `--gold` token and the bright-card frame; everything else uses the quieter ochre/violet or `var(--gold)` in a specifically interactive rule. Resting, invalid or sideways abilities lose the gold frame and are dimmed/flattened.
+The stylesheet contains no `#000`, `black`, or `rgba(0,0,0,…)`; dark depth comes from indigo, Prussian blue and umber-violet shadows. `#ffd36a` exists only as the `--gold` token (the feature sheets reference `var(--gold)`); it marks bright card frames, ready abilities, active `.cand` rings, primary `.go` buttons and the spec-mandated gold accents (the contest `+5` winner mark and the School Playground “Must Act First” tag). Ceremonial or secondary chrome — the waking balance beam, the Skip hover — uses the quieter ochre. Resting, invalid or sideways abilities lose the gold frame and are dimmed/flattened.
 
 ### Frame motifs instead of hue alone
 
@@ -84,16 +84,26 @@ Every face is built in three layers:
 - **Density as hierarchy**: 66 faint brushstroke dashes, 74% gold clustered around the four warm eddies and 26% smaller indigo strokes in the valley. The darker the score lean, the lower the share and alpha of gold strokes; the centre's movement is damped to 24% of the perimeter's.
 - **Pointer response**: `pointermove` sets a target strength (0.42 over the stage, 0.95 over a liftable card). Particles near the pointer gain at most ~1.95× alpha and ~1.35× width; the canvas interpolates toward the target at ~6/s and eases to zero on `pointerleave`. A separate radial `.pointer-aura` at 15% peak opacity fades over 0.7s. Baseline stroke alpha is roughly 0.15–0.32 (gold) and 0.08–0.12 (indigo).
 - **Reduced motion**: `prefers-reduced-motion: reduce` paints a single static frame and disables pointer motion; CSS animation/transition durations collapse. The canvas is a no-op when 2D context is unavailable (happy-dom).
-- **Actionable lift**: `.card[data-lift="true"]:hover` applies `translate: 0 -5px` plus a 16px tinted indigo drop shadow and 14px warm glow. Candidate cards always lift `-4px`. Resting/sideways actors sit at `opacity: .62`, `saturate(.5) brightness(.76)` and no lift; invalid ready abilities are `.off` at `opacity: .64`, `saturate(.42) brightness(.76)`; non-candidates during selection drop to `opacity: .34` and `translate: 0`.
+- **Actionable lift**: `.card[data-lift="true"]:hover` applies `translate: 0 -5px` plus a 16px tinted indigo drop shadow and 14px warm glow. Candidate cards always lift `-4px`. Two rest tiers now speak through the surface: a just-used ability (`rest: 2`, `.actor--rest-2`) sits at `opacity: .48`, `saturate(.35)` with a closed-eye glyph and a “Rests 2” pill; an ability waking next round (`rest: 1`, `.actor--rest-1`) sits at `opacity: .74`, `saturate(.75)` with a half-open eye, a “Wakes Next” pill and a slow warm border; a ready, usable ability gets an awake star pip. The base resting rule stays at `opacity: .62` for any other resting actor. Invalid ready abilities are `.off` at `opacity: .64`, `saturate(.42) brightness(.76)`; non-candidates during selection drop to `opacity: .34` and `translate: 0`.
 - **Keyboard and screen-reader parity**: face-up cards, ready/resting actors, lock/banish pile cards and candidate cards receive `role="button"`, `aria-label`, `tabindex="0"` and Enter/Space activation. Non-candidates drop out of the tab order during selection. Focus-visible draws a 3px `#fff3c8` outer ring plus a double indigo/gold inner ring. Buttons, ranking cards and fan wrappers all have visible focus states; the live caption uses `role="status"`.
 - **Grayscale + blur check**: `npm run test:visual` advances to a crowded second-round board and injects `filter: grayscale(1) blur(0.85px)` over `#stage` and `#ctl`. It saves `10-grayscale-blur.png` and checks that ready abilities still hold `rgb(255,211,106)` frames and that the primary End turn gradient is still the brightest plane.
+
+## 5. Game-feel layer visuals
+
+The layers in `src/ui/spec/layers/` load their own `src/styles/spec-*.css` sheet after the base Starry Night CSS; they draw only from the snapshot and never touch the Dream core.
+
+- **Contest scale HUD**: `#contest-scale-bar` sits above the stage as three compact dual-tone pills (Companions, Memories, Places) with tallies and a `+5` gold mark on the winning side. Hover/focus opens a drawer with exact counts, base value sums and totals. A hovered target adds `.contest-pill--warning` / `--gain` and a delta note; recruit previews are labelled “if recruited”.
+- **Lucid Bookmarks**: up to eight 2px stack slices under the visions pile tint the top/bottom known cards (`#fbbf24` bright, `#a855f7` dark, pulsing `#e11d48` fear). Hovering the pile opens a glass popover that lists only known slots — unknown cards stay “Unknown Vision”. A real shuffle scatters the glints; Dad's reorder keeps them.
+- **Tactical preview**: hovering or focusing End turn adds numbered crimson `.preview-exec-badge` pills, dashed quadratic threat arcs in `#tactical-overlay-svg`, a location status pill, the Toy Store pin (dashed rim when projected), and a visually hidden live summary for screen readers. With YOUR WORST FEAR in the scene the button reads “Jolt Awake”, gains a crimson rim and, on hover, the `.eyelid-vignette` closes 12vh from the top and bottom over the stage.
+- **Materiality**: cards tilt ±7° under the pointer (`--rx/--ry/--px/--py`), with a radial `.material-foil` on bright/upgraded cards and a matte ink-bleed vignette on dark cards. YOUR WORST FEAR grows a breathing void core (stage 1), faint hairline fractures (stage 2) and amber-red fracture lines (stage 3). When a value is altered in the scene, a struck `.val-orig-ghost` shows the original weight beside the live value and a pill names the cause (Pacified, -2, New Light).
+- **Weight tiers and waking**: setup cards assigned 8–9 carry `data-weight-tier="heavy"` and 10 `"apex"` (starlight dust/gold numeral for bright, abyssal shadow/serif glow for dark), persisted onto board cards from `origV`. The skippable 1.8s ceremony weighs the three contests on a beam and ends on a golden dawn, a cold slate glitch, or drifting lavender fog. Motion in every layer is gated behind `prefers-reduced-motion: no-preference`, and all temporary nodes are removed when an effect ends.
 
 ## Verification
 
 Run all three gates from the repository root:
 
 ```bash
-npm test             # 271 unit/DOM tests across 30 files
+npm test             # 295 unit/DOM tests across 30 files
 npm run test:e2e     # build + real-browser smoke and full autoplay
 npm run test:media   # embedded art + full music decode/start (offline)
 npm run test:visual  # build + 39 checks + screenshots/audit-report.json
@@ -107,7 +117,7 @@ The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game 
 - reading rules 15px/400, names 22px italic Georgia;
 - ready hover lift `0px -5px` and pointer aura eases to 0 on exit;
 - candidate ring `rgb(255,211,106)` / 3px, non-candidate opacity .34 and no lift;
-- resting ability after round two: opacity .62, saturate(.5), lift false, rotate 90°;
+- resting ability after round two: opacity .48, saturate(.35), lift false, rotate 90° with its “Rests 2” pill;
 - grayscale+blur ready frames and primary button still separate;
 - no console errors; mobile page has no page-level horizontal overflow (the 760px board scrolls inside `#wrap`).
 
