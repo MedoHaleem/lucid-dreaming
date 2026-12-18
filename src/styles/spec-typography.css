@@ -168,8 +168,7 @@ h2 {
 }
 
 .waking-heading,
-.waking-outcome,
-.waking-eyebrow {
+.waking-outcome {
   font-family: var(--display);
   font-style: normal;
   font-weight: 700;
@@ -192,14 +191,12 @@ h2 {
   letter-spacing: 0.16em;
 }
 
-.waking-beam__pan b,
-.waking-step__name {
+.waking-beam__pan b {
   font-family: var(--serif-display);
 }
 
-/* Dialog headings and the ending sheet. */
-#dlg h2,
-#dlg .paper-title {
+/* Dialog headings. */
+#dlg h2 {
   font-family: var(--serif-display);
   font-style: normal;
   font-weight: 600;
@@ -232,11 +229,5 @@ h2 {
 
   h2 {
     font-size: clamp(24px, 7.4vw, 30px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .title-halo i {
-    animation: none;
   }
 }

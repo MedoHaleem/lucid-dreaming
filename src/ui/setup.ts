@@ -37,6 +37,26 @@ interface DragState {
 const DRAG_THRESHOLD_PX = 8;
 const HISTORY_LIMIT = 50;
 
+const rankArtMarkupCache = new Map<string, string>();
+
+function rankArtMarkupFor(artUrl: string | null): string {
+  if (!artUrl) return "";
+  let cached = rankArtMarkupCache.get(artUrl);
+  if (cached === undefined) {
+    cached = `<img class="rk-art" src="${escapeHtml(artUrl)}" alt="" draggable="false">`;
+    rankArtMarkupCache.set(artUrl, cached);
+  }
+  return cached;
+}
+
+interface RankDomRefs {
+  side: "b" | "d";
+  section: HTMLElement;
+  cards: Array<{ button: HTMLButtonElement; valEl: HTMLElement; stateEl: HTMLElement }>;
+  doneBtn: HTMLButtonElement;
+  undoBtn: HTMLButtonElement;
+}
+
 /** Set to "1" when a tutorial run completes (spec §6.1/§6.4). */
 export const TUTORIAL_COMPLETED_KEY = "ld_tutorial_completed";
 
@@ -78,6 +98,8 @@ export class SetupScreen {
   private drag: DragState | null = null;
   /** Set after a drag so the browser's trailing click cannot rank a card. */
   private suppressClick = false;
+  private dragEndTimer: number | null = null;
+  private rankRefs: RankDomRefs | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -94,6 +116,8 @@ export class SetupScreen {
     this.bright = null;
     this.dark = null;
     this.history = [];
+    this.rankRefs = null;
+    this.clearDragTimer();
     this.resetDrag();
     const showTutorialBadge = !isTutorialCompleted(this.root);
     this.root.innerHTML =
@@ -143,6 +167,8 @@ export class SetupScreen {
     this.side = side;
     this.selected.clear();
     this.history = [];
+    this.rankRefs = null;
+    this.clearDragTimer();
     this.resetDrag();
     // Intro → bright ranking and bright → dark ranking share the same gentle
     // crossfade as the board hand-off (a direct redraw in older engines).
@@ -157,6 +183,40 @@ export class SetupScreen {
     const list = this.side === "b" ? BRIGHT_MEMORIES : DARK_MEMORIES;
     const selectedCount = this.selected.size;
     const canUndo = this.history.length > 0;
+    const refs = this.rankRefs;
+    if (
+      refs &&
+      refs.side === this.side &&
+      refs.section.isConnected &&
+      this.root.contains(refs.section) &&
+      refs.cards.length === list.length
+    ) {
+      for (let index = 0; index < list.length; index += 1) {
+        const memory = list[index]!;
+        const { button, valEl, stateEl } = refs.cards[index]!;
+        const rank = this.selected.get(index);
+        const tier = weightTierFor(rank);
+        const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
+        if (rank === undefined) button.removeAttribute("data-weight");
+        else button.dataset.weight = String(rank);
+        if (tier) {
+          button.dataset.weightTier = tier;
+          valEl.dataset.weightTier = tier;
+        } else {
+          delete button.dataset.weightTier;
+          delete valEl.dataset.weightTier;
+        }
+        button.setAttribute("aria-label", `${memory}. ${state}.`);
+        valEl.textContent = rank === undefined ? "·" : String(rank);
+        stateEl.textContent = state;
+      }
+      refs.doneBtn.disabled = selectedCount < 10;
+      refs.undoBtn.disabled = !canUndo;
+      this.focusAfterDraw(focus);
+      return;
+    }
+
+    const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
     this.root.innerHTML =
       `<section class="setup setup-rank setup-rank--${this.side}">` +
       '<header class="rank-head">' +
@@ -166,14 +226,10 @@ export class SetupScreen {
       "</header>" +
       `<div class="grid">${list
         .map((memory, index) => {
-          const art = cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${index}`);
-          const artMarkup = art
-            ? `<img class="rk-art" src="${escapeHtml(art)}" alt="" draggable="false">`
-            : "";
+          const artMarkup = rankArtMarkupFor(cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${index}`));
           const rank = this.selected.get(index);
           const tier = weightTierFor(rank);
           const tierAttr = tier ? ` data-weight-tier="${tier}"` : "";
-          const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
           const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
           const rankAttr = rank === undefined ? "" : ` data-weight="${rank}"`;
           return (
@@ -193,8 +249,12 @@ export class SetupScreen {
       `<button type="button" class="ghost" data-action="clear">Clear weights</button></div>` +
       "</section>";
 
+    const cards: RankDomRefs["cards"] = [];
     this.root.querySelectorAll<HTMLButtonElement>("[data-rank-index]").forEach((button) => {
       const index = Number(button.dataset.rankIndex);
+      const valEl = button.querySelector<HTMLElement>(".v");
+      const stateEl = button.querySelector<HTMLElement>(".rk-state");
+      if (valEl && stateEl) cards.push({ button, valEl, stateEl });
       button.addEventListener("click", () => {
         // A drag ends in a click; it must never also rank or unrank the card.
         if (this.suppressClick) return;
@@ -203,11 +263,13 @@ export class SetupScreen {
       });
       button.addEventListener("pointerdown", (event) => this.onCardPointerDown(event, index, button));
     });
-    this.root.querySelector<HTMLButtonElement>('[data-action="done"]')?.addEventListener("click", () => {
+    const doneBtn = this.root.querySelector<HTMLButtonElement>('[data-action="done"]');
+    doneBtn?.addEventListener("click", () => {
       this.onClickSound?.();
       this.doneRank();
     });
-    this.root.querySelector<HTMLButtonElement>('[data-action="undo"]')?.addEventListener("click", () => {
+    const undoBtn = this.root.querySelector<HTMLButtonElement>('[data-action="undo"]');
+    undoBtn?.addEventListener("click", () => {
       this.onClickSound?.();
       this.undoRank();
     });
@@ -215,6 +277,11 @@ export class SetupScreen {
       this.onClickSound?.();
       this.clearRanks();
     });
+    const section = this.root.querySelector<HTMLElement>(`.setup-rank--${this.side}`);
+    this.rankRefs =
+      section && doneBtn && undoBtn && cards.length === list.length
+        ? { side: this.side, section, cards, doneBtn, undoBtn }
+        : null;
     this.focusAfterDraw(focus);
   }
 
@@ -330,7 +397,9 @@ export class SetupScreen {
     // Suppress only the click synthesised for this pointer sequence, never a
     // later deliberate tap. A task-boundary timer runs after that click.
     this.suppressClick = true;
-    window.setTimeout(() => {
+    this.clearDragTimer(false);
+    this.dragEndTimer = window.setTimeout(() => {
+      this.dragEndTimer = null;
       this.suppressClick = false;
     }, 0);
     if (!drop) return;
@@ -395,6 +464,20 @@ export class SetupScreen {
     window.removeEventListener("pointermove", this.onDragMove);
     window.removeEventListener("pointerup", this.onDragEnd);
     window.removeEventListener("pointercancel", this.onDragEnd);
+  }
+
+  private clearDragTimer(resetSuppress = true): void {
+    if (this.dragEndTimer !== null) {
+      clearTimeout(this.dragEndTimer);
+      this.dragEndTimer = null;
+    }
+    if (resetSuppress) this.suppressClick = false;
+  }
+
+  dispose(): void {
+    this.clearDragTimer();
+    this.resetDrag();
+    this.rankRefs = null;
   }
 
   private resetDrag(): void {

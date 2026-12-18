@@ -69,6 +69,7 @@ export class Dream implements DreamContext {
   readonly state: DreamState;
 
   private finalAnnouncementSent = false;
+  private started = false;
   /** True while a public flow (start/play/endTurn/openLockedRoom) is running. */
   private _busy = false;
 
@@ -134,6 +135,8 @@ export class Dream implements DreamContext {
   }
 
   async start(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
     await this.runFlow(() => this.startRound());
   }
 

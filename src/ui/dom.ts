@@ -23,9 +23,21 @@ export function escapeHtml(value: unknown): string {
   });
 }
 
+function cleanupDialogVideos(dialog: HTMLElement | null): void {
+  dialog?.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
+    try {
+      video.pause?.();
+    } catch {
+      // Ignore in mocked/happy-dom environments.
+    }
+    video.remove();
+  });
+}
+
 /** Reset the shared dialog element before a new overlay fills it. */
 export function prepareDialog(): HTMLDivElement {
   const dialog = byId<HTMLDivElement>("dlg");
+  cleanupDialogVideos(dialog);
   dialog.className = "box";
   dialog.style.maxWidth = "";
   dialog.replaceChildren();
@@ -37,15 +49,7 @@ export function showVeil(): void {
 }
 
 export function hideVeil(): void {
-  const dlg = document.getElementById("dlg");
-  dlg?.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
-    try {
-      video.pause?.();
-    } catch {
-      // Ignore in mocked/happy-dom environments.
-    }
-    video.remove();
-  });
+  cleanupDialogVideos(document.getElementById("dlg"));
   byId("veil").hidden = true;
 }
 
@@ -71,6 +75,23 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (callback: () => void | Promise<void>) => ViewTransitionLike;
 };
 
+let cachedSearch: string | null = null;
+let cachedFastMode = false;
+
+function isFastMode(): boolean {
+  try {
+    const search = window.location.search;
+    if (search !== cachedSearch) {
+      cachedSearch = search;
+      cachedFastMode = new URLSearchParams(search).has("fast");
+    }
+    return cachedFastMode;
+  } catch {
+    // No window/location (DOM-less tests fall through to a direct update).
+    return false;
+  }
+}
+
 /**
  * Progressive same-document View Transition for the setup → ranking → dark
  * ranking → board hand-offs. Modern browsers cross-fade the whole page while
@@ -78,14 +99,10 @@ type ViewTransitionDocument = Document & {
  * motion is never wrapped here: card animations remain interruptible.
  */
 export function runViewTransition(update: () => void): void {
-  try {
-    // The deterministic e2e / audit mode expects synchronous hand-offs.
-    if (new URLSearchParams(window.location.search).has("fast")) {
-      update();
-      return;
-    }
-  } catch {
-    // No window/location (DOM-less tests fall through to a direct update).
+  // The deterministic e2e / audit mode expects synchronous hand-offs.
+  if (isFastMode()) {
+    update();
+    return;
   }
   if (prefersReducedMotion() || typeof document === "undefined") {
     update();
@@ -128,13 +145,9 @@ function markCardTransition(active: boolean): void {
  * rapid clicks are swallowed by design; the newest snapshot always wins.
  */
 export function runCardViewTransition(update: () => void): Promise<void> {
-  try {
-    if (new URLSearchParams(window.location.search).has("fast")) {
-      update();
-      return Promise.resolve();
-    }
-  } catch {
-    // DOM-less tests fall through.
+  if (isFastMode()) {
+    update();
+    return Promise.resolve();
   }
   if (prefersReducedMotion() || typeof document === "undefined") {
     update();
@@ -145,23 +158,29 @@ export function runCardViewTransition(update: () => void): Promise<void> {
     update();
     return Promise.resolve();
   }
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    markCardTransition(false);
+  };
   markCardTransition(true);
   let transition: ViewTransitionLike;
   try {
     transition = doc.startViewTransition(update);
   } catch {
-    markCardTransition(false);
+    release();
     update();
     return Promise.resolve();
   }
   try {
-    transition.finished?.catch(() => {}).finally(() => markCardTransition(false));
+    transition.finished?.catch(() => {}).finally(release);
     // `finished` normally exists; keep the guard for partial implementations.
-    if (!transition.finished) markCardTransition(false);
+    if (!transition.finished) release();
     transition.ready?.catch(() => {});
     transition.updateCallbackDone?.catch(() => {});
   } catch {
-    markCardTransition(false);
+    release();
   }
   return (
     transition.updateCallbackDone ?? transition.ready ?? Promise.resolve()

@@ -1,4 +1,3 @@
-import { computeEndTurnPreview } from "../game/preview";
 import type { DreamCue, DreamSnapshot, ScoreView } from "../game/types";
 import {
   AWAKEN_SWEEP,
@@ -23,7 +22,6 @@ import { loadStudioManifest, urlToArrayBuffer, type StingerKey } from "./studio-
 
 export {
   AWAKEN_SWEEP,
-  ENVELOPE_FLOOR,
   PROCEDURAL_NAMES,
   PROCEDURAL_SPEC,
   SUBMERGED_LOCATIONS,
@@ -204,14 +202,21 @@ export class DreamAudio {
   private bgmLoading = new Map<MusicMood, Promise<AudioBuffer | null>>();
   private activeChannel: BgmChannel | null = null;
   private fadeTimer: number | null = null;
+  private fadeResolve: (() => void) | null = null;
   private transitionGen = 0;
   private unlocked = false;
+  private disposed = false;
   private targetMood: MusicMood = "neutral";
   private lastScore: Pick<ScoreView, "bright" | "dark"> = { bright: 0, dark: 0 };
   private lastSceneBalance: SceneActorBalance | undefined = undefined;
   private stemMixer: StemMixer | null = null;
   private stemBooted = false;
   private stingerBuffers = new Map<StingerKey, AudioBuffer>();
+  private stingerLoading = new Map<StingerKey, Promise<AudioBuffer | null>>();
+  private pendingStingers: Readonly<Record<StingerKey, { url: string }>> | null = null;
+  private stingerIdleId: number | null = null;
+  private stingerTimerId: number | null = null;
+  private muteSuspendTimer: number | null = null;
   private sfxBuffers = new Map<SfxKey, AudioBuffer>();
   private sfxLoading = new Map<SfxKey, Promise<AudioBuffer | null>>();
   private muted = false;
@@ -224,16 +229,35 @@ export class DreamAudio {
   private locationSubmerged = false;
   /** undefined = no location context has ever been reported yet. */
   private locationContext: string | null | undefined = undefined;
+  private readonly onUnlock: (() => void) | null = null;
+
+  private readonly onVisibilityChange = (): void => {
+    if (this.disposed || !this.ctx || typeof document === "undefined") return;
+    if (document.hidden) {
+      if (this.ctx.state === "running") {
+        void this.ctx.suspend?.().catch(() => {});
+      }
+    } else if (!this.muted && this.ctx.state === "suspended") {
+      void this.ctx.resume?.().catch(() => {});
+    }
+  };
 
   constructor(private readonly silent = false) {
-    if (silent || typeof window === "undefined") return;
+    if (silent || typeof window === "undefined" || typeof document === "undefined") return;
     const unlock = () => {
       this.ensureStarted();
-      document.removeEventListener("pointerdown", unlock);
-      document.removeEventListener("keydown", unlock);
+      this.removeUnlockListeners();
     };
+    this.onUnlock = unlock;
     document.addEventListener("pointerdown", unlock, { passive: true });
     document.addEventListener("keydown", unlock, { passive: true });
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
+  }
+
+  private removeUnlockListeners(): void {
+    if (!this.onUnlock || typeof document === "undefined") return;
+    document.removeEventListener("pointerdown", this.onUnlock);
+    document.removeEventListener("keydown", this.onUnlock);
   }
 
   get isMuted(): boolean {
@@ -251,16 +275,93 @@ export class DreamAudio {
 
   toggleMute(): boolean {
     this.muted = !this.muted;
+    if (this.disposed) return this.muted;
+    if (this.muted) {
+      if (this.ctx && this.master) {
+        if (this.muteSuspendTimer !== null) {
+          window.clearTimeout(this.muteSuspendTimer);
+          this.muteSuspendTimer = null;
+        }
+        const now = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(now);
+        this.master.gain.setValueAtTime(this.master.gain.value, now);
+        this.master.gain.linearRampToValueAtTime(0, now + 0.14);
+        const ctx = this.ctx;
+        this.muteSuspendTimer = window.setTimeout(() => {
+          this.muteSuspendTimer = null;
+          if (this.muted && !this.disposed && this.ctx === ctx && ctx.state !== "closed") {
+            void ctx.suspend?.().catch(() => {});
+          }
+        }, 160);
+      }
+      return this.muted;
+    }
+
+    if (this.muteSuspendTimer !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.muteSuspendTimer);
+      this.muteSuspendTimer = null;
+    }
     this.ensureStarted();
+    if (this.ctx && this.ctx.state === "suspended") {
+      void this.ctx.resume?.().catch(() => {});
+    }
     if (this.ctx && this.master) {
       const now = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setValueAtTime(this.master.gain.value, now);
-      this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 1, now + 0.14);
+      this.master.gain.linearRampToValueAtTime(1, now + 0.14);
     }
     // A mode requested while muted was remembered, not applied; catch up now.
-    if (!this.muted) this.applySubconsciousMode();
+    this.applySubconsciousMode();
     return this.muted;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.removeUnlockListeners();
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.onVisibilityChange);
+    }
+    if (typeof window !== "undefined") {
+      if (this.muteSuspendTimer !== null) {
+        window.clearTimeout(this.muteSuspendTimer);
+        this.muteSuspendTimer = null;
+      }
+      if (this.stingerIdleId !== null) {
+        (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(
+          this.stingerIdleId,
+        );
+        this.stingerIdleId = null;
+      }
+      if (this.stingerTimerId !== null) {
+        window.clearTimeout(this.stingerTimerId);
+        this.stingerTimerId = null;
+      }
+    }
+    this.transitionGen += 1;
+    this.clearPendingFade();
+    this.stemMixer?.stop();
+    this.stemMixer = null;
+    this.stopChannel(this.activeChannel);
+    this.activeChannel = null;
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.master = null;
+    this.bgmBus = null;
+    this.sfxBus = null;
+    this.proceduralBus = null;
+    this.filter = null;
+    this.noiseBuffer = null;
+    this.synth = null;
+    this.pendingStingers = null;
+    if (ctx && ctx.state !== "closed") {
+      try {
+        void ctx.close?.().catch(() => {});
+      } catch {
+        // Context already closed or mocked without close().
+      }
+    }
   }
 
   /**
@@ -481,8 +582,8 @@ export class DreamAudio {
       return;
     }
     void this.loadSfx(ctx, key).then((buffer) => {
-      if (buffer && !this.muted && this.ctx) {
-        this.triggerBuffer(this.ctx, buffer, gainScale);
+      if (buffer && !this.disposed && !this.muted && this.ctx === ctx) {
+        this.triggerBuffer(ctx, buffer, gainScale);
       }
     });
   }
@@ -493,8 +594,12 @@ export class DreamAudio {
     if (cue.kind === "turnEnd") {
       let darkResolve = true;
       if (snapshot) {
-        const preview = computeEndTurnPreview(snapshot);
-        darkResolve = !preview.heavenActive && preview.executionOrder.length > 0;
+        darkResolve =
+          activeLocationContentId(snapshot) !== "heaven" &&
+          snapshot.zones.scene.some((id) => {
+            const kind = snapshot.cards[id]?.kind;
+            return kind === "dmem" || kind === "enemy";
+          });
       }
       this.setDarkTurn(darkResolve);
     }
@@ -516,7 +621,7 @@ export class DreamAudio {
         : score.dark > score.bright
           ? "wake_dark"
           : "wake_tie";
-    if (this.silent || this.muted) return;
+    if (this.silent || this.disposed || this.muted) return;
     const stinger = this.stingerBuffers.get(key);
     if (stinger && this.ctx && this.sfxBus) {
       if (this.ctx.state === "suspended") {
@@ -525,11 +630,26 @@ export class DreamAudio {
       this.triggerBuffer(this.ctx, stinger, 0.95);
       return;
     }
+    const pendingEntry = this.pendingStingers?.[key];
+    if (pendingEntry?.url) {
+      const ctx = this.ensureContext();
+      if (ctx && this.sfxBus) {
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
+        void this.loadStinger(ctx, key, pendingEntry.url).then((decoded) => {
+          if (this.disposed || this.muted || this.ctx !== ctx || !this.sfxBus) return;
+          if (decoded) this.triggerBuffer(ctx, decoded, 0.95);
+          else this.playSfx(key);
+        });
+        return;
+      }
+    }
     this.playSfx(key);
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.silent || typeof window === "undefined") return null;
+    if (this.silent || this.disposed || typeof window === "undefined") return null;
     if (this.ctx) return this.ctx;
     const AudioCtor =
       window.AudioContext ??
@@ -608,10 +728,11 @@ export class DreamAudio {
   }
 
   private async bootMusic(ctx: AudioContext): Promise<void> {
-    if (this.stemBooted) return;
+    if (this.stemBooted || this.disposed) return;
     this.stemBooted = true;
     try {
       const manifest = await loadStudioManifest();
+      if (this.disposed || this.ctx !== ctx) return;
       if (manifest && this.bgmBus) {
         const mixer = new StemMixer(ctx, this.bgmBus);
         this.stemMixer = mixer;
@@ -619,9 +740,14 @@ export class DreamAudio {
           manifest,
           computeStemMix(this.lastScore, this.lastSceneBalance),
         );
+        if (this.disposed || this.ctx !== ctx) {
+          mixer.stop();
+          return;
+        }
         if (ok) {
           mixer.setWeights(computeStemMix(this.lastScore, this.lastSceneBalance));
-          void this.preloadStingers(ctx, manifest.stingers);
+          this.pendingStingers = manifest.stingers;
+          this.scheduleStingerPreload(ctx, manifest.stingers);
           return;
         }
         this.stemMixer = null;
@@ -629,6 +755,7 @@ export class DreamAudio {
     } catch {
       this.stemMixer = null;
     }
+    if (this.disposed || this.ctx !== ctx) return;
     this.stemBooted = false;
     void this.transitionTo(this.targetMood);
     // Warm remaining moods in the background so later mood switches start promptly.
@@ -637,21 +764,82 @@ export class DreamAudio {
     }
   }
 
+  private scheduleStingerPreload(
+    ctx: AudioContext,
+    stingers: Readonly<Record<StingerKey, { url: string }>>,
+  ): void {
+    if (this.disposed || typeof window === "undefined") return;
+    const ric = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === "function") {
+      this.stingerIdleId = ric(
+        () => {
+          this.stingerIdleId = null;
+          if (!this.disposed && this.ctx === ctx) {
+            void this.preloadStingers(ctx, stingers);
+          }
+        },
+        { timeout: 2500 },
+      );
+      return;
+    }
+    this.stingerTimerId = window.setTimeout(() => {
+      this.stingerTimerId = null;
+      if (!this.disposed && this.ctx === ctx) {
+        void this.preloadStingers(ctx, stingers);
+      }
+    }, 2500);
+  }
+
+  private loadStinger(
+    ctx: AudioContext,
+    key: StingerKey,
+    url: string,
+  ): Promise<AudioBuffer | null> {
+    const cached = this.stingerBuffers.get(key);
+    if (cached) return Promise.resolve(cached);
+    const existing = this.stingerLoading.get(key);
+    if (existing) return existing;
+    const pending = (async () => {
+      try {
+        const raw = await urlToArrayBuffer(url);
+        if (this.disposed || this.ctx !== ctx) return null;
+        const decoded = await ctx.decodeAudioData(raw);
+        this.stingerBuffers.set(key, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.stingerLoading.delete(key);
+      }
+    })();
+    this.stingerLoading.set(key, pending);
+    return pending;
+  }
+
   private async preloadStingers(
     ctx: AudioContext,
     stingers: Readonly<Record<StingerKey, { url: string }>>,
   ): Promise<void> {
     for (const key of ["wake_bright", "wake_dark", "wake_tie"] as const) {
+      if (this.disposed || this.ctx !== ctx) return;
       const entry = stingers?.[key];
       if (!entry?.url || this.stingerBuffers.has(key)) continue;
-      try {
-        const raw = await urlToArrayBuffer(entry.url);
-        const decoded = await ctx.decodeAudioData(raw);
-        this.stingerBuffers.set(key, decoded);
-      } catch {
-        // Stinger is optional; fallback SFX stays available.
-      }
+      await this.loadStinger(ctx, key, entry.url);
     }
+  }
+
+  private clearPendingFade(): void {
+    if (this.fadeTimer !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.fadeTimer);
+    }
+    this.fadeTimer = null;
+    const resolve = this.fadeResolve;
+    this.fadeResolve = null;
+    resolve?.();
   }
 
   private stopChannel(channel: BgmChannel | null): void {
@@ -675,9 +863,8 @@ export class DreamAudio {
 
     if (this.activeChannel?.mood === mood) {
       if (this.fadeTimer !== null) {
-        window.clearTimeout(this.fadeTimer);
-        this.fadeTimer = null;
         this.transitionGen += 1;
+        this.clearPendingFade();
         const now = ctx.currentTime;
         this.activeChannel.gain.gain.cancelScheduledValues(now);
         this.activeChannel.gain.gain.setValueAtTime(this.activeChannel.gain.gain.value, now);
@@ -688,8 +875,7 @@ export class DreamAudio {
 
     const gen = ++this.transitionGen;
     if (this.fadeTimer !== null) {
-      window.clearTimeout(this.fadeTimer);
-      this.fadeTimer = null;
+      this.clearPendingFade();
     }
 
     const bufferPromise = this.loadBgm(ctx, mood);
@@ -703,17 +889,19 @@ export class DreamAudio {
       outgoing.gain.gain.linearRampToValueAtTime(0, now + FADE_OUT_S);
 
       await new Promise<void>((resolve) => {
+        this.fadeResolve = resolve;
         this.fadeTimer = window.setTimeout(() => {
           this.fadeTimer = null;
+          this.fadeResolve = null;
           resolve();
         }, Math.round(FADE_OUT_S * 1000) + 60);
       });
 
+      if (gen !== this.transitionGen || this.disposed) return;
       if (this.activeChannel === outgoing) {
         this.stopChannel(outgoing);
         this.activeChannel = null;
       }
-      if (gen !== this.transitionGen) return;
     }
 
     const buffer = await bufferPromise;
@@ -755,7 +943,9 @@ export class DreamAudio {
     const pending = (async () => {
       try {
         const raw = await urlToArrayBuffer(url);
+        if (this.disposed || this.ctx !== ctx) return null;
         const decoded = await ctx.decodeAudioData(raw);
+        if (this.disposed || this.ctx !== ctx) return null;
         this.bgmBuffers.set(mood, decoded);
         return decoded;
       } catch {
@@ -776,7 +966,9 @@ export class DreamAudio {
     const pending = (async () => {
       try {
         const raw = await urlToArrayBuffer(url);
+        if (this.disposed || this.ctx !== ctx) return null;
         const decoded = await ctx.decodeAudioData(raw);
+        if (this.disposed || this.ctx !== ctx) return null;
         this.sfxBuffers.set(key, decoded);
         return decoded;
       } catch {
@@ -791,12 +983,26 @@ export class DreamAudio {
 
   private triggerBuffer(ctx: AudioContext, buffer: AudioBuffer, gainScale: number): void {
     if (!this.sfxBus) return;
+    const clampedGain = Math.max(0, Math.min(1.1, gainScale));
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const gain = ctx.createGain();
-    gain.gain.value = Math.max(0, Math.min(1.1, gainScale));
-    source.connect(gain);
-    gain.connect(this.sfxBus);
+    let gain: GainNode | null = null;
+    if (clampedGain === 1) {
+      source.connect(this.sfxBus);
+    } else {
+      gain = ctx.createGain();
+      gain.gain.value = clampedGain;
+      source.connect(gain);
+      gain.connect(this.sfxBus);
+    }
+    source.onended = () => {
+      try {
+        source.disconnect();
+        gain?.disconnect();
+      } catch {
+        // Already disconnected or context closed.
+      }
+    };
     source.start();
   }
 }

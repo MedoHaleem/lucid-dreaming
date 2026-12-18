@@ -20,8 +20,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@fontsource/cinzel": "^5.3.1",
-    "@fontsource/cinzel-decorative": "^5.3.1",
     "@tsparticles/effect-trail": "^4.6.0",
     "@tsparticles/engine": "^4.6.0",
     "@tsparticles/path-simplex-noise": "^4.6.0",

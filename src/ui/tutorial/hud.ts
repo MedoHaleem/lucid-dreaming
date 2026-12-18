@@ -29,11 +29,11 @@ export interface TutorialHudOptions {
   document?: Document;
 }
 
-export const SCORE_HUD_ID = "score-hud";
-export const AP_COUNTER_ID = "ap-counter";
-export const MEMORY_ZONE_ID = "memory-zone";
-export const LOCKED_ROOM_ZONE_ID = "locked-room-zone";
-export const CONTEST_HUD_ID = "contest-hud";
+const SCORE_HUD_ID = "score-hud";
+const AP_COUNTER_ID = "ap-counter";
+const MEMORY_ZONE_ID = "memory-zone";
+const LOCKED_ROOM_ZONE_ID = "locked-room-zone";
+const CONTEST_HUD_ID = "contest-hud";
 
 const SCORE_HUD_CLASS = "tutorial-score-hud";
 const ZONE_ANCHOR_CLASS = "tutorial-zone-anchor";
@@ -41,7 +41,7 @@ const CONTEST_ANCHOR_CLASS = "tutorial-contest-anchor";
 const AP_ANCHOR_CLASS = "tutorial-hud-anchor tutorial-ap-anchor";
 
 /** Every id this module creates, plus `#ap-counter` for the unwrap in teardown. */
-export const TUTORIAL_HUD_IDS = [
+const TUTORIAL_HUD_IDS = [
   SCORE_HUD_ID,
   MEMORY_ZONE_ID,
   LOCKED_ROOM_ZONE_ID,

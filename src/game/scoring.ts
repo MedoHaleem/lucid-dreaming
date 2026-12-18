@@ -1,12 +1,10 @@
-import type { Card, ContestResult, ScoreView } from "./types";
+import type { ContestResult, ScoreView } from "./types";
 import type { DreamZones } from "./zones";
 
 interface ContestDefinition {
   title: string;
   brightLabel: string;
   darkLabel: string;
-  isBright(card: Card, zones: DreamZones): boolean;
-  isDark(card: Card, zones: DreamZones): boolean;
 }
 
 const CONTESTS: readonly ContestDefinition[] = [
@@ -14,22 +12,16 @@ const CONTESTS: readonly ContestDefinition[] = [
     title: "Allies and enemies",
     brightLabel: "allies",
     darkLabel: "enemies",
-    isBright: (card) => card.kind === "ally",
-    isDark: (card) => card.kind === "enemy",
   },
   {
     title: "Memories",
     brightLabel: "bright memories",
     darkLabel: "dark memories",
-    isBright: (card) => card.kind === "bmem",
-    isDark: (card) => card.kind === "dmem",
   },
   {
     title: "Places",
     brightLabel: "bright places",
     darkLabel: "dark places",
-    isBright: (card, zones) => card.kind === "loc" && zones.alignmentOf(card.id) === "bright",
-    isDark: (card, zones) => card.kind === "loc" && zones.alignmentOf(card.id) === "dark",
   },
 ];
 
@@ -41,29 +33,49 @@ export function scoreDream(zones: DreamZones): ScoreView {
   const memory = zones.memoryCards();
   let bright = 0;
   let dark = 0;
+  const brightCounts = [0, 0, 0];
+  const darkCounts = [0, 0, 0];
 
   for (const card of memory) {
     const alignment = zones.alignmentOf(card.id);
     if (alignment === "bright") bright += card.v;
     else if (alignment === "dark" || alignment === "fear") dark += card.v;
+
+    switch (card.kind) {
+      case "ally":
+        brightCounts[0] += 1;
+        break;
+      case "enemy":
+        darkCounts[0] += 1;
+        break;
+      case "bmem":
+        brightCounts[1] += 1;
+        break;
+      case "dmem":
+        darkCounts[1] += 1;
+        break;
+      case "loc":
+        if (alignment === "bright") brightCounts[2] += 1;
+        else if (alignment === "dark") darkCounts[2] += 1;
+        break;
+    }
   }
 
-  const contests: ContestResult[] = [];
-  for (const contest of CONTESTS) {
-    const brightCount = memory.filter((card) => contest.isBright(card, zones)).length;
-    const darkCount = memory.filter((card) => contest.isDark(card, zones)).length;
+  const contests: ContestResult[] = CONTESTS.map((contest, index) => {
+    const brightCount = brightCounts[index]!;
+    const darkCount = darkCounts[index]!;
     if (brightCount > darkCount) bright += 5;
     if (darkCount > brightCount) dark += 5;
     const bonus = brightCount > darkCount ? "Bright +5" : darkCount > brightCount ? "Dark +5" : "Tie, no bonus";
-    contests.push({
+    return {
       title: contest.title,
       brightLabel: contest.brightLabel,
       darkLabel: contest.darkLabel,
       brightCount,
       darkCount,
       bonusLine: `${contest.title}: ${brightCount} ${contest.brightLabel}, ${darkCount} ${contest.darkLabel}. ${bonus}`,
-    });
-  }
+    };
+  });
 
   return {
     bright,

@@ -328,11 +328,10 @@ export function simulateMemoryDelta(
   snapshot: DreamSnapshot,
   mode: TargetPreviewMode,
   hoveredCardId: string,
+  baselinePreview?: EndTurnPreview,
 ): MemoryDeltaPreview | null {
   const target = snapshot.cards[hoveredCardId];
   if (!target || !snapshot.zones.scene.includes(hoveredCardId)) return null;
-
-  const preview = computeEndTurnPreview(snapshot);
 
   let projectedBefore: string[];
   let projectedAfter: string[];
@@ -344,6 +343,7 @@ export function simulateMemoryDelta(
     projectedBefore = [...snapshot.zones.memory];
     projectedAfter = [...snapshot.zones.memory, hoveredCardId];
   } else {
+    const preview = baselinePreview ?? computeEndTurnPreview(snapshot);
     // Baseline: what end of turn would put into memory without this action.
     // A neighbor-banish or a stay never adds the location; only a drift does.
     projectedBefore = [...snapshot.zones.memory, ...snapshot.zones.scene];

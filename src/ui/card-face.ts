@@ -8,6 +8,17 @@ export interface CardFace {
   html: string;
 }
 
+const artMarkupCache = new Map<string, string>();
+
+function artMarkupFor(artUrl: string): string {
+  let cached = artMarkupCache.get(artUrl);
+  if (cached === undefined) {
+    cached = `<img class="art" src="${escapeHtml(artUrl)}" alt="" draggable="false">`;
+    artMarkupCache.set(artUrl, cached);
+  }
+  return cached;
+}
+
 function faceHtml(
   value: number | null,
   tag: string,
@@ -18,9 +29,7 @@ function faceHtml(
 ): string {
   const valueMarkup =
     value !== null ? `<b class="val">${value}</b>` : '<span class="val-spacer" aria-hidden="true"></span>';
-  const artMarkup = artUrl
-    ? `<img class="art" src="${escapeHtml(artUrl)}" alt="" draggable="false"><div class="scrim"></div>`
-    : "";
+  const artMarkup = artUrl ? `${artMarkupFor(artUrl)}<div class="scrim"></div>` : "";
   const textMarkup = text ? `<div class="tx">${escapeHtml(text)}</div>` : "";
   return (
     artMarkup +
@@ -33,10 +42,34 @@ function faceHtml(
 export function cardBackMarkup(kind: "vision" | "location"): string {
   const url = cardBackUrl(kind);
   return (
-    (url ? `<img class="art" src="${escapeHtml(url)}" alt="" draggable="false">` : "") +
+    (url ? artMarkupFor(url) : "") +
     '<div class="impasto" aria-hidden="true"></div>' +
     `<div class="back-frame" aria-hidden="true">${cardSigilMarkup(kind === "location" ? "sun" : "crescent")}</div>`
   );
+}
+
+/**
+ * Lightweight semantic signature for every field that affects `faceFor`,
+ * excluding base64 `artUrl` so `Board.renderCard()` can skip `faceFor()` in O(1).
+ */
+export function faceSignature(
+  snapshot: DreamSnapshot,
+  id: string,
+  actor?: DreamSnapshot["actors"][number],
+  recruited?: boolean,
+): string {
+  const resolvedActor =
+    actor ?? (snapshot.cards[id] ? undefined : snapshot.actors.find((item) => item.id === id));
+  if (resolvedActor?.kind === "ability") {
+    return `a|${resolvedActor.name}|${resolvedActor.text}`;
+  }
+  const card = snapshot.cards[id];
+  if (!card) throw new Error(`No face for ${id}`);
+  if (card.kind === "loc") {
+    return `l|${card.tone}|${card.v}|${card.name}|${card.text}|${card.draw ?? 0}`;
+  }
+  const isRecruited = recruited ?? snapshot.zones.allies.some((slot) => slot.cardId === id);
+  return `c|${card.kind}|${isRecruited ? 1 : 0}|${card.v}|${card.name}|${card.text}`;
 }
 
 /** Turns a snapshot card or ability actor into the face the board and fans draw. */

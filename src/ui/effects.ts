@@ -1,5 +1,5 @@
 import type { DreamCue, DreamSnapshot } from "../game/types";
-import { sleep } from "./dom";
+import { prefersReducedMotion, sleep } from "./dom";
 import { getFeelFx } from "./feel-canvas";
 import { scaledDuration } from "./pacing";
 import { cardRibbonTone } from "./particles-config";
@@ -26,8 +26,46 @@ interface Box {
   h: number;
 }
 
+interface TransientRecord {
+  timer: number;
+  cancel: () => void;
+}
+
 /** One pending cleanup timer per element + transient class, so retriggers never strip early. */
-const transientTimers = new WeakMap<Element, Map<string, number>>();
+const transientTimers = new WeakMap<Element, Map<string, TransientRecord>>();
+const activeTransientTimers = new Set<TransientRecord>();
+
+let fxGeneration = 0;
+const activeFxTimers = new Set<number>();
+const activeFxCleanups = new Set<() => void>();
+const activeFxAnimations = new Set<Animation>();
+
+function trackTimer(ms: number, fn: () => void): number {
+  const timer = window.setTimeout(() => {
+    activeFxTimers.delete(timer);
+    fn();
+  }, ms);
+  activeFxTimers.add(timer);
+  return timer;
+}
+
+function untrackTimer(timer: number | null | undefined): void {
+  if (timer == null) return;
+  activeFxTimers.delete(timer);
+  window.clearTimeout(timer);
+}
+
+function trackAnimation(animation: Animation | null | undefined): Animation | null {
+  if (!animation) return null;
+  activeFxAnimations.add(animation);
+  const untrack = () => activeFxAnimations.delete(animation);
+  try {
+    animation.finished?.then(untrack, untrack);
+  } catch {
+    /* older engines may not expose a thenable `finished` */
+  }
+  return animation;
+}
 
 function addTransientClass(element: Element | null | undefined, cls: string, ms: number): void {
   if (!element) return;
@@ -38,24 +76,40 @@ function addTransientClass(element: Element | null | undefined, cls: string, ms:
     timers = new Map();
     transientTimers.set(element, timers);
   }
+  let needsReflow = false;
   for (const name of classes) {
     const existing = timers.get(name);
-    if (existing !== undefined) window.clearTimeout(existing);
+    if (existing) {
+      window.clearTimeout(existing.timer);
+      activeTransientTimers.delete(existing);
+    }
+    if (element.classList.contains(name)) needsReflow = true;
   }
-  element.classList.remove(...classes);
-  // Restart keyframe if the same effect triggers back-to-back.
-  if (element instanceof HTMLElement) void element.offsetWidth;
+  if (needsReflow) {
+    element.classList.remove(...classes);
+    // Restart keyframe only when the same effect retriggers back-to-back.
+    if (element instanceof HTMLElement) void element.offsetWidth;
+  }
   element.classList.add(...classes);
   for (const name of classes) {
-    const timer = window.setTimeout(() => {
+    const clearEntry = () => {
+      activeTransientTimers.delete(record);
       element.classList.remove(name);
       const pending = transientTimers.get(element);
-      if (pending?.get(name) === timer) {
+      if (pending?.get(name) === record) {
         pending.delete(name);
         if (pending.size === 0) transientTimers.delete(element);
       }
-    }, ms);
-    timers.set(name, timer);
+    };
+    const record: TransientRecord = {
+      timer: window.setTimeout(clearEntry, ms),
+      cancel: () => {
+        window.clearTimeout(record.timer);
+        clearEntry();
+      },
+    };
+    timers.set(name, record);
+    activeTransientTimers.add(record);
   }
 }
 
@@ -73,14 +127,6 @@ function emitStardust(
   }
 }
 
-function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  } catch {
-    return false;
-  }
-}
-
 function parseTranslate(transform: string): { x: number; y: number } | null {
   const match = /translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px\s*\)/.exec(transform);
   if (!match) return null;
@@ -92,14 +138,18 @@ function parseTranslate(transform: string): { x: number; y: number } | null {
  * rendered rect; happy-dom returns zeros, so fall back to the inline translate
  * and size that Board.renderCard writes.
  */
-function elementBox(stage: HTMLElement, element: HTMLElement | null | undefined): Box | null {
+function elementBox(
+  stage: HTMLElement,
+  element: HTMLElement | null | undefined,
+  stageRect?: DOMRect,
+): Box | null {
   if (!element) return null;
-  const stageRect = stage.getBoundingClientRect();
   const rect = element.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
+    const resolvedStageRect = stageRect ?? stage.getBoundingClientRect();
     // Children are positioned from the stage's padding box (inside its 1px border).
-    const originX = stageRect.left + stage.clientLeft;
-    const originY = stageRect.top + stage.clientTop;
+    const originX = resolvedStageRect.left + stage.clientLeft;
+    const originY = resolvedStageRect.top + stage.clientTop;
     return {
       x: rect.left - originX,
       y: rect.top - originY,
@@ -114,19 +164,22 @@ function elementBox(stage: HTMLElement, element: HTMLElement | null | undefined)
   return { x: parseFloat(element.style.left) || 0, y: parseFloat(element.style.top) || 0, w, h };
 }
 
-function zoneBox(ctx: EffectsContext, zoneId: string): Box | null {
+function zoneBox(ctx: EffectsContext, zoneId: string, stageRect?: DOMRect): Box | null {
   const layout = ctx.zoneRect(zoneId);
   if (layout && layout.w > 0 && layout.h > 0) {
     return { x: layout.x, y: layout.y, w: layout.w, h: layout.h };
   }
   const element = document.getElementById(zoneId);
-  return element ? elementBox(ctx.stage, element) : null;
+  return element ? elementBox(ctx.stage, element, stageRect) : null;
 }
 
 function stageSize(stage: HTMLElement): { w: number; h: number } {
+  const styleW = parseFloat(stage.style.width);
+  const styleH = parseFloat(stage.style.height);
+  if (styleW > 0 && styleH > 0) return { w: styleW, h: styleH };
   const rect = stage.getBoundingClientRect();
-  const w = parseFloat(stage.style.width) || rect.width || stage.clientWidth || 960;
-  const h = parseFloat(stage.style.height) || rect.height || stage.clientHeight || 640;
+  const w = styleW || rect.width || stage.clientWidth || 960;
+  const h = styleH || rect.height || stage.clientHeight || 640;
   return { w, h };
 }
 
@@ -136,13 +189,21 @@ function centerOf(box: Box): { x: number; y: number } {
 
 /** Removes a temporary node when its animation settles, with a timer fallback. */
 function finishLater(node: Element, ms: number, animation?: Animation | null): void {
+  trackAnimation(animation);
   let removed = false;
+  let timer: number | null = null;
   const remove = () => {
     if (removed) return;
     removed = true;
+    activeFxCleanups.delete(remove);
+    if (timer !== null) {
+      untrackTimer(timer);
+      timer = null;
+    }
     node.remove();
   };
-  window.setTimeout(remove, ms);
+  activeFxCleanups.add(remove);
+  timer = trackTimer(ms, remove);
   if (animation) {
     try {
       animation.finished.then(remove, remove);
@@ -170,7 +231,7 @@ function animateTemporary(
   }
   if (!animation) {
     if (fallbackClass) node.classList.add(fallbackClass);
-    window.setTimeout(() => node.remove(), cleanupMs);
+    finishLater(node, cleanupMs);
     return;
   }
   finishLater(node, cleanupMs, animation);
@@ -179,13 +240,21 @@ function animateTemporary(
 /** Removes a CSS-animated overlay once its keyframes finish (timer fallback included). */
 function removeOnAnimationEnd(node: Element, ms: number): void {
   let removed = false;
+  let timer: number | null = null;
   const remove = () => {
     if (removed) return;
     removed = true;
+    activeFxCleanups.delete(remove);
+    node.removeEventListener("animationend", remove);
+    if (timer !== null) {
+      untrackTimer(timer);
+      timer = null;
+    }
     node.remove();
   };
+  activeFxCleanups.add(remove);
   node.addEventListener("animationend", remove, { once: true });
-  window.setTimeout(remove, ms);
+  timer = trackTimer(ms, remove);
 }
 
 /** Clones a face-up card's artwork into a temporary non-`.card` overlay element. */
@@ -203,7 +272,11 @@ function cloneCardFace(element: HTMLElement, box: Box, extraClass: string): HTML
   clone.style.height = `${Math.round(box.h)}px`;
   clone.style.fontSize = element.style.fontSize || `${box.w / 10}px`;
   const inner = element.querySelector<HTMLElement>(".in");
-  if (inner) clone.appendChild(inner.cloneNode(true));
+  if (inner) {
+    const clonedInner = inner.cloneNode(true) as HTMLElement;
+    clonedInner.querySelectorAll("video, .material-foil").forEach((node) => node.remove());
+    clone.appendChild(clonedInner);
+  }
   return clone;
 }
 
@@ -498,9 +571,20 @@ interface SharedDissolveFilter {
   displacement: SVGElement;
 }
 
+interface CardDissolveEntry {
+  element: HTMLElement;
+  durationMs: number;
+  startTime: number | null;
+  frames: number;
+  finish: () => void;
+  fallbackToCss: () => void;
+}
+
 let sharedDissolveFilter: SharedDissolveFilter | null = null;
 let sharedDissolveDoc: Document | null = null;
-const activeCardDissolves = new Set<() => void>();
+const activeCardDissolves = new Map<HTMLElement, () => void>();
+const rafDissolveEntries = new Map<HTMLElement, CardDissolveEntry>();
+let sharedDissolveRafId: number | null = null;
 
 /**
  * One hidden, shared `#dream-dissolve` feTurbulence → feDisplacementMap
@@ -566,11 +650,77 @@ function ensureSharedDissolveFilter(doc: Document): SharedDissolveFilter | null 
 /** Reset the shared displacement filter after all live dissolves have ended. */
 function settleSharedDissolveFilter(): void {
   if (activeCardDissolves.size > 0) return;
+  if (sharedDissolveRafId !== null) {
+    try {
+      window.cancelAnimationFrame(sharedDissolveRafId);
+    } catch {
+      // ignore
+    }
+    sharedDissolveRafId = null;
+  }
   try {
     sharedDissolveFilter?.displacement.setAttribute("scale", "0");
     sharedDissolveFilter?.turbulence.setAttribute("seed", "7");
   } catch {
     // Partial SVG implementation: nothing to reset.
+  }
+}
+
+function stopSharedDissolveRaf(): void {
+  if (sharedDissolveRafId === null) return;
+  try {
+    window.cancelAnimationFrame(sharedDissolveRafId);
+  } catch {
+    // ignore
+  }
+  sharedDissolveRafId = null;
+}
+
+function stepSharedDissolve(timestamp: number): void {
+  sharedDissolveRafId = null;
+  if (rafDissolveEntries.size === 0 || !sharedDissolveFilter) {
+    settleSharedDissolveFilter();
+    return;
+  }
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const time = typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : now;
+  let maxEased = 0;
+  const completed: CardDissolveEntry[] = [];
+  for (const entry of [...rafDissolveEntries.values()]) {
+    entry.frames += 1;
+    if (entry.startTime === null) entry.startTime = time;
+    const raw = entry.durationMs > 0 ? (time - entry.startTime) / entry.durationMs : 1;
+    const p = Math.min(1, Math.max(0, raw));
+    const eased = p * p * (3 - 2 * p);
+    if (eased > maxEased) maxEased = eased;
+    entry.element.style.opacity = String(1 - Math.pow(p, 1.4));
+    entry.element.style.translate = `0px ${(-18 * eased).toFixed(1)}px`;
+    if (raw >= 1 || entry.frames >= DISSOLVE_MAX_FRAMES) {
+      completed.push(entry);
+    }
+  }
+  try {
+    sharedDissolveFilter.displacement.setAttribute(
+      "scale",
+      (DREAM_DISSOLVE_MAX_SCALE * maxEased).toFixed(1),
+    );
+  } catch {
+    // Partial SVG implementation: ignore attribute updates.
+  }
+  for (const entry of completed) {
+    entry.finish();
+  }
+  if (rafDissolveEntries.size > 0) {
+    try {
+      sharedDissolveRafId = window.requestAnimationFrame(stepSharedDissolve);
+    } catch {
+      sharedDissolveRafId = null;
+      for (const entry of [...rafDissolveEntries.values()]) {
+        entry.fallbackToCss();
+      }
+    }
+  } else {
+    settleSharedDissolveFilter();
   }
 }
 
@@ -586,6 +736,9 @@ export function playCardDreamDissolve(
   options: DreamDissolveOptions = {},
 ): HTMLElement | null {
   if (!element || ctx.fast || prefersReducedMotion()) return null;
+  // Clean up any in-flight dissolve on the same card before starting a new one.
+  activeCardDissolves.get(element)?.();
+
   const doc = element.ownerDocument ?? document;
   const durationMs = Math.max(200, options.durationMs ?? DREAM_DISSOLVE_MS);
   const seed = options.seed ?? Math.floor(Math.random() * 900) + 1;
@@ -594,34 +747,28 @@ export function playCardDreamDissolve(
   element.classList.add("card--dissolving");
 
   let finished = false;
-  let rafId: number | null = null;
   let fallbackTimer: number | null = null;
-  const restore = () => {
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    rafDissolveEntries.delete(element);
+    if (activeCardDissolves.get(element) === finish) {
+      activeCardDissolves.delete(element);
+    }
+    if (fallbackTimer !== null) {
+      untrackTimer(fallbackTimer);
+      fallbackTimer = null;
+    }
     element.removeAttribute("data-being-destroyed");
     delete element.dataset.beingDestroyed;
     element.classList.remove("card--dissolving", "card--dissolving-fallback");
     element.style.removeProperty("filter");
     element.style.removeProperty("opacity");
     element.style.removeProperty("translate");
-    if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
-    fallbackTimer = null;
-    if (rafId !== null) {
-      try {
-        window.cancelAnimationFrame(rafId);
-      } catch {
-        // ignore
-      }
-      rafId = null;
-    }
-    activeCardDissolves.delete(finish);
+    if (rafDissolveEntries.size === 0) stopSharedDissolveRaf();
     settleSharedDissolveFilter();
   };
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    restore();
-  };
-  activeCardDissolves.add(finish);
+  activeCardDissolves.set(element, finish);
 
   const canRaf =
     Boolean(filter) &&
@@ -629,52 +776,47 @@ export function playCardDreamDissolve(
     options.driver !== "css";
   if (!canRaf) {
     element.classList.add("card--dissolving-fallback");
-    fallbackTimer = window.setTimeout(finish, durationMs + 140);
+    fallbackTimer = trackTimer(durationMs + 140, finish);
     return element;
   }
 
   const shared = filter!;
-  shared.turbulence.setAttribute("seed", String(seed));
-  shared.displacement.setAttribute("scale", "0");
+  const wasEmpty = rafDissolveEntries.size === 0;
+  if (wasEmpty) {
+    shared.turbulence.setAttribute("seed", String(seed));
+    shared.displacement.setAttribute("scale", "0");
+  }
   element.style.setProperty("filter", "url(#dream-dissolve)");
-  let startTime: number | null = null;
-  let frames = 0;
-  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  const apply = (p: number) => {
-    const eased = p * p * (3 - 2 * p);
-    shared.displacement.setAttribute("scale", (DREAM_DISSOLVE_MAX_SCALE * eased).toFixed(1));
-    element.style.opacity = String(1 - Math.pow(p, 1.4));
-    element.style.translate = `0px ${(-18 * eased).toFixed(1)}px`;
+  element.style.opacity = "1";
+  element.style.translate = "0px 0.0px";
+
+  const entry: CardDissolveEntry = {
+    element,
+    durationMs,
+    startTime: null,
+    frames: 0,
+    finish,
+    fallbackToCss: () => {
+      if (finished) return;
+      rafDissolveEntries.delete(element);
+      element.style.removeProperty("filter");
+      element.classList.add("card--dissolving-fallback");
+      if (fallbackTimer !== null) untrackTimer(fallbackTimer);
+      fallbackTimer = trackTimer(durationMs + 140, finish);
+    },
   };
-  apply(0);
-  const step = (timestamp: number) => {
-    if (finished) return;
-    rafId = null;
-    frames += 1;
-    const time = typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : now();
-    if (startTime === null) startTime = time;
-    const p = durationMs > 0 ? (time - startTime) / durationMs : 1;
-    if (p >= 1 || frames >= DISSOLVE_MAX_FRAMES) {
-      apply(1);
-      finish();
-      return;
-    }
-    apply(p);
+  rafDissolveEntries.set(element, entry);
+  fallbackTimer = trackTimer(durationMs + 180, finish);
+
+  if (sharedDissolveRafId === null) {
     try {
-      rafId = window.requestAnimationFrame(step);
+      sharedDissolveRafId = window.requestAnimationFrame(stepSharedDissolve);
     } catch {
-      rafId = null;
-      fallbackTimer = window.setTimeout(finish, 120);
+      sharedDissolveRafId = null;
+      for (const pending of [...rafDissolveEntries.values()]) {
+        pending.fallbackToCss();
+      }
     }
-  };
-  try {
-    rafId = window.requestAnimationFrame(step);
-    fallbackTimer = window.setTimeout(finish, durationMs + 180);
-  } catch {
-    rafId = null;
-    element.style.removeProperty("filter");
-    element.classList.add("card--dissolving-fallback");
-    fallbackTimer = window.setTimeout(finish, durationMs + 140);
   }
   return element;
 }
@@ -736,7 +878,7 @@ export function playDreamDissolve(
   options: DreamDissolveOptions = {},
 ): HTMLDivElement | null {
   if (!element || ctx.fast || prefersReducedMotion()) return null;
-  const box = elementBox(ctx.stage, element) ?? cardBox(ctx.stage, element);
+  const box = elementBox(ctx.stage, element);
   if (!box) return null;
   const durationMs = Math.max(200, options.durationMs ?? DREAM_DISSOLVE_MS);
   const seed = options.seed ?? Math.floor(Math.random() * 900) + 1;
@@ -868,17 +1010,36 @@ function clearHellTimers(): void {
   }
 }
 
-/** Clears cross-cue ambient state (pending hell decay) when the board resets. */
+/** Clears cross-cue ambient state, timers, and animations when the board resets. */
 export function resetCueVfx(): void {
+  fxGeneration += 1;
   clearHellTimers();
   for (const element of [...hitStops.keys()]) clearHitStop(element);
   clearImpact();
   clearImpactVignette();
   for (const cancel of [...activeDissolves]) cancel();
   activeDissolves.clear();
-  for (const cancel of [...activeCardDissolves]) cancel();
+  stopSharedDissolveRaf();
+  for (const finish of [...activeCardDissolves.values()]) finish();
   activeCardDissolves.clear();
+  rafDissolveEntries.clear();
   settleSharedDissolveFilter();
+  sharedDissolveFilter = null;
+  sharedDissolveDoc = null;
+  for (const record of [...activeTransientTimers]) record.cancel();
+  activeTransientTimers.clear();
+  for (const cleanup of [...activeFxCleanups]) cleanup();
+  activeFxCleanups.clear();
+  for (const timer of [...activeFxTimers]) window.clearTimeout(timer);
+  activeFxTimers.clear();
+  for (const anim of [...activeFxAnimations]) {
+    try {
+      anim.cancel();
+    } catch {
+      // ignore
+    }
+  }
+  activeFxAnimations.clear();
   if (hellHost) {
     hellHost.style.removeProperty("--hell-vignette");
     hellHost.classList.remove("hell-vignette-host");
@@ -886,37 +1047,24 @@ export function resetCueVfx(): void {
   }
 }
 
-function cardBox(stage: HTMLElement, card: HTMLElement | undefined): Box | null {
+function valCenter(
+  stage: HTMLElement,
+  card: HTMLElement | undefined,
+  stageRect?: DOMRect,
+): { x: number; y: number } | null {
   if (!card) return null;
-  const stageRect = stage.getBoundingClientRect();
-  const rect = card.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    return {
-      x: rect.left - stageRect.left,
-      y: rect.top - stageRect.top,
-      w: rect.width,
-      h: rect.height,
-    };
-  }
-  const w = parseFloat(card.style.width) || 100;
-  const h = parseFloat(card.style.height) || 150;
-  return { x: 0, y: 0, w, h };
-}
-
-function valCenter(stage: HTMLElement, card: HTMLElement | undefined): { x: number; y: number } | null {
-  if (!card) return null;
-  const stageRect = stage.getBoundingClientRect();
   const val = card.querySelector<HTMLElement>(".val");
   if (val) {
     const rect = val.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
+      const resolvedStageRect = stageRect ?? stage.getBoundingClientRect();
       return {
-        x: rect.left - stageRect.left + rect.width / 2,
-        y: rect.top - stageRect.top + rect.height / 2,
+        x: rect.left - (resolvedStageRect.left + stage.clientLeft) + rect.width / 2,
+        y: rect.top - (resolvedStageRect.top + stage.clientTop) + rect.height / 2,
       };
     }
   }
-  const box = cardBox(stage, card);
+  const box = elementBox(stage, card, stageRect);
   return box ? { x: box.x + 18, y: box.y + 18 } : null;
 }
 
@@ -924,7 +1072,7 @@ function spawnElement(layer: HTMLElement, className: string, ms: number): HTMLDi
   const node = document.createElement("div");
   node.className = className;
   layer.appendChild(node);
-  window.setTimeout(() => node.remove(), ms);
+  finishLater(node, ms);
   return node;
 }
 
@@ -933,6 +1081,8 @@ function spawnRing(layer: HTMLElement, x: number, y: number, className: string, 
   ring.style.left = `${Math.round(x)}px`;
   ring.style.top = `${Math.round(y)}px`;
 }
+
+const MAX_LIVE_PARTICLES = 80;
 
 function spawnParticles(
   layer: HTMLElement,
@@ -944,18 +1094,43 @@ function spawnParticles(
   ms: number,
   riseBias = 0,
 ): void {
-  for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + ((i * 37) % 10) * 0.05;
+  const liveCount = layer.querySelectorAll(".fx-particle").length;
+  const spawnCount = Math.min(count, Math.max(0, MAX_LIVE_PARTICLES - liveCount));
+  if (spawnCount <= 0) return;
+
+  const frag = document.createDocumentFragment();
+  const spawned: HTMLDivElement[] = [];
+  for (let i = 0; i < spawnCount; i++) {
+    const angle = (Math.PI * 2 * i) / spawnCount + ((i * 37) % 10) * 0.05;
     const dist = spread * (0.45 + ((i * 53) % 100) / 160);
     const dx = Math.cos(angle) * dist;
     const dy = Math.sin(angle) * dist + riseBias;
-    const p = spawnElement(layer, `fx-particle ${className}`, ms);
+    const p = document.createElement("div");
+    p.className = `fx-particle ${className}`;
     p.style.left = `${Math.round(cx)}px`;
     p.style.top = `${Math.round(cy)}px`;
     p.style.setProperty("--dx", `${Math.round(dx)}px`);
     p.style.setProperty("--dy", `${Math.round(dy)}px`);
     p.style.animationDelay = `${(i % 5) * 28}ms`;
+    frag.appendChild(p);
+    spawned.push(p);
   }
+  layer.appendChild(frag);
+
+  let removed = false;
+  let timer: number | null = null;
+  const cleanup = () => {
+    if (removed) return;
+    removed = true;
+    activeFxCleanups.delete(cleanup);
+    if (timer !== null) {
+      untrackTimer(timer);
+      timer = null;
+    }
+    for (const node of spawned) node.remove();
+  };
+  activeFxCleanups.add(cleanup);
+  timer = trackTimer(ms, cleanup);
 }
 
 export function triggerAbilitySheen(element: HTMLElement | undefined): void {
@@ -979,8 +1154,8 @@ export async function playBoardCue(
   switch (cue.kind) {
     case "fightPush": {
       const el = ctx.cardElement(cue.cardId);
+      const box = elementBox(ctx.stage, el);
       addTransientClass(el, "fx-recoil", 520);
-      const box = cardBox(ctx.stage, el);
       if (box) {
         const arc = spawnElement(ctx.fxLayer, "fx-recoil-arc", 480);
         arc.style.left = `${Math.round(box.x - 10)}px`;
@@ -995,8 +1170,8 @@ export async function playBoardCue(
     case "makePeaceZero": {
       const el = ctx.cardElement(cue.cardId);
       const val = el?.querySelector(".val");
-      addTransientClass(val, "fx-val-dissolve", 460);
       const pt = valCenter(ctx.stage, el);
+      addTransientClass(val, "fx-val-dissolve", 460);
       if (pt) spawnRing(ctx.fxLayer, pt.x, pt.y, "fx-ring fx-ring-peace", 520);
       emitStardust(el, "gold", 10);
       triggerImpactFx(ctx, 1, [el]);
@@ -1006,9 +1181,9 @@ export async function playBoardCue(
 
     case "embraceGlow": {
       const el = ctx.cardElement(cue.cardId);
-      addTransientClass(el, "fx-embrace", 950);
-      const box = cardBox(ctx.stage, el);
+      const box = elementBox(ctx.stage, el);
       const mem = ctx.zoneRect("zMem");
+      addTransientClass(el, "fx-embrace", 950);
       if (box) {
         spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-gold", 680);
         if (mem) {
@@ -1021,11 +1196,14 @@ export async function playBoardCue(
     }
 
     case "collapseCrumble": {
-      const struck: HTMLElement[] = [];
-      for (const id of cue.cardIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.cardIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { id, el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      const struck: HTMLElement[] = [];
+      for (const { id, el, box } of entries) {
         if (el) struck.push(el);
-        const box = cardBox(ctx.stage, el);
         if (box) {
           // The real card warps and evaporates through the shared on-demand
           // SVG displacement filter (restored on its final frame).
@@ -1058,21 +1236,23 @@ export async function playBoardCue(
     }
 
     case "runWind": {
+      const targets = cue.cardIds.map((id) => ctx.cardElement(id));
       spawnElement(ctx.fxLayer, "fx-wind-sweep", 720);
-      for (const id of cue.cardIds) {
-        addTransientClass(ctx.cardElement(id), "fx-wind-drift", 680);
+      for (const el of targets) {
+        addTransientClass(el, "fx-wind-drift", 680);
       }
       await wait(240);
       break;
     }
 
     case "helpLink": {
+      const stageRect = ctx.stage.getBoundingClientRect();
       const src = ctx.cardElement(cue.sourceId);
       const dst = ctx.cardElement(cue.targetId);
+      const boxes = [src, dst].map((el) => elementBox(ctx.stage, el, stageRect));
       addTransientClass(src, "fx-help-pulse", 720);
       addTransientClass(dst, "fx-help-pulse", 720);
-      for (const el of [src, dst]) {
-        const box = cardBox(ctx.stage, el);
+      for (const box of boxes) {
         if (box) {
           spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-gold", 640);
         }
@@ -1097,8 +1277,8 @@ export async function playBoardCue(
 
     case "imagTransmute": {
       const el = ctx.cardElement(cue.cardId);
+      const box = elementBox(ctx.stage, el);
       addTransientClass(el, "fx-imag-spin", 680);
-      const box = cardBox(ctx.stage, el);
       if (box) {
         const wipe = spawnElement(ctx.fxLayer, "fx-gold-wipe", 640);
         wipe.style.left = `${Math.round(box.x)}px`;
@@ -1115,21 +1295,26 @@ export async function playBoardCue(
     }
 
     case "toyZero": {
-      const struck: HTMLElement[] = [];
-      for (const item of cue.items) {
+      const generation = fxGeneration;
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.items.map((item) => {
         const el = ctx.cardElement(item.cardId);
+        const val = el?.querySelector<HTMLElement>(".val");
+        const pt = valCenter(ctx.stage, el, stageRect);
+        return { item, el, val, pt };
+      });
+      const struck: HTMLElement[] = [];
+      for (const { item, el, val, pt } of entries) {
         if (el) struck.push(el);
         emitStardust(el, "gold", 10);
-        const val = el?.querySelector<HTMLElement>(".val");
         addTransientClass(val, "fx-val-tick", 480);
-        const pt = valCenter(ctx.stage, el);
         if (pt) spawnRing(ctx.fxLayer, pt.x, pt.y, "fx-ring fx-ring-soft", 540);
         if (val && item.from > 0 && !ctx.fast) {
           const mid = Math.max(0, Math.floor(item.from / 2));
           val.textContent = String(mid);
-          window.setTimeout(() => {
-            if (val.isConnected) val.textContent = "0";
-          }, 180);
+          trackTimer(180, () => {
+            if (generation === fxGeneration && val.isConnected) val.textContent = "0";
+          });
         }
       }
       triggerImpactFx(ctx, 1, struck);
@@ -1139,8 +1324,8 @@ export async function playBoardCue(
 
     case "angelBanish": {
       const el = ctx.cardElement(cue.cardId);
+      const box = elementBox(ctx.stage, el);
       addTransientClass(el, "fx-angel-flash", 520);
-      const box = cardBox(ctx.stage, el);
       if (box) {
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
@@ -1170,14 +1355,15 @@ export async function playBoardCue(
     }
 
     case "deckShuffle": {
-      const topIds = snapshot.zones.visions.slice(0, 8);
-      topIds.forEach((id, idx) => {
-        const el = ctx.cardElement(id);
-        if (!el) return;
+      const targets = snapshot.zones.visions
+        .slice(0, 8)
+        .map((id, idx) => ({ el: ctx.cardElement(id), idx }));
+      for (const { el, idx } of targets) {
+        if (!el) continue;
         const cls = idx % 2 === 0 ? "fx-riffle-l" : "fx-riffle-r";
         el.style.setProperty("--riffle-delay", `${idx * 24}ms`);
         addTransientClass(el, cls, 420);
-      });
+      }
       await wait(280);
       break;
     }
@@ -1213,7 +1399,7 @@ export async function playBoardCue(
 
     case "fearCrumble": {
       const el = ctx.cardElement(cue.cardId);
-      const box = cardBox(ctx.stage, el);
+      const box = elementBox(ctx.stage, el);
       triggerImpactFx(ctx, 3, [el], { vignette: true });
       if (box) {
         playCardDreamDissolve(ctx, el);
@@ -1235,8 +1421,8 @@ export async function playBoardCue(
 
     case "fearEscape": {
       const el = ctx.cardElement(cue.cardId);
+      const box = elementBox(ctx.stage, el);
       addTransientClass(el, "fx-angel-flash", 520);
-      const box = cardBox(ctx.stage, el);
       if (box) {
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
@@ -1256,10 +1442,13 @@ export async function playBoardCue(
     }
 
     case "heavenShield": {
-      for (const id of cue.cardIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.cardIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      for (const { el, box } of entries) {
         addTransientClass(el, "fx-heaven-blocked", 680);
-        const box = cardBox(ctx.stage, el);
         if (box) {
           const shield = spawnElement(ctx.fxLayer, "fx-heaven-shield", 680);
           shield.style.left = `${Math.round(box.x - 4)}px`;
@@ -1273,12 +1462,15 @@ export async function playBoardCue(
     }
 
     case "partnerDrain": {
-      const struck: HTMLElement[] = [];
-      for (const id of cue.cardIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.cardIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, pt: valCenter(ctx.stage, el, stageRect) };
+      });
+      const struck: HTMLElement[] = [];
+      for (const { el, pt } of entries) {
         if (el) struck.push(el);
         addTransientClass(el, "fx-drain-flash", 560);
-        const pt = valCenter(ctx.stage, el);
         if (pt) {
           const badge = spawnElement(ctx.fxLayer, "fx-float-badge", 860);
           badge.textContent = "-2";
@@ -1292,12 +1484,15 @@ export async function playBoardCue(
     }
 
     case "bossSlam": {
-      const struck: HTMLElement[] = [];
-      for (const id of cue.actorIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.actorIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      const struck: HTMLElement[] = [];
+      for (const { el, box } of entries) {
         if (el) struck.push(el);
         addTransientClass(el, "fx-boss-slam", 520);
-        const box = cardBox(ctx.stage, el);
         if (box) {
           spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-threat", 520);
         }
@@ -1308,12 +1503,15 @@ export async function playBoardCue(
     }
 
     case "exLock": {
-      const struck: HTMLElement[] = [];
-      for (const id of cue.cardIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.cardIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      const struck: HTMLElement[] = [];
+      for (const { el, box } of entries) {
         if (el) struck.push(el);
         addTransientClass(el, "fx-ex-lock", 540);
-        const box = cardBox(ctx.stage, el);
         if (box) {
           spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-violet", 540);
         }
@@ -1325,8 +1523,8 @@ export async function playBoardCue(
 
     case "darkSinge": {
       const el = ctx.cardElement(cue.cardId);
+      const box = elementBox(ctx.stage, el);
       addTransientClass(el, "fx-dark-singe", 520);
-      const box = cardBox(ctx.stage, el);
       if (box) {
         const card = snapshot.cards[cue.cardId];
         if (card?.kind === "loc" && card.tone === "b") {
@@ -1526,11 +1724,12 @@ export async function playBoardCue(
     }
 
     case "bullyYankEnemy": {
+      const stageRect = ctx.stage.getBoundingClientRect();
       const targetId = cue.targetIds[0];
       const targetEl = targetId ? ctx.cardElement(targetId) : undefined;
-      const zvis = zoneBox(ctx, "zVis");
-      const sourceBox = elementBox(ctx.stage, ctx.cardElement(cue.sourceId));
-      const targetBox = elementBox(ctx.stage, targetEl);
+      const zvis = zoneBox(ctx, "zVis", stageRect);
+      const sourceBox = elementBox(ctx.stage, ctx.cardElement(cue.sourceId), stageRect);
+      const targetBox = elementBox(ctx.stage, targetEl, stageRect);
       const start = sourceBox ? centerOf(sourceBox) : zvis ? { x: zvis.x + zvis.w / 2, y: zvis.y } : null;
       const end = zvis ? { x: zvis.x + zvis.w / 2, y: zvis.y + zvis.h } : null;
       if (start && end) {
@@ -1564,17 +1763,19 @@ export async function playBoardCue(
           let animation: Animation | null = null;
           if (!reducedMotion && typeof targetEl.animate === "function") {
             try {
-              animation = targetEl.animate(
-                [
-                  { transform: fromT, filter: "brightness(0.82) saturate(0.7)" },
-                  { transform: to, filter: "brightness(1.08) saturate(1.05)" },
-                ],
-                {
-                  duration,
-                  delay: lead,
-                  easing: "cubic-bezier(0.2, 1.35, 0.4, 1)",
-                  fill: "backwards",
-                },
+              animation = trackAnimation(
+                targetEl.animate(
+                  [
+                    { transform: fromT, filter: "brightness(0.82) saturate(0.7)" },
+                    { transform: to, filter: "brightness(1.08) saturate(1.05)" },
+                  ],
+                  {
+                    duration,
+                    delay: lead,
+                    easing: "cubic-bezier(0.2, 1.35, 0.4, 1)",
+                    fill: "backwards",
+                  },
+                ),
               );
             } catch {
               animation = null;
@@ -1590,10 +1791,16 @@ export async function playBoardCue(
     }
 
     case "hearthSweep": {
+      const stageRect = ctx.stage.getBoundingClientRect();
       const dims = stageSize(ctx.stage);
       const locEl = ctx.cardElement(cue.sourceId);
-      const locBox = elementBox(ctx.stage, locEl);
-      const zloc = zoneBox(ctx, "zLoc");
+      const locBox = elementBox(ctx.stage, locEl, stageRect);
+      const zloc = zoneBox(ctx, "zLoc", stageRect);
+      const zvis = zoneBox(ctx, "zVis", stageRect);
+      const targets = cue.targetIds.map((id, index) => {
+        const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect), index };
+      });
       const center = locBox ? centerOf(locBox) : zloc ? centerOf(zloc) : null;
       if (center) {
         const base = Math.round(Math.min(dims.w, dims.h) * 0.42);
@@ -1608,9 +1815,9 @@ export async function playBoardCue(
         animateTemporary(
           ring,
           [
-            { transform: "scale(0.2)", opacity: 0.95, borderWidth: "3px" },
-            { transform: "scale(1.15)", opacity: 0.82, borderWidth: "2px", offset: 0.48 },
-            { transform: "scale(2.8)", opacity: 0, borderWidth: "1px" },
+            { transform: "scale(0.2)", opacity: 0.95 },
+            { transform: "scale(1.15)", opacity: 0.82, offset: 0.48 },
+            { transform: "scale(2.8)", opacity: 0 },
           ],
           { duration: dur(600), easing: "cubic-bezier(0.16, 0.8, 0.3, 1)" },
           "hearth-ring--css",
@@ -1618,14 +1825,11 @@ export async function playBoardCue(
         );
       }
       if (locEl) addTransientClass(locEl, "fx-hearth-loc", dur(640));
-      const zvis = zoneBox(ctx, "zVis");
       const dest = zvis ? centerOf(zvis) : null;
-      cue.targetIds.forEach((id, index) => {
-        const el = ctx.cardElement(id);
-        if (!el) return;
+      for (const { el, box, index } of targets) {
+        if (!el) continue;
         addTransientClass(el, "fx-hearth-source", dur(520));
-        const box = elementBox(ctx.stage, el);
-        if (!box || !dest) return;
+        if (!box || !dest) continue;
         const clone = cloneCardFace(el, box, "ghost-clone--hearth hearth-clone");
         const dx = dest.x - (box.x + box.w / 2);
         const dy = dest.y - (box.y + box.h / 2);
@@ -1652,16 +1856,19 @@ export async function playBoardCue(
           "ghost-clone--css-hearth",
           duration + delay + 110,
         );
-      });
+      }
       await wait(dur(400));
       break;
     }
 
     case "sunbeamDissolve": {
-      for (const id of cue.targetIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.targetIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      for (const { el, box } of entries) {
         if (!el) continue;
-        const box = elementBox(ctx.stage, el);
         addTransientClass(el, "fx-sunbeam-source", dur(560));
         if (!box) continue;
         const shaft = document.createElement("div");
@@ -1691,11 +1898,14 @@ export async function playBoardCue(
     }
 
     case "memoryFade": {
-      const filter = "sepia(0.85) contrast(0.8) blur(5px)";
-      for (const id of cue.targetIds) {
+      const stageRect = ctx.stage.getBoundingClientRect();
+      const entries = cue.targetIds.map((id) => {
         const el = ctx.cardElement(id);
+        return { el, box: elementBox(ctx.stage, el, stageRect) };
+      });
+      const filter = "sepia(0.85) contrast(0.8) blur(5px)";
+      for (const { el, box } of entries) {
         if (!el) continue;
-        const box = elementBox(ctx.stage, el);
         addTransientClass(el, "fx-memory-fade-source", dur(800));
         if (!box) continue;
         const clone = cloneCardFace(el, box, "ghost-clone--memory-fade memory-fade-clone");
@@ -1751,14 +1961,16 @@ export async function playBoardCue(
         let animation: Animation | null = null;
         if (!reducedMotion && typeof el.animate === "function") {
           try {
-            animation = el.animate(
-              [
-                { translate: "0 0", offset: 0 },
-                { translate: "0 3px", offset: 0.3 },
-                { translate: "0 3px", offset: 0.68 },
-                { translate: "0 0", offset: 1 },
-              ],
-              { duration: depressMs, easing: "ease-out" },
+            animation = trackAnimation(
+              el.animate(
+                [
+                  { translate: "0 0", offset: 0 },
+                  { translate: "0 3px", offset: 0.3 },
+                  { translate: "0 3px", offset: 0.68 },
+                  { translate: "0 0", offset: 1 },
+                ],
+                { duration: depressMs, easing: "ease-out" },
+              ),
             );
           } catch {
             animation = null;
@@ -1768,16 +1980,18 @@ export async function playBoardCue(
           addTransientClass(el, "fx-work-drain--css", depressMs + 40);
         }
         const inner = el.querySelector<HTMLElement>(".in");
-        if (inner && typeof inner.animate === "function") {
+        if (!reducedMotion && inner && typeof inner.animate === "function") {
           try {
-            inner.animate(
-              [
-                { filter: "saturate(1)", offset: 0 },
-                { filter: "saturate(0.6)", offset: 0.22 },
-                { filter: "saturate(0.6)", offset: 0.72 },
-                { filter: "saturate(1)", offset: 1 },
-              ],
-              { duration, easing: "ease-out" },
+            trackAnimation(
+              inner.animate(
+                [
+                  { filter: "saturate(1)", offset: 0 },
+                  { filter: "saturate(0.6)", offset: 0.22 },
+                  { filter: "saturate(0.6)", offset: 0.72 },
+                  { filter: "saturate(1)", offset: 1 },
+                ],
+                { duration, easing: "ease-out" },
+              ),
             );
           } catch {
             /* resting tint from the board still communicates the drained state */
@@ -1810,12 +2024,13 @@ export async function playBoardCue(
     }
 
     case "bffEchoTether": {
+      const stageRect = ctx.stage.getBoundingClientRect();
       const targetId = cue.targetIds[0];
       const sourceEl = ctx.cardElement(cue.sourceId);
       const targetEl = targetId ? ctx.cardElement(targetId) : undefined;
-      const sourceBox = elementBox(ctx.stage, sourceEl);
-      const targetBox = elementBox(ctx.stage, targetEl);
-      const zvis = zoneBox(ctx, "zVis");
+      const sourceBox = elementBox(ctx.stage, sourceEl, stageRect);
+      const targetBox = elementBox(ctx.stage, targetEl, stageRect);
+      const zvis = zoneBox(ctx, "zVis", stageRect);
       const sourceCenter = sourceBox ? centerOf(sourceBox) : zvis ? centerOf(zvis) : null;
       if (sourceCenter && targetBox) {
         const dims = stageSize(ctx.stage);
@@ -1861,28 +2076,30 @@ export async function playBoardCue(
           let animation: Animation | null = null;
           if (!reducedMotion && typeof inner.animate === "function") {
             try {
-              animation = inner.animate(
-                [
-                  {
-                    transform: "translateY(-34px) rotate(-8deg) scale(0.86)",
-                    opacity: 0.25,
-                    filter: "brightness(2.6) saturate(1.4)",
-                  },
-                  {
-                    transform: "translateY(4px) rotate(2deg) scale(1.03)",
-                    opacity: 1,
-                    filter: "brightness(1.3) saturate(1.15)",
-                    offset: 0.62,
-                  },
-                  {
-                    transform: "translateY(0px) rotate(0deg) scale(1)",
-                    opacity: 1,
-                    filter: "brightness(1) saturate(1)",
-                  },
-                ],
-                // `backwards` avoids pinning the final keyframe, so `.in` returns
-                // to CSS (materiality tilt / the base card transform) after the deal.
-                { duration: dealMs, easing: "cubic-bezier(0.2, 1.12, 0.35, 1)", fill: "backwards" },
+              animation = trackAnimation(
+                inner.animate(
+                  [
+                    {
+                      transform: "translateY(-34px) rotate(-8deg) scale(0.86)",
+                      opacity: 0.25,
+                      filter: "brightness(2.6) saturate(1.4)",
+                    },
+                    {
+                      transform: "translateY(4px) rotate(2deg) scale(1.03)",
+                      opacity: 1,
+                      filter: "brightness(1.3) saturate(1.15)",
+                      offset: 0.62,
+                    },
+                    {
+                      transform: "translateY(0px) rotate(0deg) scale(1)",
+                      opacity: 1,
+                      filter: "brightness(1) saturate(1)",
+                    },
+                  ],
+                  // `backwards` avoids pinning the final keyframe, so `.in` returns
+                  // to CSS (materiality tilt / the base card transform) after the deal.
+                  { duration: dealMs, easing: "cubic-bezier(0.2, 1.12, 0.35, 1)", fill: "backwards" },
+                ),
               );
             } catch {
               animation = null;

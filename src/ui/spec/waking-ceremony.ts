@@ -58,7 +58,7 @@ export const WAKING_CONTEST_STEP_MS = 420;
  */
 export const WAKING_STEP_MS = WAKING_CONTEST_STEP_MS;
 export const WAKING_HOLD_MS = 800;
-export const WAKING_CONTEST_COUNT = 3;
+const WAKING_CONTEST_COUNT = 3;
 export const WAKING_GLITCH_MS = 180;
 
 /**
@@ -81,7 +81,7 @@ export const WAKING_REDUCED_MEMORY_STEP_MS = 50;
 export const WAKING_REDUCED_CONTEST_STEP_MS = 50;
 export const WAKING_REDUCED_HOLD_MS = 300;
 /** Cap for the reduced-motion memory phase; total stays below 1.5s. */
-export const WAKING_REDUCED_MEMORY_BUDGET_MS = 850;
+const WAKING_REDUCED_MEMORY_BUDGET_MS = 850;
 export const WAKING_REDUCED_CEREMONY_MAX_MS =
   WAKING_REDUCED_MEMORY_BUDGET_MS +
   WAKING_CONTEST_COUNT * WAKING_REDUCED_CONTEST_STEP_MS +

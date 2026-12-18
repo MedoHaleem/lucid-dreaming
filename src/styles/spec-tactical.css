@@ -52,14 +52,6 @@
   filter: drop-shadow(0 0 4px rgba(244, 63, 94, 0.55));
 }
 
-#tactical-overlay-svg .threat-arc--corrupt {
-  stroke: rgba(244, 63, 94, 0.65);
-}
-
-#tactical-overlay-svg .threat-arc--shove {
-  stroke: rgba(244, 63, 94, 0.65);
-}
-
 #tactical-overlay-svg .threat-arc--probabilistic {
   stroke-dasharray: 5 5;
 }

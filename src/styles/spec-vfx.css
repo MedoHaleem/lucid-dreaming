@@ -173,30 +173,6 @@
   transform-style: preserve-3d;
 }
 
-.ghost-clone .f,
-.ghost-clone .k {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: var(--card-radius);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  isolation: isolate;
-}
-
-.ghost-clone .f {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  padding: 0.38em;
-  border: 1.5px solid var(--card-frame, #7d73a5);
-  background: var(--card-base, #141632);
-  color: var(--plate-ink, var(--twilight-ink));
-  font-family: var(--sans);
-  line-height: 1.2;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-}
-
 .ghost-clone[data-kind="enemy"] .f.fd {
   --card-frame: #a68dde;
   --card-base: #21183f;

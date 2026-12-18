@@ -16,9 +16,11 @@ let manifest: StudioManifest | null = null;
 let reducedMotion = false;
 let motionQuery: MediaQueryList | null = null;
 let motionHandler: ((event: MediaQueryListEvent) => void) | null = null;
+let visibilityBound = false;
 let lastCtx: SpecLayerContext | null = null;
 const preloadedMorphs = new Set<string>();
 const activeMorphTimers = new Map<string, number>();
+const mountedLivingCards = new Set<HTMLElement>();
 
 function isBlocked(ctx: SpecLayerContext): boolean {
   return ctx.getFast() || reducedMotion || prefersReducedMotion();
@@ -29,7 +31,14 @@ function findStage(ctx: SpecLayerContext): HTMLElement | null {
 }
 
 function preloadVideoUrl(url: string): void {
-  if (!url || preloadedMorphs.has(url) || typeof document === "undefined") return;
+  if (
+    !url ||
+    url.startsWith("data:") ||
+    preloadedMorphs.has(url) ||
+    typeof document === "undefined"
+  ) {
+    return;
+  }
   preloadedMorphs.add(url);
   const link = document.createElement("link");
   link.rel = "preload";
@@ -39,6 +48,7 @@ function preloadVideoUrl(url: string): void {
 }
 
 function unmountAllVideos(stage: HTMLElement | null): void {
+  mountedLivingCards.clear();
   if (!stage) return;
   stage.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
     try {
@@ -122,11 +132,39 @@ function syncCards(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
     if (m3) preloadVideoUrl(m3.url);
   }
 
-  stage.querySelectorAll<HTMLElement>(".card[data-card-id]").forEach((element) => {
+  const elementsToCheck = new Set<HTMLElement>(mountedLivingCards);
+  const missingIds: string[] = [];
+  for (const id of onStageIds) {
+    const el = ctx.board.elementFor(id);
+    if (el) elementsToCheck.add(el);
+    else missingIds.push(id);
+  }
+  if (snapshot.cards["dmem:0"]?.altered?.transmuted && !onStageIds.has("dmem:0")) {
+    const el = ctx.board.elementFor("dmem:0");
+    if (el) elementsToCheck.add(el);
+    else missingIds.push("dmem:0");
+  }
+  if (missingIds.length > 0) {
+    const missingSet = new Set(missingIds);
+    stage.querySelectorAll<HTMLElement>(".card[data-card-id]").forEach((el) => {
+      const id = el.dataset.cardId;
+      if (id && missingSet.has(id)) elementsToCheck.add(el);
+    });
+  }
+
+  const pageHidden = typeof document !== "undefined" && document.hidden;
+
+  for (const element of elementsToCheck) {
     const cardId = element.dataset.cardId;
-    if (!cardId) return;
+    if (!cardId) {
+      mountedLivingCards.delete(element);
+      continue;
+    }
     const front = element.querySelector<HTMLElement>(".f");
-    if (!front) return;
+    if (!front) {
+      mountedLivingCards.delete(element);
+      continue;
+    }
 
     const faceUp = !element.classList.contains("down");
     const onStage = onStageIds.has(cardId);
@@ -161,10 +199,13 @@ function syncCards(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
     const existingLiving = front.querySelector<HTMLVideoElement>("video.living-art");
     if (loop && !hasActiveMorph) {
       const video = mountVideoElement(front, "living-art", loop.url, true);
-      try {
-        void video.play?.()?.catch(() => {});
-      } catch {
-        // Headless/happy-dom may lack media playback.
+      mountedLivingCards.add(element);
+      if (video.paused !== false && !pageHidden) {
+        try {
+          void video.play?.()?.catch(() => {});
+        } catch {
+          // Headless/happy-dom may lack media playback.
+        }
       }
     } else if (existingLiving) {
       try {
@@ -172,9 +213,14 @@ function syncCards(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
       } catch {
         // Ignore mock errors.
       }
-      if (!onStage) existingLiving.remove();
+      if (!onStage || !element.isConnected) {
+        existingLiving.remove();
+        mountedLivingCards.delete(element);
+      }
+    } else {
+      mountedLivingCards.delete(element);
     }
-  });
+  }
 }
 
 function playMorph(cardId: string, morphKey: MorphKey, ctx: SpecLayerContext): void {
@@ -218,10 +264,46 @@ function playMorph(cardId: string, morphKey: MorphKey, ctx: SpecLayerContext): v
     cardId,
     window.setTimeout(finish, MORPH_TIMEOUT_MS),
   );
-  try {
-    void video.play?.()?.catch(() => {});
-  } catch {
-    // Ignore mock errors.
+  if (!(typeof document !== "undefined" && document.hidden)) {
+    try {
+      void video.play?.()?.catch(() => {});
+    } catch {
+      // Ignore mock errors.
+    }
+  }
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document === "undefined" || !lastCtx) return;
+  const stage = findStage(lastCtx);
+  if (!stage) return;
+  if (document.hidden) {
+    stage.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
+      try {
+        video.pause?.();
+      } catch {
+        // Ignore mock errors.
+      }
+    });
+    return;
+  }
+  if (isBlocked(lastCtx) || !manifest) return;
+  const snap = lastCtx.getSnapshot();
+  if (snap) {
+    syncCards(snap, lastCtx);
+    return;
+  }
+  for (const element of mountedLivingCards) {
+    const front = element.querySelector<HTMLElement>(".f");
+    if (!front || front.querySelector("video.morph-art")) continue;
+    const video = front.querySelector<HTMLVideoElement>("video.living-art");
+    if (video && video.paused !== false) {
+      try {
+        void video.play?.()?.catch(() => {});
+      } catch {
+        // Ignore mock errors.
+      }
+    }
   }
 }
 
@@ -247,6 +329,10 @@ const livingCardsLayer: SpecLayer = {
       motionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
       motionHandler = handleReducedMotionChange;
       motionQuery.addEventListener?.("change", motionHandler);
+    }
+    if (!visibilityBound && typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      visibilityBound = true;
     }
     if (!ctx.getFast()) {
       void loadStudioManifest().then((loaded) => {
@@ -282,6 +368,10 @@ const livingCardsLayer: SpecLayer = {
     if (lastCtx) unmountAllVideos(findStage(lastCtx));
     if (motionQuery && motionHandler) {
       motionQuery.removeEventListener?.("change", motionHandler);
+    }
+    if (visibilityBound && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      visibilityBound = false;
     }
     motionQuery = null;
     motionHandler = null;

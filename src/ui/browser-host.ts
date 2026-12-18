@@ -20,7 +20,7 @@ import { isBrightRefreshPromptTitle, isUpgradePromptTitle } from "./tutorial/pro
  * the player never needs a click). `?fast` stays immediate and 2× pacing halves
  * it via `scaledDuration`; `summaryAutoDismissMs` still overrides both.
  */
-export const TUTORIAL_SUMMARY_BEAT_MS = 1200;
+const TUTORIAL_SUMMARY_BEAT_MS = 1200;
 
 export interface BrowserHostDeps {
   board: Board;
@@ -145,20 +145,21 @@ export class BrowserHost implements DreamHost {
     return dream.snapshot;
   }
 
-  private async render(): Promise<void> {
-    if (this.disposed) return;
+  private async render(): Promise<DreamSnapshot | null> {
+    if (this.disposed) return null;
     const dream = this.deps.getDream();
-    if (!dream) return;
+    if (!dream) return null;
     const snapshot = dream.snapshot;
     await this.deps.board.syncWithTransitions(snapshot);
     // The run may have been exited/replaced while the board transition was in
     // flight; never touch the mood (or a new run's board) from a stale host.
-    if (this.disposed) return;
+    if (this.disposed) return null;
     this.deps.audio?.updateMood(
       snapshot.score,
       activeLocationContentId(snapshot),
       sceneActorBalance(snapshot),
     );
+    return snapshot;
   }
 
   async present(event: DreamEvent): Promise<void> {
@@ -183,9 +184,8 @@ export class BrowserHost implements DreamHost {
         await this.render();
         break;
       case "cue": {
-        await this.render();
+        const snapshot = (await this.render()) ?? this.snapshot();
         if (this.disposed) return;
-        const snapshot = this.snapshot();
         // UPGRADE_CHOSEN is emitted by the engine's `upgradeChosen` cue: after
         // the whole upgrade flow succeeded (ability / act / ally), never for
         // Back. It may advance Step 13 → 14 before home exists (allowed).

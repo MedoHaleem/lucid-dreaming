@@ -104,7 +104,7 @@ export const SCORE_CHIME: Record<
 /** The three sequential +5 bonus chimes, played 0 → 1 → 2 (E4 → G4 → C5). */
 export const BONUS_CHIME_FREQUENCIES = [330, 392, 523] as const;
 
-export const BONUS_CHIME = {
+const BONUS_CHIME = {
   waveform: "triangle",
   peakGain: 0.075,
   attackS: 0.008,
@@ -125,7 +125,7 @@ export const WHOOSH_SPEC = {
 } as const;
 
 /** Optional low-frequency fear "dread" bed; stages 1-3 grow louder and longer. */
-export const FEAR_DREAD_SPEC = {
+const FEAR_DREAD_SPEC = {
   baseHz: 55,
   tritoneRatio: 1.4142135623730951,
   lowpassHz: 320,
@@ -149,7 +149,7 @@ export function normalizeSynthSide(
   return fallback;
 }
 
-export function clampRank(rank: number): number {
+function clampRank(rank: number): number {
   const numeric = Number.isFinite(rank) ? Math.round(rank) : RANK_CHIME.minRank;
   return Math.min(RANK_CHIME.maxRank, Math.max(RANK_CHIME.minRank, numeric));
 }
@@ -205,7 +205,7 @@ export function whooshForCue(cue: DreamCue): number | null {
   }
 }
 
-export interface DreamSynthOptions {
+interface DreamSynthOptions {
   ctx: AudioContext;
   /** Bus to play into — DreamAudio passes its procedural bus (master filter follows). */
   destination: AudioNode;
@@ -328,6 +328,9 @@ export class DreamSynth {
       bandpass.frequency.setValueAtTime(from, start);
       bandpass.frequency.exponentialRampToValueAtTime(to, end);
 
+      source.onended = () => {
+        disconnectNodes(source, gain, bandpass);
+      };
       source.connect(gain);
       gain.connect(bandpass);
       bandpass.connect(this.destination);
@@ -359,6 +362,11 @@ export class DreamSynth {
 
       lowpass.connect(gain);
       gain.connect(this.destination);
+      let remaining = 2;
+      const onToneEnded = () => {
+        remaining -= 1;
+        if (remaining === 0) disconnectNodes(lowpass, gain);
+      };
       this.startTone(
         "sawtooth",
         FEAR_DREAD_SPEC.baseHz,
@@ -366,6 +374,7 @@ export class DreamSynth {
         lowpass,
         start,
         end + 0.04,
+        onToneEnded,
       );
       this.startTone(
         "triangle",
@@ -374,6 +383,7 @@ export class DreamSynth {
         lowpass,
         start,
         end + 0.04,
+        onToneEnded,
       );
     });
   }
@@ -421,7 +431,9 @@ export class DreamSynth {
     gain.gain.linearRampToValueAtTime(peakGain, start + attackS);
     gain.gain.exponentialRampToValueAtTime(ENVELOPE_FLOOR, end);
     gain.connect(this.destination);
-    this.startTone(waveform, frequency, detuneCents, gain, start, end + 0.03);
+    this.startTone(waveform, frequency, detuneCents, gain, start, end + 0.03, () => {
+      disconnectNodes(gain);
+    });
   }
 
   private startTone(
@@ -431,6 +443,7 @@ export class DreamSynth {
     destination: AudioNode,
     startAt: number,
     stopAt: number,
+    onEnded?: () => void,
   ): void {
     const oscillator = this.ctx.createOscillator();
     oscillator.type = waveform;
@@ -440,8 +453,23 @@ export class DreamSynth {
       oscillator.detune.value = detuneCents;
       oscillator.detune.setValueAtTime(detuneCents, startAt);
     }
+    oscillator.onended = () => {
+      disconnectNodes(oscillator);
+      onEnded?.();
+    };
     oscillator.connect(destination);
     oscillator.start(startAt);
     oscillator.stop(stopAt);
+  }
+}
+
+function disconnectNodes(...nodes: (AudioNode | null | undefined)[]): void {
+  for (const node of nodes) {
+    if (!node) continue;
+    try {
+      node.disconnect();
+    } catch {
+      // Already disconnected or context closed.
+    }
   }
 }

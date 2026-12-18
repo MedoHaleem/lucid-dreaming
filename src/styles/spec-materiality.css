@@ -157,7 +157,6 @@
   opacity: 0.62;
   transform: rotate(calc(var(--ry, 0deg) * -1.5)) scale(1.1);
   transition: opacity 0.25s ease;
-  will-change: transform;
 }
 
 /* 3. Soft white specular glare pooled around the pointer. */

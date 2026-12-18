@@ -106,6 +106,38 @@ describe("ally powers", () => {
     expect(dream.canUsePower(bff)).toBe(true);
   });
 
+  it("Best Friend borrowing Help excludes itself from Help targets to prevent self-looping", async () => {
+    const bff = powerCardId("bff");
+    const dad = powerCardId("dad");
+    let helpCandidates: string[] = [];
+    const { dream } = createHarness({
+      responder: (request) => {
+        if (request.kind === "pickOnBoard") {
+          if (request.title === "Which ability does your Best Friend do?") {
+            return pickBoard(abilityActorId("help"));
+          }
+          if (request.title === "Whom do you ask for help?") {
+            helpCandidates = [...request.candidateIds];
+            return pickBoard(dad);
+          }
+        }
+        if (request.kind === "chooseOption") {
+          return { kind: "chooseOption", optionId: "recruit" };
+        }
+        throw new Error(`Unexpected request: ${request.kind}`);
+      },
+    });
+    dream.zones.addToScene(bff);
+    dream.zones.addToScene(dad);
+
+    await dream.usePower(bff);
+
+    expect(helpCandidates).toEqual([dad]);
+    expect(helpCandidates).not.toContain(bff);
+    expect(dream.zones.allySlot(dad)).not.toBeNull();
+    expect(dream.zones.hasInScene(bff)).toBe(true);
+  });
+
   it("Soul Mate puts the chosen place first and the other farthest away", async () => {
     const { dream, host } = createHarness({
       responder: (request) => {

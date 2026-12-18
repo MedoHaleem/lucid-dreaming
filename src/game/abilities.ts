@@ -7,6 +7,10 @@ export interface AbilityCost {
   restTurns: number;
 }
 
+export interface AbilityResolveOptions {
+  excludeCardId?: string;
+}
+
 export interface AbilityRule {
   key: AbilityKey;
   name: string;
@@ -17,7 +21,7 @@ export interface AbilityRule {
   /** The ability's own requirement, after turn and location restrictions. */
   possible(ctx: DreamContext): boolean;
   whyNot(ctx: DreamContext): string;
-  resolve(ctx: DreamContext, upgraded: boolean): Promise<Resolution>;
+  resolve(ctx: DreamContext, upgraded: boolean, options?: AbilityResolveOptions): Promise<Resolution>;
 }
 
 function standardCost(upgraded: boolean, key: AbilityKey): AbilityCost {
@@ -39,12 +43,13 @@ const HELP: AbilityRule = {
     return ctx.zones.sceneCards().some((card) => card.kind === "ally");
   },
   whyNot: () => "no ally in the scene",
-  async resolve(ctx, _upgraded) {
+  async resolve(ctx, _upgraded, resolveOptions) {
+    const excludeCardId = resolveOptions?.excludeCardId;
     const helperId = await ctx.pickOnBoard(
       "Whom do you ask for help?",
       ctx.zones
         .sceneCards()
-        .filter((card) => card.kind === "ally")
+        .filter((card) => card.kind === "ally" && card.id !== excludeCardId)
         .map((card) => card.id),
       true,
     );

@@ -81,6 +81,8 @@ interface LayerRuntime {
 }
 
 const runtime: LayerRuntime = { ctx: null, lastSnapshot: null, hospitalHud: false };
+const mappedCards = new Set<HTMLElement>();
+const decoratedCards = new Set<HTMLElement>();
 
 function stageElement(ctx: SpecLayerContext | null): HTMLElement | null {
   return document.getElementById("stage") ?? ctx?.root ?? null;
@@ -98,15 +100,29 @@ function cardElement(ctx: SpecLayerContext, cardId: string): HTMLElement | null 
 }
 
 /** Remove every trace of the previous sync before recomputing from scratch. */
-function stripDecorations(ctx: SpecLayerContext | null): void {
-  const stage = stageElement(ctx);
-  if (!stage) return;
-  for (const card of stage.querySelectorAll<HTMLElement>(".card")) {
+function stripDecorations(ctx: SpecLayerContext | null, fullSweep = false): void {
+  for (const card of decoratedCards) {
     card.classList.remove(...STATE_CLASSES);
-    card.removeAttribute("data-actor-key");
-    card.removeAttribute("data-actor-id");
     for (const decoration of card.querySelectorAll(DECORATION_SELECTOR)) decoration.remove();
   }
+  decoratedCards.clear();
+
+  for (const card of mappedCards) {
+    card.removeAttribute("data-actor-key");
+    card.removeAttribute("data-actor-id");
+  }
+  mappedCards.clear();
+
+  if (!fullSweep) return;
+  const stage = stageElement(ctx);
+  if (!stage) return;
+  for (const card of stage.querySelectorAll<HTMLElement>(
+    ".card.actor-locked--grave, .card.actor-locked--prison, .card.actor-spotlight--playground, .card.actor-dim--playground",
+  )) {
+    card.classList.remove(...STATE_CLASSES);
+    for (const decoration of card.querySelectorAll(DECORATION_SELECTOR)) decoration.remove();
+  }
+  for (const decoration of stage.querySelectorAll(DECORATION_SELECTOR)) decoration.remove();
 }
 
 function actorKeyFor(snapshot: DreamSnapshot, actor: ActorView): string | null {
@@ -129,6 +145,7 @@ function mapActors(snapshot: DreamSnapshot, ctx: SpecLayerContext): MappedActors
     element.dataset.actorId = actor.id;
     const key = actorKeyFor(snapshot, actor);
     if (key) element.dataset.actorKey = key;
+    mappedCards.add(element);
     mapped.actors.set(actor.id, element);
   }
 
@@ -140,6 +157,7 @@ function mapActors(snapshot: DreamSnapshot, ctx: SpecLayerContext): MappedActors
     if (!element) continue;
     element.dataset.actorId = cardId;
     if (card.contentId) element.dataset.actorKey = card.contentId;
+    mappedCards.add(element);
     mapped.sceneAllies.set(cardId, element);
   }
 
@@ -169,6 +187,7 @@ function decorateGrave(snapshot: DreamSnapshot, mapped: MappedActors): void {
     if (actor.kind !== "ability" || !actor.key || !GRAVE_KEYS.has(actor.key)) continue;
     const element = mapped.actors.get(actor.id);
     if (!element) continue;
+    decoratedCards.add(element);
     element.classList.add("actor-locked--grave");
     appendOverlay(element, "grave");
     appendBadge(element, GRAVE_BADGE);
@@ -184,6 +203,7 @@ function decoratePrison(snapshot: DreamSnapshot, mapped: MappedActors): void {
   }
   for (const element of mapped.sceneAllies.values()) locked.add(element);
   for (const element of locked) {
+    decoratedCards.add(element);
     element.classList.add("actor-locked--prison");
     appendOverlay(element, "prison");
   }
@@ -207,6 +227,7 @@ function decoratePlayground(snapshot: DreamSnapshot, mapped: MappedActors): void
   const spotlight = mapped.actors.get(challenge.id);
   if (!spotlight) return;
 
+  decoratedCards.add(spotlight);
   spotlight.classList.add("actor-spotlight--playground");
   const ring = document.createElement("span");
   ring.className = "actor-spotlight-ring";
@@ -222,6 +243,7 @@ function decoratePlayground(snapshot: DreamSnapshot, mapped: MappedActors): void
 
   for (const [actorId, element] of mapped.actors) {
     if (actorId === challenge.id) continue;
+    decoratedCards.add(element);
     element.classList.add("actor-dim--playground");
   }
 }
@@ -346,7 +368,7 @@ const layer: SpecLayer = {
     runtime.ctx = ctx;
     runtime.lastSnapshot = ctx.getSnapshot();
     runtime.hospitalHud = false;
-    stripDecorations(ctx);
+    stripDecorations(ctx, true);
   },
 
   onReset(ctx) {
@@ -365,7 +387,7 @@ const layer: SpecLayer = {
   },
 
   destroy() {
-    stripDecorations(runtime.ctx);
+    stripDecorations(runtime.ctx, true);
     if (runtime.hospitalHud) restoreBoardActionsHud(runtime.lastSnapshot);
     else clearHudMetadata();
     runtime.ctx = null;

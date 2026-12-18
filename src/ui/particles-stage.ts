@@ -283,13 +283,9 @@ export function mountParticleStage(
   let idleTimer: number | null = null;
   let motionSuspended = false;
 
-  // Pause/resume the three tsParticles containers when the OS reduced-motion
-  // preference changes while a dream is running. The reduced initial state
-  // still returns the complete no-op stage above.
-  const onMotionPreference = (event: MediaQueryListEvent): void => {
+  const syncPlaybackState = (): void => {
     if (destroyed) return;
-    motionSuspended = event.matches;
-    if (motionSuspended) {
+    if (motionSuspended || (typeof document !== "undefined" && document.hidden)) {
       sky?.pause();
       fear?.pause();
       fx?.pause();
@@ -299,7 +295,21 @@ export function mountParticleStage(
     if (fearState) fear?.play();
     if (timers.size > 0 || (fx?.count ?? 0) > 0) fx?.play();
   };
+
+  // Pause/resume the three tsParticles containers when the OS reduced-motion
+  // preference or document visibility changes while a dream is running.
+  const onMotionPreference = (event: MediaQueryListEvent): void => {
+    if (destroyed) return;
+    motionSuspended = event.matches;
+    syncPlaybackState();
+  };
+  const onVisibilityChange = (): void => {
+    syncPlaybackState();
+  };
   motionQuery?.addEventListener?.("change", onMotionPreference);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
 
   const schedule = (delayMs: number, fn: () => void): void => {
     if (destroyed) return;
@@ -327,27 +337,43 @@ export function mountParticleStage(
     }, 450);
   };
 
+  const emitSpec = (spec: OverlayParticleSpec): void => {
+    if (destroyed || !fx) return;
+    const dpr = fx.pixelRatio;
+    const speed = Math.hypot(spec.vx, spec.vy);
+    const ux = speed > 0 ? spec.vx / speed : 0;
+    const uy = speed > 0 ? spec.vy / speed : 0;
+    fx.addParticle(
+      { x: spec.x * dpr, y: spec.y * dpr },
+      particleOverrideFor(spec),
+      (particle) => {
+        // tsParticles multiplies unit velocity by moveSpeed (which already scales by DPR).
+        particle.velocity.x = ux;
+        particle.velocity.y = uy;
+        return true;
+      },
+    );
+  };
+
   const spawnBatch = (specs: readonly OverlayParticleSpec[]): void => {
     if (destroyed || motionSuspended || specs.length === 0) return;
-    fx?.play();
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (!hidden) fx?.play();
+    const byDelay = new Map<number, OverlayParticleSpec[]>();
     for (const spec of specs) {
-      schedule(spec.delayMs, () => {
+      const delay = spec.delayMs > 0 ? spec.delayMs : 0;
+      let group = byDelay.get(delay);
+      if (!group) {
+        group = [];
+        byDelay.set(delay, group);
+      }
+      group.push(spec);
+    }
+    for (const [delayMs, group] of byDelay) {
+      schedule(delayMs, () => {
         if (destroyed || !fx) return;
-        fx.play();
-        const dpr = fx.pixelRatio;
-        const speed = Math.hypot(spec.vx, spec.vy);
-        const ux = speed > 0 ? spec.vx / speed : 0;
-        const uy = speed > 0 ? spec.vy / speed : 0;
-        fx.addParticle(
-          { x: spec.x * dpr, y: spec.y * dpr },
-          particleOverrideFor(spec),
-          (particle) => {
-            // tsParticles multiplies unit velocity by moveSpeed (which already scales by DPR).
-            particle.velocity.x = ux;
-            particle.velocity.y = uy;
-            return true;
-          },
-        );
+        if (!(typeof document !== "undefined" && document.hidden)) fx.play();
+        for (const spec of group) emitSpec(spec);
       });
     }
     scheduleIdlePause();
@@ -416,6 +442,7 @@ export function mountParticleStage(
 
     resize(width: number, height: number): void {
       if (destroyed || width < 1 || height < 1) return;
+      if (width === stageSize.w && height === stageSize.h) return;
       stageSize = { w: width, h: height };
       sky?.resize();
       fear?.resize();
@@ -485,6 +512,9 @@ export function mountParticleStage(
       if (destroyed) return;
       destroyed = true;
       motionQuery?.removeEventListener?.("change", onMotionPreference);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       if (idleTimer !== null) clearTimeout(idleTimer);
       idleTimer = null;
       for (const id of timers) clearTimeout(id);

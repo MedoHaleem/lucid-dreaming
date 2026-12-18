@@ -17,10 +17,6 @@
   user-select: none;
 }
 
-.morph-art {
-  z-index: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .living-art,
   .morph-art {

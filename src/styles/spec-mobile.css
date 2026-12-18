@@ -111,10 +111,6 @@
 
 /* ── Same-document View Transitions (setup → ranks → board) ─────────────────── */
 
-::view-transition {
-  pointer-events: none;
-}
-
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 240ms;
@@ -125,14 +121,6 @@
   animation-duration: 240ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
-
 /* ── Player-controlled pace ─────────────────────────────────────────────────── */
 
 html[data-pace="2"] .card {
@@ -141,10 +129,6 @@ html[data-pace="2"] .card {
 
 html[data-pace="2"] .card > .in {
   transition-duration: 360ms;
-}
-
-html[data-pace="2"] .material-foil {
-  animation-duration: 3.2s;
 }
 
 /* ── Touch ergonomics ───────────────────────────────────────────────────────── */

@@ -76,6 +76,7 @@ interface ValueOverlayModel {
 
 let stageElement: HTMLElement | null = null;
 let activeCard: HTMLElement | null = null;
+let activeCardRect: DOMRect | null = null;
 let pendingMove: PendingMove | null = null;
 let frameQueued = false;
 let frameHandle: number | null = null;
@@ -83,6 +84,8 @@ let frameUsesRaf = false;
 let reducedMotion = false;
 let motionQuery: MediaQueryList | null = null;
 let motionHandler: ((event: MediaQueryListEvent) => void) | null = null;
+let watchedMatchMedia: typeof window.matchMedia | null = null;
+const decoratedCards = new WeakSet<HTMLElement>();
 
 // ── Gyroscope state (module-scoped: the layer is a singleton) ────────────────
 
@@ -188,6 +191,18 @@ function unwatchReducedMotion(): void {
   }
   motionQuery = null;
   motionHandler = null;
+  watchedMatchMedia = null;
+}
+
+function isReducedMotion(): boolean {
+  if (
+    motionQuery !== null &&
+    typeof window !== "undefined" &&
+    window.matchMedia === watchedMatchMedia
+  ) {
+    return reducedMotion;
+  }
+  return readReducedMotion();
 }
 
 function watchReducedMotion(): void {
@@ -195,6 +210,7 @@ function watchReducedMotion(): void {
   reducedMotion = readReducedMotion();
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
   try {
+    watchedMatchMedia = window.matchMedia;
     const query = window.matchMedia(REDUCED_MOTION_QUERY);
     motionQuery = query;
     motionHandler = (event: MediaQueryListEvent): void => {
@@ -260,9 +276,14 @@ function scheduleFrame(): void {
   }
 }
 
+function invalidateActiveCardRect(): void {
+  activeCardRect = null;
+}
+
 function clearActiveTilt(): void {
   const card = activeCard;
   activeCard = null;
+  activeCardRect = null;
   if (!card) return;
   card.classList.remove("is-tilting");
   clearTiltVars(card);
@@ -275,7 +296,7 @@ function resetPointerState(): void {
 }
 
 function applyPointerMove(move: PendingMove): void {
-  if (reducedMotion || readReducedMotion()) {
+  if (isReducedMotion()) {
     clearActiveTilt();
     return;
   }
@@ -298,12 +319,13 @@ function applyPointerMove(move: PendingMove): void {
   if (next !== activeCard) {
     clearActiveTilt();
     activeCard = next;
+    activeCardRect = next ? next.getBoundingClientRect() : null;
     resumeGyroAfterPointer();
   }
   const card = activeCard;
   if (!card) return;
 
-  const rect = card.getBoundingClientRect();
+  const rect = activeCardRect ?? (activeCardRect = card.getBoundingClientRect());
   if (!(rect.width > 0) || !(rect.height > 0)) {
     clearActiveTilt();
     return;
@@ -326,7 +348,7 @@ function handlePointerMove(event: Event): void {
   // Touch drags are for tapping/scrolling. On coarse pointers the foil is
   // driven by the gyroscope (or idles), never by a finger's pointer position.
   if (pointer.pointerType === "touch") return;
-  if (reducedMotion || readReducedMotion()) {
+  if (isReducedMotion()) {
     resetPointerState();
     return;
   }
@@ -350,6 +372,9 @@ function attachStage(stage: HTMLElement): void {
   stageElement = stage;
   stage.addEventListener("pointermove", handlePointerMove);
   stage.addEventListener("pointerleave", handlePointerLeave);
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", invalidateActiveCardRect, { passive: true });
+  }
   if (gyroListening) stage.classList.add("is-gyro");
 }
 
@@ -357,6 +382,9 @@ function detachStage(): void {
   if (!stageElement) return;
   stageElement.removeEventListener("pointermove", handlePointerMove);
   stageElement.removeEventListener("pointerleave", handlePointerLeave);
+  if (typeof window !== "undefined") {
+    window.removeEventListener("resize", invalidateActiveCardRect);
+  }
   stageElement = null;
 }
 
@@ -540,12 +568,12 @@ function ensureFearOverlay(front: HTMLElement, stage: FearStage | null): void {
   });
 }
 
-function reconcileValueOverlay(inner: HTMLElement, card: CardView | undefined): void {
+function reconcileValueOverlay(inner: HTMLElement, card: CardView | undefined): boolean {
   const model = valueOverlayFor(card);
   const existing = directChildWithClass(inner, "material-overlay");
   if (!model) {
     existing?.remove();
-    return;
+    return false;
   }
   let overlay = existing;
   if (!overlay) {
@@ -557,18 +585,19 @@ function reconcileValueOverlay(inner: HTMLElement, card: CardView | undefined): 
   const signature = `${model.origV ?? ""}|${model.pills
     .map((pill) => `${pill.kind}:${pill.text}`)
     .join(",")}`;
-  if (overlay.dataset.sig === signature) return;
+  if (overlay.dataset.sig === signature) return true;
   overlay.dataset.sig = signature;
   overlay.innerHTML = valueOverlayMarkup(model);
+  return true;
 }
 
-function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined): void {
+function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined): boolean {
   let status = directChildWithClass(inner, "actor-status");
   let pip = directChildWithClass(inner, "actor-ready-pip");
   if (!actor) {
     status?.remove();
     pip?.remove();
-    return;
+    return false;
   }
 
   const rest = actor.rest;
@@ -588,7 +617,7 @@ function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined):
       status.classList.toggle("actor-status--rest-1", tier === 1);
       status.innerHTML = actorStatusMarkup(tier);
     }
-    return;
+    return true;
   }
 
   status?.remove();
@@ -600,15 +629,21 @@ function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined):
       pip.innerHTML = READY_PIP_SVG;
       inner.appendChild(pip);
     }
-  } else {
-    pip?.remove();
+    return true;
   }
+  pip?.remove();
+  return false;
 }
 
-function reconcileCard(element: HTMLElement, snapshot: DreamSnapshot, fearLive: boolean): void {
+function reconcileCard(
+  element: HTMLElement,
+  snapshot: DreamSnapshot,
+  fearLive: boolean,
+  actorById: ReadonlyMap<string, ActorView>,
+): void {
   const cardId = element.dataset.cardId ?? "";
   const card = cardId ? snapshot.cards[cardId] : undefined;
-  const actor = cardId ? snapshot.actors.find((item) => item.id === cardId) : undefined;
+  const actor = cardId ? actorById.get(cardId) : undefined;
   const down = element.classList.contains("down");
 
   // Alignment uses the *current* kind/tone; origTone is only surfaced as data.
@@ -634,7 +669,10 @@ function reconcileCard(element: HTMLElement, snapshot: DreamSnapshot, fearLive: 
 
   // Face-down cards never carry readable overlays (and never leak a value ghost).
   if (down) {
-    clearDecorativeOverlays(element);
+    if (decoratedCards.has(element)) {
+      clearDecorativeOverlays(element);
+      decoratedCards.delete(element);
+    }
     if (element.classList.contains("is-gyro")) clearGyroFromCard(element);
     return;
   }
@@ -643,18 +681,28 @@ function reconcileCard(element: HTMLElement, snapshot: DreamSnapshot, fearLive: 
   const inner = element.querySelector<HTMLElement>(".in");
   if (!front || !inner) return;
 
-  ensureFoil(front, alignment === "bright" || upgraded);
+  const hasFoil = alignment === "bright" || upgraded;
+  ensureFoil(front, hasFoil);
   ensureFearOverlay(front, fearStage);
-  reconcileValueOverlay(inner, card);
-  reconcileActorStatus(inner, actor);
+  const hasOverlay = reconcileValueOverlay(inner, card);
+  const hasStatus = reconcileActorStatus(inner, actor);
+  if (hasFoil || fearStage !== null || hasOverlay || hasStatus) {
+    decoratedCards.add(element);
+  } else {
+    decoratedCards.delete(element);
+  }
 }
 
 function syncMateriality(snapshot: DreamSnapshot, stage: HTMLElement): void {
   const fearLive = fearInScene(snapshot);
+  const actorById = new Map<string, ActorView>();
+  for (const actor of snapshot.actors) {
+    actorById.set(actor.id, actor);
+  }
   const cards = Array.from(stage.querySelectorAll<HTMLElement>(".card"));
   for (const element of cards) {
     if (element.classList.contains("static")) continue;
-    reconcileCard(element, snapshot, fearLive);
+    reconcileCard(element, snapshot, fearLive, actorById);
   }
 }
 
@@ -940,6 +988,7 @@ const materialityLayer = {
   },
 
   onSync(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
+    invalidateActiveCardRect();
     const stage = findStage(ctx);
     if (!stage) return;
     attachStage(stage); // covers tests/hosts that init before the stage exists

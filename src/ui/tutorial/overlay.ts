@@ -84,10 +84,10 @@ export interface TutorialOverlayOptions {
   getSnapshot?: () => DreamSnapshot | null;
 }
 
-export const COACH_PANEL_CLASS = "tutorial-coach-panel";
-export const BACKDROP_CLASS = "tutorial-backdrop";
-export const FOCUS_CLASS = "tutorial-focus";
-export const NUDGE_CLASS = "tutorial-coach-nudge";
+const COACH_PANEL_CLASS = "tutorial-coach-panel";
+const BACKDROP_CLASS = "tutorial-backdrop";
+const FOCUS_CLASS = "tutorial-focus";
+const NUDGE_CLASS = "tutorial-coach-nudge";
 
 /**
  * Remove every tutorial artifact from `doc`: the spotlight/nudge/over-veil
@@ -113,7 +113,7 @@ export function clearTutorialArtifacts(doc: Document = document): void {
 }
 
 /** How long `.tutorial-coach-nudge` stays on the panel (matches the CSS animation). */
-export const NUDGE_MS = 280;
+const NUDGE_MS = 280;
 /** Fallback restore for the dimmer after the last dark-turn cue (next step restores immediately). */
 const DARK_CUE_RESTORE_MS = 1800;
 const MOBILE_BREAKPOINT = 768;
@@ -151,6 +151,80 @@ function panelKey(step: TutorialStep): string {
     step.dockPosition,
     step.allowedInput.manualNext === true ? "manual-next" : "",
   ].join("\u0000");
+}
+
+const NOISE_MUTATION_ANCESTOR =
+  '#fx-layer, [id$="-particles"], #stage-bg, .tutorial-coach-panel, .tutorial-backdrop';
+
+const TRANSIENT_VISUAL_CLASSES: ReadonlySet<string> = new Set([
+  "is-tilting",
+  "is-gyro",
+  "tutorial-focus",
+  "tutorial-coach-nudge",
+  "is-over-veil",
+  "is-hidden",
+  "tutorial-active",
+  "fx-hitstop",
+  "fx-impact",
+  "fx-impact--subtle",
+  "fx-impact--moderate",
+  "fx-impact--dramatic",
+  "fx-shake-subtle",
+  "fx-shake-moderate",
+  "fx-shake-dramatic",
+  "card--dissolving",
+  "card--dissolving-fallback",
+  "hell-vignette-host",
+  "is-lead-flip",
+  "is-needle-live",
+  "is-settled",
+  "is-active",
+]);
+
+function isNoiseNode(node: Node): boolean {
+  if (!(node instanceof Element)) return false;
+  return node.matches(
+    '#fx-layer, [id$="-particles"], #stage-bg, .tutorial-coach-panel, .tutorial-backdrop, .fx-particle, .fx-ring',
+  );
+}
+
+function onlyTransientClassesChanged(target: Element, oldValue: string | null): boolean {
+  if (oldValue === null) return false;
+  const currentValue = target.getAttribute("class") ?? "";
+  if (oldValue === currentValue) return true;
+  const prev = new Set(oldValue.split(/\s+/).filter(Boolean));
+  const next = new Set(currentValue.split(/\s+/).filter(Boolean));
+  for (const token of prev) {
+    if (!next.has(token) && !TRANSIENT_VISUAL_CLASSES.has(token)) return false;
+  }
+  for (const token of next) {
+    if (!prev.has(token) && !TRANSIENT_VISUAL_CLASSES.has(token)) return false;
+  }
+  return true;
+}
+
+function isRelevantMutation(mutation: MutationRecord): boolean {
+  const target = mutation.target;
+  if (target instanceof Element && target.closest(NOISE_MUTATION_ANCESTOR)) {
+    return false;
+  }
+  if (mutation.type === "attributes") {
+    if (mutation.attributeName === "class" && target instanceof Element) {
+      return !onlyTransientClassesChanged(target, mutation.oldValue);
+    }
+    return true;
+  }
+  if (mutation.type === "childList") {
+    if (mutation.addedNodes.length === 0 && mutation.removedNodes.length === 0) return false;
+    for (const node of Array.from(mutation.addedNodes)) {
+      if (!isNoiseNode(node)) return true;
+    }
+    for (const node of Array.from(mutation.removedNodes)) {
+      if (!isNoiseNode(node)) return true;
+    }
+    return false;
+  }
+  return true;
 }
 
 function defaultHorizontal(step: TutorialStep): "right" | "center" {
@@ -419,6 +493,7 @@ export class TutorialOverlay {
     if (!this.root.isConnected) {
       const nextRoot = this.doc.getElementById("wrap") ?? this.doc.body;
       if (nextRoot && nextRoot !== this.root) {
+        this.hud.destroy();
         this.root = nextRoot;
         this.hud = new TutorialHud({ document: this.doc, root: this.root });
       }
@@ -685,12 +760,14 @@ export class TutorialOverlay {
       subtree: true,
       attributes: true,
       attributeFilter: ["class", "hidden"],
+      attributeOldValue: true,
     });
   }
 
-  private readonly handleMutations = (): void => {
+  private readonly handleMutations = (mutations: MutationRecord[]): void => {
     if (this.destroyed || this.mutationScheduled) return;
     if (!this.shown || !this.director.currentStep) return;
+    if (!mutations.some(isRelevantMutation)) return;
     this.mutationScheduled = true;
     const run = (): void => {
       this.mutationScheduled = false;

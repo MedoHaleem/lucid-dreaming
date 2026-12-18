@@ -1,6 +1,6 @@
 import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone } from "../game/types";
 import { stageBackgroundUrls } from "./card-art";
-import { cardBackMarkup, faceFor } from "./card-face";
+import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
 import { byId, escapeHtml, runCardViewTransition } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
@@ -70,6 +70,38 @@ interface CardElement extends HTMLDivElement {
   _zt?: number;
   _prevRest?: number;
   _wasDown?: boolean;
+  _w?: number;
+  _h?: number;
+  _fs?: number;
+  _tf?: string;
+  _z?: number;
+  _aria?: string;
+  _focusable?: boolean;
+  _roleBtn?: boolean;
+  _lift?: string;
+  _kind?: string;
+  _actor?: string;
+  _rest?: string;
+  _playable?: string;
+  _down?: boolean;
+  _spot?: boolean;
+  _spotTone?: string;
+  _cand?: boolean;
+  _dim?: boolean;
+  _off?: boolean;
+}
+
+interface SyncIndex {
+  actorsById: Map<string, DreamSnapshot["actors"][number]>;
+  abilityIndex: Map<string, number>;
+  allyIndex: Map<string, number>;
+  recruitedIds: Set<string>;
+  visionsIndex: Map<string, number>;
+  locationsIndex: Map<string, number>;
+  sceneIndex: Map<string, number>;
+  memoryIndex: Map<string, number>;
+  banishedIndex: Map<string, number>;
+  lockedRoomIndex: Map<string, number>;
 }
 
 const MARK_ICONS = {
@@ -109,6 +141,24 @@ export class Board {
   private readonly cueListeners = new Set<(cue: DreamCue, snapshot: DreamSnapshot) => void>();
   /** Last snapshot's zone membership, used to decide whether a sync moved cards. */
   private lastZoneSignature = "";
+  private lastGeometryKey = "";
+  private lastActsKey = "";
+  private lastStageWidth = "";
+  private lastCtlMaxWidth = "";
+  private lastBrightOpacity = "";
+  private lastDarkOpacity = "";
+  private lastLean = "";
+  private lastAtmo = "";
+  private lastLocation: string | undefined = undefined;
+  private lastAstroRot = "";
+  private bgBrightEl: HTMLElement | null = null;
+  private bgDarkEl: HTMLElement | null = null;
+  private haloEl: HTMLElement | null = null;
+  private stripEl: HTMLDivElement | null = null;
+  private actsEl: HTMLDivElement | null = null;
+  private roomBtnEl: HTMLButtonElement | null = null;
+  private markerEls: HTMLDivElement[] = [];
+  private readonly zoneEls = new Map<string, { zone: HTMLDivElement; label: HTMLDivElement }>();
   /** Stable key for namespacing each card's view-transition-name. */
   private viewTransitionPrefix = "b";
 
@@ -125,22 +175,35 @@ export class Board {
     this.ambient = null;
     this.particles?.destroy();
     this.particles = null;
+    if (this.captionTimer !== null) {
+      clearTimeout(this.captionTimer);
+      this.captionTimer = null;
+    }
+    for (const element of this.elements.values()) {
+      if (element._zt !== undefined) {
+        clearTimeout(element._zt);
+        element._zt = undefined;
+      }
+    }
   }
 
   resetView(): void {
     this.stopAmbient();
     resetCueVfx();
-    for (const element of this.elements.values()) {
-      if (element._zt !== undefined) clearTimeout(element._zt);
-    }
-    if (this.captionTimer !== null) clearTimeout(this.captionTimer);
     this.elements.clear();
     this.cardBoxes.clear();
     this.previousCardBoxes.clear();
     this.knownMemoryIds.clear();
     this.embraceRibboned.clear();
     this.peaceZeroed.clear();
-    this.captionTimer = null;
+    this.zoneEls.clear();
+    this.markerEls = [];
+    this.bgBrightEl = null;
+    this.bgDarkEl = null;
+    this.haloEl = null;
+    this.stripEl = null;
+    this.actsEl = null;
+    this.roomBtnEl = null;
     this.spotId = null;
     this.spotTone = "boon";
     this.selectionIds = null;
@@ -148,6 +211,16 @@ export class Board {
     this.targetingActorId = null;
     this.lastLayout = null;
     this.lastZoneSignature = "";
+    this.lastGeometryKey = "";
+    this.lastActsKey = "";
+    this.lastStageWidth = "";
+    this.lastCtlMaxWidth = "";
+    this.lastBrightOpacity = "";
+    this.lastDarkOpacity = "";
+    this.lastLean = "neutral";
+    this.lastAtmo = "none";
+    this.lastLocation = undefined;
+    this.lastAstroRot = "";
     this.viewTransitionPrefix = Math.random().toString(36).slice(2, 8);
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
@@ -170,6 +243,11 @@ export class Board {
       '<div id="fx-layer"></div>' +
       '<div id="strip" role="status" aria-live="polite"></div><div id="acts"></div>' +
       '<button type="button" id="bRoom">Open the locked room</button>';
+    this.bgBrightEl = this.stage.querySelector<HTMLElement>(".bg-bright");
+    this.bgDarkEl = this.stage.querySelector<HTMLElement>(".bg-dark");
+    this.haloEl = this.stage.querySelector<HTMLElement>(".halo-memory");
+    this.stripEl = byId<HTMLDivElement>("strip");
+    this.actsEl = byId<HTMLDivElement>("acts");
     const canvas = this.stage.querySelector<HTMLCanvasElement>("#flow-field");
     this.ambient = canvas ? mountFlowField(this.stage, canvas) : null;
     const skyHost = this.stage.querySelector<HTMLElement>("#sky-particles");
@@ -177,6 +255,7 @@ export class Board {
     const fxHost = this.stage.querySelector<HTMLElement>("#fx-particles");
     this.particles = skyHost && fearHost && fxHost ? mountParticleStage(skyHost, fearHost, fxHost) : null;
     const roomButton = byId<HTMLButtonElement>("bRoom");
+    this.roomBtnEl = roomButton;
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
 
     const marker = (left: string, right: string) =>
@@ -193,6 +272,7 @@ export class Board {
       element.dataset.l = "t";
       element.innerHTML = html;
       this.stage.appendChild(element);
+      this.markerEls.push(element);
     });
     for (const listener of this.resetListeners) listener();
   }
@@ -228,7 +308,7 @@ export class Board {
       clearTimeout(this.captionTimer);
       this.captionTimer = null;
     }
-    byId("strip").textContent = text;
+    (this.stripEl ?? byId("strip")).textContent = text;
   }
 
   /** Remember which ability plaque opened the current board target choice. */
@@ -240,34 +320,70 @@ export class Board {
     this.setCaption(text);
     this.captionTimer = window.setTimeout(() => {
       this.captionTimer = null;
-      if (byId("strip").textContent === text) byId("strip").textContent = "";
+      const strip = this.stripEl ?? byId("strip");
+      if (strip.textContent === text) strip.textContent = "";
     }, ms);
+  }
+
+  private buildSyncIndex(snapshot: DreamSnapshot): SyncIndex {
+    const actorsById = new Map<string, DreamSnapshot["actors"][number]>();
+    const abilityIndex = new Map<string, number>();
+    let abilityPos = 0;
+    for (const actor of snapshot.actors) {
+      actorsById.set(actor.id, actor);
+      if (actor.kind === "ability") {
+        abilityIndex.set(actor.id, abilityPos++);
+      }
+    }
+    const recruitedIds = new Set<string>();
+    const allyIndex = new Map<string, number>();
+    const allies = snapshot.zones.allies;
+    for (let i = 0; i < allies.length; i++) {
+      const id = allies[i]!.cardId;
+      recruitedIds.add(id);
+      allyIndex.set(id, i);
+    }
+    return {
+      actorsById,
+      abilityIndex,
+      allyIndex,
+      recruitedIds,
+      visionsIndex: indexList(snapshot.zones.visions),
+      locationsIndex: indexList(snapshot.zones.locations),
+      sceneIndex: indexList(snapshot.zones.scene),
+      memoryIndex: indexList(snapshot.zones.memory),
+      banishedIndex: indexList(snapshot.zones.banished),
+      lockedRoomIndex: indexList(snapshot.zones.lockedRoom),
+    };
   }
 
   sync(snapshot: DreamSnapshot): void {
     this.lastZoneSignature = this.zoneSignature(snapshot);
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
+    const index = this.buildSyncIndex(snapshot);
     const previousBoxes = new Map(this.cardBoxes);
     this.updateBackdrop(snapshot);
     this.emitMemorySweepRibbons(snapshot, layout);
-    const ids = [
-      ...Object.keys(snapshot.cards),
-      ...snapshot.actors.filter((actor) => actor.kind === "ability").map((actor) => actor.id),
-    ];
-    for (const id of ids) this.renderCard(snapshot, id, layout);
+    for (const id of Object.keys(snapshot.cards)) this.renderCard(snapshot, id, layout, index);
+    for (const id of index.abilityIndex.keys()) this.renderCard(snapshot, id, layout, index);
     this.previousCardBoxes = previousBoxes;
-    this.syncFearAura(snapshot, layout);
+    this.syncFearAura(snapshot, layout, index);
     this.renderMarkers(snapshot);
 
+    const acts = this.actsEl ?? byId("acts");
     const { max, left } = snapshot.actions;
-    byId("acts").innerHTML =
-      `Actions left <b>${left}</b>${"●".repeat(left)}` +
-      `<span class="e">${"○".repeat(Math.max(0, max - left))}</span>`;
+    const nextActsKey = `${left}/${max}`;
+    if (this.lastActsKey !== nextActsKey || acts.dataset.apHud === "hospital") {
+      this.lastActsKey = nextActsKey;
+      acts.innerHTML =
+        `Actions left <b>${left}</b>${"●".repeat(left)}` +
+        `<span class="e">${"○".repeat(Math.max(0, max - left))}</span>`;
+    }
 
     const over = snapshot.outcome !== null;
     const disabled = this.busy || this.selectionIds !== null || over;
-    const roomButton = byId<HTMLButtonElement>("bRoom");
+    const roomButton = this.roomBtnEl ?? byId<HTMLButtonElement>("bRoom");
     roomButton.hidden = snapshot.zones.lockedRoom.length === 0;
     roomButton.disabled = disabled;
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
@@ -345,14 +461,24 @@ export class Board {
 
   private updateBackdrop(snapshot: DreamSnapshot): void {
     const delta = snapshot.score.bright - snapshot.score.dark;
-    const brightOpacity = delta > 0 ? Math.min(1, 0.25 + (delta / 20) * 0.75) : 0;
-    const darkOpacity = delta < 0 ? Math.min(1, 0.25 + (-delta / 20) * 0.75) : 0;
+    const brightOpacity = (delta > 0 ? Math.min(1, 0.25 + (delta / 20) * 0.75) : 0).toFixed(3);
+    const darkOpacity = (delta < 0 ? Math.min(1, 0.25 + (-delta / 20) * 0.75) : 0).toFixed(3);
 
-    const brightEl = this.stage.querySelector<HTMLElement>(".bg-bright");
-    const darkEl = this.stage.querySelector<HTMLElement>(".bg-dark");
-    if (brightEl) brightEl.style.opacity = brightOpacity.toFixed(3);
-    if (darkEl) darkEl.style.opacity = darkOpacity.toFixed(3);
-    this.stage.dataset.lean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
+    const brightEl = this.bgBrightEl;
+    const darkEl = this.bgDarkEl;
+    if (brightEl && this.lastBrightOpacity !== brightOpacity) {
+      this.lastBrightOpacity = brightOpacity;
+      brightEl.style.opacity = brightOpacity;
+    }
+    if (darkEl && this.lastDarkOpacity !== darkOpacity) {
+      this.lastDarkOpacity = darkOpacity;
+      darkEl.style.opacity = darkOpacity;
+    }
+    const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
+    if (this.lastLean !== lean) {
+      this.lastLean = lean;
+      this.stage.dataset.lean = lean;
+    }
 
     const activeLoc = snapshot.zones.activeLocation
       ? snapshot.cards[snapshot.zones.activeLocation]
@@ -365,14 +491,24 @@ export class Board {
       else if (activeLoc.tone === "d") atmo = "dark";
       else atmo = "uncertain";
     }
-    this.stage.dataset.atmo = atmo;
+    if (this.lastAtmo !== atmo) {
+      this.lastAtmo = atmo;
+      this.stage.dataset.atmo = atmo;
+    }
     // Exact-place atmosphere: Home/Heaven warm gold-indigo, Hell/Prison/Grave
     // crimson-plum, and Dormitory keyed to the current bright/dark alignment.
-    if (activeLoc?.contentId) this.stage.dataset.location = activeLoc.contentId;
-    else delete this.stage.dataset.location;
+    const nextLocation = activeLoc?.contentId;
+    if (this.lastLocation !== nextLocation) {
+      this.lastLocation = nextLocation;
+      if (nextLocation) this.stage.dataset.location = nextLocation;
+      else delete this.stage.dataset.location;
+    }
     // The astrolabe advances 30° per round via its rotate transition.
-    this.stage.style.setProperty("--astro-rot", `${Math.max(0, snapshot.round) * 30}deg`);
-    const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
+    const astroRot = `${Math.max(0, snapshot.round) * 30}deg`;
+    if (this.lastAstroRot !== astroRot) {
+      this.lastAstroRot = astroRot;
+      this.stage.style.setProperty("--astro-rot", astroRot);
+    }
     this.ambient?.setMood(lean, atmo);
     this.particles?.setSkyMood({
       atmo,
@@ -397,12 +533,12 @@ export class Board {
     for (const cardId of currentMemory) this.knownMemoryIds.add(cardId);
   }
 
-  private syncFearAura(snapshot: DreamSnapshot, layout: Layout): void {
-    if (!snapshot.zones.scene.includes(FEAR_CARD_ID)) {
+  private syncFearAura(snapshot: DreamSnapshot, layout: Layout, index: SyncIndex): void {
+    if (!index.sceneIndex.has(FEAR_CARD_ID)) {
       this.particles?.clearFearAura();
       return;
     }
-    const target = this.targetFor(snapshot, FEAR_CARD_ID, layout);
+    const target = this.targetFor(snapshot, FEAR_CARD_ID, layout, index);
     if (!target) {
       this.particles?.clearFearAura();
       return;
@@ -423,12 +559,15 @@ export class Board {
     ];
     const anchor = document.getElementById("fx-layer");
     for (const [key, title] of zones) {
-      let zone = document.getElementById(key);
+      const cached = this.zoneEls.get(key);
+      if (cached && cached.zone.isConnected && cached.label.isConnected) continue;
+      let zone = document.getElementById(key) as HTMLDivElement | null;
+      let label = document.getElementById(`${key}L`) as HTMLDivElement | null;
       if (!zone) {
         zone = document.createElement("div");
         zone.id = key;
         zone.className = "zone";
-        const label = document.createElement("div");
+        label = document.createElement("div");
         label.id = `${key}L`;
         label.className = "zl";
         label.textContent = title;
@@ -439,7 +578,10 @@ export class Board {
           this.stage.prepend(zone);
           this.stage.prepend(label);
         }
+      } else if (!label) {
+        label = byId<HTMLDivElement>(`${key}L`);
       }
+      this.zoneEls.set(key, { zone, label });
     }
   }
 
@@ -449,9 +591,17 @@ export class Board {
     const parentW = measuredW > 0 ? measuredW : 760;
     if (parentW < 760) {
       const ctl = document.getElementById("ctl");
-      if (ctl) ctl.style.maxWidth = `${parentW}px`;
+      const ctlMax = `${parentW}px`;
+      if (ctl && this.lastCtlMaxWidth !== ctlMax) {
+        this.lastCtlMaxWidth = ctlMax;
+        ctl.style.maxWidth = ctlMax;
+      }
       const mobile = this.buildMobileLayout(snapshot, parentW);
-      stage.style.width = `${mobile.W}px`;
+      const stageWidth = `${mobile.W}px`;
+      if (this.lastStageWidth !== stageWidth) {
+        this.lastStageWidth = stageWidth;
+        stage.style.width = stageWidth;
+      }
       this.applyLayoutGeometry(mobile);
       return mobile;
     }
@@ -464,8 +614,15 @@ export class Board {
     const chromeH = (ctlH > 0 ? ctlH : 58) + 30 + (contestBarH > 0 ? contestBarH + 8 : 0);
     const hMax = Math.max(580, window.innerHeight - chromeH);
     const W = Math.max(760, Math.min(availW, Math.round(hMax * 2.15)));
-    stage.style.width = `${W}px`;
-    if (ctl) ctl.style.maxWidth = `${W}px`;
+    const stageWidth = `${W}px`;
+    if (this.lastStageWidth !== stageWidth) {
+      this.lastStageWidth = stageWidth;
+      stage.style.width = stageWidth;
+    }
+    if (ctl && this.lastCtlMaxWidth !== stageWidth) {
+      this.lastCtlMaxWidth = stageWidth;
+      ctl.style.maxWidth = stageWidth;
+    }
 
     const actorCount = 6 + snapshot.slots;
     const pad = Math.round(Math.min(24, Math.max(16, W * 0.014)));
@@ -675,14 +832,39 @@ export class Board {
   }
 
   private applyLayoutGeometry(layout: Layout): void {
-    const stage = this.stage;
     const { cw, ch, top, H, W } = layout;
+    const geometryKey = [
+      layout.mode,
+      W,
+      H,
+      cw,
+      ch,
+      layout.lw,
+      layout.lh,
+      layout.sy,
+      layout.ly,
+      layout.stripY,
+      layout.actsY,
+      layout.by,
+      layout.laneLeft,
+      layout.laneRight,
+      layout.pad,
+      layout.zLoc.x, layout.zLoc.y, layout.zLoc.w, layout.zLoc.h,
+      layout.zVis.x, layout.zVis.y, layout.zVis.w, layout.zVis.h,
+      layout.zRoom.x, layout.zRoom.y, layout.zRoom.w, layout.zRoom.h,
+      layout.zBan.x, layout.zBan.y, layout.zBan.w, layout.zBan.h,
+      layout.zMem.x, layout.zMem.y, layout.zMem.w, layout.zMem.h,
+    ].join("|");
+    if (this.lastGeometryKey === geometryKey) return;
+    this.lastGeometryKey = geometryKey;
+
+    const stage = this.stage;
     const rx = Math.round(cw * 0.34);
     const mobile = layout.mode === "mobile";
     stage.dataset.layout = layout.mode;
 
     stage.style.height = `${H}px`;
-    const halo = this.stage.querySelector<HTMLElement>(".halo-memory");
+    const halo = this.haloEl ?? this.stage.querySelector<HTMLElement>(".halo-memory");
     if (halo) {
       const size = Math.round(Math.min(480, Math.max(210, cw * 2.05)));
       halo.style.width = `${size}px`;
@@ -703,12 +885,13 @@ export class Board {
     ];
     for (const [key, id] of zoneEntries) {
       const zone = layout[key];
-      const element = byId<HTMLDivElement>(id);
+      const cached = this.zoneEls.get(id);
+      const element = cached?.zone ?? byId<HTMLDivElement>(id);
       element.style.left = `${zone.x}px`;
       element.style.top = `${zone.y}px`;
       element.style.width = `${zone.w}px`;
       element.style.height = `${zone.h}px`;
-      const label = byId<HTMLDivElement>(`${id}L`);
+      const label = cached?.label ?? byId<HTMLDivElement>(`${id}L`);
       if (mobile && (key === "zRoom" || key === "zMem")) {
         // Right-column pills are wider than their 76px pile; right-align them
         // to the stage edge so "LOCKED ROOM" / "YOUR MEMORY" are never clipped.
@@ -726,24 +909,24 @@ export class Board {
     const mkStep = cw < 115 ? 36 : 42;
     const mkTop = Math.max(bRoomBottom + 8, layout.zMem.y - (mkStep * 2 + 44));
     for (let index = 0; index < 3; index++) {
-      const marker = document.getElementById(`mk${index}`);
+      const marker = this.markerEls[index] ?? document.getElementById(`mk${index}`);
       if (!marker) continue;
       marker.style.left = `${layout.zMem.x + Math.round(cw / 2) - 41}px`;
       marker.style.top = `${mkTop + index * mkStep}px`;
     }
 
-    const strip = byId("strip");
+    const strip = this.stripEl ?? byId("strip");
     strip.style.top = `${layout.stripY}px`;
     const stripInset = mobile ? 0 : layout.mode === "wide" ? 0 : Math.round(W * 0.08);
     strip.style.left = `${layout.laneLeft + stripInset}px`;
     strip.style.width = `${Math.max(mobile ? 100 : 320, layout.laneRight - layout.laneLeft - stripInset * 2)}px`;
     strip.style.right = "auto";
 
-    const acts = byId("acts");
+    const acts = this.actsEl ?? byId("acts");
     acts.style.top = `${layout.actsY}px`;
     acts.style.left = `${layout.pad + 4}px`;
 
-    const roomButton = byId<HTMLButtonElement>("bRoom");
+    const roomButton = this.roomBtnEl ?? byId<HTMLButtonElement>("bRoom");
     roomButton.style.left = `${layout.zRoom.x}px`;
     roomButton.style.top = `${top + ch + 46}px`;
     roomButton.style.width = `${cw + rx}px`;
@@ -754,6 +937,7 @@ export class Board {
     if (existing) return existing;
     const element = document.createElement("div") as CardElement;
     element.className = "card down";
+    element._down = true;
     element.dataset.cardId = cardId;
     // Stable per-card names let native View Transitions animate individual
     // cards across zones instead of cross-fading the whole stage.
@@ -792,15 +976,22 @@ export class Board {
     return element;
   }
 
-  private renderCard(snapshot: DreamSnapshot, cardId: string, layout: Layout): void {
-    const target = this.targetFor(snapshot, cardId, layout);
+  private renderCard(
+    snapshot: DreamSnapshot,
+    cardId: string,
+    layout: Layout,
+    index: SyncIndex,
+  ): void {
+    const target = this.targetFor(snapshot, cardId, layout, index);
     if (!target) return;
     const element = this.ensureElement(cardId, snapshot);
 
-    const face = faceFor(snapshot, cardId);
-    const signature = face.cls + face.html;
+    const actor = index.actorsById.get(cardId);
+    const card = snapshot.cards[cardId];
+    const signature = faceSignature(snapshot, cardId, actor, index.recruitedIds.has(cardId));
     if (element._sig !== signature) {
       element._sig = signature;
+      const face = faceFor(snapshot, cardId);
       const front = element.querySelector<HTMLDivElement>(".f");
       if (front) {
         front.className = `f ${face.cls}`;
@@ -808,19 +999,38 @@ export class Board {
       }
     }
 
-    const actor = snapshot.actors.find((item) => item.id === cardId);
-    const card = snapshot.cards[cardId];
-    if (card) element.dataset.kind = card.kind;
-    else delete element.dataset.kind;
+    const nextKind = card?.kind;
+    if (element._kind !== nextKind) {
+      element._kind = nextKind;
+      if (nextKind) element.dataset.kind = nextKind;
+      else delete element.dataset.kind;
+    }
     if (actor) {
       const recovered = element._prevRest !== undefined && element._prevRest > 0 && actor.rest === 0;
       element._prevRest = actor.rest;
-      element.dataset.actor = actor.kind;
-      element.dataset.actorId = actor.id;
-      if (actor.key) element.dataset.actorKey = actor.key;
-      else delete element.dataset.actorKey;
-      element.dataset.rest = String(actor.rest);
-      element.dataset.playable = String(actor.playable);
+      if (element._actor !== actor.kind) {
+        element._actor = actor.kind;
+        element.dataset.actor = actor.kind;
+      }
+      if (element.dataset.actorId !== actor.id) {
+        element.dataset.actorId = actor.id;
+      }
+      const nextKey = actor.key;
+      if (nextKey) {
+        if (element.dataset.actorKey !== nextKey) element.dataset.actorKey = nextKey;
+      } else if (element.dataset.actorKey !== undefined) {
+        delete element.dataset.actorKey;
+      }
+      const nextRest = String(actor.rest);
+      if (element._rest !== nextRest) {
+        element._rest = nextRest;
+        element.dataset.rest = nextRest;
+      }
+      const nextPlayable = String(actor.playable);
+      if (element._playable !== nextPlayable) {
+        element._playable = nextPlayable;
+        element.dataset.playable = nextPlayable;
+      }
       if (recovered) {
         triggerAbilitySheen(element);
         this.particles?.playAbilityWake({ x: target.x, y: target.y, w: target.w, h: target.h });
@@ -828,19 +1038,42 @@ export class Board {
       }
     } else {
       element._prevRest = undefined;
-      delete element.dataset.actor;
-      delete element.dataset.actorId;
-      delete element.dataset.actorKey;
-      delete element.dataset.rest;
-      delete element.dataset.playable;
+      if (element._actor !== undefined) {
+        element._actor = undefined;
+        delete element.dataset.actor;
+      }
+      if (element.dataset.actorId !== undefined) {
+        delete element.dataset.actorId;
+      }
+      if (element.dataset.actorKey !== undefined) {
+        delete element.dataset.actorKey;
+      }
+      if (element._rest !== undefined) {
+        element._rest = undefined;
+        delete element.dataset.rest;
+      }
+      if (element._playable !== undefined) {
+        element._playable = undefined;
+        delete element.dataset.playable;
+      }
     }
     const isLocation = card?.kind === "loc";
     // At the narrow mobile grid a 108px ability card needs a ~12px base so its
     // rules stay legible; desktop keeps its existing compact scale.
     const fontUnit = isLocation ? 16 : layout.mode === "mobile" ? 8.8 : 9.4;
-    element.style.width = `${target.w}px`;
-    element.style.height = `${target.h}px`;
-    element.style.fontSize = `${target.w / fontUnit}px`;
+    const fs = target.w / fontUnit;
+    if (element._w !== target.w) {
+      element._w = target.w;
+      element.style.width = `${target.w}px`;
+    }
+    if (element._h !== target.h) {
+      element._h = target.h;
+      element.style.height = `${target.h}px`;
+    }
+    if (element._fs !== fs) {
+      element._fs = fs;
+      element.style.fontSize = `${fs}px`;
+    }
 
     const spotted = this.spotId === cardId;
     const scale = spotted ? Math.max(1.22, Math.min(1.55, 340 / target.w)) : 1;
@@ -852,7 +1085,7 @@ export class Board {
     // rotations (90deg sideways), the setup grid and fans stay perfectly
     // upright / deterministic.
     if (card && actor === undefined) {
-      if (snapshot.zones.scene.includes(cardId) || snapshot.zones.memory.includes(cardId)) {
+      if (index.sceneIndex.has(cardId) || index.memoryIndex.has(cardId)) {
         rotation += restingAngle(cardId);
       }
     }
@@ -870,10 +1103,18 @@ export class Board {
         y = Math.round(layout.H - margin - target.h - extraBottom);
       }
     }
-    element.style.transform = `translate(${x}px,${y}px) rotate(${rotation}deg) scale(${scale})`;
+    const tf = `translate(${x}px,${y}px) rotate(${rotation}deg) scale(${scale})`;
+    if (element._tf !== tf) {
+      element._tf = tf;
+      element.style.transform = tf;
+    }
     const wasDown = element._wasDown;
-    element._wasDown = !target.up;
-    element.classList.toggle("down", !target.up);
+    const isDown = !target.up;
+    element._wasDown = isDown;
+    if (element._down !== isDown) {
+      element._down = isDown;
+      element.classList.toggle("down", isDown);
+    }
     if (wasDown === true && target.up) {
       this.callbacks.onCardFlip?.(cardId, card?.kind === "loc");
     }
@@ -887,61 +1128,102 @@ export class Board {
       element._zt = undefined;
     }
     if (moved || spotted) {
-      element.style.zIndex = String(spotted ? 1500 : 900);
+      const z = spotted ? 1500 : 900;
+      if (element._z !== z) {
+        element._z = z;
+        element.style.zIndex = String(z);
+      }
       element._zt = window.setTimeout(() => {
+        element._z = target.z;
         element.style.zIndex = String(target.z);
         element._zt = undefined;
       }, 700);
-    } else {
+    } else if (element._z !== target.z) {
+      element._z = target.z;
       element.style.zIndex = String(target.z);
     }
 
-    element.classList.toggle("spot", spotted);
-    if (spotted) element.dataset.spotTone = this.spotTone;
-    else delete element.dataset.spotTone;
+    if (element._spot !== spotted) {
+      element._spot = spotted;
+      element.classList.toggle("spot", spotted);
+    }
+    const nextSpotTone = spotted ? this.spotTone : undefined;
+    if (element._spotTone !== nextSpotTone) {
+      element._spotTone = nextSpotTone;
+      if (nextSpotTone) element.dataset.spotTone = nextSpotTone;
+      else delete element.dataset.spotTone;
+    }
     const candidate = this.selectionIds?.has(cardId) ?? false;
-    element.classList.toggle("cand", candidate);
-    element.classList.toggle("dim", this.selectionIds !== null && !candidate);
+    if (element._cand !== candidate) {
+      element._cand = candidate;
+      element.classList.toggle("cand", candidate);
+    }
+    const dim = this.selectionIds !== null && !candidate;
+    if (element._dim !== dim) {
+      element._dim = dim;
+      element.classList.toggle("dim", dim);
+    }
     const off =
       actor !== undefined && this.selectionIds === null && actor.rest === 0 && !actor.playable;
-    element.classList.toggle("off", off);
+    if (element._off !== off) {
+      element._off = off;
+      element.classList.toggle("off", off);
+    }
 
     const resting = actor !== undefined && actor.rest > 0;
     const readyActor = actor !== undefined && actor.rest === 0 && actor.playable;
     const pileClickable =
       actor === undefined && card !== undefined
-        ? snapshot.zones.banished.includes(cardId) || snapshot.zones.lockedRoom.includes(cardId)
+        ? index.banishedIndex.has(cardId) || index.lockedRoomIndex.has(cardId)
         : false;
     const lift =
       this.selectionIds !== null
         ? candidate
         : candidate || readyActor || (target.up && card !== undefined) || pileClickable;
-    element.dataset.lift = String(lift && !off && !resting);
+    const liftVal = String(lift && !off && !resting);
+    if (element._lift !== liftVal) {
+      element._lift = liftVal;
+      element.dataset.lift = liftVal;
+    }
 
     const focusable =
       this.selectionIds !== null
         ? candidate
         : actor !== undefined || target.up || pileClickable;
-    element.tabIndex = focusable ? 0 : -1;
+    if (element._focusable !== focusable) {
+      element._focusable = focusable;
+      element.tabIndex = focusable ? 0 : -1;
+    }
     if (focusable) {
-      element.setAttribute("role", "button");
-      element.setAttribute(
-        "aria-label",
-        this.ariaLabelFor(snapshot, cardId, actor, card, target.up, pileClickable),
-      );
+      if (element._roleBtn !== true) {
+        element._roleBtn = true;
+        element.setAttribute("role", "button");
+      }
+      const aria = this.ariaLabelFor(snapshot, cardId, actor, card, target.up, pileClickable, index);
+      if (element._aria !== aria) {
+        element._aria = aria;
+        element.setAttribute("aria-label", aria);
+      }
     } else {
-      element.removeAttribute("role");
-      element.removeAttribute("aria-label");
+      if (element._roleBtn) {
+        element._roleBtn = false;
+        element.removeAttribute("role");
+      }
+      if (element._aria !== undefined) {
+        element._aria = undefined;
+        element.removeAttribute("aria-label");
+      }
     }
   }
 
   private ariaLabelFor(
-    snapshot: DreamSnapshot,
+    _snapshot: DreamSnapshot,
     cardId: string,
     actor: DreamSnapshot["actors"][number] | undefined,
     card: DreamSnapshot["cards"][string] | undefined,
     faceUp: boolean,
     pileClickable: boolean,
+    index: SyncIndex,
   ): string {
     if (actor) {
       const state =
@@ -963,7 +1245,7 @@ export class Board {
     }[card.kind];
     if (!faceUp) {
       if (!pileClickable) return "Face-down card.";
-      return snapshot.zones.lockedRoom.includes(cardId)
+      return index.lockedRoomIndex.has(cardId)
         ? "Face-down card in the locked room. Open the locked room."
         : "Face-down card in the banished pile. Open the banished pile.";
     }
@@ -971,41 +1253,49 @@ export class Board {
   }
 
   private renderMarkers(snapshot: DreamSnapshot): void {
-    const memory = snapshot.zones.memory
-      .map((cardId) => snapshot.cards[cardId])
-      .filter((card): card is NonNullable<typeof card> => Boolean(card));
+    let allies = 0;
+    let enemies = 0;
+    let brightLocs = 0;
+    let darkLocs = 0;
+    let brightMems = 0;
+    let darkMems = 0;
+    for (const cardId of snapshot.zones.memory) {
+      const card = snapshot.cards[cardId];
+      if (!card) continue;
+      if (card.kind === "ally") allies += 1;
+      else if (card.kind === "enemy") enemies += 1;
+      else if (card.kind === "loc") {
+        if (card.tone === "b") brightLocs += 1;
+        else if (card.tone === "d") darkLocs += 1;
+      } else if (card.kind === "bmem") brightMems += 1;
+      else if (card.kind === "dmem") darkMems += 1;
+    }
     const counts: [number, number][] = [
-      [
-        memory.filter((card) => card.kind === "ally").length,
-        memory.filter((card) => card.kind === "enemy").length,
-      ],
-      [
-        memory.filter((card) => card.kind === "loc" && card.tone === "b").length,
-        memory.filter((card) => card.kind === "loc" && card.tone === "d").length,
-      ],
-      [
-        memory.filter((card) => card.kind === "bmem").length,
-        memory.filter((card) => card.kind === "dmem").length,
-      ],
+      [allies, enemies],
+      [brightLocs, darkLocs],
+      [brightMems, darkMems],
     ];
     counts.forEach(([left, right], index) => {
-      const marker = document.getElementById(`mk${index}`);
+      const marker = this.markerEls[index] ?? document.getElementById(`mk${index}`);
       if (marker) marker.dataset.l = left > right ? "l" : right > left ? "r" : "t";
     });
   }
 
-  private targetFor(snapshot: DreamSnapshot, cardId: string, L: Layout): Target | null {
-    const actor = snapshot.actors.find((item) => item.id === cardId);
+  private targetFor(
+    snapshot: DreamSnapshot,
+    cardId: string,
+    L: Layout,
+    syncIndex: SyncIndex,
+  ): Target | null {
+    const actor = syncIndex.actorsById.get(cardId);
     if (actor) {
       if (L.mode === "mobile") {
         const cols = L.cols ?? 3;
         const gridGap = L.gridGap ?? 8;
         const index =
           actor.kind === "ability"
-            ? snapshot.actors
-                .filter((item) => item.kind === "ability")
-                .findIndex((item) => item.id === cardId)
-            : 6 + snapshot.zones.allies.findIndex((slot) => slot.cardId === cardId);
+            ? (syncIndex.abilityIndex.get(cardId) ?? -1)
+            : 6 + (syncIndex.allyIndex.get(cardId) ?? -1);
         const col = index % cols;
         const row = Math.floor(index / cols);
         return {
@@ -1022,9 +1312,7 @@ export class Board {
         };
       }
       if (actor.kind === "ability") {
-        const index = snapshot.actors
-          .filter((item) => item.kind === "ability")
-          .findIndex((item) => item.id === cardId);
+        const index = syncIndex.abilityIndex.get(cardId) ?? -1;
         return {
           x: L.actorStartX + index * L.slot,
           y: L.by,
@@ -1035,7 +1323,7 @@ export class Board {
           z: 200 + index,
         };
       }
-      const index = snapshot.zones.allies.findIndex((slot) => slot.cardId === cardId);
+      const index = syncIndex.allyIndex.get(cardId) ?? -1;
       return {
         x: L.actorStartX + (6 + index) * L.slot,
         y: L.by,
@@ -1052,15 +1340,15 @@ export class Board {
     const z = snapshot.zones;
 
     const compactPile = L.mode === "mobile";
-    let index = z.visions.indexOf(cardId);
-    if (index >= 0) return pile(L.zVis, index, false, 60, compactPile);
-    index = z.locations.indexOf(cardId);
-    if (index >= 0) return pile(L.zLoc, index, false, 60, compactPile);
+    let index = syncIndex.visionsIndex.get(cardId);
+    if (index !== undefined) return pile(L.zVis, index, false, 60, compactPile);
+    index = syncIndex.locationsIndex.get(cardId);
+    if (index !== undefined) return pile(L.zLoc, index, false, 60, compactPile);
     const laneW = L.laneRight - L.laneLeft;
     const clampToLane = (desiredX: number, width: number) =>
       Math.max(L.laneLeft, Math.min(L.laneRight - width, desiredX));
-    index = z.scene.indexOf(cardId);
-    if (index >= 0) {
+    index = syncIndex.sceneIndex.get(cardId);
+    if (index !== undefined) {
       const n = z.scene.length;
       if (L.mode === "mobile") {
         const cols = 3;
@@ -1157,12 +1445,12 @@ export class Board {
         z: 91,
       };
     }
-    index = z.memory.indexOf(cardId);
-    if (index >= 0) return pile(L.zMem, z.memory.length - 1 - index, false, 60, compactPile);
-    index = z.banished.indexOf(cardId);
-    if (index >= 0) return pile(L.zBan, z.banished.length - 1 - index, true, 60, compactPile);
-    index = z.lockedRoom.indexOf(cardId);
-    if (index >= 0) {
+    index = syncIndex.memoryIndex.get(cardId);
+    if (index !== undefined) return pile(L.zMem, z.memory.length - 1 - index, false, 60, compactPile);
+    index = syncIndex.banishedIndex.get(cardId);
+    if (index !== undefined) return pile(L.zBan, z.banished.length - 1 - index, true, 60, compactPile);
+    index = syncIndex.lockedRoomIndex.get(cardId);
+    if (index !== undefined) {
       // Mobile pile rails are flush with the stage safe edge, so keep the
       // stack aligned to its zone instead of stepping past the right margin.
       const stackStep = L.mode === "mobile" ? 0 : Math.round(L.cw * 0.16);
@@ -1177,6 +1465,12 @@ export class Board {
     }
     return null;
   }
+}
+
+function indexList(ids: readonly string[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (let i = 0; i < ids.length; i++) map.set(ids[i]!, i);
+  return map;
 }
 
 function pile(zone: Rect, depth: number, up: boolean, zIndex: number, compact = false): Target {

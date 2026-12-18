@@ -1,6 +1,8 @@
 import {
+  computeEndTurnPreview,
   simulateMemoryDelta,
   targetingModeFromSelection,
+  type EndTurnPreview,
   type MemoryDeltaPreview,
 } from "../../game/preview";
 import type { DreamSnapshot } from "../../game/types";
@@ -231,12 +233,16 @@ export function renderScorePreviewBadges(
     return [];
   }
 
+  let baselinePreview: EndTurnPreview | undefined;
   const entries: BadgeEntry[] = [];
   for (const cardId of selection) {
     // Only live scene candidates can be previewed (matches the contest HUD).
     if (!snapshot.zones.scene.includes(cardId)) continue;
     if (!isAllowed(options.allowedCardIds, cardId)) continue;
-    const delta = simulateMemoryDelta(snapshot, mode, cardId);
+    if (mode !== "embrace" && !baselinePreview) {
+      baselinePreview = computeEndTurnPreview(snapshot);
+    }
+    const delta = simulateMemoryDelta(snapshot, mode, cardId, baselinePreview);
     if (delta) entries.push({ cardId, delta });
   }
   if (entries.length === 0) {

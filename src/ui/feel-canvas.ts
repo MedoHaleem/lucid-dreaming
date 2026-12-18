@@ -121,12 +121,12 @@ export interface FeelFxStats {
   emitted: number;
 }
 
-export const FEEL_CANVAS_ID = "fx-canvas";
-export const FEEL_Z_INDEX = 55;
+const FEEL_CANVAS_ID = "fx-canvas";
+const FEEL_Z_INDEX = 55;
 export const FEEL_MAX_PARTICLES = 120;
-export const FEEL_MAX_PULSES = 8;
-export const FEEL_MAX_TETHERS = 8;
-export const FEEL_MAX_CANDIDATES = 32;
+const FEEL_MAX_PULSES = 8;
+const FEEL_MAX_TETHERS = 8;
+const FEEL_MAX_CANDIDATES = 32;
 export const SNAP_DISTANCE_PX = 36;
 const FEEL_BURST_COALESCE_MS = 80;
 const FEEL_MAX_BURST_HISTORY = 8;
@@ -192,7 +192,7 @@ export function toFeelRect(input: FeelRectInput | null | undefined): FeelRect | 
 }
 
 /** Shortest distance from a point to a rectangle (0 while inside). */
-export function distanceToRect(px: number, py: number, rect: FeelRect): number {
+function distanceToRect(px: number, py: number, rect: FeelRect): number {
   const dx = px < rect.x ? rect.x - px : px > rect.x + rect.w ? px - (rect.x + rect.w) : 0;
   const dy = py < rect.y ? rect.y - py : py > rect.y + rect.h ? py - (rect.y + rect.h) : 0;
   return Math.sqrt(dx * dx + dy * dy);
@@ -269,7 +269,7 @@ export function resolveScoreAnchor(side: FeelScoreSide): FeelRect | null {
   return { x, y: barRect.y + barRect.h / 2 - anchorH / 2, w: anchorW, h: anchorH };
 }
 
-export function prefersReducedMotionForFx(): boolean {
+function prefersReducedMotionForFx(): boolean {
   try {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -385,7 +385,7 @@ interface BurstHistoryEntry {
  * The overlay controller. Use the `getFeelFx()` singleton — constructing a
  * second instance would fight over the same `<canvas id="fx-canvas">`.
  */
-export class FeelFx {
+class FeelFx {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private mountFailed = false;
@@ -433,6 +433,23 @@ export class FeelFx {
     if (this.destroyed || !this.canvas || !this.ctx) return;
     this.measure();
     if (this.hasWork()) this.wake();
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    if (this.destroyed || typeof document === "undefined") return;
+    if (document.hidden) {
+      if (this.rafId !== null) {
+        try {
+          window.cancelAnimationFrame(this.rafId);
+        } catch {
+          /* ignore engines without cancelAnimationFrame */
+        }
+        this.rafId = null;
+      }
+      this.lastTimestamp = null;
+    } else if (this.hasWork()) {
+      this.wake();
+    }
   };
 
   private readonly frame = (timestamp: number): void => {
@@ -510,6 +527,9 @@ export class FeelFx {
       this.measure();
       window.addEventListener("resize", this.handleResize, { passive: true });
       window.addEventListener("orientationchange", this.handleResize, { passive: true });
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this.handleVisibilityChange);
+      }
       return true;
     } catch {
       this.mountFailed = true;
@@ -540,6 +560,7 @@ export class FeelFx {
 
   private scheduleFrame(): void {
     if (this.rafId !== null || this.destroyed) return;
+    if (typeof document !== "undefined" && document.hidden) return;
     if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") return;
     try {
       this.rafId = window.requestAnimationFrame(this.frame);
@@ -939,6 +960,9 @@ export class FeelFx {
       window.removeEventListener("resize", this.handleResize);
       window.removeEventListener("orientationchange", this.handleResize);
     }
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    }
     this.canvas?.remove();
     this.canvas = null;
     this.ctx = null;
@@ -1308,5 +1332,3 @@ export function resetFeelFx(): void {
   singleton?.destroy();
   singleton = null;
 }
-
-export const destroyFeelFx = resetFeelFx;

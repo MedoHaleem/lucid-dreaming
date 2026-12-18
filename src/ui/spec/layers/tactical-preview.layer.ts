@@ -384,6 +384,9 @@ export function createTacticalPreviewLayer(): SpecLayer {
   let previewButton: HTMLButtonElement | null = null;
   let previewButtonOwned = false;
   let observer: MutationObserver | null = null;
+  let ctlObserver: MutationObserver | null = null;
+  let observedCtl: HTMLElement | null = null;
+  let observingChrome = false;
   let pinned = false;
   let previewing = false;
   let longPressTimer: number | null = null;
@@ -509,6 +512,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
 
   /** Resolve #bEnd and keep the preview toggle in step with it. */
   function ensureChrome(): HTMLButtonElement | null {
+    if (observingChrome) syncCtlObserver();
     const target = ensureButton();
     syncPreviewButton();
     return target;
@@ -948,16 +952,40 @@ export function createTacticalPreviewLayer(): SpecLayer {
    * the toggle and re-attach the warning rather than waiting for the next
    * pointer gesture on a dead node.
    */
-  function observeChrome(): void {
-    if (observer || !ctx || typeof MutationObserver === "undefined") return;
-    const root = ctx.root?.isConnected ? ctx.root : document.getElementById("wrap");
-    if (!root) return;
-    observer = new MutationObserver(() => {
+  function syncCtlObserver(): void {
+    if (!ctx || typeof MutationObserver === "undefined") return;
+    const ctl = document.getElementById("ctl");
+    if (ctl === observedCtl) return;
+    if (ctlObserver) {
+      ctlObserver.disconnect();
+      ctlObserver = null;
+    }
+    observedCtl = ctl;
+    if (!ctl) return;
+    ctlObserver = new MutationObserver(() => {
       if (!ctx) return;
       ensureChrome();
       if (warningActive) ensureFearBanner();
     });
-    observer.observe(root, { childList: true, subtree: true });
+    ctlObserver.observe(ctl, { childList: true });
+  }
+
+  function observeChrome(): void {
+    if (!ctx || typeof MutationObserver === "undefined") return;
+    observingChrome = true;
+    if (!observer) {
+      const root = ctx.root?.isConnected ? ctx.root : document.getElementById("wrap");
+      if (root) {
+        observer = new MutationObserver(() => {
+          if (!ctx) return;
+          syncCtlObserver();
+          ensureChrome();
+          if (warningActive) ensureFearBanner();
+        });
+        observer.observe(root, { childList: true });
+      }
+    }
+    syncCtlObserver();
   }
 
   function teardown(): void {
@@ -965,10 +993,16 @@ export function createTacticalPreviewLayer(): SpecLayer {
     previewing = false;
     pinned = false;
     clearPreviewDom();
+    observingChrome = false;
     if (observer) {
       observer.disconnect();
       observer = null;
     }
+    if (ctlObserver) {
+      ctlObserver.disconnect();
+      ctlObserver = null;
+    }
+    observedCtl = null;
     document.removeEventListener("keydown", onDocumentKeyDown, true);
     document.removeEventListener("click", onDocumentPointer, true);
     document.removeEventListener("pointerdown", onDocumentPointer, true);

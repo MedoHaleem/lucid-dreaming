@@ -103,6 +103,7 @@ let pointer: FeelPoint | null = null;
 let attached = false;
 let warnedButton: HTMLElement | null = null;
 let cueBurstFallbackEnabled = true;
+let viewportRafId: number | null = null;
 
 /** Turn the layer's onCue burst fallback off when the effects pipeline emits. */
 export function setCueBurstFallbackEnabled(enabled: boolean): void {
@@ -329,8 +330,34 @@ function onWindowBlur(): void {
   refresh();
 }
 
+function cancelViewportRaf(): void {
+  if (viewportRafId !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(viewportRafId);
+    viewportRafId = null;
+  }
+}
+
+function hasActiveGeometry(): boolean {
+  if (!ctx || !enabled()) return false;
+  const hasTargeting = Boolean(ctx.board.selectionIds?.size && ctx.board.targetingActorId);
+  const hasHover = Boolean(endHovered || hoveredCardId);
+  return hasTargeting || hasHover;
+}
+
 function onViewportChange(): void {
-  refresh();
+  if (!hasActiveGeometry()) return;
+  if (viewportRafId !== null) return;
+  const flush = (): void => {
+    viewportRafId = null;
+    if (!ctx || !enabled()) return;
+    if (ctx.board.selectionIds?.size && ctx.board.targetingActorId) syncTargeting();
+    if (endHovered || hoveredCardId) syncTethers();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    viewportRafId = requestAnimationFrame(flush);
+  } else {
+    flush();
+  }
 }
 
 // ── Listener lifecycle ───────────────────────────────────────────────────────
@@ -350,6 +377,7 @@ function attach(): void {
 }
 
 function detach(): void {
+  cancelViewportRaf();
   if (!attached || typeof window === "undefined" || typeof document === "undefined") {
     attached = false;
     return;
@@ -367,6 +395,7 @@ function detach(): void {
 }
 
 function resetInteraction(): void {
+  cancelViewportRaf();
   hoveredCardId = null;
   endHovered = false;
   pointer = null;

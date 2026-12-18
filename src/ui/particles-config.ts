@@ -76,7 +76,7 @@ function paintFill(colors: string[]): { fill: { color: { value: string[] }; enab
 interface SkyPreset {
   count: number;
   colors: string[];
-  shape: "circle" | "line";
+  shape: "circle";
   size: { min: number; max: number };
   opacity: { min: number; max: number };
   opacitySpeed: number;
@@ -90,23 +90,16 @@ interface SkyPreset {
 function createSkyConfig(preset: SkyPreset): ISourceOptions {
   return {
     fullScreen: { enable: false },
-    detectRetina: true,
-    fpsLimit: 36,
+    detectRetina: false,
+    fpsLimit: 24,
     zLayers: 1,
     background: { color: { value: "transparent" } },
     emitters: preset.emitters ?? [],
     particles: {
       number: { value: preset.count },
-      paint:
-        preset.shape === "line"
-          ? {
-              fill: { color: { value: preset.colors }, enable: true },
-              stroke: { color: { value: preset.colors }, width: 1.6 },
-            }
-          : paintFill(preset.colors),
+      paint: paintFill(preset.colors),
       shape: {
         type: preset.shape,
-        ...(preset.shape === "line" ? { options: { line: { cap: "round" } } } : {}),
       },
       size: { value: preset.size },
       opacity: {
@@ -188,7 +181,7 @@ export function buildSkyOptions(mood: SkyMood): ISourceOptions {
       size: { min: 1.5, max: 3.8 },
       opacity: { min: 0.18, max: 0.58 },
       opacitySpeed: 1.4,
-      trail: { length: 9, minWidth: 0.9, maxWidth: 3.2 },
+      trail: { length: 6, minWidth: 0.9, maxWidth: 3.2 },
       direction: "top",
       speed: { min: 1.4, max: 3.1 },
       noise: { columns: 16, rows: 10, size: 96, increment: 0.008, angle: 0.032, length: 0.02 },
@@ -203,7 +196,7 @@ export function buildSkyOptions(mood: SkyMood): ISourceOptions {
       size: { min: 1.8, max: 4.5 },
       opacity: { min: 0.15, max: 0.5 },
       opacitySpeed: 0.65,
-      trail: { length: 11, minWidth: 1, maxWidth: 3.4 },
+      trail: { length: 7, minWidth: 1, maxWidth: 3.4 },
       direction: "none",
       speed: { min: 0.35, max: 0.9 },
       noise: { columns: 16, rows: 10, size: 104, increment: 0.003, angle: 0.018, length: 0.012 },
@@ -219,7 +212,7 @@ export function buildSkyOptions(mood: SkyMood): ISourceOptions {
       size: { min: 3, max: 7.5 },
       opacity: { min: 0.08, max: 0.24 },
       opacitySpeed: 0.4,
-      trail: { length: 9, minWidth: 1.4, maxWidth: 4.5 },
+      trail: { length: 6, minWidth: 1.4, maxWidth: 4.5 },
       direction: "right",
       speed: { min: 0.28, max: 0.72 },
       noise: { columns: 14, rows: 10, size: 112, increment: 0.0025, angle: 0.014, length: 0.01 },
@@ -233,7 +226,7 @@ export function buildSkyOptions(mood: SkyMood): ISourceOptions {
     size: { min: 1.5, max: 3.5 },
     opacity: { min: 0.14, max: 0.44 },
     opacitySpeed: 0.55,
-    trail: { length: 10, minWidth: 0.9, maxWidth: 2.8 },
+    trail: { length: 7, minWidth: 0.9, maxWidth: 2.8 },
     direction: "none",
     speed: { min: 0.4, max: 1.05 },
     noise: { columns: 16, rows: 10, size: 104, increment: 0.0035, angle: 0.02, length: 0.012 },
@@ -259,7 +252,7 @@ export function buildOverlayBaseOptions(): ISourceOptions {
 export function buildFearStageOptions(emitter?: FearEmitterOptions): ISourceOptions {
   return {
     fullScreen: { enable: false },
-    detectRetina: true,
+    detectRetina: false,
     fpsLimit: 36,
     zLayers: 1,
     background: { color: { value: "transparent" } },
@@ -529,11 +522,11 @@ export function buildFearAuraEmitter(
   const wPct = ((box.w * 1.1) / Math.max(1, stage.w)) * 100;
   const hPct = ((box.h * 1.06) / Math.max(1, stage.h)) * 100;
 
-  const quantity = tier === 1 ? 2 : tier === 2 ? 4 : 6;
-  const delay = tier === 1 ? 0.18 : tier === 2 ? 0.12 : 0.08;
+  const quantity = tier === 1 ? 2 : tier === 2 ? 3 : 4;
+  const delay = tier === 1 ? 0.2 : tier === 2 ? 0.15 : 0.12;
   const maxOpacity = tier === 1 ? 0.46 : tier === 2 ? 0.64 : 0.8;
   const maxSize = tier === 1 ? 4.4 : tier === 2 ? 5.8 : 7.4;
-  const trailLen = tier === 1 ? 8 : tier === 2 ? 12 : 16;
+  const trailLen = tier === 1 ? 6 : tier === 2 ? 9 : 11;
 
   return {
     name: "fear-aura",

@@ -76,10 +76,6 @@ export class DreamZones {
     return card;
   }
 
-  hasCard(cardId: string): boolean {
-    return this.byId.has(cardId);
-  }
-
   allCards(): readonly Card[] {
     return [...this.byId.values()];
   }
@@ -169,10 +165,6 @@ export class DreamZones {
     return this.memoryIds.map((id) => this.card(id));
   }
 
-  banishedCards(): Card[] {
-    return this.banishedIds.map((id) => this.card(id));
-  }
-
   lockedRoomCards(): Card[] {
     return this.roomIds.map((id) => this.card(id));
   }
@@ -200,15 +192,21 @@ export class DreamZones {
 
   private detach(cardId: string): void {
     this.knownVisions.delete(cardId);
-    removeOne(this.visionIds, cardId);
-    removeOne(this.locationIds, cardId);
-    removeOne(this.sceneIds, cardId);
-    removeOne(this.memoryIds, cardId);
-    removeOne(this.banishedIds, cardId);
-    removeOne(this.roomIds, cardId);
+    if (removeOne(this.visionIds, cardId)) return;
+    if (removeOne(this.locationIds, cardId)) return;
+    if (removeOne(this.sceneIds, cardId)) return;
+    if (removeOne(this.memoryIds, cardId)) return;
+    if (removeOne(this.banishedIds, cardId)) return;
+    if (removeOne(this.roomIds, cardId)) return;
     const allyIndex = this.alliedSlots.findIndex((slot) => slot.cardId === cardId);
-    if (allyIndex >= 0) this.alliedSlots.splice(allyIndex, 1);
-    if (this.activePlaceId === cardId) this.activePlaceId = null;
+    if (allyIndex >= 0) {
+      this.alliedSlots.splice(allyIndex, 1);
+      return;
+    }
+    if (this.activePlaceId === cardId) {
+      this.activePlaceId = null;
+      return;
+    }
     if (this.heldPlaceId === cardId) this.heldPlaceId = null;
   }
 
@@ -416,12 +414,6 @@ export class DreamZones {
     if (destination === "memory") this.memoryIds.push(id);
     else this.banishedIds.push(id);
     return id;
-  }
-
-  /** Reads the active location's current tone as a plain string for rule modules. */
-  activeLocationTone(): "b" | "d" | "?" | null {
-    const card = this.activeLocation();
-    return card?.tone ?? null;
   }
 
   snapshot(): ZoneView {

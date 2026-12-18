@@ -12,7 +12,7 @@ import { triggerImpactFx } from "./effects";
 import { getFeelFx } from "./feel-canvas";
 import { getPacingRate, initPacing, setPacingRate } from "./pacing";
 import { SetupScreen, TUTORIAL_COMPLETED_KEY } from "./setup";
-import { mountSpecLayers } from "./spec/registry";
+import { mountSpecLayers, type MountedSpecLayers } from "./spec/registry";
 import {
   clearWakingCeremony,
   playWakingCeremony,
@@ -34,7 +34,11 @@ export class App {
   private readonly audio: DreamAudio;
   private readonly board: Board;
   private readonly setup: SetupScreen;
+  private readonly specLayers: MountedSpecLayers;
   private readonly fast: boolean;
+  private readonly audioBtn: HTMLButtonElement | null;
+  private readonly speedBtn: HTMLButtonElement | null;
+  private resizeRafId: number | null = null;
   /** Per-run tutorial artifacts; null for standard runs and after teardown. */
   private host: BrowserHost | null = null;
   private director: TutorialDirector | null = null;
@@ -73,6 +77,92 @@ export class App {
     director.nudge(`control:${control.id}`);
   };
 
+  private readonly onEndClick = (): void => {
+    this.handleEndTurn();
+  };
+
+  private readonly onJourClick = (): void => {
+    this.audio.playSfx("ui_click");
+    this.openJournal();
+  };
+
+  private readonly onAudioClick = (): void => {
+    if (!this.audioBtn) return;
+    const muted = this.audio.toggleMute();
+    this.audioBtn.textContent = muted ? "Sound: Muted" : "Sound: On";
+    this.audioBtn.setAttribute("aria-pressed", String(muted));
+    if (!muted) this.audio.playSfx("ui_click");
+  };
+
+  private readonly onSpeedClick = (): void => {
+    const next = getPacingRate() === 1 ? 2 : 1;
+    setPacingRate(next);
+    this.syncSpeedButton();
+    this.audio.playSfx("ui_click");
+    this.board.flashCaption(
+      next === 2 ? "2× pace · presentation beats shortened" : "1× pace · the dream breathes again",
+      1600,
+    );
+  };
+
+  private readonly onResize = (): void => {
+    if (this.resizeRafId !== null) return;
+    this.resizeRafId = window.requestAnimationFrame(() => {
+      this.resizeRafId = null;
+      if (this.dream && !byId("wrap").hidden) this.syncBoard();
+    });
+  };
+
+  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
+    if (!this.armedCardId) return;
+    const target = event.target;
+    const cardEl =
+      target instanceof Element
+        ? target.closest<HTMLElement>(".card[data-card-id]")
+        : null;
+    if (cardEl?.dataset.cardId === this.armedCardId) {
+      if (event.pointerType === "touch") {
+        this.touchDrag = {
+          cardId: this.armedCardId,
+          pointerId: event.pointerId ?? 0,
+          startY: event.clientY,
+        };
+      }
+      return;
+    }
+    this.touchDrag = null;
+    this.clearTouchArm();
+  };
+
+  private readonly onDocumentPointerMove = (event: PointerEvent): void => {
+    const drag = this.touchDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag.startY - event.clientY > 40) {
+      this.commitTouchDrag();
+    }
+  };
+
+  private readonly onDocumentPointerEnd = (event: PointerEvent): void => {
+    if (!this.touchDrag || event.pointerId !== this.touchDrag.pointerId) return;
+    this.touchDrag = null;
+  };
+
+  private readonly onDocumentKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && this.armedCardId) this.clearTouchArm();
+  };
+
+  private syncSpeedButton(): void {
+    const speedBtn = this.speedBtn;
+    if (!speedBtn) return;
+    const rate = getPacingRate();
+    speedBtn.textContent = `Speed: ${rate}×`;
+    speedBtn.setAttribute("aria-pressed", String(rate === 2));
+    speedBtn.title =
+      rate === 2
+        ? "2× presentation pace — rules and random draws are unchanged"
+        : "Shorten presentation beats (rules are unchanged)";
+  }
+
   constructor() {
     this.fast = new URLSearchParams(window.location.search).has("fast");
     initPacing();
@@ -95,7 +185,7 @@ export class App {
       () => this.startTutorial(),
       (rank, side) => this.audio.playRankChime?.(rank, side),
     );
-    mountSpecLayers({
+    this.specLayers = mountSpecLayers({
       board: this.board,
       audio: this.audio,
       getSnapshot: () => this.dream?.snapshot ?? null,
@@ -104,94 +194,53 @@ export class App {
     });
 
     document.addEventListener("click", this.guardTutorialChrome, true);
-    byId("bEnd").addEventListener("click", () => {
-      this.handleEndTurn();
-    });
-    byId("bJour").addEventListener("click", () => {
-      this.audio.playSfx("ui_click");
-      this.openJournal();
-    });
-    const audioBtn = document.getElementById("bAudio") as HTMLButtonElement | null;
-    audioBtn?.addEventListener("click", () => {
-      const muted = this.audio.toggleMute();
-      audioBtn.textContent = muted ? "Sound: Muted" : "Sound: On";
-      audioBtn.setAttribute("aria-pressed", String(muted));
-      if (!muted) this.audio.playSfx("ui_click");
-    });
-    const speedBtn = document.getElementById("bSpeed") as HTMLButtonElement | null;
-    const syncSpeedButton = () => {
-      if (!speedBtn) return;
-      const rate = getPacingRate();
-      speedBtn.textContent = `Speed: ${rate}×`;
-      speedBtn.setAttribute("aria-pressed", String(rate === 2));
-      speedBtn.title =
-        rate === 2
-          ? "2× presentation pace — rules and random draws are unchanged"
-          : "Shorten presentation beats (rules are unchanged)";
-    };
-    syncSpeedButton();
-    speedBtn?.addEventListener("click", () => {
-      const next = getPacingRate() === 1 ? 2 : 1;
-      setPacingRate(next);
-      syncSpeedButton();
-      this.audio.playSfx("ui_click");
-      this.board.flashCaption(
-        next === 2 ? "2× pace · presentation beats shortened" : "1× pace · the dream breathes again",
-        1600,
-      );
-    });
-    window.addEventListener("resize", () => {
-      if (this.dream && !byId("wrap").hidden) this.syncBoard();
-    });
+    byId("bEnd").addEventListener("click", this.onEndClick);
+    byId("bJour").addEventListener("click", this.onJourClick);
+    this.audioBtn = document.getElementById("bAudio") as HTMLButtonElement | null;
+    this.audioBtn?.addEventListener("click", this.onAudioClick);
+    this.speedBtn = document.getElementById("bSpeed") as HTMLButtonElement | null;
+    this.syncSpeedButton();
+    this.speedBtn?.addEventListener("click", this.onSpeedClick);
+    window.addEventListener("resize", this.onResize);
     // A first-touch inspection is provisional: tapping anywhere outside that
     // card (or pressing Escape) dismisses the dock without committing anything.
-    document.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (!this.armedCardId) return;
-        const target = event.target;
-        const cardEl =
-          target instanceof Element
-            ? target.closest<HTMLElement>(".card[data-card-id]")
-            : null;
-        if (cardEl?.dataset.cardId === this.armedCardId) {
-          if ((event as PointerEvent).pointerType === "touch") {
-            this.touchDrag = {
-              cardId: this.armedCardId,
-              pointerId: (event as PointerEvent).pointerId ?? 0,
-              startY: (event as PointerEvent).clientY,
-            };
-          }
-          return;
-        }
-        this.touchDrag = null;
-        this.clearTouchArm();
-      },
-      { passive: true },
-    );
+    document.addEventListener("pointerdown", this.onDocumentPointerDown, { passive: true });
     // Upward touch drag (>40px) on the inspected card commits the action, so
     // the second tap is not the only path for a thumb resting low on the board.
-    document.addEventListener(
-      "pointermove",
-      (event) => {
-        const drag = this.touchDrag;
-        if (!drag || (event as PointerEvent).pointerId !== drag.pointerId) return;
-        if (drag.startY - (event as PointerEvent).clientY > 40) {
-          this.commitTouchDrag();
-        }
-      },
-      { passive: true },
-    );
-    const endTouchDrag = (event: PointerEvent) => {
-      if (!this.touchDrag || event.pointerId !== this.touchDrag.pointerId) return;
-      this.touchDrag = null;
-    };
-    document.addEventListener("pointerup", endTouchDrag, { passive: true });
-    document.addEventListener("pointercancel", endTouchDrag, { passive: true });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.armedCardId) this.clearTouchArm();
-    });
+    document.addEventListener("pointermove", this.onDocumentPointerMove, { passive: true });
+    document.addEventListener("pointerup", this.onDocumentPointerEnd, { passive: true });
+    document.addEventListener("pointercancel", this.onDocumentPointerEnd, { passive: true });
+    document.addEventListener("keydown", this.onDocumentKeyDown);
     this.showSetup();
+  }
+
+  destroy(): void {
+    if (this.resizeRafId !== null) {
+      window.cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = null;
+    }
+    document.removeEventListener("click", this.guardTutorialChrome, true);
+    window.removeEventListener("resize", this.onResize);
+    document.removeEventListener("pointerdown", this.onDocumentPointerDown);
+    document.removeEventListener("pointermove", this.onDocumentPointerMove);
+    document.removeEventListener("pointerup", this.onDocumentPointerEnd);
+    document.removeEventListener("pointercancel", this.onDocumentPointerEnd);
+    document.removeEventListener("keydown", this.onDocumentKeyDown);
+    document.getElementById("bEnd")?.removeEventListener("click", this.onEndClick);
+    document.getElementById("bJour")?.removeEventListener("click", this.onJourClick);
+    this.audioBtn?.removeEventListener("click", this.onAudioClick);
+    this.speedBtn?.removeEventListener("click", this.onSpeedClick);
+    this.disposeRun();
+    this.clearTouchArm();
+    this.endingRun += 1;
+    clearWakingCeremony();
+    this.dream = null;
+    this.busy = false;
+    this.board.stopAmbient();
+    this.board.busy = false;
+    this.specLayers.destroy();
+    this.setup.dispose();
+    this.audio.dispose();
   }
 
   /** One fresh BrowserHost per run; only tutorial hosts receive a director. */
@@ -228,6 +277,8 @@ export class App {
     if (director?.active) director.stop();
     overlay?.destroy();
     host?.dispose();
+    dialogs.abortOpenDialog();
+    this.audio.resyncSubconscious();
     const board = this.board;
     board.selectionIds = null;
     board.selectionTitle = null;
@@ -288,9 +339,11 @@ export class App {
 
   /** Guided Tutorial launch (title CTA / Replay): no setup, ranking or chime. */
   private startTutorial(): void {
+    this.disposeRun();
+    this.clearTouchArm();
+    const launchToken = this.runToken;
     runViewTransition(() => {
-      this.disposeRun();
-      this.clearTouchArm();
+      if (launchToken !== this.runToken) return;
       this.endingRun += 1;
       clearWakingCeremony();
       this.busy = false;
@@ -349,9 +402,11 @@ export class App {
 
   /** Standard Start Dream: setup → ranking → Dream, with no preset or gating. */
   private startDream(ranks: MemoryRanks): void {
+    this.disposeRun();
+    this.clearTouchArm();
+    const launchToken = this.runToken;
     runViewTransition(() => {
-      this.disposeRun();
-      this.clearTouchArm();
+      if (launchToken !== this.runToken) return;
       this.endingRun += 1;
       clearWakingCeremony();
       this.busy = false;

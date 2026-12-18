@@ -23,7 +23,7 @@ import type { DreamCue } from "../game/types";
 
 export type SubconsciousMode = "lucid" | "submerged";
 
-export interface SubconsciousTarget {
+interface SubconsciousTarget {
   /** Low-pass cutoff frequency in Hz. */
   readonly frequency: number;
   /** Filter resonance (BiquadFilterNode.Q). */
@@ -47,7 +47,7 @@ export const AWAKEN_SWEEP = {
 } as const;
 
 /** Master limiter settings (dB, dB, ratio, seconds). */
-export const MASTER_COMPRESSOR = {
+const MASTER_COMPRESSOR = {
   threshold: -14,
   knee: 14,
   ratio: 12,
@@ -56,7 +56,7 @@ export const MASTER_COMPRESSOR = {
 } as const;
 
 /** Preallocated, reusable white-noise texture length (one second). */
-export const NOISE_BUFFER_SECONDS = 1;
+const NOISE_BUFFER_SECONDS = 1;
 
 /** Sanity floor for exponential ramps — Web Audio forbids ramping to/from zero. */
 export const ENVELOPE_FLOOR = 0.0001;
@@ -151,7 +151,7 @@ export function proceduralForCue(cue: DreamCue): ProceduralName[] {
   }
 }
 
-export interface AudioGraphOptions {
+interface AudioGraphOptions {
   bgmVolume: number;
   sfxVolume: number;
   masterGain: number;
@@ -159,7 +159,7 @@ export interface AudioGraphOptions {
   initialMode: SubconsciousMode;
 }
 
-export interface AudioGraph {
+interface AudioGraph {
   master: GainNode;
   bgmBus: GainNode;
   sfxBus: GainNode;
@@ -339,6 +339,17 @@ function scheduleAttackDecay(
   gain.exponentialRampToValueAtTime(ENVELOPE_FLOOR, end);
 }
 
+function disconnectNodes(...nodes: (AudioNode | null | undefined)[]): void {
+  for (const node of nodes) {
+    if (!node) continue;
+    try {
+      node.disconnect();
+    } catch {
+      // Already disconnected or context closed.
+    }
+  }
+}
+
 function startTone(
   ctx: AudioContext,
   destination: AudioNode,
@@ -347,6 +358,7 @@ function startTone(
   detuneCents: number,
   startAt: number,
   stopAt: number,
+  onEnded?: () => void,
 ): void {
   const oscillator = ctx.createOscillator();
   oscillator.type = type;
@@ -356,6 +368,10 @@ function startTone(
     oscillator.detune.value = detuneCents;
     oscillator.detune.setValueAtTime(detuneCents, startAt);
   }
+  oscillator.onended = () => {
+    disconnectNodes(oscillator);
+    onEnded?.();
+  };
   oscillator.connect(destination);
   oscillator.start(startAt);
   oscillator.stop(stopAt);
@@ -372,8 +388,13 @@ function playEmbraceGlow(ctx: AudioContext, destination: AudioNode): void {
   gain.gain.linearRampToValueAtTime(spec.peakGain, attackEnd);
   gain.gain.exponentialRampToValueAtTime(ENVELOPE_FLOOR, end);
   gain.connect(destination);
+  let remaining = spec.frequencies.length;
+  const onToneEnded = () => {
+    remaining -= 1;
+    if (remaining === 0) disconnectNodes(gain);
+  };
   for (const frequency of spec.frequencies) {
-    startTone(ctx, gain, "sine", frequency, spec.detuneCents, start, end + 0.02);
+    startTone(ctx, gain, "sine", frequency, spec.detuneCents, start, end + 0.02, onToneEnded);
   }
 }
 
@@ -402,6 +423,7 @@ function playDeckShuffle(
       ? noiseBuffer.duration
       : spec.noiseDurationS;
 
+  let remaining = spec.bursts;
   for (let index = 0; index < spec.bursts; index++) {
     const burstStart = start + index * spec.spacingS;
     const burstEnd = burstStart + spec.burstS;
@@ -409,6 +431,11 @@ function playDeckShuffle(
     source.buffer = noiseBuffer;
     const gain = ctx.createGain();
     scheduleAttackDecay(gain.gain, burstStart, spec.peakGain, spec.attackS, burstEnd);
+    source.onended = () => {
+      disconnectNodes(source, gain);
+      remaining -= 1;
+      if (remaining === 0) disconnectNodes(bandpass);
+    };
     source.connect(gain);
     gain.connect(bandpass);
     // Spread reads across the pre-generated buffer so the bursts do not repeat identically.
@@ -438,6 +465,9 @@ function playFearHeartbeat(ctx: AudioContext, destination: AudioNode): void {
     const gain = ctx.createGain();
     scheduleAttackDecay(gain.gain, start, spec.peakGain, spec.attackS, dropEnd);
 
+    oscillator.onended = () => {
+      disconnectNodes(oscillator, gain);
+    };
     oscillator.connect(gain);
     gain.connect(destination);
     oscillator.start(start);
@@ -464,8 +494,13 @@ function playWarmPad(ctx: AudioContext, destination: AudioNode, tone: "bright" |
 
   lowpass.connect(gain);
   gain.connect(destination);
+  let remaining = frequencies.length;
+  const onToneEnded = () => {
+    remaining -= 1;
+    if (remaining === 0) disconnectNodes(lowpass, gain);
+  };
   for (const frequency of frequencies) {
-    startTone(ctx, lowpass, "triangle", frequency, 0, start, end + 0.03);
+    startTone(ctx, lowpass, "triangle", frequency, 0, start, end + 0.03, onToneEnded);
   }
 }
 
@@ -477,8 +512,13 @@ function playWakingChime(ctx: AudioContext, destination: AudioNode): void {
   const gain = ctx.createGain();
   scheduleAttackDecay(gain.gain, start, spec.peakGain, spec.attackS, end);
   gain.connect(destination);
+  let remaining = spec.frequencies.length;
+  const onToneEnded = () => {
+    remaining -= 1;
+    if (remaining === 0) disconnectNodes(gain);
+  };
   for (const frequency of spec.frequencies) {
-    startTone(ctx, gain, "sine", frequency, spec.detuneCents, start, end + 0.03);
+    startTone(ctx, gain, "sine", frequency, spec.detuneCents, start, end + 0.03, onToneEnded);
   }
 }
 

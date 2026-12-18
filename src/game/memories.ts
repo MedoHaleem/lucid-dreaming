@@ -23,5 +23,3 @@ export const DARK_MEMORIES = [
   "your Loneliness",
   "your moment of Humiliation",
 ] as const;
-
-export const MEMORY_COUNT = BRIGHT_MEMORIES.length;

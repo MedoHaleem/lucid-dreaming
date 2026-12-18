@@ -144,7 +144,11 @@ const BFF: PowerRule = {
       targetIds: [abilityActorId(key)],
       meta: { upgraded: ctx.state.abilities[key].upgraded },
     });
-    return ABILITY_RULES[key].resolve(ctx, ctx.state.abilities[key].upgraded);
+    return ABILITY_RULES[key].resolve(
+      ctx,
+      ctx.state.abilities[key].upgraded,
+      key === "help" ? { excludeCardId: selfCardId } : undefined,
+    );
   },
 };
 

@@ -64,12 +64,19 @@ interface PendingDialog {
  * hides the veil, which removes them as well.
  */
 let pendingDialog: PendingDialog | null = null;
+let activePileCleanup: (() => void) | null = null;
 
 function trackDialog(modal: PendingDialog): () => void {
+  abortOpenDialog();
   pendingDialog = modal;
   return () => {
     if (pendingDialog === modal) pendingDialog = null;
   };
+}
+
+function prepareNewDialog(): HTMLDivElement {
+  abortOpenDialog();
+  return prepareDialog();
 }
 
 /**
@@ -81,10 +88,16 @@ function trackDialog(modal: PendingDialog): () => void {
 export function abortOpenDialog(): void {
   const modal = pendingDialog;
   pendingDialog = null;
+  const pileCleanup = activePileCleanup;
+  activePileCleanup = null;
   try {
     modal?.abort();
   } finally {
-    hideVeil();
+    try {
+      pileCleanup?.();
+    } finally {
+      hideVeil();
+    }
   }
 }
 
@@ -94,7 +107,7 @@ export function chooseOption(
   settings: OptionDialogSettings,
 ): Promise<string | null> {
   return new Promise((resolve) => {
-    const dialog = prepareDialog();
+    const dialog = prepareNewDialog();
     // Step 13's `.upgrade-modal` spotlight. prepareDialog() resets the class
     // before the next dialog, so tagging both upgrade titles always is safe.
     if (isUpgradePromptTitle(title)) {
@@ -156,7 +169,7 @@ function openFan(
   guard?: (cardId: string) => boolean,
 ): Promise<FanResult> {
   return new Promise((resolve) => {
-    const dialog = prepareDialog();
+    const dialog = prepareNewDialog();
     dialog.innerHTML =
       `<h2>${escapeHtml(title)}</h2>` +
       (note ? `<p class="mute">${escapeHtml(note)}</p>` : "") +
@@ -311,7 +324,7 @@ export function showSummary(
   settings: SummaryDialogSettings = {},
 ): Promise<void> {
   return new Promise((resolve) => {
-    const dialog = prepareDialog();
+    const dialog = prepareNewDialog();
     dialog.classList.add("paper");
     dialog.innerHTML =
       `<h2>The dream, as you remember it</h2>` +
@@ -351,7 +364,7 @@ export function showPile(
   zone: "banished" | "lockedRoom",
   callbacks?: { onClose?: () => void },
 ): void {
-  const dialog = prepareDialog();
+  const dialog = prepareNewDialog();
   dialog.style.maxWidth = "980px";
   const title = zone === "banished" ? "Banished cards" : "The locked room";
   const note = zone === "lockedRoom" ? "Face-down cards are still hidden from you." : "";
@@ -373,10 +386,19 @@ export function showPile(
     }
   }
 
+  let closed = false;
+  const runOnClose = () => {
+    if (closed) return;
+    closed = true;
+    if (activePileCleanup === runOnClose) activePileCleanup = null;
+    callbacks?.onClose?.();
+  };
+  activePileCleanup = runOnClose;
+
   const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
   close?.addEventListener("click", () => {
     hideVeil();
-    callbacks?.onClose?.();
+    runOnClose();
   });
   showVeil();
   close?.focus();
@@ -385,7 +407,7 @@ export function showPile(
 export function showCardPreview(snapshot: DreamSnapshot, cardId: string): void {
   const card = snapshot.cards[cardId];
   if (!card) return;
-  const dialog = prepareDialog();
+  const dialog = prepareNewDialog();
   dialog.innerHTML = '<div class="fanrow"></div><button type="button" data-action="close">Close</button>';
   const row = dialog.querySelector<HTMLDivElement>(".fanrow");
   const faceEl = staticFaceElement(snapshot, cardId, card.kind === "loc" ? 480 : 300);
@@ -422,7 +444,7 @@ export function showCardPreview(snapshot: DreamSnapshot, cardId: string): void {
 }
 
 export function showJournal(snapshot: DreamSnapshot, onClose: () => void): void {
-  const dialog = prepareDialog();
+  const dialog = prepareNewDialog();
   dialog.classList.add("paper");
   const marked = new Set(snapshot.marks);
   dialog.innerHTML =
@@ -448,7 +470,7 @@ export function showEnd(
   options: EndDialogOptions = {},
 ): void {
   const tutorial = options.variant === "tutorial";
-  const dialog = prepareDialog();
+  const dialog = prepareNewDialog();
   if (options.wakingPose) dialog.dataset.wakingPose = options.wakingPose;
   else delete dialog.dataset.wakingPose;
   const score = snapshot.score;
@@ -504,8 +526,4 @@ export function showEnd(
   dialog
     .querySelector<HTMLButtonElement>(tutorial ? '[data-action="start-real"]' : '[data-action="again"]')
     ?.focus();
-}
-
-export function isDialogOpen(): boolean {
-  return !byId("veil").hidden;
 }
