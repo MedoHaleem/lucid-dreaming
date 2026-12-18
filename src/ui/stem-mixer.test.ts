@@ -1,0 +1,296 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DreamAudio } from "./audio";
+import { computeStemMix, StemMixer } from "./stem-mixer";
+import { setStudioManifestForTest, type StudioManifest } from "./studio-assets";
+
+const TEST_MANIFEST: StudioManifest = {
+  version: 1,
+  loops: {},
+  morphs: {
+    fear_1_to_2: { url: "./assets/cards/morphs/fear_1_to_2.webm", posterUrl: "./assets/cards/morphs/fear_stage_2.webp", bytes: 180000, durationS: 3.6 },
+    fear_2_to_3: { url: "./assets/cards/morphs/fear_2_to_3.webm", posterUrl: "./assets/cards/morphs/fear_stage_3.webp", bytes: 180000, durationS: 3.8 },
+    transmute_starlight: { url: "./assets/cards/morphs/transmute_starlight.webm", posterUrl: "./assets/cards/morphs/dmem_transmuted.webp", bytes: 180000, durationS: 3.6 },
+  },
+  parallax: {},
+  stems: {
+    durationS: 116,
+    loopStart: 0,
+    loopEnd: 116,
+    tracks: {
+      core: { url: "./assets/music/stems/core.ogg", bytes: 1500000, durationS: 116 },
+      bright: { url: "./assets/music/stems/bright.ogg", bytes: 1500000, durationS: 116 },
+      dark: { url: "./assets/music/stems/dark.ogg", bytes: 1500000, durationS: 116 },
+      tension: { url: "./assets/music/stems/tension.ogg", bytes: 1500000, durationS: 116 },
+    },
+  },
+  stingers: {
+    wake_bright: { url: "./assets/music/stingers/wake_bright.ogg", bytes: 200000, durationS: 16 },
+    wake_dark: { url: "./assets/music/stingers/wake_dark.ogg", bytes: 200000, durationS: 16 },
+    wake_tie: { url: "./assets/music/stingers/wake_tie.ogg", bytes: 200000, durationS: 16 },
+  },
+};
+
+function makeFakeAudioContext() {
+  const started: { when: number; offset: number; loopStart: number; loopEnd: number; loop: boolean }[] = [];
+  const gains: { value: number; setTargetAtTime: ReturnType<typeof vi.fn>; setValueAtTime: ReturnType<typeof vi.fn>; linearRampToValueAtTime: ReturnType<typeof vi.fn>; cancelScheduledValues: ReturnType<typeof vi.fn>; exponentialRampToValueAtTime: ReturnType<typeof vi.fn> }[] = [];
+  const gainNodes: { gain: ReturnType<typeof makeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+  const filters: { type: string; frequency: { value: number; setTargetAtTime: ReturnType<typeof vi.fn>; cancelScheduledValues: ReturnType<typeof vi.fn>; setValueAtTime: ReturnType<typeof vi.fn>; exponentialRampToValueAtTime: ReturnType<typeof vi.fn> }; Q: { value: number; setTargetAtTime: ReturnType<typeof vi.fn>; cancelScheduledValues: ReturnType<typeof vi.fn>; setValueAtTime: ReturnType<typeof vi.fn>; exponentialRampToValueAtTime: ReturnType<typeof vi.fn> }; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+  const edges: { from: unknown; to: unknown }[] = [];
+  const sources: { buffer: unknown; loop: boolean; loopStart: number; loopEnd: number; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> }[] = [];
+
+  const makeParam = (initial = 0) => {
+    const p = {
+      value: initial,
+      setValueAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      setTargetAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
+    };
+    return p;
+  };
+
+  const trackConnect = <T extends { connect?: unknown }>(node: T): T => {
+    node.connect = vi.fn((target: unknown) => {
+      edges.push({ from: node, to: target });
+      return target;
+    });
+    return node;
+  };
+
+  const ctx = {
+    currentTime: 1.5,
+    sampleRate: 48000,
+    state: "running",
+    destination: {},
+    resume: vi.fn(async () => {}),
+    decodeAudioData: vi.fn(async () => ({ duration: 116, numberOfChannels: 2, sampleRate: 48000 })),
+    createGain: vi.fn(() => {
+      const param = makeParam(1);
+      const gainObj = trackConnect({
+        gain: param,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      });
+      gains.push(param);
+      gainNodes.push(gainObj);
+      return gainObj;
+    }),
+    createOscillator: vi.fn(() =>
+      trackConnect({
+        type: "triangle",
+        frequency: makeParam(440),
+        detune: makeParam(0),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      }),
+    ),
+    createBiquadFilter: vi.fn(() => {
+      const f = trackConnect({
+        type: "lowpass",
+        frequency: makeParam(20000),
+        Q: makeParam(0.7),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      });
+      filters.push(f);
+      return f;
+    }),
+    createDynamicsCompressor: vi.fn(() =>
+      trackConnect({
+        threshold: makeParam(-14),
+        knee: makeParam(14),
+        ratio: makeParam(12),
+        attack: makeParam(0.003),
+        release: makeParam(0.18),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }),
+    ),
+    createStereoPanner: vi.fn(() =>
+      trackConnect({
+        pan: makeParam(0),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      }),
+    ),
+    createBuffer: vi.fn(() => ({
+      duration: 1,
+      getChannelData: () => new Float32Array(48000),
+    })),
+    createBufferSource: vi.fn(() => {
+      const src = trackConnect({
+        buffer: null as unknown,
+        loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        stop: vi.fn(),
+        start: vi.fn((when = 0, offset = 0) => {
+          started.push({
+            when,
+            offset,
+            loopStart: src.loopStart,
+            loopEnd: src.loopEnd,
+            loop: src.loop,
+          });
+        }),
+      });
+      sources.push(src);
+      return src;
+    }),
+  };
+  const reaches = (from: unknown, target: unknown): boolean => {
+    const visited = new Set<unknown>();
+    const queue: unknown[] = [from];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur === target) return true;
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      for (const edge of edges) {
+        if (edge.from === cur) queue.push(edge.to);
+      }
+    }
+    return false;
+  };
+  return { ctx: ctx as unknown as AudioContext, started, gains, gainNodes, filters, edges, sources, reaches };
+}
+
+afterEach(() => {
+  setStudioManifestForTest(undefined);
+  vi.unstubAllGlobals();
+});
+
+describe("computeStemMix", () => {
+  it("anchors core on ties and crossfades bright/dark stems cleanly", () => {
+    expect(computeStemMix({ bright: 10, dark: 10 })).toEqual({
+      core: 0.78,
+      bright: 0,
+      dark: 0,
+      tension: 0,
+    });
+
+    const brightLead = computeStemMix({ bright: 24, dark: 8 }, { enemies: 1, allies: 2 });
+    expect(brightLead.core).toBe(0.78);
+    expect(brightLead.bright).toBeCloseTo(0.475, 3);
+    expect(brightLead.dark).toBe(0);
+    expect(brightLead.tension).toBe(0);
+
+    const darkDanger = computeStemMix({ bright: 5, dark: 25 }, { enemies: 3, allies: 1 });
+    expect(darkDanger.bright).toBe(0);
+    expect(darkDanger.dark).toBeGreaterThan(0.6);
+    expect(darkDanger.tension).toBeCloseTo(0.71, 2);
+  });
+});
+
+describe("StemMixer", () => {
+  it("starts all 4 stems on the exact same AudioContext timestamp with matching loopStart/loopEnd", async () => {
+    const { ctx, started } = makeFakeAudioContext();
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const mixer = new StemMixer(ctx, ctx.destination as unknown as AudioNode);
+    const ok = await mixer.loadAndStart(TEST_MANIFEST, {
+      core: 0.78,
+      bright: 0.4,
+      dark: 0,
+      tension: 0.35,
+    });
+
+    expect(ok).toBe(true);
+    expect(mixer.isActive).toBe(true);
+    expect(started).toHaveLength(4);
+    const timestamps = new Set(started.map((s) => s.when));
+    expect(timestamps.size).toBe(1);
+    expect(started.every((s) => s.loop && s.loopStart === 0 && s.loopEnd === 116)).toBe(true);
+  });
+
+  it("shares the 440 Hz subconscious BiquadFilterNode with DreamSynth via DreamAudio", async () => {
+    setStudioManifestForTest(TEST_MANIFEST);
+    const fake = makeFakeAudioContext();
+    vi.stubGlobal("AudioContext", function FakeAudioCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(16),
+      })),
+    );
+
+    const audio = new DreamAudio(false);
+    document.dispatchEvent(new Event("pointerdown"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Verify graph wiring: all 4 stem sources + DreamSynth reach the SAME shared master filter.
+    const masterFilter = fake.filters[0];
+    expect(masterFilter).toBeDefined();
+    expect(fake.sources).toHaveLength(4);
+    expect(fake.sources.every((src) => fake.reaches(src, masterFilter))).toBe(true);
+    // `buildAudioGraph` creates [master(0), bgmBus(1), sfxBus(2), proceduralBus(3)].
+    const bgmBus = fake.gainNodes[1];
+    const proceduralBus = fake.gainNodes[3];
+    const stemGainNodes = fake.gainNodes.slice(4, 8);
+    expect(stemGainNodes).toHaveLength(4);
+    expect(stemGainNodes.every((g) => fake.edges.some((e) => e.from === g && e.to === bgmBus))).toBe(true);
+    expect(fake.reaches(bgmBus, masterFilter)).toBe(true);
+    expect(fake.reaches(proceduralBus, masterFilter)).toBe(true);
+
+    audio.playChime(1, "bright");
+    const synthGain = fake.gainNodes[fake.gainNodes.length - 1];
+    expect(fake.edges.some((e) => e.from === synthGain && e.to === proceduralBus)).toBe(true);
+
+    audio.setSubconsciousMode("submerged");
+    expect(masterFilter?.frequency.setTargetAtTime).toHaveBeenCalledWith(440, 1.5, 0.18);
+    audio.setSubconsciousMode("lucid");
+    expect(masterFilter?.frequency.setTargetAtTime).toHaveBeenCalledWith(20000, 1.5, 0.25);
+  });
+
+  it("decodes data:audio/ogg;base64 stems via atob without calling fetch", async () => {
+    const { ctx, started } = makeFakeAudioContext();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const dataUrl = "data:audio/ogg;base64,T2dnUwACAAAAAAAAAAA=";
+    const dataManifest: StudioManifest = {
+      ...TEST_MANIFEST,
+      stems: {
+        ...TEST_MANIFEST.stems,
+        tracks: {
+          core: { url: dataUrl, bytes: 16, durationS: 116 },
+          bright: { url: dataUrl, bytes: 16, durationS: 116 },
+          dark: { url: dataUrl, bytes: 16, durationS: 116 },
+          tension: { url: dataUrl, bytes: 16, durationS: 116 },
+        },
+      },
+    };
+
+    const mixer = new StemMixer(ctx, ctx.destination as unknown as AudioNode);
+    const ok = await mixer.loadAndStart(dataManifest, { core: 0.78, bright: 0, dark: 0, tension: 0 });
+    expect(ok).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(started).toHaveLength(4);
+  });
+
+  it("falls back cleanly to embedded BGM when manifest or fetch fails", async () => {
+    const { ctx } = makeFakeAudioContext();
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })));
+
+    const mixer = new StemMixer(ctx, ctx.destination as unknown as AudioNode);
+    const ok = await mixer.loadAndStart(TEST_MANIFEST, { core: 0.78, bright: 0, dark: 0, tension: 0 });
+    expect(ok).toBe(false);
+    expect(mixer.isActive).toBe(false);
+  });
+});

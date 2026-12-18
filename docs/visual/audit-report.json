@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T12:30:19.349Z",
+  "generatedAt": "2026-12-18T16:26:17.687Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -78,7 +78,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3293 lit pixels)"
+      "message": "flow-field canvas is drawing (3294 lit pixels)"
     },
     {
       "ok": true,
@@ -110,7 +110,7 @@
     },
     {
       "ok": true,
-      "message": "ready ability lifts on hover (0px -5.17252px)"
+      "message": "ready ability lifts on hover (0px -5.14464px)"
     },
     {
       "ok": true,
@@ -118,7 +118,7 @@
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0.00513908)"
+      "message": "pointer glow eases back after exit (aura 0.000306668)"
     },
     {
       "ok": true,
@@ -190,11 +190,11 @@
     },
     {
       "ok": true,
-      "message": "balance needle springs to the dark side with the score (30.5%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
+      "message": "balance needle springs to the dark side with the score (34.4%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
     },
     {
       "ok": true,
-      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.679519)"
+      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.657453)"
     },
     {
       "ok": true,
@@ -270,7 +270,7 @@
       "innerWidth": 1440
     },
     "introBox": {
-      "top": 462,
+      "top": 461,
       "height": 143,
       "fontSize": "70px"
     },
@@ -354,8 +354,8 @@
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3293,
-        "alphaSum": 104756
+        "ink": 3294,
+        "alphaSum": 104771
       },
       "bgLayers": [
         {
@@ -498,16 +498,16 @@
       }
     ],
     "hover": {
-      "translate": "0px -5.17252px",
+      "translate": "0px -5.14464px",
       "filter": "none",
       "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.689212",
+      "pointerAura": "0.721235",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0.00513908"
+      "auraOpacity": "0.000306668"
     },
     "focus": {
       "active": true,
@@ -522,7 +522,7 @@
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
       "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.95) 0px 0px 26px 0px, rgba(250, 177, 72, 0.46) 0px 0px 58px 0px",
-      "candLift": "0px -4.03074px",
+      "candLift": "0px -4.13804px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
       "nonCandidateOpacity": "0.34",
@@ -559,7 +559,7 @@
       "skyTop": "rgb(42, 16, 38)",
       "needle": {
         "side": "dark",
-        "leftPct": 30.5,
+        "leftPct": 34.4,
         "legend": "Balance: Bright 0, Dark 7 — Dark leads by 7"
       },
       "sceneCards": 9,
@@ -577,8 +577,8 @@
         "id": "ability:fight",
         "opacity": "1",
         "filter": "none",
-        "faceOpacity": "0.679519",
-        "faceFilter": "saturate(0.656953) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
+        "faceOpacity": "0.657453",
+        "faceFilter": "saturate(0.623005) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
         "pillOpacity": "1",
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"

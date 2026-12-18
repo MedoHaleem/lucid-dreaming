@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "loops": {
+    "fear_worst": {
+      "url": "./assets/cards/loops/fear_worst.webm",
+      "bytes": 171124,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "ally_angel": {
+      "url": "./assets/cards/loops/ally_angel.webm",
+      "bytes": 247008,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "ally_imag": {
+      "url": "./assets/cards/loops/ally_imag.webm",
+      "bytes": 311431,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "bmem_9": {
+      "url": "./assets/cards/loops/bmem_9.webm",
+      "bytes": 336369,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "bmem_0": {
+      "url": "./assets/cards/loops/bmem_0.webm",
+      "bytes": 317711,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "dmem_1": {
+      "url": "./assets/cards/loops/dmem_1.webm",
+      "bytes": 161324,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    },
+    "dmem_0": {
+      "url": "./assets/cards/loops/dmem_0.webm",
+      "bytes": 325073,
+      "durationS": 4,
+      "width": 330,
+      "height": 480
+    }
+  },
+  "morphs": {
+    "fear_1_to_2": {
+      "url": "./assets/cards/morphs/fear_1_to_2.webm",
+      "posterUrl": "./assets/cards/morphs/fear_stage_2.webp",
+      "bytes": 127235,
+      "posterBytes": 61672,
+      "durationS": 3.58
+    },
+    "fear_2_to_3": {
+      "url": "./assets/cards/morphs/fear_2_to_3.webm",
+      "posterUrl": "./assets/cards/morphs/fear_stage_3.webp",
+      "bytes": 220882,
+      "posterBytes": 58962,
+      "durationS": 3.75
+    },
+    "transmute_starlight": {
+      "url": "./assets/cards/morphs/transmute_starlight.webm",
+      "posterUrl": "./assets/cards/morphs/dmem_transmuted.webp",
+      "bytes": 196469,
+      "posterBytes": 59248,
+      "durationS": 3.58
+    }
+  },
+  "parallax": {
+    "home": {
+      "planes": [
+        {
+          "url": "./assets/parallax/home/plane_0.webp",
+          "depth": 0.35,
+          "bytes": 115292
+        },
+        {
+          "url": "./assets/parallax/home/plane_1.webp",
+          "depth": 0.7,
+          "bytes": 114530
+        },
+        {
+          "url": "./assets/parallax/home/plane_2.webp",
+          "depth": 1.15,
+          "bytes": 113038
+        }
+      ]
+    },
+    "heaven": {
+      "planes": [
+        {
+          "url": "./assets/parallax/heaven/plane_0.webp",
+          "depth": 0.35,
+          "bytes": 124550
+        },
+        {
+          "url": "./assets/parallax/heaven/plane_1.webp",
+          "depth": 0.7,
+          "bytes": 111946
+        },
+        {
+          "url": "./assets/parallax/heaven/plane_2.webp",
+          "depth": 1.15,
+          "bytes": 143310
+        }
+      ]
+    },
+    "grave": {
+      "planes": [
+        {
+          "url": "./assets/parallax/grave/plane_0.webp",
+          "depth": 0.35,
+          "bytes": 138156
+        },
+        {
+          "url": "./assets/parallax/grave/plane_1.webp",
+          "depth": 0.7,
+          "bytes": 109916
+        },
+        {
+          "url": "./assets/parallax/grave/plane_2.webp",
+          "depth": 1.15,
+          "bytes": 103058
+        }
+      ]
+    },
+    "prison": {
+      "planes": [
+        {
+          "url": "./assets/parallax/prison/plane_0.webp",
+          "depth": 0.35,
+          "bytes": 119212
+        },
+        {
+          "url": "./assets/parallax/prison/plane_1.webp",
+          "depth": 0.7,
+          "bytes": 93070
+        },
+        {
+          "url": "./assets/parallax/prison/plane_2.webp",
+          "depth": 1.15,
+          "bytes": 105074
+        }
+      ]
+    },
+    "hell": {
+      "planes": [
+        {
+          "url": "./assets/parallax/hell/plane_0.webp",
+          "depth": 0.35,
+          "bytes": 134218
+        },
+        {
+          "url": "./assets/parallax/hell/plane_1.webp",
+          "depth": 0.7,
+          "bytes": 122084
+        },
+        {
+          "url": "./assets/parallax/hell/plane_2.webp",
+          "depth": 1.15,
+          "bytes": 104094
+        }
+      ]
+    }
+  },
+  "stems": {
+    "durationS": 115,
+    "loopStart": 0,
+    "loopEnd": 115,
+    "tracks": {
+      "core": {
+        "url": "./assets/music/stems/core.ogg",
+        "bytes": 1710870,
+        "durationS": 115.007
+      },
+      "bright": {
+        "url": "./assets/music/stems/bright.ogg",
+        "bytes": 1716122,
+        "durationS": 115.007
+      },
+      "dark": {
+        "url": "./assets/music/stems/dark.ogg",
+        "bytes": 1494217,
+        "durationS": 115.007
+      },
+      "tension": {
+        "url": "./assets/music/stems/tension.ogg",
+        "bytes": 1346809,
+        "durationS": 115.007
+      }
+    }
+  },
+  "stingers": {
+    "wake_bright": {
+      "url": "./assets/music/stingers/wake_bright.ogg",
+      "bytes": 292163,
+      "durationS": 16.01
+    },
+    "wake_dark": {
+      "url": "./assets/music/stingers/wake_dark.ogg",
+      "bytes": 217596,
+      "durationS": 16.01
+    },
+    "wake_tie": {
+      "url": "./assets/music/stingers/wake_tie.ogg",
+      "bytes": 263078,
+      "durationS": 16.01
+    }
+  }
+}

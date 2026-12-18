@@ -1,6 +1,7 @@
 import type { ChoiceOption, DreamSnapshot } from "../game/types";
 import { cardBackElement, staticFaceElement } from "./card-face";
-import { byId, escapeHtml, hideVeil, prepareDialog, showVeil } from "./dom";
+import { byId, escapeHtml, hideVeil, prefersReducedMotion, prepareDialog, showVeil } from "./dom";
+import { livingLoopForCard, loadStudioManifest } from "./studio-assets";
 import type { WakingPose } from "./spec/waking-ceremony";
 
 export interface OptionDialogSettings {
@@ -386,7 +387,33 @@ export function showCardPreview(snapshot: DreamSnapshot, cardId: string): void {
   const dialog = prepareDialog();
   dialog.innerHTML = '<div class="fanrow"></div><button type="button" data-action="close">Close</button>';
   const row = dialog.querySelector<HTMLDivElement>(".fanrow");
-  row?.appendChild(staticFaceElement(snapshot, cardId, card.kind === "loc" ? 480 : 300));
+  const faceEl = staticFaceElement(snapshot, cardId, card.kind === "loc" ? 480 : 300);
+  row?.appendChild(faceEl);
+  if (!prefersReducedMotion()) {
+    void loadStudioManifest().then((manifest) => {
+      if (!faceEl.isConnected || byId("veil").hidden) return;
+      const loop = livingLoopForCard(manifest, cardId, {
+        faceUp: true,
+        onStage: true,
+        inspected: true,
+      });
+      const front = faceEl.querySelector<HTMLElement>(".f");
+      if (!loop || !front || front.querySelector("video.living-art")) return;
+      const video = document.createElement("video");
+      video.className = "living-art";
+      video.muted = true;
+      video.defaultMuted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.setAttribute("aria-hidden", "true");
+      video.src = loop.url;
+      const art = front.querySelector("img.art");
+      if (art) art.insertAdjacentElement("afterend", video);
+      else front.prepend(video);
+      void video.play?.()?.catch(() => {});
+    });
+  }
   const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
   close?.addEventListener("click", hideVeil);
   showVeil();

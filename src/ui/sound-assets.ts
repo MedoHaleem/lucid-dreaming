@@ -1,3 +1,5 @@
+import { embeddedStudioManifest } from "./studio-assets";
+
 export type MusicMood = "neutral" | "bright" | "dark";
 
 export type SfxKey =
@@ -75,21 +77,10 @@ export const ALL_SFX_KEYS: readonly SfxKey[] = [
   "enemy_shove",
 ];
 
-const musicModules = import.meta.glob<string>("../assets/music/*.mp3", {
-  eager: true,
-  import: "default",
-});
-
 const sfxModules = import.meta.glob<string>("../assets/sfx/*.mp3", {
   eager: true,
   import: "default",
 });
-
-const MUSIC_BY_MOOD = new Map<MusicMood, string>();
-for (const [assetPath, url] of Object.entries(musicModules)) {
-  const match = assetPath.match(/\/music_(neutral|bright|dark)\.mp3$/);
-  if (match?.[1]) MUSIC_BY_MOOD.set(match[1] as MusicMood, url);
-}
 
 const SFX_BY_KEY = new Map<string, string>();
 for (const [assetPath, url] of Object.entries(sfxModules)) {
@@ -98,7 +89,11 @@ for (const [assetPath, url] of Object.entries(sfxModules)) {
 }
 
 export function musicUrl(mood: MusicMood): string | null {
-  return MUSIC_BY_MOOD.get(mood) ?? null;
+  const tracks = embeddedStudioManifest()?.stems?.tracks;
+  if (!tracks) return null;
+  if (mood === "bright") return tracks.bright?.url ?? null;
+  if (mood === "dark") return tracks.dark?.url ?? null;
+  return tracks.core?.url ?? null;
 }
 
 export function sfxUrl(key: SfxKey): string | null {

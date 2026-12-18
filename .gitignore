@@ -4,3 +4,6 @@ release/
 coverage/
 *.log
 .DS_Store
+assets/flow-raw/
+assets/music-raw/lyria4-stems/
+assets/music-raw/lyria4-stingers/

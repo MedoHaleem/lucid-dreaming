@@ -7,6 +7,7 @@ import type {
   DreamSnapshot,
 } from "../game/types";
 import { activeLocationContentId, type DreamAudio } from "./audio";
+import { sceneActorBalance } from "./stem-mixer";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
@@ -145,7 +146,11 @@ export class BrowserHost implements DreamHost {
     // The run may have been exited/replaced while the board transition was in
     // flight; never touch the mood (or a new run's board) from a stale host.
     if (this.disposed) return;
-    this.deps.audio?.updateMood(snapshot.score, activeLocationContentId(snapshot));
+    this.deps.audio?.updateMood(
+      snapshot.score,
+      activeLocationContentId(snapshot),
+      sceneActorBalance(snapshot),
+    );
   }
 
   async present(event: DreamEvent): Promise<void> {

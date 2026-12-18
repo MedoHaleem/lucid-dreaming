@@ -37,6 +37,15 @@ export function showVeil(): void {
 }
 
 export function hideVeil(): void {
+  const dlg = document.getElementById("dlg");
+  dlg?.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
+    try {
+      video.pause?.();
+    } catch {
+      // Ignore in mocked/happy-dom environments.
+    }
+    video.remove();
+  });
   byId("veil").hidden = true;
 }
 

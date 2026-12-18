@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -99,8 +100,52 @@ if (!/<style[^>]*>/i.test(htmlText)) fail("the inlined stylesheet is missing");
 
 const embeddedImages = (htmlText.match(/data:image\/webp/g) ?? []).length;
 const embeddedAudio = (htmlText.match(/data:audio\/[a-z0-9.+-]+/gi) ?? []).length;
-if (embeddedImages < 60) fail(`expected at least 60 embedded WebP images, found ${embeddedImages}`);
-if (embeddedAudio < 38) fail(`expected at least 38 embedded audio tracks, found ${embeddedAudio}`);
+const embeddedVideos = (htmlText.match(/data:video\/webm/gi) ?? []).length;
+if (embeddedImages < 80) fail(`expected at least 80 embedded WebP images, found ${embeddedImages}`);
+if (embeddedAudio < 42) fail(`expected at least 42 embedded audio tracks, found ${embeddedAudio}`);
+if (embeddedVideos < 10) fail(`expected at least 10 embedded WebM videos, found ${embeddedVideos}`);
+
+// ── Guard: validate embedded studio asset manifest & budgets in src/assets/studio/. ──
+const studioSourceDir = path.join(root, "src", "assets", "studio");
+const manifestFile = path.join(studioSourceDir, "manifest.json");
+let studioAssetCount = 0;
+if (!existsSync(manifestFile)) {
+  fail("src/assets/studio/manifest.json is missing; run `npm run build:studio-assets` first.");
+} else {
+  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  if (manifest.version !== 1) fail(`unexpected manifest version: ${manifest.version}`);
+  const checkBudget = (relUrl, maxBytes, label) => {
+    const rel = relUrl.replace(/^\.\/assets\//, "").replace(/^\.\//, "");
+    const abs = path.join(studioSourceDir, rel);
+    if (!existsSync(abs)) fail(`missing studio asset for ${label}: ${relUrl}`);
+    const sz = statSync(abs).size;
+    if (sz > maxBytes) fail(`${label} exceeds budget (${sz} > ${maxBytes} bytes): ${relUrl}`);
+    studioAssetCount += 1;
+  };
+  const loopEntries = Object.entries(manifest.loops ?? {});
+  const morphEntries = Object.entries(manifest.morphs ?? {});
+  const parallaxEntries = Object.entries(manifest.parallax ?? {});
+  const stemEntries = Object.entries(manifest.stems?.tracks ?? {});
+  const stingerEntries = Object.entries(manifest.stingers ?? {});
+  if (loopEntries.length < 7) fail(`expected >=7 living card loops in manifest, found ${loopEntries.length}`);
+  if (morphEntries.length < 3) fail(`expected >=3 morph assets in manifest, found ${morphEntries.length}`);
+  if (parallaxEntries.length < 5) fail(`expected >=5 parallax sanctuaries in manifest, found ${parallaxEntries.length}`);
+  if (stemEntries.length !== 4) fail(`expected 4 Lyria 4 stems in manifest, found ${stemEntries.length}`);
+  if (stingerEntries.length !== 3) fail(`expected 3 waking stingers in manifest, found ${stingerEntries.length}`);
+
+  for (const [k, v] of loopEntries) checkBudget(v.url, 380 * 1024, `loop:${k}`);
+  for (const [k, v] of morphEntries) {
+    checkBudget(v.url, 320 * 1024, `morph:${k}`);
+    if (v.posterUrl) checkBudget(v.posterUrl, 160 * 1024, `morph-poster:${k}`);
+  }
+  for (const [loc, stack] of parallaxEntries) {
+    for (let i = 0; i < (stack.planes ?? []).length; i++) {
+      checkBudget(stack.planes[i].url, 160 * 1024, `parallax:${loc}[${i}]`);
+    }
+  }
+  for (const [k, v] of stemEntries) checkBudget(v.url, 2.1 * 1024 * 1024, `stem:${k}`);
+  for (const [k, v] of stingerEntries) checkBudget(v.url, 512 * 1024, `stinger:${k}`);
+}
 
 // ── Stage the clean release directory. ───────────────────────────────────────
 rmSync(releaseDir, { recursive: true, force: true });
@@ -114,7 +159,7 @@ if (wantSingle) {
     console.log("\nStandalone single HTML ready:");
     console.log(`  release/${releaseName}.html  (${mb(html.length)}, art + music + font embedded — double-click to play)`);
     console.log(
-      `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
+      `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
     );
     console.log("  share just this one file; no folder, zip or sibling assets are needed.");
     process.exit(0);
@@ -127,7 +172,7 @@ copyFileSync(distFile, path.join(stageDir, "index.html"));
 // Optional copies of the same art / music that is embedded in index.html.
 // Shipping them in the folder makes the media easy to inspect, while the game
 // itself still works if someone deletes media/ and shares only index.html.
-const assetTypes = ["cards", "backgrounds", "music", "sfx", "fonts"];
+const assetTypes = ["cards", "backgrounds", "sfx", "fonts"];
 let mediaFiles = 0;
 for (const type of assetTypes) {
   const source = path.join(root, "src", "assets", type);
@@ -139,15 +184,18 @@ for (const type of assetTypes) {
     mediaFiles++;
   }
 }
+if (existsSync(studioSourceDir)) {
+  cpSync(studioSourceDir, path.join(stageDir, "media", "studio"), { recursive: true });
+  mediaFiles += studioAssetCount + 1;
+}
 
 const readme = [
   "LUCID DREAMING",
   "A solo card game about waking with more bright than dark in your memory.",
   "",
   "WHAT'S INSIDE",
-  "- index.html: the complete playable game. CSS, JavaScript, 63 illustrations, 38 audio tracks and four fonts (Caveat + Cinzel) are embedded inside this one file.",
-  "- media/: optional copies of the same art and audio (cards, backgrounds, music, sound effects and fonts), included for inspection or reuse.",
-  "  You do NOT need the media folder to play: index.html contains its own copy of every asset and works all by itself.",
+  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and four fonts (Caveat + Cinzel) are embedded inside this one file.`,
+  "- media/: optional copies of the embedded art, studio loops/morphs/parallax/stems and audio, included for inspection or reuse.",
   "- README.txt: this file.",
   "",
   "HOW TO PLAY",
@@ -288,15 +336,15 @@ writeFileSync(zipFile, zip);
 
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 console.log("\nOffline release ready:");
-console.log(`  release/${releaseName}/index.html  (${mb(statSync(path.join(stageDir, "index.html")).size)}, single file)`);
-console.log(`  release/${releaseName}/media/       (${mediaFiles} optional art/music/font files)`);
+console.log(`  release/${releaseName}/index.html  (${mb(statSync(path.join(stageDir, "index.html")).size)}, single file — all art, video, stems & fonts embedded)`);
+console.log(`  release/${releaseName}/media/       (${mediaFiles} optional art/studio/music/font files)`);
 console.log(`  release/${releaseName}/README.txt  (unzip + double-click instructions)`);
 console.log(`  release/${releaseName}.zip          (${mb(zip.length)}, ${entries.length} files)`);
 if (wantSingle) {
-  console.log(`  release/${releaseName}.html        (${mb(html.length)}, standalone single HTML — art + music embedded)`);
+  console.log(`  release/${releaseName}.html        (${mb(html.length)}, standalone single HTML — everything embedded)`);
 }
 console.log(
-  `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
+  `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
 );
 console.log(
   wantSingle

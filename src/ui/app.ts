@@ -2,6 +2,7 @@ import { Dream } from "../game/dream";
 import type { DreamSnapshot, MemoryRanks } from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
 import { activeLocationContentId, DreamAudio } from "./audio";
+import { sceneActorBalance } from "./stem-mixer";
 import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
 import { stageBackgroundUrls } from "./card-art";
@@ -433,7 +434,11 @@ export class App {
         if (!armed || !armed.isConnected) this.clearTouchArm();
       }
       this.board.sync(snapshot);
-      this.audio.updateMood(snapshot.score, activeLocationContentId(snapshot));
+      this.audio.updateMood(
+        snapshot.score,
+        activeLocationContentId(snapshot),
+        sceneActorBalance(snapshot),
+      );
     }
   }
 

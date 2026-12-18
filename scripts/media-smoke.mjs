@@ -5,15 +5,16 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
- * Proves that the offline single file really carries its art and music:
- * - opens the extracted release through file:// with external requests blocked
- * - loads the ranking art (10 memory illustrations)
+ * Proves that the standalone single-file HTML really carries all embedded art,
+ * living card WebMs, parallax WebPs, and phase-locked Lyria 4 stems offline:
+ * - opens the extracted release or release/Lucid-Dreaming.html directly via file://
+ *   with ALL http://* and https://* network requests blocked
+ * - loads the ranking art (10 embedded WebP memory illustrations)
  * - unlocks audio with a real trusted click
- * - waits for all three music buffers to decode and the first source to start
- * - loads the board and counts every rendered illustration
+ * - waits for all 4 phase-locked Lyria 4 stems to decode and start together
+ * - verifies board illustrations, parallax sanctuary, and embedded data:video/webm loops
  *
- * Usage: MEDIA_HTML=<extracted>/index.html node scripts/media-smoke.mjs
- *        MEDIA_HTML=release/Lucid-Dreaming.html node scripts/media-smoke.mjs
+ * Usage: MEDIA_HTML=release/Lucid-Dreaming.html node scripts/media-smoke.mjs
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,7 +96,13 @@ class Devtools {
       if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
         this.errors.push(message.params.entry.text);
       }
-      if (message.method === "Network.requestWillBeSent") this.requests.push(message.params.request.url);
+      if (message.method === "Network.requestWillBeSent") {
+        const reqUrl = message.params.request.url;
+        this.requests.push(reqUrl);
+        if (/^https?:\/\//i.test(reqUrl)) {
+          this.errors.push(`External HTTP request attempted: ${reqUrl}`);
+        }
+      }
     };
   }
   send(method, params = {}) {
@@ -188,7 +195,13 @@ try {
           const source = super.createBufferSource();
           const originalStart = source.start.bind(source);
           source.start = (...args) => {
-            dbg.started.push({ duration: source.buffer ? +source.buffer.duration.toFixed(2) : null });
+            dbg.started.push({
+              duration: source.buffer ? +source.buffer.duration.toFixed(2) : null,
+              when: typeof args[0] === "number" ? args[0] : 0,
+              loop: source.loop,
+              loopStart: source.loopStart,
+              loopEnd: source.loopEnd,
+            });
             return originalStart(...args);
           };
           return source;
@@ -231,7 +244,7 @@ try {
   check(rankingArt.count === 10 && rankingArt.loaded === 10, `ranking art decoded: ${rankingArt.loaded}/${rankingArt.count} embedded WebP images`);
   check(rankingArt.dataUrls === 10, "every ranking illustration is an embedded data:image/webp URL");
 
-  // 2. Audio: all three BGM tracks decoded and the first source started.
+  // 2. Audio: all 4 Lyria 4 stems decoded and started on the same AudioContext timestamp.
   let audio;
   try {
     await waitFor(
@@ -239,22 +252,24 @@ try {
       `(() => {
         const d = window.__mediaDebug;
         return d && d.contexts > 0
-          && d.decoded.filter((b) => b.duration > 30).length >= 3
-          && d.started.some((s) => s.duration > 30);
+          && d.decoded.filter((b) => b.duration > 30).length >= 4
+          && d.started.filter((s) => s.duration > 30).length >= 4;
       })()`,
-      "embedded music decode + start",
+      "Lyria 4 phase-locked stem decode + start",
       15000,
     );
     audio = await cdp.evaluate("window.__mediaDebug");
   } catch (error) {
     audio = await cdp.evaluate("window.__mediaDebug ?? null");
-    check(false, `embedded music decode + start (${error.message}; debug=${JSON.stringify(audio)})`);
+    check(false, `Lyria 4 stem decode + start (${error.message}; debug=${JSON.stringify(audio)})`);
   }
   if (audio) {
     const musicBuffers = audio.decoded.filter((b) => b.duration > 30);
     const musicSources = audio.started.filter((s) => s.duration > 30);
-    check(musicBuffers.length >= 3, `music decoded from embedded audio: ${musicBuffers.length} full tracks (${musicBuffers.map((b) => `${b.duration}s`).join(", ")})`);
-    check(musicSources.length >= 1, `music source started: ${musicSources.length} full track(s) playing (${musicSources.map((s) => `${s.duration}s`).join(", ")})`);
+    const whenTimes = musicSources.map((s) => s.when ?? 0);
+    const phaseSpread = whenTimes.length > 0 ? Math.max(...whenTimes) - Math.min(...whenTimes) : 999;
+    check(musicBuffers.length >= 4, `Lyria 4 stems decoded: ${musicBuffers.length} stems (${musicBuffers.map((b) => `${b.duration}s`).join(", ")})`);
+    check(musicSources.length >= 4 && phaseSpread <= 0.05, `phase-locked stems started together: ${musicSources.length} sources (spread ${phaseSpread.toFixed(4)}s)`);
     check(audio.errors.length === 0, `no audio decode errors (${audio.errors.length})`);
   }
 
@@ -263,8 +278,9 @@ try {
     await waitFor(cdp, `document.querySelector("#app h2")?.textContent === ${JSON.stringify(heading)}`, heading);
     for (let index = 0; index < 10; index++) {
       await cdp.evaluate(`document.querySelector('[data-rank-index="${index}"]').click()`);
-      await sleep(8);
+      await sleep(16);
     }
+    await waitFor(cdp, 'document.querySelector(\'[data-action="done"]\')?.disabled === false', "done button enabled");
     await cdp.evaluate('document.querySelector(\'[data-action="done"]\').click()');
   }
   await waitFor(
@@ -321,9 +337,26 @@ try {
   })()`);
   check(boardArt.faceCount > 0 && boardArt.bgCount === 3 && boardArt.loaded === boardArt.total, `board art decoded: ${boardArt.loaded}/${boardArt.total} images (${boardArt.faceCount} face-up cards + ${boardArt.bgCount} backdrops)`);
   check(boardArt.dataUrls === boardArt.total, "every board illustration and backdrop is an embedded data:image/webp URL");
+  const studioRuntime = await cdp.evaluate(`(() => {
+    const videos = [...document.querySelectorAll('#stage video.living-art')];
+    const parallaxHost = document.getElementById('parallax-sanctuary');
+    const planes = parallaxHost ? [...parallaxHost.querySelectorAll('.parallax-plane')] : [];
+    return {
+      videoCount: videos.length,
+      videoDataUrls: videos.filter((v) => v.currentSrc.startsWith('data:video/webm;base64,') || v.src.startsWith('data:video/webm;base64,')).length,
+      videoErrors: videos.filter((v) => v.error).length,
+      parallaxPresent: Boolean(parallaxHost),
+      planeCount: planes.length,
+      planeDataUrls: planes.filter((p) => p.src.startsWith('data:image/webp;base64,')).length,
+    };
+  })()`);
+  check(studioRuntime.parallaxPresent, "parallax sanctuary container mounted in #stage-bg over file://");
+  check(studioRuntime.videoDataUrls === studioRuntime.videoCount, `embedded living-card WebM videos (${studioRuntime.videoDataUrls}/${studioRuntime.videoCount} data:video/webm)`);
+  check(studioRuntime.planeDataUrls === studioRuntime.planeCount, `embedded parallax WebP planes (${studioRuntime.planeDataUrls}/${studioRuntime.planeCount} data:image/webp)`);
+  check(studioRuntime.videoErrors === 0, `no living-card video errors (${studioRuntime.videoErrors})`);
   const external = cdp.requests.filter((url) => /^https?:\/\//i.test(url));
   check(external.length === 0, `no external network requests while art and music loaded (${external.length})`);
-  check(cdp.errors.length === 0, `no browser console errors (${cdp.errors.length})`);
+  check(cdp.errors.length === 0, `no browser console errors (${cdp.errors.length})${cdp.errors.length ? `: ${cdp.errors.join(" | ")}` : ""}`);
 
   console.log(`\nArt: ${rankingArt.loaded} ranking images + ${boardArt.faceCount} card faces + ${boardArt.bgLoaded} backdrops loaded from data URLs.`);
   console.log(`Music: ${audio?.decoded?.filter((b) => b.duration > 30).length ?? 0} full tracks decoded, ${audio?.started?.filter((s) => s.duration > 30).length ?? 0} full track source(s) started.`);

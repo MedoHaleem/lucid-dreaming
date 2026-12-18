@@ -1,0 +1,29 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Living card portraits & state morph overlays (Google Flow Veo / Nano 2.1)
+
+   Sits strictly at z-index: 0 over img.art and beneath .scrim (z-index: 1),
+   .f::before (z-index: 3), .hd and .bd (z-index: 4+), preserving card contrast.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+.living-art,
+.morph-art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.morph-art {
+  z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .living-art,
+  .morph-art {
+    display: none !important;
+  }
+}

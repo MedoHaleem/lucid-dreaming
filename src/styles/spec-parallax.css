@@ -1,0 +1,59 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   2.5D multi-plane parallax sanctuary layers (Google Flow Image Extract)
+
+   Lives inside #stage-bg strictly before .stage-calm (z-index: 1), so the
+   calm indigo clearing stays over the lane and foreground cards never lose
+   contrast. Uses translate3d only — zero CSS filter rules on moving planes.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+#parallax-sanctuary {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 650ms ease;
+  -webkit-mask-image: radial-gradient(
+    ellipse 69% 62% at 50% 45%,
+    rgba(14, 16, 42, 0.13) 0%,
+    rgba(14, 16, 42, 0.25) 31%,
+    rgba(14, 16, 42, 0.68) 62%,
+    #0e102a 91%
+  );
+  mask-image: radial-gradient(
+    ellipse 69% 62% at 50% 45%,
+    rgba(14, 16, 42, 0.13) 0%,
+    rgba(14, 16, 42, 0.25) 31%,
+    rgba(14, 16, 42, 0.68) 62%,
+    #0e102a 91%
+  );
+}
+
+#parallax-sanctuary.is-active {
+  opacity: 0.72;
+}
+
+.parallax-plane {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+  object-fit: cover;
+  object-position: 50% 46%;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  transform: translate3d(
+    calc(var(--parallax-x, 0px) * var(--plane-depth, 0)),
+    calc(var(--parallax-y, 0px) * var(--plane-depth, 0)),
+    0
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parallax-plane {
+    transform: translate3d(0, 0, 0) !important;
+    will-change: auto;
+  }
+}

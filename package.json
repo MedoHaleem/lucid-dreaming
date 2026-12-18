@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/package-release.mjs",
+    "build:studio-assets": "node scripts/build-studio-assets.mjs",
     "build:single": "tsc --noEmit && vite build && node scripts/package-release.mjs --single",
     "build:single-only": "tsc --noEmit && vite build && node scripts/package-release.mjs --single-only",
     "preview": "vite preview",

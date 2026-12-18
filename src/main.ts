@@ -13,6 +13,8 @@ import "./styles/spec-mobile.css";
 import "./styles/spec-touch.css";
 import "./styles/spec-feel.css";
 import "./styles/spec-feel-canvas.css";
+import "./styles/spec-living-cards.css";
+import "./styles/spec-parallax.css";
 import "./styles/tutorial.css";
 import { App } from "./ui/app";
 

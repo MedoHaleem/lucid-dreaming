@@ -18,6 +18,8 @@ import {
   type DreamSynthSide,
 } from "./dream-synth";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";
+import { computeStemMix, StemMixer, type SceneActorBalance } from "./stem-mixer";
+import { loadStudioManifest, urlToArrayBuffer, type StingerKey } from "./studio-assets";
 
 export {
   AWAKEN_SWEEP,
@@ -174,19 +176,6 @@ export function activeLocationContentId(
   return snapshot.cards[active]?.contentId ?? null;
 }
 
-async function urlToArrayBuffer(url: string): Promise<ArrayBuffer> {
-  if (url.startsWith("data:")) {
-    const comma = url.indexOf(",");
-    const base64 = url.slice(comma + 1);
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes.buffer;
-  }
-  const response = await fetch(url);
-  return response.arrayBuffer();
-}
-
 interface BgmChannel {
   mood: MusicMood;
   gain: GainNode;
@@ -218,6 +207,11 @@ export class DreamAudio {
   private transitionGen = 0;
   private unlocked = false;
   private targetMood: MusicMood = "neutral";
+  private lastScore: Pick<ScoreView, "bright" | "dark"> = { bright: 0, dark: 0 };
+  private lastSceneBalance: SceneActorBalance | undefined = undefined;
+  private stemMixer: StemMixer | null = null;
+  private stemBooted = false;
+  private stingerBuffers = new Map<StingerKey, AudioBuffer>();
   private sfxBuffers = new Map<SfxKey, AudioBuffer>();
   private sfxLoading = new Map<SfxKey, Promise<AudioBuffer | null>>();
   private muted = false;
@@ -277,18 +271,33 @@ export class DreamAudio {
   updateMood(
     score: Pick<ScoreView, "bright" | "dark">,
     locationContentId?: string | null,
+    sceneBalance?: SceneActorBalance,
   ): void {
     if (locationContentId !== undefined) this.setLocationContext(locationContentId);
+    this.lastScore = score;
+    this.lastSceneBalance = sceneBalance;
+    if (this.stemMixer?.isActive) {
+      this.stemMixer.setWeights(computeStemMix(score, sceneBalance));
+    }
     const nextMood = selectMusicMood(score, this.targetMood);
     if (nextMood === this.targetMood) return;
     this.targetMood = nextMood;
-    if (this.unlocked) void this.transitionTo(nextMood);
+    if (this.unlocked && !this.stemMixer?.isActive && !this.stemBooted) {
+      void this.transitionTo(nextMood);
+    }
   }
 
   resetMood(): void {
+    this.lastScore = { bright: 0, dark: 0 };
+    this.lastSceneBalance = undefined;
+    if (this.stemMixer?.isActive) {
+      this.stemMixer.setWeights(computeStemMix(this.lastScore));
+    }
     if (this.targetMood === "neutral") return;
     this.targetMood = "neutral";
-    if (this.unlocked) void this.transitionTo("neutral");
+    if (this.unlocked && !this.stemMixer?.isActive && !this.stemBooted) {
+      void this.transitionTo("neutral");
+    }
   }
 
   /**
@@ -501,9 +510,22 @@ export class DreamAudio {
   }
 
   playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
-    if (score.bright > score.dark) this.playSfx("wake_bright");
-    else if (score.dark > score.bright) this.playSfx("wake_dark");
-    else this.playSfx("wake_tie");
+    const key: StingerKey =
+      score.bright > score.dark
+        ? "wake_bright"
+        : score.dark > score.bright
+          ? "wake_dark"
+          : "wake_tie";
+    if (this.silent || this.muted) return;
+    const stinger = this.stingerBuffers.get(key);
+    if (stinger && this.ctx && this.sfxBus) {
+      if (this.ctx.state === "suspended") {
+        void this.ctx.resume().catch(() => {});
+      }
+      this.triggerBuffer(this.ctx, stinger, 0.95);
+      return;
+    }
+    this.playSfx(key);
   }
 
   private ensureContext(): AudioContext | null {
@@ -581,10 +603,53 @@ export class DreamAudio {
     }
     if (!this.unlocked) {
       this.unlocked = true;
-      void this.transitionTo(this.targetMood);
-      // Warm remaining moods in the background so later mood switches start promptly.
-      for (const mood of ["neutral", "bright", "dark"] as const) {
-        if (mood !== this.targetMood) void this.loadBgm(ctx, mood);
+      void this.bootMusic(ctx);
+    }
+  }
+
+  private async bootMusic(ctx: AudioContext): Promise<void> {
+    if (this.stemBooted) return;
+    this.stemBooted = true;
+    try {
+      const manifest = await loadStudioManifest();
+      if (manifest && this.bgmBus) {
+        const mixer = new StemMixer(ctx, this.bgmBus);
+        this.stemMixer = mixer;
+        const ok = await mixer.loadAndStart(
+          manifest,
+          computeStemMix(this.lastScore, this.lastSceneBalance),
+        );
+        if (ok) {
+          mixer.setWeights(computeStemMix(this.lastScore, this.lastSceneBalance));
+          void this.preloadStingers(ctx, manifest.stingers);
+          return;
+        }
+        this.stemMixer = null;
+      }
+    } catch {
+      this.stemMixer = null;
+    }
+    this.stemBooted = false;
+    void this.transitionTo(this.targetMood);
+    // Warm remaining moods in the background so later mood switches start promptly.
+    for (const mood of ["neutral", "bright", "dark"] as const) {
+      if (mood !== this.targetMood) void this.loadBgm(ctx, mood);
+    }
+  }
+
+  private async preloadStingers(
+    ctx: AudioContext,
+    stingers: Readonly<Record<StingerKey, { url: string }>>,
+  ): Promise<void> {
+    for (const key of ["wake_bright", "wake_dark", "wake_tie"] as const) {
+      const entry = stingers?.[key];
+      if (!entry?.url || this.stingerBuffers.has(key)) continue;
+      try {
+        const raw = await urlToArrayBuffer(entry.url);
+        const decoded = await ctx.decodeAudioData(raw);
+        this.stingerBuffers.set(key, decoded);
+      } catch {
+        // Stinger is optional; fallback SFX stays available.
       }
     }
   }
