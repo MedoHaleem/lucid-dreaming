@@ -21,7 +21,15 @@ const RANKS: MemoryRanks = {
   dark: [7, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 };
 
-const FRESH = { pacified: false, drained: false, transmuted: false };
+const FRESH = {
+  pacified: false,
+  drained: false,
+  transmuted: false,
+  embraced: false,
+  repressed: false,
+  fragile: false,
+  anchored: false,
+};
 
 function pickOne(cardId: string) {
   return (request: DreamChoice) => {
@@ -79,12 +87,12 @@ describe("card snapshot enrichment", () => {
     expect(snapshot.cards[ally]).toMatchObject({
       v: 3,
       origV: 5,
-      altered: { pacified: false, drained: true, transmuted: false },
+      altered: { ...FRESH, drained: true },
     });
     expect(snapshot.cards["bmem:0"]).toMatchObject({
       v: 0,
       origV: 1,
-      altered: { pacified: false, drained: true, transmuted: false },
+      altered: { ...FRESH, drained: true },
     });
     expect(snapshot.cards["dmem:0"]).toMatchObject({ v: 7, origV: 7, altered: FRESH });
     expect(snapshot.cards[enemyCardId("boss")]).toMatchObject({ v: 4, origV: 4, altered: FRESH });
@@ -100,7 +108,7 @@ describe("card snapshot enrichment", () => {
       kind: "dmem",
       v: 0,
       origV: 7,
-      altered: { pacified: true, drained: false, transmuted: false },
+      altered: { ...FRESH, pacified: true },
     });
     expect(makePeace.dream.zones.hasInMemory("dmem:0")).toBe(true);
 
@@ -131,17 +139,17 @@ describe("card snapshot enrichment", () => {
     expect(snapshot.cards[enemy]).toMatchObject({
       v: 0,
       origV: 4,
-      altered: { pacified: true, drained: false, transmuted: false },
+      altered: { ...FRESH, pacified: true },
     });
     expect(snapshot.cards["dmem:0"]).toMatchObject({
       v: 0,
       origV: 7,
-      altered: { pacified: true, drained: false, transmuted: false },
+      altered: { ...FRESH, pacified: true },
     });
     expect(snapshot.cards[hospital]).toMatchObject({
       v: 0,
       origV: 4,
-      altered: { pacified: true, drained: false, transmuted: false },
+      altered: { ...FRESH, pacified: true },
     });
     expect(snapshot.cards[brightAlly]).toMatchObject({ v: 5, origV: 5, altered: FRESH });
   });
@@ -158,7 +166,7 @@ describe("card snapshot enrichment", () => {
       text: "Seen in a new light.",
       v: 2,
       origV: 2,
-      altered: { pacified: false, drained: false, transmuted: true },
+      altered: { ...FRESH, transmuted: true },
     });
     expect(dream.zones.alignmentOf("dmem:1")).toBe("bright");
   });
@@ -221,14 +229,12 @@ describe("card snapshot enrichment", () => {
 
     const fresh = dream.snapshot;
     expect(fresh.cards[enemy]!.altered).toEqual({
+      ...FRESH,
       pacified: true,
-      drained: false,
-      transmuted: false,
     });
     expect(JSON.parse(JSON.stringify(fresh.cards[enemy]!.altered))).toEqual({
+      ...FRESH,
       pacified: true,
-      drained: false,
-      transmuted: false,
     });
   });
 });

@@ -1,7 +1,9 @@
 import { Dream } from "../game/dream";
-import type { DreamSnapshot, MemoryRanks } from "../game/types";
+import type { DreamSnapshot, ExpansionConfig, MemoryRanks } from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
 import { activeLocationContentId, DreamAudio } from "./audio";
+import { sceneHasTerrorOrBoss } from "./expansion-audio";
+import { LucidityDial } from "./lucidity-dial";
 import { sceneActorBalance } from "./stem-mixer";
 import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
@@ -33,6 +35,7 @@ export class App {
   private tutorialRun = false;
   private readonly audio: DreamAudio;
   private readonly board: Board;
+  private readonly lucidityDial: LucidityDial;
   private readonly setup: SetupScreen;
   private readonly specLayers: MountedSpecLayers;
   private readonly fast: boolean;
@@ -185,12 +188,15 @@ export class App {
         this.audio.playWhoosh?.(isLocation ? 0.82 : 1);
       },
     });
+    this.lucidityDial = new LucidityDial();
+    this.lucidityDial.mount(byId("wrap"));
     this.setup = new SetupScreen(
       byId("app"),
       (ranks) => this.startDream(ranks),
       () => this.audio.playSfx("ui_click"),
       () => this.startTutorial(),
       (rank, side) => this.audio.playRankChime?.(rank, side),
+      (ranks, config, memoryIndices) => this.startExpansionDream(ranks, config, memoryIndices),
     );
     this.specLayers = mountSpecLayers({
       board: this.board,
@@ -244,8 +250,10 @@ export class App {
     this.dream = null;
     this.busy = false;
     this.board.stopAmbient();
+    this.board.destroyTooltip();
     this.board.busy = false;
     this.specLayers.destroy();
+    this.lucidityDial.destroy();
     this.setup.dispose();
     this.audio.dispose();
   }
@@ -329,7 +337,10 @@ export class App {
     this.dream = null;
     this.busy = false;
     this.board.stopAmbient();
+    this.board.destroyTooltip();
     this.board.busy = false;
+    this.lucidityDial.hide();
+    this.audio.setSoundtrackMode("base");
     this.audio.resetMood();
     this.audio.resetSubconscious();
     byId("app").hidden = false;
@@ -357,6 +368,8 @@ export class App {
       clearWakingCeremony();
       this.busy = false;
       this.board.busy = false;
+      this.lucidityDial.hide();
+      this.audio.setSoundtrackMode("base");
       this.audio.resetMood();
       this.audio.resetSubconscious();
       hideVeil();
@@ -420,6 +433,8 @@ export class App {
       clearWakingCeremony();
       this.busy = false;
       this.board.busy = false;
+      this.lucidityDial.hide();
+      this.audio.setSoundtrackMode("base");
       this.audio.resetMood();
       this.audio.resetSubconscious();
       const host = this.createHost(null);
@@ -431,6 +446,40 @@ export class App {
       hideVeil();
       this.board.resetView();
       this.board.sync(dream.snapshot);
+      void this.runGame(async () => {
+        await dream.start();
+      });
+    });
+  }
+
+  /** Shadows of the Subconscious expansion run with Pool Mode, Depth 0–V, and optional Boss Fear. */
+  private startExpansionDream(
+    ranks: MemoryRanks,
+    expansion: ExpansionConfig,
+    memoryIndices: { bright: number[]; dark: number[] },
+  ): void {
+    this.disposeRun();
+    this.clearTouchArm();
+    const launchToken = this.runToken;
+    runViewTransition(() => {
+      if (launchToken !== this.runToken) return;
+      this.endingRun += 1;
+      clearWakingCeremony();
+      this.busy = false;
+      this.board.busy = false;
+      this.audio.setSoundtrackMode("expansion");
+      this.audio.resetMood();
+      this.audio.resetSubconscious();
+      const host = this.createHost(null);
+      this.host = host;
+      const dream = new Dream({ ranks, host, expansion, memoryIndices });
+      this.dream = dream;
+      byId("app").hidden = true;
+      byId("wrap").hidden = false;
+      hideVeil();
+      this.board.resetView();
+      this.board.sync(dream.snapshot);
+      this.lucidityDial.update(dream.snapshot);
       void this.runGame(async () => {
         await dream.start();
       });
@@ -498,11 +547,20 @@ export class App {
         if (!armed || !armed.isConnected) this.clearTouchArm();
       }
       this.board.sync(snapshot);
-      this.audio.updateMood(
-        snapshot.score,
-        activeLocationContentId(snapshot),
-        sceneActorBalance(snapshot),
-      );
+      this.lucidityDial.update(snapshot);
+      if (snapshot.expansion) {
+        this.audio.updateExpansionMood(
+          snapshot.score,
+          sceneHasTerrorOrBoss(snapshot),
+          activeLocationContentId(snapshot),
+        );
+      } else {
+        this.audio.updateMood(
+          snapshot.score,
+          activeLocationContentId(snapshot),
+          sceneActorBalance(snapshot),
+        );
+      }
     }
   }
 

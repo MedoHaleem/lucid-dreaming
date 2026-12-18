@@ -1,3 +1,4 @@
+import { tallyContests, type ContestTally } from "./scoring";
 import { FEAR_CARD_ID, type Alignment, type CardView, type DreamSnapshot } from "./types";
 
 /**
@@ -237,74 +238,22 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   };
 }
 
-interface Tally {
-  brightValues: number;
-  darkValues: number;
-  brightCounts: number[];
-  darkCounts: number[];
-  bonuses: number[];
-  brightTotal: number;
-  darkTotal: number;
-}
-
-/** Scores a projected memory list with the exact scoreDream value/contest rules. */
+/** Scores a projected memory list with the shared scoring.ts tally helper. */
 function tallyCards(
   snapshot: DreamSnapshot,
   ids: readonly string[],
   zeroUid: string | null,
-): Tally {
-  const brightCounts = [0, 0, 0];
-  const darkCounts = [0, 0, 0];
-  let brightValues = 0;
-  let darkValues = 0;
-
+  darkWinsTies: boolean,
+): ContestTally {
+  const cards: CardView[] = [];
   for (const id of ids) {
     const card = snapshot.cards[id];
-    if (!card) continue;
-    const value = id === zeroUid ? 0 : card.v;
-    const alignment = viewAlignment(card);
-    if (alignment === "bright") brightValues += value;
-    else if (alignment === "dark" || alignment === "fear") darkValues += value;
-
-    switch (card.kind) {
-      case "ally":
-        brightCounts[0] += 1;
-        break;
-      case "enemy":
-        darkCounts[0] += 1;
-        break;
-      case "bmem":
-        brightCounts[1] += 1;
-        break;
-      case "dmem":
-        darkCounts[1] += 1;
-        break;
-      case "loc":
-        if (alignment === "bright") brightCounts[2] += 1;
-        else if (alignment === "dark") darkCounts[2] += 1;
-        break;
-      case "fear":
-        break;
-    }
+    if (card) cards.push(card);
   }
-
-  const bonuses = CONTEST_DEFINITIONS.map((_, index) => {
-    const bright = brightCounts[index];
-    const dark = darkCounts[index];
-    return bright > dark ? 5 : dark > bright ? -5 : 0;
-  });
-
-  let brightTotal = brightValues;
-  let darkTotal = darkValues;
-  for (const bonus of bonuses) {
-    if (bonus > 0) brightTotal += bonus;
-    else if (bonus < 0) darkTotal += -bonus;
-  }
-
-  return { brightValues, darkValues, brightCounts, darkCounts, bonuses, brightTotal, darkTotal };
+  return tallyContests(cards, { zeroUid, darkWinsTies });
 }
 
-function projectContests(snapshot: DreamSnapshot, tally: Tally): ContestProjection[] {
+function projectContests(snapshot: DreamSnapshot, tally: ContestTally): ContestProjection[] {
   return CONTEST_DEFINITIONS.map((definition, index) => {
     const scored = snapshot.score?.contests?.[index];
     return {
@@ -410,8 +359,9 @@ export function simulateMemoryDelta(
     }
   }
 
-  const beforeTally = tallyCards(snapshot, projectedBefore, null);
-  const afterTally = tallyCards(snapshot, projectedAfter, zeroUid);
+  const darkWinsTies = snapshot.expansion?.depth === 5;
+  const beforeTally = tallyCards(snapshot, projectedBefore, null, darkWinsTies);
+  const afterTally = tallyCards(snapshot, projectedAfter, zeroUid, darkWinsTies);
   const beforeContests = projectContests(snapshot, beforeTally);
   const afterContests = projectContests(snapshot, afterTally);
 

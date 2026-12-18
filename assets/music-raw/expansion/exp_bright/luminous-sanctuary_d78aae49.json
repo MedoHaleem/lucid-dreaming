@@ -1,0 +1,16 @@
+{
+  "id": "d78aae49-c312-4f7e-9c35-4b3e708f469c",
+  "title": "Luminous Sanctuary",
+  "duration_s": 170.64533333333333,
+  "sound_prompt": "This is an ethereal, fragile, and bittersweet contemporary chamber music piece composed in F major seventh and D minor with a delicate, luminous, and polished studio production, containing no vocals. The instrumentation is built around warm, delicate harp harmonics, soft and breathy solo clarinet intertwining with an alto flute, fragile glassy celesta overtones, and distant muted piano chords, all cushioned by gentle bowed glass shimmer. The overall mood is tender yet melancholic with a dream-noir aesthetic, maintaining a tranquil, seamless, and loopable dynamic texture throughout. The track's structure unfolds with subtle, continuous timbral interplay rather than dramatic dynamic spikes, preserving a safe, steady ambiance. The production is clean, pristine, and high-fidelity, featuring a focused, centered mix with spacious, natural reverb that creates a deep, atmospheric sense of space.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "90f35fa4-4b90-4363-be55-19df353a9e2e",
+  "source_clip_id": null,
+  "created_at": "2026-12-18T19:59:22.445500Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/d78aae49-c312-4f7e-9c35-4b3e708f469c.wav",
+  "audio_url": "https://media.flowmusic.app/clips/d78aae49-c312-4f7e-9c35-4b3e708f469c.m4a",
+  "image_url": "https://media.flowmusic.app/assets/4545bf53-c9b0-567f-868e-f8587ad0c0ad.jpg",
+  "web_url": "https://www.flowmusic.app/song/d78aae49-c312-4f7e-9c35-4b3e708f469c"
+}

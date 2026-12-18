@@ -1,6 +1,44 @@
+export type GameMode = "base" | "expansion";
+export type PoolMode = "dream-weave" | "deep-rem";
+export type LucidityDepth = 0 | 1 | 2 | 3 | 4 | 5;
+export type BossArchetypeId = "void" | "doppel" | "clock" | "warden";
+export type TerrorId = "paralysis" | "falling" | "awakening" | "teeth";
+
+export interface ExpansionConfig {
+  poolMode: PoolMode;
+  depth: LucidityDepth;
+  bossId?: BossArchetypeId | "random";
+  /** Mode B (`deep-rem`) only: include all 15 bright + 15 dark memories (59-vision uncut pool). */
+  fullMemories?: boolean;
+}
+
+export interface ExpansionSnapshot {
+  poolMode: PoolMode;
+  depth: LucidityDepth;
+  depthName: string;
+  bossId: BossArchetypeId | null;
+  bossName: string | null;
+  ranLastScene: boolean;
+  breachActive: boolean;
+  memoryBrightIndices: number[];
+  memoryDarkIndices: number[];
+}
+
 export type AbilityKey = "help" | "fight" | "embrace" | "challenge" | "run" | "collapse";
 
-export type AllyId = "dad" | "mom" | "imag" | "bff" | "mate" | "toy" | "angel" | "pet";
+export type AllyId =
+  | "dad"
+  | "mom"
+  | "imag"
+  | "bff"
+  | "mate"
+  | "toy"
+  | "angel"
+  | "pet"
+  | "sibling"
+  | "therapist"
+  | "teacher"
+  | "blanket";
 
 export type EnemyId =
   | "boss"
@@ -10,7 +48,11 @@ export type EnemyId =
   | "partner"
   | "devil"
   | "neighbor"
-  | "roommate";
+  | "roommate"
+  | "critic"
+  | "landlord"
+  | "cynic"
+  | "collector";
 
 export type LocationId =
   | "home"
@@ -27,9 +69,16 @@ export type LocationId =
   | "grave"
   | "happy"
   | "work"
-  | "nursing";
+  | "nursing"
+  | "court"
+  | "subway"
+  | "attic"
+  | "library"
+  | "campfire"
+  | "rooftop"
+  | "mirror";
 
-export type CardKind = "bmem" | "dmem" | "ally" | "enemy" | "loc" | "fear";
+export type CardKind = "bmem" | "dmem" | "ally" | "enemy" | "loc" | "fear" | "terror";
 export type Tone = "b" | "d" | "?";
 export type Alignment = "bright" | "dark" | "uncertain" | "fear";
 
@@ -41,6 +90,22 @@ export interface CardAlterations {
   pacified: boolean;
   drained: boolean;
   transmuted: boolean;
+  embraced: boolean;
+  repressed: boolean;
+  fragile: boolean;
+  anchored: boolean;
+}
+
+export function freshAlterations(): CardAlterations {
+  return {
+    pacified: false,
+    drained: false,
+    transmuted: false,
+    embraced: false,
+    repressed: false,
+    fragile: false,
+    anchored: false,
+  };
 }
 
 export interface CardSnapshot {
@@ -69,6 +134,8 @@ export interface Card {
   origTone?: Tone;
   /** Value/alignment modifications applied in the scene. Cleared by a fresh reset. */
   altered: CardAlterations;
+  /** True for cards belonging to the Shadows of the Subconscious expansion. */
+  isExpansion?: boolean;
 }
 
 export type CardView = Omit<Card, "orig" | "altered"> & {
@@ -195,6 +262,7 @@ export interface DreamSnapshot {
   };
   score: ScoreView;
   outcome: OutcomeView | null;
+  expansion?: ExpansionSnapshot;
 }
 
 export interface ChoiceOption {
@@ -379,4 +447,65 @@ export function locationCardId(id: LocationId): string {
   return `loc:${id}`;
 }
 
+export function terrorCardId(id: TerrorId): string {
+  return `terror:${id}`;
+}
+
+export function bossCardId(id: BossArchetypeId): string {
+  return `fear:${id}`;
+}
+
 export const FEAR_CARD_ID = "fear:worst";
+export const DIAL_CARD_ID = "dial:lucidity";
+
+export const EXPANSION_CARD_ID_SET: ReadonlySet<string> = new Set([
+  // Enemies (4)
+  "enemy:critic",
+  "enemy:landlord",
+  "enemy:cynic",
+  "enemy:collector",
+  // Allies (4)
+  "ally:sibling",
+  "ally:therapist",
+  "ally:teacher",
+  "ally:blanket",
+  // Locations (7)
+  "loc:court",
+  "loc:subway",
+  "loc:attic",
+  "loc:library",
+  "loc:campfire",
+  "loc:rooftop",
+  "loc:mirror",
+  // Bright Memories (5)
+  "bmem:10",
+  "bmem:11",
+  "bmem:12",
+  "bmem:13",
+  "bmem:14",
+  // Dark Memories (5)
+  "dmem:10",
+  "dmem:11",
+  "dmem:12",
+  "dmem:13",
+  "dmem:14",
+  // Night Terrors (4)
+  "terror:paralysis",
+  "terror:falling",
+  "terror:awakening",
+  "terror:teeth",
+  // Bosses (4)
+  "fear:void",
+  "fear:doppel",
+  "fear:clock",
+  "fear:warden",
+  // Reference (1)
+  DIAL_CARD_ID,
+]);
+
+/** True for all 33 playable expansion card IDs (including Collector copies) + dial:lucidity. */
+export function isExpansionCardId(id: string): boolean {
+  const hash = id.indexOf("#");
+  const baseId = hash >= 0 ? id.slice(0, hash) : id;
+  return EXPANSION_CARD_ID_SET.has(baseId);
+}

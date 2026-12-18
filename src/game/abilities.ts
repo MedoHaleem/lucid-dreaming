@@ -131,6 +131,14 @@ const FIGHT: AbilityRule = {
   },
 };
 
+function canEmbraceCard(
+  ctx: DreamContext,
+  card: { id: string; kind: string; altered: { repressed: boolean } },
+  upgraded: boolean,
+): boolean {
+  return !ctx.fear.isFear(card.id) && card.kind !== "terror" && (upgraded || !card.altered.repressed);
+}
+
 const EMBRACE: AbilityRule = {
   key: "embrace",
   name: "Embrace",
@@ -139,7 +147,8 @@ const EMBRACE: AbilityRule = {
   upgradedText: "Save a card from the scene straight to your memory. A dark card counts 0.",
   cost: (upgraded) => standardCost(upgraded, "embrace"),
   possible(ctx) {
-    return ctx.zones.sceneCards().some((card) => !ctx.fear.isFear(card.id));
+    const upgraded = ctx.state.abilities.embrace.upgraded;
+    return ctx.zones.sceneCards().some((card) => canEmbraceCard(ctx, card, upgraded));
   },
   whyNot: () => "no card to embrace",
   async resolve(ctx, upgraded) {
@@ -147,7 +156,7 @@ const EMBRACE: AbilityRule = {
       "Embrace which card?",
       ctx.zones
         .sceneCards()
-        .filter((card) => !ctx.fear.isFear(card.id))
+        .filter((card) => canEmbraceCard(ctx, card, upgraded))
         .map((card) => card.id),
       true,
     );
@@ -159,6 +168,7 @@ const EMBRACE: AbilityRule = {
       card.v = 0;
       card.altered.pacified = true;
     }
+    if (ctx.expansion) card.altered.embraced = true;
     await ctx.cue({ kind: "embraceGlow", cardId });
     ctx.zones.moveToMemory(cardId);
     ctx.log(`You embrace ${card.name}.`);
@@ -214,7 +224,10 @@ const RUN: AbilityRule = {
   possible: () => true,
   whyNot: () => "blocked by the Grave",
   async resolve(ctx, upgraded) {
-    const sceneIds = [...ctx.zones.sceneIdsInOrder];
+    const sceneIds = ctx.zones
+      .sceneCards()
+      .filter((card) => !card.altered.anchored)
+      .map((card) => card.id);
     const count = Math.min(2, sceneIds.length);
     let drift: string[] = [];
 
@@ -233,9 +246,22 @@ const RUN: AbilityRule = {
       drift = ctx.rng.shuffle([...sceneIds]).slice(0, count);
     }
 
+    const clockInScene = ctx.fear.bossId === "clock" && ctx.fear.inScene();
     ctx.log("You run.");
     await ctx.cue({ kind: "runWind", cardIds: drift });
     for (const cardId of drift) await ctx.pushAway(cardId);
+    if (clockInScene) {
+      const remainingBright = ctx.zones
+        .sceneCards()
+        .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored);
+      if (remainingBright.length > 0) {
+        const lost = ctx.rng.pick(remainingBright);
+        await ctx.cue({ kind: "darkSinge", cardId: lost.id });
+        ctx.zones.moveToBanished(lost.id);
+        ctx.log(`The Clock banishes ${lost.name} as you flee.`);
+      }
+    }
+    if (ctx.expansion) ctx.expansion.ranThisScene = true;
     await ctx.leaveLocation(true);
     return "end";
   },
@@ -251,16 +277,25 @@ const COLLAPSE: AbilityRule = {
   possible: () => true,
   whyNot: () => "blocked by the Grave",
   async resolve(ctx, upgraded) {
-    const sceneIds = [...ctx.zones.sceneIdsInOrder];
-    let chosen: string | null = null;
-    if (upgraded && sceneIds.length > 0) {
-      chosen = await ctx.pickOnBoard("Banish which card with the location?", sceneIds, true);
-      if (!chosen) return false;
-    } else if (sceneIds.length > 0) {
-      chosen = ctx.rng.pick(sceneIds);
+    ctx.log("The scene collapses.");
+    const postDark = Boolean(ctx.expansion?.hasPostDarkCollapse);
+    if (postDark) {
+      await ctx.runSurvivingEnemies();
     }
 
-    ctx.log("The scene collapses.");
+    const voidProtected = !upgraded && ctx.fear.bossId === "void";
+    const candidates = ctx.zones
+      .sceneCards()
+      .filter((card) => !card.altered.anchored && !(voidProtected && ctx.fear.isFear(card.id)))
+      .map((card) => card.id);
+    let chosen: string | null = null;
+    if (upgraded && candidates.length > 0) {
+      chosen = await ctx.pickOnBoard("Banish which card with the location?", candidates, true);
+      if (!chosen) return false;
+    } else if (candidates.length > 0) {
+      chosen = ctx.rng.pick(candidates);
+    }
+
     const crumbleIds: string[] = [];
     if (ctx.zones.activeLocationId) crumbleIds.push(ctx.zones.activeLocationId);
     if (chosen && !ctx.fear.isFear(chosen)) crumbleIds.push(chosen);
@@ -268,10 +303,14 @@ const COLLAPSE: AbilityRule = {
       await ctx.cue({ kind: "collapseCrumble", cardIds: crumbleIds });
     }
     if (chosen) {
-      const escaped = await ctx.banishFromScene(chosen);
-      if (!escaped) {
-        ctx.log(`${ctx.zones.card(chosen).name} is banished.`);
-        await ctx.settle();
+      if (ctx.fear.isFear(chosen) && postDark && !upgraded) {
+        await ctx.fear.escape(ctx, chosen, { grantUpgrade: false });
+      } else {
+        const escaped = await ctx.banishFromScene(chosen);
+        if (!escaped) {
+          ctx.log(`${ctx.zones.card(chosen).name} is banished.`);
+          await ctx.settle();
+        }
       }
     }
     await ctx.leaveLocation(false);

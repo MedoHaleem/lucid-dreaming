@@ -22,7 +22,7 @@ A vision that acts during the dream's dark phase and pushes one ally away after 
 
 **YOUR WORST FEAR**:
 The recurring fear vision that grows in value on appearance, escapes instead of being banished, and wakes the dreamer if it reaches memory.
-_Avoid_: Boss, monster, nightmare
+_Avoid_: In base-game copy, avoid boss, monster, or nightmare; expansion archetypes may use boss/nightmare terminology.
 
 **Location**:
 A place card that fills the scene with visions and sets the rules for its scene until it drifts into memory or is banished.
@@ -74,3 +74,26 @@ The scene in which the visions draw pile is emptied for the first time; once it 
 
 **Waking**:
 The end of a dream, triggered by reaching memory, exhausting the visions, or running out of locations. The bright and dark totals decide whether the dreamer wakes at peace, troubled, or unsure.
+
+## Expansion (Shadows of the Subconscious)
+
+**Night terror**:
+An expansion dark vision (`terror:*`, value 5) immune to Embrace and Transmute. Each Night terror counts toward either the Allies/Enemies contest (`Sleep Paralysis`, `Falling Forever`) or the Memories contest (`False Awakening`, `Crumbling Teeth`).
+
+**Worst Fear archetype (boss)**:
+One of four named expansion replacements for YOUR WORST FEAR (`The Void`, `The Doppelgänger`, `The Clock`, `The Warden`). Expansion UI and rules may refer to these as boss or nightmare cards.
+
+**Lucidity depth**:
+Cumulative expansion difficulty tier from Depth 0 through Depth V, layering penalties such as Repressed/Fragile memories, Waking Dark Breach, Dark-Place Fatigue, Post-Dark Collapse, Heavy Recovery, Exhausted Resolve, and Enduring Nightmare.
+
+**Repressed**:
+A Depth I+ alteration on high-value dark memories (`orig.v >= 8`) that resists un-upgraded Embrace and Favorite Toy, and drains −2 from the highest un-anchored bright card during the dark phase.
+
+**Fragile**:
+A Depth I+ alteration on high-value bright memories (`orig.v >= 8`) that loses −2 value (`drained = true`) whenever any enemy survives to act in the dark phase.
+
+**Anchored**:
+A single-round protection granted by `your Weighted Blanket` (`altered.anchored = true`) that shields a bright card from corruption, dark-phase banishment, Run drift, Collapse banishment, and locked-room swaps.
+
+**Lucidity dial**:
+The double-sided expansion reference card (`dial:lucidity`, value 0, outside playable decks) displayed beside the board to track active Lucidity depth, boss archetype, Waking Dark Breach status, Run cooldown, and active Night terrors.

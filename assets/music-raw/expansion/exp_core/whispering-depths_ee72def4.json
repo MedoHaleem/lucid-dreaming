@@ -1,0 +1,16 @@
+{
+  "id": "ee72def4-a73a-4773-a5cd-4b74f424dcb9",
+  "title": "Whispering Depths",
+  "duration_s": 209.01333333333332,
+  "sound_prompt": "This is an atmospheric, dark, and introspective dream-noir instrumental chamber piece composed in D minor with a polished, high-fidelity production. The piece is purely instrumental with no vocals, creating a mysterious, psychological, and seamless loopable texture maintained with steady volume from start to finish. The arrangement is built around eerie bowed glass harmonica harmonics, low tarnished celesta motifs, and distant muted felt piano chords, anchored by a warm, sustained dark cello pedal tone and gentle vintage tape hiss. The track's structure is cyclical and subtle, shifting fluidly between quiet harmonic suspensions and delicate micro-melodic phrases without dramatic volume peaks. The production is clean, modern, and polished, featuring a focused, centered mix with spacious reverb that provides deep, immersive ambiance while maintaining pristine low-end control and avoiding percussion entirely.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "6a029d6a-3732-4910-b5c2-6c8302d20722",
+  "source_clip_id": null,
+  "created_at": "2026-12-18T19:58:47.940598Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/ee72def4-a73a-4773-a5cd-4b74f424dcb9.wav",
+  "audio_url": "https://media.flowmusic.app/clips/ee72def4-a73a-4773-a5cd-4b74f424dcb9.m4a",
+  "image_url": "https://media.flowmusic.app/assets/5b8daae8-8999-5248-b1bc-f155175d9d31.jpg",
+  "web_url": "https://www.flowmusic.app/song/ee72def4-a73a-4773-a5cd-4b74f424dcb9"
+}

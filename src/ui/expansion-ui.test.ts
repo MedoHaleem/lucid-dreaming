@@ -1,0 +1,965 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRandom } from "../game/random";
+import { freshAlterations, type CardView, type DreamSnapshot } from "../game/types";
+import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
+import { cardBackElement, cardBackMarkup, faceFor, staticFaceElement } from "./card-face";
+import {
+  EXPANSION_TRACK_KEYS,
+  expansionTrackUrl,
+  expansionWakingTrackKey,
+  hasExpansionMusic,
+  sceneHasTerrorOrBoss,
+  selectExpansionTrack,
+} from "./expansion-audio";
+import { LucidityDial } from "./lucidity-dial";
+import { SetupScreen } from "./setup";
+import { Board } from "./board";
+import { DreamAudio } from "./audio";
+import { showPile } from "./dialogs";
+import { setStudioManifestForTest, type StudioManifest } from "./studio-assets";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+function baseSnapshot(overrides: Partial<DreamSnapshot> = {}): DreamSnapshot {
+  return {
+    cards: {},
+    zones: {
+      visions: [],
+      scene: [],
+      memory: [],
+      banished: [],
+      lockedRoom: [],
+      locations: [],
+      allies: [],
+      activeLocation: null,
+      held: null,
+      finalScene: false,
+    },
+    visionKnowledge: { known: {}, topThreat: null },
+    actors: [],
+    actions: { max: 3, left: 3, used: 0, uses: 0, bonus: 0 },
+    slots: 1,
+    round: 1,
+    log: [],
+    marks: [],
+    sceneLogStart: 0,
+    fear: { appearances: 0, momUsed: false, pendingUpgrades: 0 },
+    score: { bright: 0, dark: 0, title: "Still Asleep", contests: [], bonusLines: [] },
+    outcome: null,
+    ...overrides,
+  };
+}
+
+function makeCard(partial: Partial<CardView> & Pick<CardView, "id" | "kind" | "name">): CardView {
+  return {
+    contentId: partial.id.split(":")[1] ?? partial.id,
+    v: 5,
+    origV: 5,
+    text: "Rule text.",
+    seen: true,
+    altered: freshAlterations(),
+    ...partial,
+  };
+}
+
+describe("Shadows of the Subconscious — SetupScreen", () => {
+  it("keeps base buttons intact and exposes the expansion entry button on .setup-intro", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const root = document.getElementById("app") as HTMLElement;
+    const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
+    screen.showIntro();
+
+    expect(root.querySelector('[data-action="begin"]')?.textContent).toContain("Start Dream");
+    expect(root.querySelector('[data-action="tutorial"]')?.textContent).toContain("Guided Tutorial");
+    expect(root.querySelector('[data-action="expansion"]')?.textContent).toContain(
+      "Shadows of the Subconscious",
+    );
+  });
+
+  it("supports inline Pool Mode, Lucidity Depth 0–V, Boss selectors, and Back/toggle inside .setup-intro", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const root = document.getElementById("app") as HTMLElement;
+    const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), createRandom(42));
+    screen.showIntro();
+
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    // Config panel renders INLINE inside .setup-intro without hiding base CTAs.
+    expect(root.querySelector(".setup-intro .exp-config")).not.toBeNull();
+    expect(root.querySelector('.setup-intro [data-action="begin"]')).not.toBeNull();
+    expect(root.querySelector('.setup-intro [data-action="tutorial"]')).not.toBeNull();
+    expect(root.querySelector('[data-pool-mode="dream-weave"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-depth="0"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-action="toggle-full-memories"]')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    expect(root.querySelector('[data-pool-mode="deep-rem"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-action="toggle-full-memories"]')?.getAttribute("aria-pressed")).toBe("false");
+
+    root.querySelector<HTMLButtonElement>('[data-depth="4"]')?.click();
+    expect(root.querySelector('[data-depth="4"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelectorAll(".exp-depth-summary__list li")).toHaveLength(5);
+
+    root.querySelector<HTMLButtonElement>('[data-boss-id="clock"]')?.click();
+    expect(root.querySelector('[data-boss-id="clock"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    root.querySelector<HTMLButtonElement>('[data-action="exp-back"]')?.click();
+    expect(root.querySelector(".setup-intro")).not.toBeNull();
+    expect(root.querySelector(".exp-config")).toBeNull();
+  });
+
+  it("supports Mode B 15+15 Uncut Memories ranking with Fragile/Repressed badges on 8–15 at Depth I+", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const root = document.getElementById("app") as HTMLElement;
+    const onStartExpansion = vi.fn();
+    const screen = new SetupScreen(
+      root,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      onStartExpansion,
+      createRandom(7),
+    );
+    screen.showIntro();
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="toggle-full-memories"]')?.click();
+    expect(root.querySelector('[data-action="toggle-full-memories"]')?.getAttribute("aria-pressed")).toBe("true");
+    root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
+
+    const brightCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
+    expect(brightCards).toHaveLength(15);
+    for (let i = 0; i < 14; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-rank-index="14"]')?.click();
+    expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(false);
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(8);
+    expect(root.querySelector('[data-rank-index="14"]')?.getAttribute("aria-label")).toContain(
+      "Weight 15 of 15. Fragile.",
+    );
+
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    const darkCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
+    expect(darkCards).toHaveLength(15);
+    for (let i = 0; i < 15; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(8);
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+
+    expect(onStartExpansion).toHaveBeenCalledTimes(1);
+    const [ranks, config, memoryIndices] = onStartExpansion.mock.calls[0]!;
+    expect(ranks.bright).toHaveLength(15);
+    expect(ranks.dark).toHaveLength(15);
+    expect(config).toEqual({
+      poolMode: "deep-rem",
+      depth: 1,
+      bossId: "random",
+      fullMemories: true,
+    });
+    expect(memoryIndices.bright).toHaveLength(15);
+    expect(memoryIndices.dark).toHaveLength(15);
+  });
+
+  it("shows Fragile/Repressed badges on rank slots 8–10 at Depth I+ only and passes sampled indices", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const root = document.getElementById("app") as HTMLElement;
+    const onStartExpansion = vi.fn();
+    const screen = new SetupScreen(
+      root,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      onStartExpansion,
+      createRandom(99),
+    );
+    screen.showIntro();
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-depth="0"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
+
+    // Depth 0: NO Fragile badges even at weights 8, 9, 10.
+    for (let i = 0; i < 10; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(0);
+
+    // Move to dark memories at Depth 0: NO Repressed badges.
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    for (let i = 0; i < 10; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(0);
+
+    // Start again at Depth I: Fragile on bright 8–10, Repressed on dark 8–10.
+    screen.showIntro();
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-boss-id="void"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
+
+    const brightCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
+    expect(brightCards).toHaveLength(10);
+    for (let i = 0; i < 10; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(3);
+    expect(root.querySelector('[data-rank-index="7"]')?.getAttribute("data-exp-status")).toBe("fragile");
+    expect(root.querySelector('[data-rank-index="6"]')?.hasAttribute("data-exp-status")).toBe(false);
+
+    // Unranking slot 9 removes its Fragile badge dynamically.
+    root.querySelector<HTMLButtonElement>('[data-rank-index="9"]')?.click();
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(2);
+    root.querySelector<HTMLButtonElement>('[data-rank-index="9"]')?.click();
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(3);
+
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    for (let i = 0; i < 10; i += 1) {
+      root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
+    }
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(3);
+    root.querySelector<HTMLButtonElement>('[data-rank-index="8"]')?.click();
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(2);
+    root.querySelector<HTMLButtonElement>('[data-rank-index="8"]')?.click();
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(3);
+
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    expect(onStartExpansion).toHaveBeenCalledTimes(1);
+    const [ranks, config, memoryIndices] = onStartExpansion.mock.calls[0]!;
+    expect(ranks.bright).toHaveLength(10);
+    expect(ranks.dark).toHaveLength(10);
+    expect(config).toEqual({
+      poolMode: "dream-weave",
+      depth: 1,
+      bossId: "void",
+      fullMemories: false,
+    });
+    expect(memoryIndices.bright).toHaveLength(10);
+    expect(memoryIndices.dark).toHaveLength(10);
+  });
+});
+
+describe("Shadows of the Subconscious — distinct card backs & faces", () => {
+  it("never falls back to base back_vision or back_location URLs when expansion=true", () => {
+    const baseVision = cardBackUrl("vision", false);
+    const baseLocation = cardBackUrl("location", false);
+    const expVision = cardBackUrl("vision", true);
+    const expLocation = cardBackUrl("location", true);
+
+    expect(expVision).toBeTruthy();
+    expect(expLocation).toBeTruthy();
+    expect(expVision).not.toBe(baseVision);
+    expect(expLocation).not.toBe(baseLocation);
+
+    const expectedCardIds = [
+      "enemy:critic", "enemy:landlord", "enemy:cynic", "enemy:collector",
+      "ally:sibling", "ally:therapist", "ally:teacher", "ally:blanket",
+      "loc:court", "loc:subway", "loc:attic", "loc:library", "loc:campfire", "loc:rooftop", "loc:mirror",
+      "bmem:10", "bmem:11", "bmem:12", "bmem:13", "bmem:14",
+      "dmem:10", "dmem:11", "dmem:12", "dmem:13", "dmem:14",
+      "terror:paralysis", "terror:falling", "terror:awakening", "terror:teeth",
+      "fear:void", "fear:doppel", "fear:clock", "fear:warden",
+      "dial:lucidity",
+    ];
+    for (const id of expectedCardIds) {
+      expect(cardArtUrl(id), `Expected bundled artwork URL for ${id}`).toBeTruthy();
+    }
+
+    const expMarkupV = cardBackMarkup("vision", true);
+    const expMarkupL = cardBackMarkup("location", true);
+    expect(expMarkupV).toContain("is-exp-back");
+    expect(expMarkupL).toContain("is-exp-back");
+    expect(expMarkupV).toContain("Subconscious");
+    expect(expMarkupL).toContain("Shadow Realm");
+
+    const baseMarkupV = cardBackMarkup("vision", false);
+    expect(baseMarkupV).not.toContain("is-exp-back");
+
+    const backEl = cardBackElement(120, true);
+    expect(backEl.classList.contains("card--exp")).toBe(true);
+    expect(backEl.querySelector(".k.is-exp-back")).not.toBeNull();
+  });
+
+  it("strips #copyN suffix when resolving collector copy artwork and shares isExpansionCard", () => {
+    expect(cardArtUrl("enemy:collector#copy1")).toBe(cardArtUrl("enemy:collector"));
+    expect(isExpansionCard(undefined, "enemy:critic")).toBe(true);
+    expect(isExpansionCard({ isExpansion: true }, "custom:card")).toBe(true);
+    expect(isExpansionCard({ isExpansion: false }, "enemy:boss")).toBe(false);
+  });
+
+  it("renders Night Terrors (.ft), Boss Fears (BOSS FEAR), base Fear (FEAR), and status badges", () => {
+    const terror = makeCard({
+      id: "terror:paralysis",
+      kind: "terror",
+      name: "Sleep Paralysis",
+      v: 5,
+      isExpansion: true,
+    });
+    const boss = makeCard({
+      id: "fear:void",
+      kind: "fear",
+      name: "The Void",
+      v: 12,
+      isExpansion: true,
+    });
+    const baseFear = makeCard({
+      id: "fear:worst",
+      kind: "fear",
+      name: "Your Worst Fear",
+      v: 10,
+    });
+    const mem = makeCard({
+      id: "dmem:10",
+      kind: "dmem",
+      name: "your Imposter Syndrome",
+      v: 9,
+      isExpansion: true,
+      altered: { ...freshAlterations(), repressed: true, anchored: true },
+    });
+
+    const snap = baseSnapshot({
+      cards: {
+        [terror.id]: terror,
+        [boss.id]: boss,
+        [baseFear.id]: baseFear,
+        [mem.id]: mem,
+      },
+    });
+
+    const terrorFace = faceFor(snap, terror.id);
+    expect(terrorFace.cls).toBe("ft");
+    expect(terrorFace.html).toContain(">TERROR<");
+    expect(terrorFace.html).toContain("sigil-eclipse");
+
+    const bossFace = faceFor(snap, boss.id);
+    expect(bossFace.cls).toBe("ff");
+    expect(bossFace.html).toContain(">BOSS FEAR<");
+
+    const baseFearFace = faceFor(snap, baseFear.id);
+    expect(baseFearFace.cls).toBe("ff");
+    expect(baseFearFace.html).toContain(">FEAR<");
+    expect(baseFearFace.html).not.toContain("BOSS FEAR");
+
+    const memFace = faceFor(snap, mem.id);
+    expect(memFace.html).toContain("status-badge--repressed");
+    expect(memFace.html).toContain("status-badge--anchored");
+
+    const staticTerror = staticFaceElement(snap, terror.id, 160);
+    expect(staticTerror.classList.contains("card--exp")).toBe(true);
+    expect(staticTerror.querySelector(".f.ft")).not.toBeNull();
+  });
+
+  it("uses distinct expansion card backs inside showPile(lockedRoom) for face-down expansion cards", () => {
+    document.body.innerHTML = '<div id="veil" hidden><div id="dlg" class="box"></div></div>';
+    const expHidden = makeCard({
+      id: "enemy:critic",
+      kind: "enemy",
+      name: "The Critic",
+      seen: false,
+      isExpansion: true,
+    });
+    const baseHidden = makeCard({
+      id: "enemy:boss",
+      kind: "enemy",
+      name: "Your Boss",
+      seen: false,
+    });
+    const snap = baseSnapshot({
+      cards: { [expHidden.id]: expHidden, [baseHidden.id]: baseHidden },
+      zones: { ...baseSnapshot().zones, lockedRoom: [expHidden.id, baseHidden.id] },
+    });
+
+    showPile(snap, "lockedRoom");
+    const backs = Array.from(document.querySelectorAll<HTMLElement>("#dlg .fanrow .card"));
+    expect(backs).toHaveLength(2);
+    expect(backs[0]!.classList.contains("card--exp")).toBe(true);
+    expect(backs[0]!.querySelector(".k.is-exp-back")).not.toBeNull();
+    expect(backs[1]!.classList.contains("card--exp")).toBe(false);
+    expect(backs[1]!.querySelector(".k.is-exp-back")).toBeNull();
+  });
+
+  it("counts Night Terrors in Board contest markers (mk0 enemies, mk2 dark memories)", () => {
+    document.body.innerHTML =
+      '<div id="wrap"><div id="stage"></div><button id="bEnd">End</button></div>';
+    const board = new Board({ onCardClick: vi.fn(), onOpenRoom: vi.fn() });
+    board.resetView();
+
+    const snap = baseSnapshot({
+      cards: {
+        "terror:paralysis": makeCard({
+          id: "terror:paralysis",
+          kind: "terror",
+          name: "Sleep Paralysis",
+          isExpansion: true,
+        }),
+        "terror:teeth": makeCard({
+          id: "terror:teeth",
+          kind: "terror",
+          name: "The Shattering Teeth",
+          isExpansion: true,
+        }),
+      },
+      zones: {
+        ...baseSnapshot().zones,
+        memory: ["terror:paralysis", "terror:teeth"],
+      },
+    });
+
+    board.sync(snap);
+    expect(document.getElementById("mk0")?.dataset.l).toBe("r");
+    expect(document.getElementById("mk1")?.dataset.l).toBe("t");
+    expect(document.getElementById("mk2")?.dataset.l).toBe("r");
+    board.stopAmbient();
+  });
+});
+
+const TEST_AUDIO_MANIFEST: StudioManifest = {
+  version: 1,
+  loops: {},
+  morphs: {
+    fear_1_to_2: { url: "./a.webm", posterUrl: "./a.webp", bytes: 1, durationS: 1 },
+    fear_2_to_3: { url: "./b.webm", posterUrl: "./b.webp", bytes: 1, durationS: 1 },
+    transmute_starlight: { url: "./c.webm", posterUrl: "./c.webp", bytes: 1, durationS: 1 },
+  },
+  parallax: {},
+  stems: {
+    durationS: 48,
+    loopStart: 0,
+    loopEnd: 48,
+    tracks: {
+      core: { url: "./core.ogg", bytes: 1, durationS: 48 },
+      bright: { url: "./bright.ogg", bytes: 1, durationS: 48 },
+      dark: { url: "./dark.ogg", bytes: 1, durationS: 48 },
+      tension: { url: "./tension.ogg", bytes: 1, durationS: 48 },
+    },
+  },
+  stingers: {
+    wake_bright: { url: "./wake_bright.ogg", bytes: 1, durationS: 8 },
+    wake_dark: { url: "./wake_dark.ogg", bytes: 1, durationS: 8 },
+    wake_tie: { url: "./wake_tie.ogg", bytes: 1, durationS: 8 },
+  },
+};
+
+function makeTrackedAudioContext() {
+  interface TrackedSource {
+    loop: boolean;
+    loopStart: number;
+    loopEnd: number;
+    started: boolean;
+    stopped: boolean;
+    buffer: unknown;
+    connect: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    onended: (() => void) | null;
+  }
+  const sources: TrackedSource[] = [];
+  const makeParam = (initial = 0) => {
+    const p = {
+      value: initial,
+      setValueAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      setTargetAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      linearRampToValueAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      exponentialRampToValueAtTime: vi.fn((v: number) => {
+        p.value = v;
+      }),
+      cancelScheduledValues: vi.fn(),
+    };
+    return p;
+  };
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 44100,
+    state: "running",
+    destination: {},
+    resume: vi.fn(async () => {}),
+    suspend: vi.fn(async () => {}),
+    close: vi.fn(async () => {}),
+    decodeAudioData: vi.fn(async () => ({ duration: 48, numberOfChannels: 2, sampleRate: 44100 })),
+    createGain: vi.fn(() => ({ gain: makeParam(1), connect: vi.fn(), disconnect: vi.fn() })),
+    createOscillator: vi.fn(() => ({
+      type: "triangle",
+      frequency: makeParam(440),
+      detune: makeParam(0),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+      onended: null,
+    })),
+    createBiquadFilter: vi.fn(() => ({
+      type: "lowpass",
+      frequency: makeParam(20000),
+      Q: makeParam(0.7),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    })),
+    createDynamicsCompressor: vi.fn(() => ({
+      threshold: makeParam(-14),
+      knee: makeParam(14),
+      ratio: makeParam(12),
+      attack: makeParam(0.003),
+      release: makeParam(0.18),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    })),
+    createStereoPanner: vi.fn(() => ({ pan: makeParam(0), connect: vi.fn(), disconnect: vi.fn() })),
+    createBuffer: vi.fn(() => ({ duration: 1, getChannelData: () => new Float32Array(128) })),
+    createBufferSource: vi.fn(() => {
+      const src: TrackedSource = {
+        loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        started: false,
+        stopped: false,
+        buffer: null,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        onended: null,
+        start: vi.fn(() => {
+          src.started = true;
+        }),
+        stop: vi.fn(() => {
+          src.stopped = true;
+        }),
+      };
+      sources.push(src);
+      return src;
+    }),
+  };
+  const activeLoops = () => sources.filter((s) => s.started && !s.stopped && s.loop);
+  const activeAll = () => sources.filter((s) => s.started && !s.stopped);
+  return { ctx: ctx as unknown as AudioContext, sources, activeLoops, activeAll };
+}
+
+async function flushMicrotasks(ticks = 8): Promise<void> {
+  for (let i = 0; i < ticks; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+describe("DreamAudio — zero overlap in expansion mode", () => {
+  afterEach(() => {
+    setStudioManifestForTest(undefined);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("stops base stemMixer when entering expansion and blocks updateMood/unlock/resume from restarting base stems", async () => {
+    vi.useFakeTimers();
+    setStudioManifestForTest(TEST_AUDIO_MANIFEST);
+    const fake = makeTrackedAudioContext();
+    vi.stubGlobal("AudioContext", function FakeCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) })),
+    );
+
+    const audio = new DreamAudio(false);
+    document.dispatchEvent(new Event("pointerdown"));
+    await flushMicrotasks();
+    // Base mode: 4 phase-locked stem loops are playing.
+    expect(fake.activeLoops()).toHaveLength(4);
+
+    // Switch to expansion: all 4 base stems must stop immediately before exp_core starts.
+    audio.setSoundtrackMode("expansion");
+    await flushMicrotasks();
+    const baseStems = fake.sources.slice(0, 4);
+    expect(baseStems.every((s) => s.stopped)).toBe(true);
+    expect(fake.activeLoops()).toHaveLength(1);
+
+    // Calling updateMood, duplicate unlock, or visibility resume must not restart base music.
+    audio.updateMood({ bright: 20, dark: 0 }, "home");
+    audio.updateMood({ bright: 0, dark: 20 }, "grave");
+    document.dispatchEvent(new Event("pointerdown"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushMicrotasks();
+    expect(fake.activeLoops()).toHaveLength(1);
+    expect(fake.sources).toHaveLength(5);
+
+    audio.dispose();
+    expect(fake.activeAll()).toHaveLength(0);
+  });
+
+  it("prevents overlap on rapid track switches and cancels fade timers on switch/back/dispose", async () => {
+    vi.useFakeTimers();
+    setStudioManifestForTest(TEST_AUDIO_MANIFEST);
+    const fake = makeTrackedAudioContext();
+    vi.stubGlobal("AudioContext", function FakeCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) })),
+    );
+
+    const audio = new DreamAudio(false);
+    audio.setSoundtrackMode("expansion");
+    document.dispatchEvent(new Event("pointerdown"));
+    await flushMicrotasks();
+    expect(audio.currentExpansionTrack).toBe("exp_core");
+    expect(fake.activeLoops()).toHaveLength(1);
+    const coreSource = fake.activeLoops()[0]!;
+
+    // Rapid switches before the 960ms fade completes: never more than 1 loop plays.
+    audio.updateExpansionMood({ bright: 0, dark: 8 }, false); // exp_dark
+    await vi.advanceTimersByTimeAsync(150);
+    expect(fake.activeLoops().length).toBeLessThanOrEqual(1);
+
+    audio.updateExpansionMood({ bright: 0, dark: 8 }, true); // exp_terror
+    await vi.advanceTimersByTimeAsync(150);
+    expect(fake.activeLoops().length).toBeLessThanOrEqual(1);
+
+    audio.updateExpansionMood({ bright: 10, dark: 0 }, false); // exp_bright
+    await vi.advanceTimersByTimeAsync(150);
+    expect(fake.activeLoops().length).toBeLessThanOrEqual(1);
+
+    // Reverting to exp_core cancels the pending fade-out so exp_core survives cleanly.
+    audio.updateExpansionMood({ bright: 0, dark: 0 }, false); // exp_core
+    await vi.advanceTimersByTimeAsync(1200);
+    await flushMicrotasks();
+    expect(coreSource.stopped).toBe(false);
+    expect(fake.activeLoops()).toHaveLength(1);
+
+    // Switching to exp_dark and finishing the fade replaces exp_core cleanly (strictly 1 loop).
+    audio.updateExpansionMood({ bright: 0, dark: 8 }, false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushMicrotasks();
+    expect(coreSource.stopped).toBe(true);
+    expect(fake.activeLoops()).toHaveLength(1);
+
+    // Returning to base stops the expansion loop and starts base stems with zero overlap.
+    const expDarkSource = fake.activeLoops()[0]!;
+    audio.setSoundtrackMode("base");
+    await flushMicrotasks();
+    expect(expDarkSource.stopped).toBe(true);
+    expect(fake.activeLoops()).toHaveLength(4);
+
+    // Switch back to expansion, start a fade, then dispose mid-fade: 0 timers & 0 active sources.
+    audio.setSoundtrackMode("expansion");
+    await flushMicrotasks();
+    expect(fake.activeLoops()).toHaveLength(1);
+    audio.updateExpansionMood({ bright: 0, dark: 10 }, true);
+    await vi.advanceTimersByTimeAsync(200);
+    audio.dispose();
+    expect(fake.activeAll()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushMicrotasks();
+    expect(fake.activeAll()).toHaveLength(0);
+  });
+
+  it("stops the active expansion loop when playWaking fires and never overlaps a stinger", async () => {
+    vi.useFakeTimers();
+    setStudioManifestForTest(TEST_AUDIO_MANIFEST);
+    const fake = makeTrackedAudioContext();
+    vi.stubGlobal("AudioContext", function FakeCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) })),
+    );
+
+    const audio = new DreamAudio(false);
+    audio.setSoundtrackMode("expansion");
+    document.dispatchEvent(new Event("pointerdown"));
+    await flushMicrotasks();
+    expect(fake.activeLoops()).toHaveLength(1);
+    const expLoop = fake.activeLoops()[0]!;
+
+    audio.playWaking({ bright: 20, dark: 4 });
+    await flushMicrotasks();
+    expect(expLoop.stopped).toBe(true);
+    expect(fake.activeLoops()).toHaveLength(0);
+    expect(fake.activeAll()).toHaveLength(1);
+
+    // Updating mood on the waking screen must not restart expansion music.
+    audio.updateExpansionMood({ bright: 0, dark: 12 }, true);
+    await flushMicrotasks();
+    expect(fake.activeLoops()).toHaveLength(0);
+    expect(fake.activeAll()).toHaveLength(1);
+
+    audio.dispose();
+    expect(fake.activeAll()).toHaveLength(0);
+  });
+
+  it("blocks a base transitionTo() fade from restarting base music after switching to expansion", async () => {
+    vi.useFakeTimers();
+    setStudioManifestForTest(null);
+    const fake = makeTrackedAudioContext();
+    vi.stubGlobal("AudioContext", function FakeCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(16) })),
+    );
+
+    const audio = new DreamAudio(false);
+    // Start base fallback loop (no studio manifest).
+    document.dispatchEvent(new Event("pointerdown"));
+    await flushMicrotasks();
+    // Base neutral loop (or null if manifestless stems are absent); switch to dark to trigger fade if active.
+    audio.updateMood({ bright: 0, dark: 10 });
+    await vi.advanceTimersByTimeAsync(150);
+    // Enter expansion mid-fade and finish timers: base transitionTo must bail post-fade.
+    audio.setSoundtrackMode("expansion");
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushMicrotasks();
+    expect(fake.activeLoops()).toHaveLength(1);
+    expect(audio.currentSoundtrackMode).toBe("expansion");
+    audio.dispose();
+    expect(fake.activeAll()).toHaveLength(0);
+  });
+});
+
+describe("CardTooltip — hidden inline descriptions on board", () => {
+  it("flags face-up cards with descriptions for tooltip display, omits empty-text cards, and never leaks face-down cards", () => {
+    document.body.innerHTML =
+      '<div id="wrap"><div id="stage"></div><button id="bEnd">End</button></div>';
+    const board = new Board({ onCardClick: vi.fn(), onOpenRoom: vi.fn() });
+    board.resetView();
+
+    const blanket = makeCard({
+      id: "ally:blanket",
+      kind: "ally",
+      name: "your Weighted Blanket",
+      text: "Anchor 1 bright card in the scene this round so it cannot be drained, reverted, or pushed.",
+      isExpansion: true,
+      altered: { ...freshAlterations(), anchored: true },
+    });
+    const stargazing = makeCard({
+      id: "bmem:10",
+      kind: "bmem",
+      name: "Stargazing On A Clear Night",
+      text: "",
+      isExpansion: true,
+    });
+    const hiddenEnemy = makeCard({
+      id: "enemy:critic",
+      kind: "enemy",
+      name: "your Inner Critic",
+      text: "Turns the highest un-anchored bright memory into a dark memory.",
+      seen: false,
+      isExpansion: true,
+    });
+
+    const snap = baseSnapshot({
+      cards: {
+        [blanket.id]: blanket,
+        [stargazing.id]: stargazing,
+        [hiddenEnemy.id]: hiddenEnemy,
+      },
+      zones: {
+        ...baseSnapshot().zones,
+        scene: [blanket.id, stargazing.id],
+        visions: [hiddenEnemy.id],
+      },
+    });
+
+    board.sync(snap);
+
+    const blanketEl = board.elementFor(blanket.id)!;
+    const starEl = board.elementFor(stargazing.id)!;
+    const hiddenEl = board.elementFor(hiddenEnemy.id)!;
+
+    // Long description stays in DOM for accessibility, flagged for CSS hiding + tooltip hint.
+    expect(blanketEl.dataset.longDesc).toBe("true");
+    expect(blanketEl.querySelector(".bd")?.getAttribute("data-long-desc")).toBe("true");
+    expect(blanketEl.querySelector(".desc-hint")).not.toBeNull();
+    expect(blanketEl.querySelector(".tx")?.textContent).toContain("Anchor 1 bright card");
+    expect(blanketEl.hasAttribute("title")).toBe(false);
+
+    // Empty-text memory stays spotless with no tooltip/hint.
+    expect(starEl.dataset.longDesc).toBeUndefined();
+    expect(starEl.querySelector(".bd")?.hasAttribute("data-long-desc")).toBe(false);
+    expect(starEl.querySelector(".desc-hint")).toBeNull();
+
+    // Face-down vision card never exposes tooltip flag or tooltip.
+    expect(hiddenEl.classList.contains("down")).toBe(true);
+    expect(hiddenEl.dataset.longDesc).toBeUndefined();
+
+    const tip = document.getElementById("card-tooltip")!;
+    expect(tip).not.toBeNull();
+    expect(tip.hidden).toBe(true);
+
+    // Hovering a face-down card never opens the tooltip.
+    hiddenEl.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // Hovering an empty-text memory never opens the tooltip.
+    starEl.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // Mock bounding box near top edge to verify clamping + flip-below placement.
+    vi.spyOn(blanketEl, "getBoundingClientRect").mockReturnValue({
+      left: 4,
+      top: 4,
+      right: 120,
+      bottom: 160,
+      width: 116,
+      height: 156,
+      x: 4,
+      y: 4,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(tip, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 260,
+      bottom: 110,
+      width: 260,
+      height: 110,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // Hovering face-up blanket opens tooltip with full description & status badge, clamped.
+    blanketEl.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(tip.hidden).toBe(false);
+    expect(tip.dataset.placement).toBe("below");
+    expect(Number.parseInt(tip.style.left, 10)).toBeGreaterThanOrEqual(12);
+    expect(Number.parseInt(tip.style.top, 10)).toBeGreaterThanOrEqual(12);
+    expect(tip.textContent).toContain("your Weighted Blanket");
+    expect(tip.textContent).toContain("Anchor 1 bright card");
+    expect(tip.textContent).toContain("ANCHORED");
+
+    // pointerout dismisses tooltip.
+    blanketEl.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // focusin opens tooltip, pointerdown dismisses it.
+    blanketEl.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect(tip.hidden).toBe(false);
+    blanketEl.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // focusin opens tooltip, focusout dismisses it.
+    blanketEl.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect(tip.hidden).toBe(false);
+    blanketEl.dispatchEvent(new Event("focusout", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // Reading-scale static face still renders full .tx inline.
+    const reading = staticFaceElement(snap, blanket.id, 300);
+    expect(reading.dataset.scale).toBe("reading");
+    expect(reading.querySelector(".tx")?.textContent).toContain("Anchor 1 bright card");
+
+    board.stopAmbient();
+    board.destroyTooltip();
+    expect(document.getElementById("card-tooltip")).toBeNull();
+  });
+});
+
+describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
+  it("stays hidden in base mode and flips cleanly between Side A and Side B in expansion mode", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const dial = new LucidityDial();
+    dial.mount(parent);
+
+    dial.update(baseSnapshot());
+    expect(dial.dock.hidden).toBe(true);
+
+    const snap = baseSnapshot({
+      cards: {
+        "terror:paralysis": makeCard({
+          id: "terror:paralysis",
+          kind: "terror",
+          name: "Sleep Paralysis",
+          isExpansion: true,
+        }),
+        "enemy:critic": makeCard({
+          id: "enemy:critic",
+          kind: "enemy",
+          name: "The Critic",
+          isExpansion: true,
+        }),
+      },
+      zones: {
+        ...baseSnapshot().zones,
+        scene: ["terror:paralysis"],
+        lockedRoom: ["enemy:critic"],
+      },
+      expansion: {
+        poolMode: "dream-weave",
+        depth: 3,
+        depthName: "Lucid Fracture",
+        bossId: "warden",
+        bossName: "The Warden",
+        ranLastScene: true,
+        breachActive: true,
+        memoryBrightIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        memoryDarkIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      },
+    });
+
+    dial.update(snap);
+    expect(dial.dock.hidden).toBe(false);
+    expect(dial.isFlipped).toBe(false);
+    expect(dial.card.textContent).toContain("The Warden");
+    expect(dial.card.textContent).toContain("Depth III");
+    expect(dial.card.textContent).toContain("Breached");
+    expect(dial.card.textContent).toContain("Blocked (ran last scene)");
+    expect(dial.card.textContent).toContain("1 active (1 scene");
+
+    dial.card.querySelector<HTMLButtonElement>('[data-action="flip-dial"]')?.click();
+    expect(dial.isFlipped).toBe(true);
+    expect(dial.card.classList.contains("is-flipped")).toBe(true);
+
+    dial.card
+      .querySelector<HTMLButtonElement>('.lucidity-dial__face--back [data-action="flip-dial"]')
+      ?.click();
+    expect(dial.isFlipped).toBe(false);
+    expect(dial.card.classList.contains("is-flipped")).toBe(false);
+  });
+
+  it("selects expansion tracks by score and scene terror/boss presence without throwing when empty", () => {
+    expect(selectExpansionTrack({ bright: 0, dark: 0 }, false, "exp_core")).toBe("exp_core");
+    expect(selectExpansionTrack({ bright: 6, dark: 1 }, false, "exp_core")).toBe("exp_bright");
+    expect(selectExpansionTrack({ bright: 1, dark: 6 }, false, "exp_core")).toBe("exp_dark");
+    expect(selectExpansionTrack({ bright: 10, dark: 0 }, true, "exp_bright")).toBe("exp_terror");
+    expect(selectExpansionTrack({ bright: 3, dark: 0 }, false, "exp_terror")).toBe("exp_core");
+
+    expect(expansionWakingTrackKey({ bright: 10, dark: 5 })).toBe("exp_wake_bright");
+    expect(expansionWakingTrackKey({ bright: 5, dark: 5 })).toBe("exp_wake_dark");
+
+    expect(
+      sceneHasTerrorOrBoss(
+        baseSnapshot({
+          cards: {
+            "terror:teeth": makeCard({ id: "terror:teeth", kind: "terror", name: "The Shattering Teeth" }),
+          },
+          zones: { ...baseSnapshot().zones, scene: ["terror:teeth"] },
+        }),
+      ),
+    ).toBe(true);
+    expect(sceneHasTerrorOrBoss(baseSnapshot())).toBe(false);
+
+    // All 6 bundled MP3 expansion tracks resolve cleanly via import.meta.glob.
+    expect(hasExpansionMusic()).toBe(true);
+    for (const key of EXPANSION_TRACK_KEYS) {
+      const url = expansionTrackUrl(key);
+      expect(url, `Expected bundled URL for ${key}`).toBeTruthy();
+    }
+  });
+});

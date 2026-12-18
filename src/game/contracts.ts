@@ -9,6 +9,7 @@ import type {
 } from "./types";
 import type { DreamZones } from "./zones";
 import type { FearLifecycle } from "./fear";
+import type { ExpansionRuntime } from "./expansion";
 
 export interface AskSettings {
   cancelable?: boolean;
@@ -30,6 +31,7 @@ export interface DreamContext {
   readonly fear: FearLifecycle;
   readonly state: DreamState;
   readonly rng: RandomSource;
+  readonly expansion: ExpansionRuntime | null;
 
   log(text: string): void;
   settle(ms?: number): Promise<void>;
@@ -55,6 +57,9 @@ export interface DreamContext {
   leaveLocation(keep: boolean): Promise<void>;
   usePower(cardId: string): Promise<Resolution>;
   canUsePower(cardId: string): boolean;
+
+  /** Run surviving enemies' dark effects and ally shoves (used by Post-Dark Collapse). */
+  runSurvivingEnemies(): Promise<void>;
 
   actorIds(): string[];
   actorName(actorId: string): string;

@@ -16,6 +16,8 @@ import "./styles/spec-feel-canvas.css";
 import "./styles/spec-living-cards.css";
 import "./styles/spec-parallax.css";
 import "./styles/tutorial.css";
+import "./styles/expansion.css";
+import "./styles/card-tooltip.css";
 import { App } from "./ui/app";
 
 new App();

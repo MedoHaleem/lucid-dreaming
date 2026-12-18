@@ -1,0 +1,16 @@
+{
+  "id": "4ee043a0-c1be-445d-aeef-87f4763f9af1",
+  "title": "Fragile Dawn",
+  "duration_s": 19.16,
+  "sound_prompt": "This is a purely instrumental bittersweet and triumphant orchestral cue in F major with a clean, polished, and luminous production, featuring no vocals. The arrangement opens immediately on the first beat with a delicate rising harp and celesta arpeggio alongside a warm solo woodwind, transitioning into soft muted felt piano chords that resolve into a luminous F major seventh chord enhanced by subtle bowed glass overtones. The piece has a dynamic arc that swells briefly before lingering gracefully to a quiet, natural acoustic ring-out. The production is clean, polished, and high-fidelity, featuring a focused, centered mix with spacious, natural room reverb that provides depth and acoustic warmth.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "927bbad6-4cf7-425d-8049-825f86214e67",
+  "source_clip_id": null,
+  "created_at": "2026-12-18T20:01:15.311032Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/4ee043a0-c1be-445d-aeef-87f4763f9af1.wav",
+  "audio_url": "https://media.flowmusic.app/clips/4ee043a0-c1be-445d-aeef-87f4763f9af1.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/4ee043a0-c1be-445d-aeef-87f4763f9af1"
+}

@@ -9,7 +9,7 @@ import type {
   VisionKnowledgeView,
   ZoneView,
 } from "./types";
-import { FEAR_CARD_ID } from "./types";
+import { freshAlterations } from "./types";
 
 export type ZoneName =
   | "visions"
@@ -52,6 +52,9 @@ export class DreamZones {
   private activePlaceId: string | null = null;
   private heldPlaceId: string | null = null;
   private _finalScene = false;
+  /** When true (the Infinite Library), vision shuffling is blocked for the round. */
+  shufflingBlocked = false;
+  private resetCardHook: ((card: Card) => void) | null = null;
   /**
    * Lucid Bookmarks: cards whose identity the player has learned from public
    * moves (bottom returns, Mom, Dad, the Devil, ...). Cards leave this map
@@ -68,6 +71,23 @@ export class DreamZones {
     this.visionIds = [...initial.visionIds];
     this.roomIds = [...initial.lockedRoomIds];
     this.locationIds = [...initial.locationIds];
+  }
+
+  /** Optional hook run after resetCard (e.g. re-applying Depth I Repressed/Fragile flags). */
+  setResetCardHook(hook: ((card: Card) => void) | null): void {
+    this.resetCardHook = hook;
+  }
+
+  /** Register a dynamically created card (e.g. Debt Collector copy). */
+  addDynamicCard(card: Card): void {
+    this.byId.set(card.id, card);
+  }
+
+  /** Clear end-of-round anchored protection from every card. */
+  clearAnchored(): void {
+    for (const card of this.byId.values()) {
+      card.altered.anchored = false;
+    }
   }
 
   card(cardId: string): Card {
@@ -210,18 +230,19 @@ export class DreamZones {
     if (this.heldPlaceId === cardId) this.heldPlaceId = null;
   }
 
-  private resetCard(cardId: string): void {
+  resetCard(cardId: string): void {
     const card = this.card(cardId);
     const original: CardSnapshot = card.orig;
     card.kind = original.kind;
     card.v = original.v;
     card.text = original.text;
-    card.altered = { pacified: false, drained: false, transmuted: false };
+    card.altered = freshAlterations();
+    this.resetCardHook?.(card);
   }
 
   /**
    * Record that the player has seen where a vision sits. Fear uses its
-   * canonical label; uncertain places (never in the vision pile in normal
+   * canonical name; uncertain places (never in the vision pile in normal
    * play) fall back to dark so the bookmark type stays two-aligned.
    */
   private markKnown(cardId: string): void {
@@ -231,7 +252,7 @@ export class DreamZones {
       alignment === "fear" ? "fear" : alignment === "bright" ? "bright" : "dark";
     this.knownVisions.set(cardId, {
       align,
-      label: alignment === "fear" ? "YOUR WORST FEAR" : card.name,
+      label: card.name,
     });
   }
 
@@ -255,11 +276,14 @@ export class DreamZones {
   returnToVisions(cardId: string, options: ReturnToVisionsOptions): void {
     this.detach(cardId);
     if (options.fresh) this.resetCard(cardId);
-    if (options.shuffle) {
+    if (options.shuffle && !this.shufflingBlocked) {
       // A random insertion makes the whole pile unknowable again.
       this.knownVisions.clear();
       const index = this.rng.int(this.visionIds.length + 1);
       this.visionIds.splice(index, 0, cardId);
+    } else if (options.shuffle && this.shufflingBlocked) {
+      // Library blocks shuffling: append deterministically without disturbing order or bookmarks.
+      this.visionIds.push(cardId);
     } else {
       this.visionIds.push(cardId);
       // A deterministic push to the bottom is public knowledge.
@@ -268,8 +292,37 @@ export class DreamZones {
   }
 
   shuffleVisions(): void {
+    if (this.shufflingBlocked) return;
     this.rng.shuffle(this.visionIds);
     this.knownVisions.clear();
+  }
+
+  /** False Awakening: clear Lucid Bookmarks while optionally preserving a top-stacked Fear. */
+  clearKnownVisions(options?: { preserveTopFear?: boolean }): void {
+    const top = this.visionIds[0];
+    const kept =
+      options?.preserveTopFear && top && this.knownVisions.get(top)?.align === "fear"
+        ? { id: top, bookmark: this.knownVisions.get(top)! }
+        : null;
+    this.knownVisions.clear();
+    if (kept) this.knownVisions.set(kept.id, kept.bookmark);
+  }
+
+  /** Place a card (such as a Debt Collector copy) directly on top of visions and mark known. */
+  insertVisionAtTop(cardId: string): void {
+    this.detach(cardId);
+    this.visionIds.unshift(cardId);
+    this.markKnown(cardId);
+  }
+
+  /** The Warden + Mom: move a vision exactly `depth` cards from the top (or bottom if shorter). */
+  moveVisionAtDepth(cardId: string, depth: number): void {
+    const index = this.visionIds.indexOf(cardId);
+    if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
+    this.visionIds.splice(index, 1);
+    const target = Math.max(0, Math.min(depth, this.visionIds.length));
+    this.visionIds.splice(target, 0, cardId);
+    this.markKnown(cardId);
   }
 
   /** Dad's power: replace the top N visions with a permutation of exactly those cards. */
@@ -439,8 +492,7 @@ export class DreamZones {
       if (bookmark) known[id] = { align: bookmark.align, label: bookmark.label };
     }
     const top = this.visionIds[0];
-    const topThreat =
-      top === FEAR_CARD_ID && known[FEAR_CARD_ID]?.align === "fear" ? FEAR_CARD_ID : null;
+    const topThreat = top && known[top]?.align === "fear" ? top : null;
     return { known, topThreat };
   }
 }

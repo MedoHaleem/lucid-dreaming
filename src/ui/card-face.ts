@@ -1,5 +1,5 @@
 import type { DreamSnapshot } from "../game/types";
-import { cardArtUrl, cardBackUrl } from "./card-art";
+import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import { escapeHtml } from "./dom";
 import { cardSigilMarkup, type CardMotif } from "./ornaments";
 
@@ -26,21 +26,64 @@ function faceHtml(
   text: string,
   artUrl: string | null,
   motif: CardMotif,
+  options?: { isExp?: boolean; statuses?: string[] },
 ): string {
   const valueMarkup =
     value !== null ? `<b class="val">${value}</b>` : '<span class="val-spacer" aria-hidden="true"></span>';
   const artMarkup = artUrl ? `${artMarkupFor(artUrl)}<div class="scrim"></div>` : "";
-  const textMarkup = text ? `<div class="tx">${escapeHtml(text)}</div>` : "";
+  const hasDesc = text.trim().length > 0;
+  const textMarkup = hasDesc ? `<div class="tx">${escapeHtml(text)}</div>` : "";
+  const hintMarkup = hasDesc ? '<span class="desc-hint" aria-hidden="true">i</span>' : "";
+  const descAttr = hasDesc ? ' data-long-desc="true"' : "";
+  const expPip = options?.isExp
+    ? '<span class="exp-face-pip" title="Shadows of the Subconscious" aria-label="Expansion card">☾</span>'
+    : "";
+  const statusMarkup =
+    options?.statuses && options.statuses.length > 0
+      ? `<div class="face-statuses">${options.statuses
+          .map(
+            (status) =>
+              `<span class="status-badge status-badge--${status}">${status.toUpperCase()}</span>`,
+          )
+          .join("")}</div>`
+      : "";
   return (
     artMarkup +
     '<div class="impasto" aria-hidden="true"></div>' +
-    `<div class="hd">${valueMarkup}<span class="hd-end">${cardSigilMarkup(motif)}<span class="tg">${tag}</span></span></div>` +
-    `<div class="bd"><div class="nm">${escapeHtml(name)}</div>${textMarkup}</div>`
+    `<div class="hd">${valueMarkup}<span class="hd-end">${expPip}${cardSigilMarkup(motif)}<span class="tg">${tag}</span></span></div>` +
+    `${statusMarkup}` +
+    `<div class="bd"${descAttr}><div class="bd-head"><div class="nm">${escapeHtml(name)}</div>${hintMarkup}</div>${textMarkup}</div>`
   );
 }
 
-export function cardBackMarkup(kind: "vision" | "location"): string {
-  const url = cardBackUrl(kind);
+function activeExpansionStatuses(altered: {
+  repressed?: boolean;
+  fragile?: boolean;
+  anchored?: boolean;
+  embraced?: boolean;
+}): string[] {
+  const statuses: string[] = [];
+  if (altered.repressed) statuses.push("repressed");
+  if (altered.fragile) statuses.push("fragile");
+  if (altered.anchored) statuses.push("anchored");
+  if (altered.embraced) statuses.push("embraced");
+  return statuses;
+}
+
+export function cardBackMarkup(kind: "vision" | "location", expansion = false): string {
+  const url = cardBackUrl(kind, expansion);
+  if (expansion) {
+    const motif: CardMotif = kind === "location" ? "lucid" : "eclipse";
+    const label = kind === "location" ? "Shadow Realm" : "Subconscious";
+    return (
+      (url ? artMarkupFor(url) : "") +
+      '<div class="impasto" aria-hidden="true"></div>' +
+      `<div class="back-frame is-exp-back" aria-hidden="true">` +
+      `<span class="exp-back-sigil">${cardSigilMarkup(motif)}</span>` +
+      `<span class="exp-back-tag">${label}</span>` +
+      `</div>`
+    );
+  }
   return (
     (url ? artMarkupFor(url) : "") +
     '<div class="impasto" aria-hidden="true"></div>' +
@@ -65,11 +108,15 @@ export function faceSignature(
   }
   const card = snapshot.cards[id];
   if (!card) throw new Error(`No face for ${id}`);
+  const isExp = isExpansionCard(card, id);
+  const statuses = activeExpansionStatuses(card.altered);
+  const expSuffix =
+    (isExp ? "|exp" : "") + (statuses.length > 0 ? `|s:${statuses.join(",")}` : "");
   if (card.kind === "loc") {
-    return `l|${card.tone}|${card.v}|${card.name}|${card.text}|${card.draw ?? 0}`;
+    return `l|${card.tone}|${card.v}|${card.name}|${card.text}|${card.draw ?? 0}${expSuffix}`;
   }
   const isRecruited = recruited ?? snapshot.zones.allies.some((slot) => slot.cardId === id);
-  return `c|${card.kind}|${isRecruited ? 1 : 0}|${card.v}|${card.name}|${card.text}`;
+  return `c|${card.kind}|${isRecruited ? 1 : 0}|${card.v}|${card.name}|${card.text}${expSuffix}`;
 }
 
 /** Turns a snapshot card or ability actor into the face the board and fans draw. */
@@ -82,31 +129,59 @@ export function faceFor(snapshot: DreamSnapshot, id: string): CardFace {
 
   const card = snapshot.cards[id];
   if (!card) throw new Error(`No face for ${id}`);
+  const isExp = isExpansionCard(card, id);
+  const statuses = activeExpansionStatuses(card.altered);
 
   if (card.kind === "loc") {
     const cls = card.tone === "b" ? "fb" : card.tone === "d" ? "fd" : "fn";
     const motif: CardMotif = card.tone === "b" ? "sun" : card.tone === "d" ? "crescent" : "mist";
     return {
       cls,
-      html: faceHtml(card.v, "LOCATION", card.name, `${card.text} Draw ${card.draw ?? 0}.`, artUrl, motif),
+      html: faceHtml(
+        card.v,
+        "LOCATION",
+        card.name,
+        `${card.text} Draw ${card.draw ?? 0}.`,
+        artUrl,
+        motif,
+        { isExp, statuses },
+      ),
+    };
+  }
+
+  if (card.kind === "terror") {
+    return {
+      cls: "ft",
+      html: faceHtml(card.v, "TERROR", card.name, card.text, artUrl, "eclipse", {
+        isExp: true,
+        statuses,
+      }),
     };
   }
 
   const bright = card.kind === "ally" || card.kind === "bmem";
   const cls = card.kind === "fear" ? "ff" : bright ? "fb" : "fd";
   const recruited = snapshot.zones.allies.some((slot) => slot.cardId === id);
-  const tag = {
-    ally: "ALLY",
-    enemy: "ENEMY",
-    bmem: "MEMORY",
-    dmem: "MEMORY",
-    fear: "FEAR",
-    loc: "LOCATION",
-  }[card.kind];
+  const isBossFear = card.kind === "fear" && id !== "fear:worst";
+  const tag =
+    card.kind === "fear"
+      ? isBossFear
+        ? "BOSS FEAR"
+        : "FEAR"
+      : {
+          ally: "ALLY",
+          enemy: "ENEMY",
+          bmem: "MEMORY",
+          dmem: "MEMORY",
+          loc: "LOCATION",
+        }[card.kind];
   const motif: CardMotif = card.kind === "fear" ? "eclipse" : bright ? "sun" : "crescent";
   return {
     cls,
-    html: faceHtml(recruited ? null : card.v, tag, card.name, card.text, artUrl, motif),
+    html: faceHtml(recruited ? null : card.v, tag, card.name, card.text, artUrl, motif, {
+      isExp,
+      statuses,
+    }),
   };
 }
 
@@ -118,7 +193,8 @@ export function staticFaceElement(
   const card = snapshot.cards[cardId];
   if (!card) throw new Error(`No card in snapshot: ${cardId}`);
   const element = document.createElement("div");
-  element.className = "card static";
+  const isExp = isExpansionCard(card, cardId);
+  element.className = isExp ? "card static card--exp" : "card static";
   element.style.width = `${width}px`;
   element.style.height = `${card.kind === "loc" ? width * 0.62 : width * 1.5}px`;
   element.style.fontSize = `${card.kind === "loc" ? width / 16 : width / 10}px`;
@@ -131,13 +207,13 @@ export function staticFaceElement(
   return element;
 }
 
-export function cardBackElement(width: number): HTMLDivElement {
+export function cardBackElement(width: number, expansion = false): HTMLDivElement {
   const element = document.createElement("div");
-  element.className = "card static";
+  element.className = expansion ? "card static card--exp" : "card static";
   element.style.width = `${width}px`;
   element.style.height = `${width * 1.5}px`;
   element.style.fontSize = `${width / 10}px`;
   element.innerHTML =
-    `<div class="in" style="transform:none"><div class="k bv" style="transform:none">${cardBackMarkup("vision")}</div></div>`;
+    `<div class="in" style="transform:none"><div class="k bv${expansion ? " is-exp-back" : ""}" style="transform:none">${cardBackMarkup("vision", expansion)}</div></div>`;
   return element;
 }

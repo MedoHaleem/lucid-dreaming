@@ -138,7 +138,18 @@ describe("tsParticles mechanic choreographies", () => {
     const chordMidY = (cardBox.y + cardBox.h / 2 + memBox.y + memBox.h / 2) / 2;
     expect(mid.y).toBeLessThan(chordMidY - 12);
 
-    const fresh = { origV: 1, altered: { pacified: false, drained: false, transmuted: false } };
+    const fresh = {
+      origV: 1,
+      altered: {
+        pacified: false,
+        drained: false,
+        transmuted: false,
+        embraced: false,
+        repressed: false,
+        fragile: false,
+        anchored: false,
+      },
+    };
     expect(cardRibbonTone({ id: "bmem:0", contentId: "0", kind: "bmem", name: "", v: 1, text: "", seen: true, ...fresh })).toBe("bright");
     expect(cardRibbonTone({ id: "dmem:0", contentId: "0", kind: "dmem", name: "", v: 1, text: "", seen: true, ...fresh })).toBe("dark");
     expect(cardRibbonTone({ id: "loc:dorm", contentId: "dorm", kind: "loc", name: "", v: 1, text: "", seen: true, tone: "?", ...fresh })).toBe("uncertain");

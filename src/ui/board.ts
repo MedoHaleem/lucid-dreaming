@@ -1,6 +1,8 @@
+import { terrorContestIndex } from "../game/expansion";
 import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone } from "../game/types";
-import { stageBackgroundUrls } from "./card-art";
+import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
+import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
 import { byId, escapeHtml, runCardViewTransition } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
@@ -80,6 +82,7 @@ interface CardElement extends HTMLDivElement {
   _roleBtn?: boolean;
   _lift?: string;
   _kind?: string;
+  _isExp?: boolean;
   _actor?: string;
   _rest?: string;
   _playable?: string;
@@ -129,6 +132,7 @@ export class Board {
   spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
   private lastLayout: Layout | null = null;
+  private readonly tooltip = new CardTooltip();
   private ambient: AmbientField | null = null;
   private particles: ParticleStage | null = null;
   private readonly cardBoxes = new Map<string, Rect>();
@@ -172,6 +176,7 @@ export class Board {
 
   /** Stop ambient animation and pointer listeners while the board is off-screen. */
   stopAmbient(): void {
+    this.tooltip.hide();
     this.ambient?.destroy();
     this.ambient = null;
     this.particles?.destroy();
@@ -188,8 +193,13 @@ export class Board {
     }
   }
 
+  destroyTooltip(): void {
+    this.tooltip.destroy();
+  }
+
   resetView(): void {
     this.stopAmbient();
+    this.tooltip.attach(this.stage);
     resetCueVfx();
     this.elements.clear();
     this.cardBoxes.clear();
@@ -541,11 +551,13 @@ export class Board {
   }
 
   private syncFearAura(snapshot: DreamSnapshot, layout: Layout, index: SyncIndex): void {
-    if (!index.sceneIndex.has(FEAR_CARD_ID)) {
+    const fearId =
+      snapshot.zones.scene.find((id) => snapshot.cards[id]?.kind === "fear") ?? FEAR_CARD_ID;
+    if (!index.sceneIndex.has(fearId)) {
       this.particles?.clearFearAura();
       return;
     }
-    const target = this.targetFor(snapshot, FEAR_CARD_ID, layout, index);
+    const target = this.targetFor(snapshot, fearId, layout, index);
     if (!target) {
       this.particles?.clearFearAura();
       return;
@@ -958,8 +970,13 @@ export class Board {
     const back = element.querySelector<HTMLDivElement>(".k");
     if (back) {
       const isLoc = snapshot.cards[cardId]?.kind === "loc";
-      back.className = `k ${isLoc ? "bl" : "bv"}`;
-      back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision");
+      const isExp = isExpansionCard(snapshot.cards[cardId], cardId);
+      back.className = `k ${isLoc ? "bl" : "bv"}${isExp ? " is-exp-back" : ""}`;
+      back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision", isExp);
+      if (isExp) {
+        element.classList.add("card--exp");
+        element._isExp = true;
+      }
     }
     element.addEventListener("pointerdown", (event) => {
       element._lastPointerType = (event as PointerEvent).pointerType ?? null;
@@ -1015,6 +1032,11 @@ export class Board {
       element._kind = nextKind;
       if (nextKind) element.dataset.kind = nextKind;
       else delete element.dataset.kind;
+    }
+    const isExp = isExpansionCard(card, cardId);
+    if (element._isExp !== isExp) {
+      element._isExp = isExp;
+      element.classList.toggle("card--exp", isExp);
     }
     if (actor) {
       const recovered = element._prevRest !== undefined && element._prevRest > 0 && actor.rest === 0;
@@ -1126,6 +1148,10 @@ export class Board {
       element._down = isDown;
       element.classList.toggle("down", isDown);
     }
+    const tipPayload = this.tooltipDataFor(cardId, actor, card, isDown, index.recruitedIds.has(cardId));
+    if (tipPayload) element.dataset.longDesc = "true";
+    else delete element.dataset.longDesc;
+    this.tooltip.setTarget(element, tipPayload);
     if (wasDown === true && target.up) {
       this.callbacks.onCardFlip?.(cardId, card?.kind === "loc");
     }
@@ -1227,6 +1253,75 @@ export class Board {
     }
   }
 
+  private tooltipDataFor(
+    cardId: string,
+    actor: DreamSnapshot["actors"][number] | undefined,
+    card: DreamSnapshot["cards"][string] | undefined,
+    isDown: boolean,
+    recruited: boolean,
+  ): CardTooltipData | null {
+    if (isDown) return null;
+    if (actor?.kind === "ability") {
+      if (!actor.text.trim()) return null;
+      return {
+        cardId,
+        name: actor.name,
+        text: actor.text,
+        tag: "ABILITY",
+        value: null,
+        tone: "ability",
+        isExp: false,
+        statuses: [],
+      };
+    }
+    if (!card) return null;
+    const text =
+      card.kind === "loc" ? `${card.text} Draw ${card.draw ?? 0}.` : card.text;
+    if (!text.trim()) return null;
+    const isExp = isExpansionCard(card, cardId);
+    const statuses: string[] = [];
+    if (card.altered.repressed) statuses.push("repressed");
+    if (card.altered.fragile) statuses.push("fragile");
+    if (card.altered.anchored) statuses.push("anchored");
+    if (card.altered.embraced) statuses.push("embraced");
+
+    let tone: CardTooltipTone;
+    let tag: string;
+    if (card.kind === "loc") {
+      tone = card.tone === "b" ? "bright" : card.tone === "d" ? "dark" : "uncertain";
+      tag = "LOCATION";
+    } else if (card.kind === "terror") {
+      tone = "terror";
+      tag = "TERROR";
+    } else if (card.kind === "fear") {
+      tone = "fear";
+      tag = cardId === FEAR_CARD_ID ? "FEAR" : "BOSS FEAR";
+    } else if (card.kind === "ally") {
+      tone = "bright";
+      tag = "ALLY";
+    } else if (card.kind === "bmem") {
+      tone = "bright";
+      tag = "MEMORY";
+    } else if (card.kind === "dmem") {
+      tone = "dark";
+      tag = "MEMORY";
+    } else {
+      tone = "dark";
+      tag = "ENEMY";
+    }
+
+    return {
+      cardId,
+      name: card.name,
+      text,
+      tag,
+      value: recruited ? null : card.v,
+      tone,
+      isExp,
+      statuses,
+    };
+  }
+
   private ariaLabelFor(
     _snapshot: DreamSnapshot,
     cardId: string,
@@ -1251,7 +1346,8 @@ export class Board {
       enemy: "Enemy",
       bmem: "Bright memory",
       dmem: "Dark memory",
-      fear: "Your worst fear",
+      fear: cardId === FEAR_CARD_ID ? "Your worst fear" : "Boss fear",
+      terror: "Night terror",
       loc: "Location",
     }[card.kind];
     if (!faceUp) {
@@ -1280,6 +1376,11 @@ export class Board {
         else if (card.tone === "d") darkLocs += 1;
       } else if (card.kind === "bmem") brightMems += 1;
       else if (card.kind === "dmem") darkMems += 1;
+      else if (card.kind === "terror") {
+        const contest = terrorContestIndex(card);
+        if (contest === 0) enemies += 1;
+        else if (contest === 1) darkMems += 1;
+      }
     }
     const counts: [number, number][] = [
       [allies, enemies],

@@ -1,0 +1,759 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Shadows of the Subconscious — Expansion UI & Card Craft
+   Palette: obsidian plum, moonlit silver, antique tarnished gold, crimson ember.
+   Loaded after all base & spec sheets. Preserves base box-shadow glow states
+   (.cand, .spot, :focus-visible, .card--dark, ready-ability gold).
+   ──────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --exp-obsidian: #0f0a1a;
+  --exp-plum: #211433;
+  --exp-plum-soft: #311f4b;
+  --exp-silver: #d4daef;
+  --exp-silver-dim: #9aa2c4;
+  --exp-gold: #dfbc74;
+  --exp-gold-bright: #f4d898;
+  --exp-crimson: #d94a65;
+  --exp-crimson-bright: #ff7c95;
+  --exp-emerald: #6bd6b2;
+  --exp-amber: #f0b35c;
+  --exp-line: rgba(223, 188, 116, 0.34);
+  --exp-line-silver: rgba(212, 218, 239, 0.28);
+}
+
+/* ── Intro CTA & expansion configurator ────────────────────────────────────── */
+
+.setup-actions--expansion {
+  margin-top: 12px;
+}
+
+button.exp-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 224px;
+  padding: 12px 18px;
+  border: 1px solid rgba(223, 188, 116, 0.58);
+  background:
+    radial-gradient(circle at 18% 50%, rgba(217, 74, 101, 0.26), transparent 52%),
+    linear-gradient(155deg, rgba(44, 24, 66, 0.96) 0%, rgba(21, 13, 38, 0.98) 58%, rgba(15, 10, 26, 0.98) 100%);
+  color: var(--exp-gold-bright);
+  font-family: var(--serif-display, var(--serif));
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(10, 5, 22, 0.5), inset 0 1px 0 rgba(244, 216, 152, 0.2);
+}
+
+button.exp-entry:hover:not(:disabled) {
+  border-color: var(--exp-gold-bright);
+  background:
+    radial-gradient(circle at 18% 50%, rgba(255, 108, 136, 0.32), transparent 56%),
+    linear-gradient(155deg, rgba(58, 30, 86, 0.98) 0%, rgba(27, 17, 48, 0.99) 58%, rgba(17, 11, 30, 0.99) 100%);
+  box-shadow: 0 10px 28px rgba(10, 5, 22, 0.6), 0 0 18px rgba(217, 74, 101, 0.24);
+}
+
+.exp-entry__glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--exp-crimson-bright);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.exp-entry__tag {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 124, 149, 0.45);
+  border-radius: 999px;
+  background: rgba(217, 74, 101, 0.2);
+  color: #ffdbe2;
+  font: 700 9.5px/1.15 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.exp-config-inline {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.exp-pill--toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.exp-pill__check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--exp-line-silver);
+  border-radius: 5px;
+  background: rgba(12, 8, 24, 0.9);
+  color: var(--exp-gold-bright);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.exp-pill[aria-pressed="true"] .exp-pill__check {
+  border-color: var(--exp-gold-bright);
+  background: rgba(223, 188, 116, 0.24);
+}
+
+.lucidity-dial__caption {
+  margin: 0;
+  color: var(--exp-silver-dim);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.exp-config-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 0 32px;
+}
+
+.exp-config {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(20px, 3.2vw, 32px);
+  border: 1px solid var(--exp-line);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 75% 45% at 88% 0%, rgba(217, 74, 101, 0.16), transparent 62%),
+    radial-gradient(ellipse 65% 55% at 10% 100%, rgba(108, 78, 178, 0.18), transparent 62%),
+    linear-gradient(165deg, rgba(28, 18, 46, 0.97), rgba(13, 9, 24, 0.98));
+  color: var(--ink);
+  box-shadow: 0 24px 72px rgba(4, 2, 12, 0.72), inset 0 1px 0 rgba(244, 216, 152, 0.12);
+}
+
+.exp-config__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exp-config__eyebrow {
+  color: var(--exp-crimson-bright);
+  font: 700 11px/1.3 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.exp-config__head h2 {
+  color: var(--exp-gold-bright);
+}
+
+.exp-config__lede {
+  max-width: 62ch;
+  color: var(--exp-silver);
+  font-family: var(--serif-reading, var(--serif));
+  font-size: 14.5px;
+  line-height: 1.56;
+}
+
+.exp-config__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exp-config__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--exp-gold);
+  font: 700 11px/1.2 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.exp-config__hint {
+  color: var(--exp-silver-dim);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.exp-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exp-pill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--exp-line-silver);
+  border-radius: 12px;
+  background: rgba(18, 13, 34, 0.78);
+  color: var(--exp-silver);
+  font: 600 13px/1.25 var(--sans);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.exp-pill small {
+  color: var(--exp-silver-dim);
+  font: 400 11.5px/1.3 var(--sans);
+}
+
+.exp-pill:hover:not(:disabled) {
+  border-color: var(--exp-gold);
+  background: rgba(44, 28, 68, 0.88);
+}
+
+.exp-pill[aria-pressed="true"] {
+  border-color: var(--exp-gold-bright);
+  background:
+    radial-gradient(circle at 12% 20%, rgba(217, 74, 101, 0.24), transparent 65%),
+    linear-gradient(155deg, rgba(64, 34, 88, 0.96), rgba(29, 17, 49, 0.96));
+  color: #fff2cf;
+  box-shadow: 0 0 0 1px rgba(244, 216, 152, 0.34), 0 6px 18px rgba(8, 3, 18, 0.45);
+}
+
+.exp-pill[aria-pressed="true"] small {
+  color: #e6d7f4;
+}
+
+.exp-pill--depth {
+  min-width: 112px;
+}
+
+.exp-depth-summary {
+  padding: 12px 14px;
+  border: 1px solid rgba(223, 188, 116, 0.26);
+  border-radius: 12px;
+  background: rgba(10, 7, 20, 0.62);
+}
+
+.exp-depth-summary__title {
+  color: var(--exp-gold-bright);
+  font: 600 13.5px/1.3 var(--serif-display, var(--serif));
+}
+
+.exp-depth-summary__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-left: 18px;
+  color: var(--exp-silver);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.exp-depth-summary__list li::marker {
+  color: var(--exp-crimson-bright);
+}
+
+.exp-config__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+button.exp-begin {
+  min-width: 236px;
+  padding: 12px 22px;
+  border: 1px solid #f8dfb0;
+  background: linear-gradient(180deg, #f3d286 0%, #dca952 58%, #b97d35 100%);
+  color: #241205;
+  font-family: var(--serif-display, var(--serif));
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 6px 22px rgba(217, 162, 74, 0.28);
+}
+
+button.exp-begin:hover:not(:disabled) {
+  border-color: #fff3d6;
+  background: linear-gradient(180deg, #fae09f 0%, #e7ba64 58%, #c98c3e 100%);
+}
+
+/* ── Rank screen expansion & Fragile / Repressed badges ────────────────────── */
+
+.rk.is-exp {
+  border-style: solid;
+  border-width: 1.5px;
+}
+
+.rk.b.is-exp {
+  border-color: rgba(244, 216, 152, 0.92);
+}
+
+.rk.d.is-exp {
+  border-color: rgba(217, 74, 101, 0.85);
+}
+
+.rk-badges {
+  position: absolute;
+  top: 48px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.rk-exp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 1px solid rgba(244, 216, 152, 0.56);
+  border-radius: 999px;
+  background: rgba(22, 13, 38, 0.92);
+  color: var(--exp-gold-bright);
+  font: 700 9px/1.1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgba(4, 2, 12, 0.5);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: 700 9.5px/1.15 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 7px rgba(4, 2, 12, 0.56);
+}
+
+.status-badge--fragile {
+  border-color: rgba(240, 179, 92, 0.86);
+  background: rgba(48, 28, 8, 0.94);
+  color: #ffe3ad;
+}
+
+.status-badge--repressed {
+  border-color: rgba(255, 112, 146, 0.84);
+  background: rgba(54, 14, 34, 0.94);
+  color: #ffd6df;
+}
+
+.status-badge--anchored {
+  border-color: rgba(107, 214, 178, 0.82);
+  background: rgba(10, 42, 37, 0.94);
+  color: #c8f9e8;
+}
+
+.status-badge--embraced {
+  border-color: rgba(255, 224, 138, 0.88);
+  background: rgba(58, 42, 10, 0.94);
+  color: #fff2c4;
+}
+
+.rk-depth-banner {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--exp-line);
+  border-radius: 999px;
+  background: rgba(22, 13, 38, 0.84);
+  color: var(--exp-gold-bright);
+  font: 600 11.5px/1.25 var(--sans);
+  letter-spacing: 0.08em;
+}
+
+/* ── Distinct expansion card backs (NEVER resembles base Prussian blue) ────── */
+
+.k.is-exp-back {
+  --back-frame: #dfbc74;
+  border-color: #dfbc74;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(217, 74, 101, 0.32) 0%, rgba(55, 22, 72, 0.72) 34%, rgba(16, 10, 29, 0.98) 72%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(223, 188, 116, 0.08) 0deg 10deg, transparent 10deg 20deg),
+    linear-gradient(155deg, #1b0f2f 0%, #10091e 50%, #271026 100%);
+}
+
+.k.bv.is-exp-back {
+  --back-frame: #e2c27e;
+  border-color: #e2c27e;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(217, 74, 101, 0.36) 0%, rgba(62, 24, 72, 0.76) 30%, rgba(14, 9, 25, 0.98) 74%),
+    repeating-conic-gradient(from 6deg at 50% 48%, rgba(226, 194, 126, 0.09) 0deg 8deg, transparent 8deg 18deg),
+    linear-gradient(160deg, #1c0f2b 0%, #0d0818 52%, #2c1028 100%);
+}
+
+.k.bl.is-exp-back {
+  --back-frame: #cfd6f0;
+  border-color: #cfd6f0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(223, 188, 116, 0.28) 0%, rgba(44, 24, 62, 0.78) 38%, rgba(13, 9, 24, 0.98) 78%),
+    repeating-linear-gradient(45deg, rgba(207, 214, 240, 0.06) 0 2px, transparent 2px 12px),
+    linear-gradient(145deg, #1a102a 0%, #0f091d 55%, #24122d 100%);
+}
+
+.back-frame.is-exp-back {
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(223, 188, 116, 0.76);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(217, 74, 101, 0.14) 0%, transparent 48%),
+    radial-gradient(ellipse 68% 68% at 50% 50%, transparent 56%, rgba(10, 6, 18, 0.62) 100%);
+  color: #f0d08a;
+}
+
+.back-frame.is-exp-back::before {
+  content: "";
+  position: absolute;
+  inset: 0.42em;
+  border: 1px dashed rgba(212, 218, 239, 0.36);
+  border-radius: calc(var(--card-radius) / 2.6);
+  pointer-events: none;
+}
+
+.exp-back-sigil {
+  display: grid;
+  place-items: center;
+  width: 3.6em;
+  height: 3.6em;
+  border: 1px solid rgba(223, 188, 116, 0.56);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(217, 74, 101, 0.28), rgba(16, 9, 28, 0.92) 70%);
+  color: #f4d898;
+}
+
+.exp-back-sigil .sigil {
+  width: 2.35em;
+  height: 2.35em;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.exp-back-tag {
+  position: absolute;
+  bottom: 0.55em;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.14em 0.55em;
+  border: 1px solid rgba(223, 188, 116, 0.45);
+  border-radius: 999px;
+  background: rgba(14, 9, 24, 0.88);
+  color: #efd499;
+  font: 700 0.42em/1.2 var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Expansion card faces & Night Terrors (.ft) ────────────────────────────── */
+
+/* Preserve lower-specificity base glows: style expansion border color & subtle
+   top pip without overriding box-shadow on .card--dark/.cand/.spot/:focus-visible. */
+.card.card--exp > .in > .f {
+  border-color: var(--exp-card-frame, #d9bc82);
+}
+
+.card.card--exp[data-kind="enemy"] > .in > .f,
+.card.card--exp[data-kind="dmem"] > .in > .f {
+  --exp-card-frame: #c89be0;
+}
+
+.card.card--exp[data-kind="ally"] > .in > .f,
+.card.card--exp[data-kind="bmem"] > .in > .f {
+  --exp-card-frame: #f2cf80;
+}
+
+.card.card--exp[data-kind="terror"] > .in > .f,
+.card.card--exp[data-kind="fear"] > .in > .f {
+  --exp-card-frame: #ef637f;
+}
+
+.exp-face-pip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35em;
+  height: 1.35em;
+  border: 1px solid rgba(223, 188, 116, 0.65);
+  border-radius: 50%;
+  background: rgba(20, 12, 34, 0.9);
+  color: #f4d898;
+  font-size: 0.62em;
+  line-height: 1;
+}
+
+/* Night Terror cards: obsidian-crimson ember dread. */
+.f.ft {
+  --card-frame: #eb5877;
+  --card-base: #1b0b1d;
+  --frame-line: rgba(255, 130, 158, 0.44);
+  --plate-bg: rgba(27, 10, 26, 0.97);
+  --plate-border: rgba(235, 88, 119, 0.48);
+  --plate-ink: #ffe7e4;
+  --plate-muted: #f2c3cb;
+  --val-bg: #1e0919;
+  --val-ink: #ffdfe4;
+  --val-border: #eb5877;
+  --tag-bg: #3b0d22;
+  --tag-ink: #ffc9d4;
+  --tag-border: rgba(255, 124, 149, 0.56);
+  --sigil: #ff8ea4;
+  --sigil-bg: rgba(26, 8, 22, 0.92);
+  --sigil-border: rgba(235, 88, 119, 0.56);
+  background: radial-gradient(circle at 50% 24%, rgba(168, 30, 62, 0.42), rgba(24, 9, 25, 0.98) 72%);
+}
+
+.f.ft .scrim {
+  background: linear-gradient(
+    to bottom,
+    rgba(24, 5, 19, 0.68) 0%,
+    rgba(24, 5, 19, 0.08) 28%,
+    rgba(36, 8, 26, 0.24) 46%,
+    rgba(22, 6, 20, 0.92) 100%
+  );
+}
+
+.face-statuses {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22em;
+  margin-top: 0.1em;
+}
+
+.face-statuses .status-badge {
+  padding: 0.18em 0.48em;
+  font-size: 0.5em;
+  letter-spacing: 0.09em;
+}
+
+/* ── Lucidity Dial double-sided reference card ─────────────────────────────── */
+
+.lucidity-dial-dock {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 12px auto 0;
+  padding: 0 8px 16px;
+}
+
+.lucidity-dial {
+  position: relative;
+  width: min(100%, 420px);
+  perspective: 1200px;
+}
+
+.lucidity-dial__inner {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.6s var(--spring-flip, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.lucidity-dial.is-flipped .lucidity-dial__inner {
+  transform: rotateY(180deg);
+}
+
+.lucidity-dial__face {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 228px;
+  padding: 16px 18px;
+  overflow: hidden;
+  border: 1.5px solid var(--exp-gold);
+  border-radius: 16px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background:
+    radial-gradient(ellipse 80% 55% at 85% 0%, rgba(217, 74, 101, 0.22), transparent 62%),
+    linear-gradient(160deg, rgba(28, 17, 46, 0.96), rgba(12, 8, 22, 0.98));
+  color: var(--ink);
+  box-shadow: 0 16px 42px rgba(4, 2, 12, 0.6), inset 0 0 0 1px rgba(244, 216, 152, 0.14);
+}
+
+.lucidity-dial__face--back {
+  transform: rotateY(180deg);
+  border-color: var(--exp-silver);
+  background:
+    radial-gradient(ellipse 80% 55% at 15% 0%, rgba(124, 96, 198, 0.24), transparent 62%),
+    linear-gradient(160deg, rgba(22, 14, 38, 0.96), rgba(10, 7, 20, 0.98));
+}
+
+.lucidity-dial__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.lucidity-dial__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lucidity-dial__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lucidity-dial__eyebrow {
+  color: var(--exp-crimson-bright);
+  font: 700 10px/1.2 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.lucidity-dial__title {
+  color: var(--exp-gold-bright);
+  font: 600 18px/1.15 var(--serif-display, var(--serif));
+}
+
+.lucidity-dial__flip {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--exp-line);
+  border-radius: 999px;
+  background: rgba(16, 10, 29, 0.88);
+  color: var(--exp-gold-bright);
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lucidity-dial__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lucidity-dial__chip {
+  padding: 3px 8px;
+  border: 1px solid rgba(212, 218, 239, 0.26);
+  border-radius: 999px;
+  background: rgba(14, 10, 26, 0.82);
+  color: var(--exp-silver);
+  font: 600 10.5px/1.2 var(--sans);
+  letter-spacing: 0.04em;
+}
+
+.lucidity-dial__chip--boss {
+  border-color: rgba(255, 124, 149, 0.56);
+  background: rgba(54, 14, 34, 0.86);
+  color: #ffd6df;
+}
+
+.lucidity-dial__chip--warn {
+  border-color: rgba(240, 179, 92, 0.7);
+  background: rgba(52, 30, 8, 0.88);
+  color: #ffe3ad;
+}
+
+.lucidity-dial__chip--safe {
+  border-color: rgba(107, 214, 178, 0.58);
+  background: rgba(10, 40, 34, 0.88);
+  color: #c8f9e8;
+}
+
+.lucidity-dial__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding-left: 16px;
+  color: var(--exp-silver);
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+
+.lucidity-dial__rules li::marker {
+  color: var(--exp-gold);
+}
+
+.lucidity-dial__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lucidity-dial__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(212, 218, 239, 0.2);
+  border-radius: 10px;
+  background: rgba(11, 8, 22, 0.74);
+}
+
+.lucidity-dial__stat-label {
+  color: var(--exp-silver-dim);
+  font: 600 9.5px/1.2 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.lucidity-dial__stat-value {
+  color: var(--exp-gold-bright);
+  font: 700 13px/1.25 var(--sans);
+}
+
+.lucidity-dial__stat--alert .lucidity-dial__stat-value {
+  color: var(--exp-crimson-bright);
+}
+
+.lucidity-dial__reminder {
+  padding: 8px 10px;
+  border: 1px solid rgba(223, 188, 116, 0.26);
+  border-radius: 10px;
+  background: rgba(34, 15, 36, 0.65);
+  color: var(--exp-silver);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lucidity-dial__inner {
+    transition: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .exp-pill--depth {
+    min-width: 92px;
+  }
+
+  .lucidity-dial__stats {
+    grid-template-columns: 1fr;
+  }
+}

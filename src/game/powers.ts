@@ -1,8 +1,8 @@
 import { ABILITY_KEYS, ABILITY_RULES } from "./abilities";
 import type { ActionDescriptor, DreamContext } from "./contracts";
+import { EXPANSION_ALLY_IDS } from "./expansion";
 import { locationRestriction } from "./locations";
-import type { AbilityKey, AllyId, Resolution } from "./types";
-import { abilityActorId } from "./types";
+import { abilityActorId, terrorCardId, type AbilityKey, type AllyId, type Resolution } from "./types";
 
 export interface PowerAvailability {
   ok: boolean;
@@ -37,7 +37,10 @@ function borrowedAction(key: AbilityKey): ActionDescriptor {
  * ability requirements).
  */
 function bestFriendChoices(ctx: DreamContext, selfCardId: string): AbilityKey[] {
+  const paralysisActive = ctx.zones.hasInScene(terrorCardId("paralysis"));
+  const noConsecutiveRun = Boolean(ctx.expansion?.hasNoConsecutiveRun && ctx.expansion.ranLastScene);
   return ABILITY_KEYS.filter((key) => {
+    if (key === "run" && (paralysisActive || noConsecutiveRun)) return false;
     if (key === "help") {
       if (locationRestriction(ctx, borrowedAction(key))) return false;
       return ctx.zones
@@ -187,7 +190,7 @@ const MATE: PowerRule = {
 function toyTargets(ctx: DreamContext) {
   const targets = ctx.zones
     .sceneCards()
-    .filter((card) => ctx.zones.alignmentOf(card.id) === "dark");
+    .filter((card) => ctx.zones.alignmentOf(card.id) === "dark" && !card.altered.repressed);
   const location = ctx.zones.activeLocation();
   if (location && ctx.zones.alignmentOf(location.id) === "dark") targets.push(location);
   return targets.filter((card) => card.v > 0);
@@ -284,6 +287,144 @@ const PET: PowerRule = {
   },
 };
 
+const SIBLING: PowerRule = {
+  id: "sibling",
+  name: "your Older Sibling",
+  value: 5,
+  text: "Peek at the locked room, then swap 1 card in the scene with 1 card in the locked room.",
+  available(ctx) {
+    if (ctx.zones.lockedRoomIdsInOrder.length === 0) return no("the locked room is empty");
+    if (!ctx.zones.sceneCards().some((card) => !card.altered.anchored)) {
+      return no("no un-anchored card in the scene to swap");
+    }
+    return ok();
+  },
+  async resolve(ctx) {
+    const roomCards = ctx.zones.lockedRoomCards();
+    const swappableIds = ctx.zones
+      .sceneCards()
+      .filter((card) => !card.altered.anchored)
+      .map((card) => card.id);
+    if (roomCards.length === 0 || swappableIds.length === 0) return false;
+    for (const card of roomCards) card.seen = true;
+    await ctx.showCards(
+      "Your Older Sibling peeks into the locked room.",
+      roomCards.map((card) => card.id),
+      { buttonLabel: "Continue" },
+    );
+    const scenePick = await ctx.pickOnBoard(
+      "Choose a card in the scene to place in the locked room.",
+      swappableIds,
+      true,
+    );
+    if (!scenePick) return false;
+    const roomPick = await ctx.pickFromFan(
+      "Choose a card from the locked room to bring into the scene.",
+      ctx.zones.lockedRoomIdsInOrder,
+      true,
+    );
+    if (!roomPick) return false;
+    const sceneName = ctx.zones.card(scenePick).name;
+    const roomName = ctx.zones.card(roomPick).name;
+    ctx.zones.lockInRoom(scenePick, true);
+    ctx.zones.card(roomPick).seen = false;
+    ctx.zones.addToScene(roomPick);
+    ctx.log(`your Older Sibling swaps ${sceneName} with ${roomName}.`);
+    await ctx.settle();
+    return true;
+  },
+};
+
+const THERAPIST: PowerRule = {
+  id: "therapist",
+  name: "your Therapist",
+  value: 4,
+  text: "Swap values of 1 bright card and 1 dark card here (except Fear). Clears Repressed if below 8.",
+  available(ctx) {
+    const scene = ctx.zones.sceneCards();
+    const hasBright = scene.some((card) => ctx.zones.alignmentOf(card.id) === "bright");
+    const hasDark = scene.some(
+      (card) => ctx.zones.alignmentOf(card.id) === "dark" && card.kind !== "fear",
+    );
+    if (!hasBright) return no("no bright card in the scene");
+    if (!hasDark) return no("no dark card in the scene");
+    return ok();
+  },
+  async resolve(ctx) {
+    const brightIds = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright")
+      .map((card) => card.id);
+    const darkIds = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "dark" && card.kind !== "fear")
+      .map((card) => card.id);
+    const brightId = await ctx.pickOnBoard("Choose a bright card to swap values.", brightIds, true);
+    if (!brightId) return false;
+    const darkId = await ctx.pickOnBoard("Choose a dark card to swap values.", darkIds, true);
+    if (!darkId) return false;
+    const bright = ctx.zones.card(brightId);
+    const dark = ctx.zones.card(darkId);
+    const prevBrightV = bright.v;
+    bright.v = dark.v;
+    dark.v = prevBrightV;
+    if (dark.altered.repressed && dark.v < 8) {
+      dark.altered.repressed = false;
+      ctx.log(`${dark.name} is no longer Repressed.`);
+    }
+    ctx.log(`your Therapist swaps the values of ${bright.name} (${bright.v}) and ${dark.name} (${dark.v}).`);
+    await ctx.settle();
+    return true;
+  },
+};
+
+const TEACHER: PowerRule = {
+  id: "teacher",
+  name: "your Favorite Teacher",
+  value: 3,
+  text: "Reveal 1 vision, then refresh 1 used ability.",
+  available(ctx) {
+    const hasVision = ctx.zones.visionCount() > 0;
+    const hasResting = ctx.actorIds().some((id) => ctx.actorRest(id) > 0);
+    return hasVision || hasResting ? ok() : no("no visions or resting abilities");
+  },
+  async resolve(ctx) {
+    if (ctx.zones.visionCount() > 0) {
+      await ctx.drawVision();
+    }
+    await ctx.refresh("Your Favorite Teacher refreshes 1 ability. Choose which.");
+    ctx.log("your Favorite Teacher sheds light on what comes next.");
+    return true;
+  },
+};
+
+const BLANKET: PowerRule = {
+  id: "blanket",
+  name: "your Weighted Blanket",
+  value: 2,
+  text: "Anchor 1 bright card in the scene this round so it cannot be drained, flipped, locked, banished, or pushed.",
+  available(ctx) {
+    return ctx.zones
+      .sceneCards()
+      .some((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      ? ok()
+      : no("no un-anchored bright card here");
+  },
+  async resolve(ctx) {
+    const candidates = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .map((card) => card.id);
+    const chosen = await ctx.pickOnBoard("Anchor which bright card this round?", candidates, true);
+    if (!chosen) return false;
+    const card = ctx.zones.card(chosen);
+    card.altered.anchored = true;
+    ctx.log(`your Weighted Blanket anchors ${card.name} for this round.`);
+    await ctx.settle();
+    return true;
+  },
+};
+
 export const POWER_IDS: readonly AllyId[] = [
   "dad",
   "mom",
@@ -295,6 +436,10 @@ export const POWER_IDS: readonly AllyId[] = [
   "pet",
 ];
 
+export { EXPANSION_ALLY_IDS };
+
+export const ALL_ALLY_IDS: readonly AllyId[] = [...POWER_IDS, ...EXPANSION_ALLY_IDS];
+
 export const POWER_RULES: Record<AllyId, PowerRule> = {
   dad: DAD,
   mom: MOM,
@@ -304,4 +449,8 @@ export const POWER_RULES: Record<AllyId, PowerRule> = {
   toy: TOY,
   angel: ANGEL,
   pet: PET,
+  sibling: SIBLING,
+  therapist: THERAPIST,
+  teacher: TEACHER,
+  blanket: BLANKET,
 };

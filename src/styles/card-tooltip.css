@@ -1,0 +1,171 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Compact Board Cards & Floating Full-Description Tooltip
+   Keeps ~65–75% of every card's painting unobstructed on the board while
+   exposing full rules text via hover/focus tooltip (and inline at reading scale).
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* Board / non-reading cards hide inline rule prose (kept in DOM for aria/tests). */
+#stage .card:not([data-scale="reading"]) .bd[data-long-desc="true"] .tx {
+  display: none;
+}
+
+#stage .card:not([data-scale="reading"]) .bd {
+  padding: 0.3em 0.42em 0.34em;
+  gap: 0;
+}
+
+.bd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3em;
+}
+
+.desc-hint {
+  display: none;
+}
+
+#stage .card:not([data-scale="reading"]) .bd[data-long-desc="true"] .desc-hint {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  border: 1px solid var(--plate-border, rgba(162, 150, 210, 0.45));
+  border-radius: 50%;
+  background: rgba(12, 10, 28, 0.22);
+  color: var(--plate-muted, var(--plate-ink));
+  font: 700 0.68em/1 var(--serif);
+  opacity: 0.78;
+}
+
+/* Reading-scale inspection cards keep full inline text and hide the hint pip. */
+.card.static[data-scale="reading"] .f .tx {
+  display: block;
+}
+
+.card.static[data-scale="reading"] .desc-hint {
+  display: none;
+}
+
+/* ── Floating Tooltip (mounted on document.body) ───────────────────────────── */
+
+.card-tooltip {
+  --tt-border: var(--ochre-bright, #d9b56a);
+  --tt-bg: linear-gradient(160deg, rgba(24, 21, 52, 0.98), rgba(11, 10, 28, 0.99));
+  --tt-accent: var(--gold, #ffd36a);
+  --tt-ink: var(--ink, #f0ead9);
+  --tt-muted: #d6cfe8;
+  position: fixed;
+  z-index: 6500;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 10px 13px 11px;
+  border: 1.5px solid var(--tt-border);
+  border-radius: 12px;
+  background: var(--tt-bg);
+  color: var(--tt-ink);
+  font-family: var(--sans);
+  box-shadow: 0 14px 36px rgba(4, 3, 14, 0.72), 0 0 0 1px rgba(255, 240, 200, 0.08);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.card-tooltip[data-placement="below"] {
+  transform: translateY(-4px);
+}
+
+.card-tooltip.is-open {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.card-tooltip[data-tone="bright"] {
+  --tt-border: var(--gold, #ffd36a);
+  --tt-bg: linear-gradient(160deg, rgba(46, 34, 18, 0.98), rgba(22, 16, 12, 0.99));
+  --tt-accent: #ffe3a0;
+}
+
+.card-tooltip[data-tone="dark"] {
+  --tt-border: #9d8add;
+  --tt-bg: linear-gradient(160deg, rgba(24, 20, 56, 0.98), rgba(11, 10, 28, 0.99));
+  --tt-accent: #d4c4ff;
+}
+
+.card-tooltip[data-tone="uncertain"] {
+  --tt-border: #c3b6d9;
+  --tt-bg: linear-gradient(160deg, rgba(36, 28, 54, 0.98), rgba(16, 14, 30, 0.99));
+  --tt-accent: #e5dcf7;
+}
+
+.card-tooltip[data-tone="fear"],
+.card-tooltip[data-tone="terror"] {
+  --tt-border: #eb5877;
+  --tt-bg: linear-gradient(160deg, rgba(44, 13, 30, 0.98), rgba(18, 7, 19, 0.99));
+  --tt-accent: #ff9eb2;
+}
+
+.card-tooltip[data-exp="true"] {
+  --tt-border: var(--exp-gold, #dfbc74);
+}
+
+.card-tooltip__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.card-tooltip__val {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--tt-border);
+  border-radius: 999px;
+  background: rgba(10, 8, 22, 0.72);
+  color: var(--tt-accent);
+  font: 700 12px/1 var(--serif);
+}
+
+.card-tooltip__tag {
+  color: var(--tt-accent);
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.card-tooltip__exp {
+  margin-left: auto;
+  color: var(--exp-gold-bright, #f4d898);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.card-tooltip__name {
+  margin-bottom: 4px;
+  color: #fff4dd;
+  font: 600 15px/1.2 var(--serif-display, var(--serif));
+}
+
+.card-tooltip__text {
+  color: var(--tt-muted);
+  font: 400 13px/1.44 var(--sans);
+}
+
+.card-tooltip__statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-tooltip {
+    transition: none;
+    transform: none;
+  }
+}

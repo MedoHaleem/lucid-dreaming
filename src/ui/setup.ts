@@ -1,7 +1,15 @@
-import { BRIGHT_MEMORIES, DARK_MEMORIES } from "../game/memories";
-import type { MemoryRanks } from "../game/types";
+import {
+  ALL_BRIGHT_MEMORIES,
+  ALL_DARK_MEMORIES,
+  BRIGHT_MEMORIES,
+  DARK_MEMORIES,
+  LUCIDITY_DEPTHS,
+  type SampledMemories,
+} from "../game/expansion";
+import type { ExpansionConfig, MemoryRanks, RandomSource } from "../game/types";
 import { cardArtUrl } from "./card-art";
 import { escapeHtml, runCardViewTransition, runViewTransition } from "./dom";
+import { ExpansionConfigPanel } from "./expansion-config";
 import { cardSigilMarkup } from "./ornaments";
 import { weightTierFor } from "./spec/layers/rituals.layer";
 
@@ -52,10 +60,21 @@ function rankArtMarkupFor(artUrl: string | null): string {
 interface RankDomRefs {
   side: "b" | "d";
   section: HTMLElement;
-  cards: Array<{ button: HTMLButtonElement; valEl: HTMLElement; stateEl: HTMLElement }>;
+  cards: Array<{
+    button: HTMLButtonElement;
+    valEl: HTMLElement;
+    stateEl: HTMLElement;
+    statusEl: HTMLElement | null;
+  }>;
   doneBtn: HTMLButtonElement;
   undoBtn: HTMLButtonElement;
 }
+
+export type ExpansionStartCallback = (
+  ranks: MemoryRanks,
+  config: ExpansionConfig,
+  memoryIndices: { bright: number[]; dark: number[] },
+) => void;
 
 /** Set to "1" when a tutorial run completes (spec §6.1/§6.4). */
 export const TUTORIAL_COMPLETED_KEY = "ld_tutorial_completed";
@@ -100,6 +119,9 @@ export class SetupScreen {
   private suppressClick = false;
   private dragEndTimer: number | null = null;
   private rankRefs: RankDomRefs | null = null;
+  private expansionMode = false;
+  private sampledMemories: SampledMemories | null = null;
+  private readonly configPanel: ExpansionConfigPanel;
 
   constructor(
     private readonly root: HTMLElement,
@@ -108,7 +130,11 @@ export class SetupScreen {
     private readonly onTutorial?: () => void,
     /** Rank chime hook from the feel pass (integration tip); fifth so onTutorial stays fourth. */
     private readonly onRank?: (rank: number, side: "bright" | "dark") => void,
-  ) {}
+    private readonly onStartExpansion?: ExpansionStartCallback,
+    expansionRng?: RandomSource,
+  ) {
+    this.configPanel = new ExpansionConfigPanel(expansionRng);
+  }
 
   showIntro(): void {
     this.side = "b";
@@ -117,6 +143,9 @@ export class SetupScreen {
     this.dark = null;
     this.history = [];
     this.rankRefs = null;
+    this.expansionMode = false;
+    this.sampledMemories = null;
+    this.configPanel.close();
     this.clearDragTimer();
     this.resetDrag();
     const showTutorialBadge = !isTutorialCompleted(this.root);
@@ -134,9 +163,36 @@ export class SetupScreen {
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
       `</button>` +
       `</div>` +
+      `<div class="row setup-actions setup-actions--expansion">` +
+      `<button type="button" class="exp-entry" data-action="expansion" aria-expanded="false" aria-controls="exp-config-slot">` +
+      `<span class="exp-entry__glyph" aria-hidden="true">☾</span>` +
+      `<span>Shadows of the Subconscious</span>` +
+      `<span class="exp-entry__tag">Expansion</span>` +
+      `</button>` +
+      `</div>` +
       "</div>" +
       HELP_HTML +
+      '<div id="exp-config-slot" class="exp-config-inline" hidden></div>' +
       "</section>";
+    const expButton = this.root.querySelector<HTMLButtonElement>('[data-action="expansion"]');
+    const configSlot = this.root.querySelector<HTMLElement>("#exp-config-slot");
+    if (configSlot) {
+      this.configPanel.attach(configSlot, {
+        onBegin: (_config, sampled) => {
+          this.expansionMode = true;
+          this.sampledMemories = sampled;
+          this.selected.clear();
+          this.bright = null;
+          this.dark = null;
+          this.history = [];
+          this.rank("b");
+        },
+        onClose: () => {
+          expButton?.setAttribute("aria-expanded", "false");
+        },
+        onClickSound: () => this.onClickSound?.(),
+      });
+    }
     this.root.querySelector<HTMLButtonElement>('[data-action="begin"]')?.addEventListener("click", () => {
       this.onClickSound?.();
       this.startStandardFlow();
@@ -147,6 +203,20 @@ export class SetupScreen {
         this.onClickSound?.();
         this.onTutorial?.();
       });
+    expButton?.addEventListener("click", () => {
+      this.onClickSound?.();
+      this.showExpansionConfig();
+    });
+  }
+
+  showExpansionConfig(): void {
+    if (!this.root.querySelector("#exp-config-slot")) {
+      this.showIntro();
+    }
+    this.configPanel.toggle();
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="expansion"]')
+      ?.setAttribute("aria-expanded", String(this.configPanel.isOpen));
   }
 
   /**
@@ -156,11 +226,52 @@ export class SetupScreen {
    * The caller owns the click sound (the Start Dream button plays its own).
    */
   startStandardFlow(): void {
+    this.expansionMode = false;
+    this.sampledMemories = null;
+    this.configPanel.close();
     this.selected.clear();
     this.bright = null;
     this.dark = null;
     this.history = [];
     this.rank("b");
+  }
+
+  private activeMemoryEntries(): Array<{ memory: string; memoryIndex: number; isExp: boolean }> {
+    if (this.expansionMode && this.sampledMemories) {
+      const source = this.side === "b" ? ALL_BRIGHT_MEMORIES : ALL_DARK_MEMORIES;
+      const indices =
+        this.side === "b" ? this.sampledMemories.brightIndices : this.sampledMemories.darkIndices;
+      return indices.map((memoryIndex) => ({
+        memory: source[memoryIndex] ?? "",
+        memoryIndex,
+        isExp: memoryIndex >= 10,
+      }));
+    }
+    const base = this.side === "b" ? BRIGHT_MEMORIES : DARK_MEMORIES;
+    return base.map((memory, memoryIndex) => ({ memory, memoryIndex, isExp: false }));
+  }
+
+  private depthRankBadgeKind(rank: number | undefined): "fragile" | "repressed" | null {
+    if (!this.expansionMode || this.configPanel.config.depth < 1) return null;
+    if (rank === undefined || rank < 8) return null;
+    return this.side === "b" ? "fragile" : "repressed";
+  }
+
+  private syncRankStatusBadge(
+    statusEl: HTMLElement | null,
+    rank: number | undefined,
+  ): void {
+    if (!statusEl) return;
+    const badge = this.depthRankBadgeKind(rank);
+    if (!badge) {
+      statusEl.hidden = true;
+      statusEl.className = "status-badge";
+      statusEl.textContent = "";
+      return;
+    }
+    statusEl.hidden = false;
+    statusEl.className = `status-badge status-badge--${badge}`;
+    statusEl.textContent = badge === "fragile" ? "Fragile" : "Repressed";
   }
 
   private rank(side: "b" | "d"): void {
@@ -180,7 +291,8 @@ export class SetupScreen {
 
   private drawRank(focus?: RankFocus): void {
     this.resetDrag();
-    const list = this.side === "b" ? BRIGHT_MEMORIES : DARK_MEMORIES;
+    const entries = this.activeMemoryEntries();
+    const total = entries.length;
     const selectedCount = this.selected.size;
     const canUndo = this.history.length > 0;
     const refs = this.rankRefs;
@@ -189,14 +301,15 @@ export class SetupScreen {
       refs.side === this.side &&
       refs.section.isConnected &&
       this.root.contains(refs.section) &&
-      refs.cards.length === list.length
+      refs.cards.length === total
     ) {
-      for (let index = 0; index < list.length; index += 1) {
-        const memory = list[index]!;
-        const { button, valEl, stateEl } = refs.cards[index]!;
+      for (let index = 0; index < total; index += 1) {
+        const { memory } = entries[index]!;
+        const { button, valEl, stateEl, statusEl } = refs.cards[index]!;
         const rank = this.selected.get(index);
         const tier = weightTierFor(rank);
-        const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
+        const badge = this.depthRankBadgeKind(rank);
+        const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${total}`;
         if (rank === undefined) button.removeAttribute("data-weight");
         else button.dataset.weight = String(rank);
         if (tier) {
@@ -206,44 +319,73 @@ export class SetupScreen {
           delete button.dataset.weightTier;
           delete valEl.dataset.weightTier;
         }
-        button.setAttribute("aria-label", `${memory}. ${state}.`);
+        if (badge) button.dataset.expStatus = badge;
+        else delete button.dataset.expStatus;
+        this.syncRankStatusBadge(statusEl, rank);
+        const badgeNote = badge ? ` ${badge === "fragile" ? "Fragile" : "Repressed"}.` : "";
+        button.setAttribute("aria-label", `${memory}. ${state}.${badgeNote}`);
         valEl.textContent = rank === undefined ? "·" : String(rank);
         stateEl.textContent = state;
       }
-      refs.doneBtn.disabled = selectedCount < 10;
+      refs.doneBtn.disabled = selectedCount < total;
       refs.undoBtn.disabled = !canUndo;
       this.focusAfterDraw(focus);
       return;
     }
 
     const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
+    const cfg = this.configPanel.config;
+    const depthMeta = this.expansionMode ? LUCIDITY_DEPTHS[cfg.depth] : null;
+    const poolLabel = cfg.poolMode === "deep-rem" ? "Deep REM Marathon" : "Dream-Weave Draft";
+    const depthBanner = depthMeta
+      ? `<div class="rk-depth-banner"><span>${escapeHtml(poolLabel)}</span><span>·</span><span>Depth ${escapeHtml(depthMeta.numeral)}: ${escapeHtml(depthMeta.name)}</span>${
+          cfg.depth >= 1
+            ? `<span>·</span><span>Weights 8–${total} become ${this.side === "b" ? "Fragile" : "Repressed"}</span>`
+            : ""
+        }</div>`
+      : "";
+
     this.root.innerHTML =
       `<section class="setup setup-rank setup-rank--${this.side}">` +
       '<header class="rank-head">' +
-      `<p class="eyebrow">Before you sleep · ${this.side === "b" ? "bright memories" : "dark memories"}</p>` +
+      `<p class="eyebrow">Before you sleep · ${this.side === "b" ? "bright memories" : "dark memories"}${this.expansionMode ? " · expansion" : ""}</p>` +
       `<h2>${this.side === "b" ? "Your bright memories" : "Your dark memories"}</h2>` +
-      `<p class="rank-note">Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.</p>` +
+      `<p class="rank-note">Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (${total}). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.</p>` +
+      depthBanner +
       "</header>" +
-      `<div class="grid">${list
-        .map((memory, index) => {
-          const artMarkup = rankArtMarkupFor(cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${index}`));
+      `<div class="grid">${entries
+        .map(({ memory, memoryIndex, isExp }, index) => {
+          const artMarkup = rankArtMarkupFor(
+            cardArtUrl(`${this.side === "b" ? "bmem" : "dmem"}:${memoryIndex}`),
+          );
           const rank = this.selected.get(index);
           const tier = weightTierFor(rank);
           const tierAttr = tier ? ` data-weight-tier="${tier}"` : "";
-          const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
+          const badge = this.depthRankBadgeKind(rank);
+          const badgeAttr = badge ? ` data-exp-status="${badge}"` : "";
+          const badgeNote = badge ? ` ${badge === "fragile" ? "Fragile" : "Repressed"}.` : "";
+          const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${total}`;
           const rankAttr = rank === undefined ? "" : ` data-weight="${rank}"`;
+          const statusSlot = this.expansionMode
+            ? `<div class="rk-badges">${
+                isExp ? '<span class="rk-exp-badge" title="Expansion memory">EXP</span>' : ""
+              }<span class="status-badge${badge ? ` status-badge--${badge}` : ""}" data-rank-status${badge ? "" : " hidden"}>${
+                badge === "fragile" ? "Fragile" : badge === "repressed" ? "Repressed" : ""
+              }</span></div>`
+            : "";
           return (
-            `<button type="button" class="rk ${this.side}" data-rank-index="${index}"${rankAttr}${tierAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.">` +
+            `<button type="button" class="rk ${this.side}${isExp ? " is-exp" : ""}" data-rank-index="${index}" data-memory-index="${memoryIndex}"${rankAttr}${tierAttr}${badgeAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.${badgeNote}">` +
             artMarkup +
             '<span class="rk-shade" aria-hidden="true"></span>' +
             `<span class="rk-sigil" aria-hidden="true">${motif}</span>` +
             `<span class="v"${tierAttr}>${rank ?? "·"}</span>` +
+            statusSlot +
             `<span class="rk-body"><span class="rk-nm">${escapeHtml(memory)}</span><span class="rk-state">${state}</span></span>` +
             "</button>"
           );
         })
         .join("")}</div>` +
-      `<div class="row setup-actions"><button type="button" class="go" data-action="done" ${selectedCount < 10 ? "disabled" : ""}>` +
+      `<div class="row setup-actions"><button type="button" class="go" data-action="done" ${selectedCount < total ? "disabled" : ""}>` +
       `${this.side === "b" ? "Next: dark memories" : "Fall asleep"}</button>` +
       `<button type="button" class="ghost" data-action="undo" aria-label="Undo last ranking action" ${canUndo ? "" : "disabled"}>Undo</button>` +
       `<button type="button" class="ghost" data-action="clear">Clear weights</button></div>` +
@@ -254,7 +396,8 @@ export class SetupScreen {
       const index = Number(button.dataset.rankIndex);
       const valEl = button.querySelector<HTMLElement>(".v");
       const stateEl = button.querySelector<HTMLElement>(".rk-state");
-      if (valEl && stateEl) cards.push({ button, valEl, stateEl });
+      const statusEl = button.querySelector<HTMLElement>("[data-rank-status]");
+      if (valEl && stateEl) cards.push({ button, valEl, stateEl, statusEl });
       button.addEventListener("click", () => {
         // A drag ends in a click; it must never also rank or unrank the card.
         if (this.suppressClick) return;
@@ -279,7 +422,7 @@ export class SetupScreen {
     });
     const section = this.root.querySelector<HTMLElement>(`.setup-rank--${this.side}`);
     this.rankRefs =
-      section && doneBtn && undoBtn && cards.length === list.length
+      section && doneBtn && undoBtn && cards.length === entries.length
         ? { side: this.side, section, cards, doneBtn, undoBtn }
         : null;
     this.focusAfterDraw(focus);
@@ -477,6 +620,7 @@ export class SetupScreen {
   dispose(): void {
     this.clearDragTimer();
     this.resetDrag();
+    this.configPanel.reset();
     this.rankRefs = null;
   }
 
@@ -493,9 +637,9 @@ export class SetupScreen {
   }
 
   private doneRank(): void {
-    if (this.selected.size < 10) return;
-    const list = this.side === "b" ? BRIGHT_MEMORIES : DARK_MEMORIES;
-    const values = list.map((_, index) => this.selected.get(index));
+    const entries = this.activeMemoryEntries();
+    if (this.selected.size < entries.length) return;
+    const values = entries.map((_, index) => this.selected.get(index));
     if (values.some((value) => value === undefined)) return;
     const complete = values as number[];
     if (this.side === "b") {
@@ -503,7 +647,19 @@ export class SetupScreen {
       this.rank("d");
     } else {
       this.dark = complete;
-      if (this.bright) this.onStart({ bright: this.bright, dark: this.dark });
+      if (!this.bright) return;
+      if (this.expansionMode && this.sampledMemories && this.onStartExpansion) {
+        this.onStartExpansion(
+          { bright: this.bright, dark: this.dark },
+          this.configPanel.config,
+          {
+            bright: [...this.sampledMemories.brightIndices],
+            dark: [...this.sampledMemories.darkIndices],
+          },
+        );
+      } else {
+        this.onStart({ bright: this.bright, dark: this.dark });
+      }
     }
   }
 }

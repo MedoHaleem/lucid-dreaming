@@ -1,6 +1,21 @@
 import { ABILITY_KEYS, ABILITY_RULES, type AbilityCost } from "./abilities";
 import type { ActionDescriptor, AskSettings, DreamContext, ShowCardsSettings } from "./contracts";
 import { ENEMY_IDS, ENEMY_RULES } from "./enemies";
+import {
+  ALL_BRIGHT_MEMORIES,
+  ALL_DARK_MEMORIES,
+  ExpansionRuntime,
+  TERROR_REVEAL_EFFECTS,
+  TERROR_RULES,
+  bossArchetypeMeta,
+  bossCardId,
+  buildExpansionPool,
+  isBreachCard,
+  isExpansionCardId,
+  terrorCardId,
+  type ExpansionConfig,
+  type ExpansionPoolSelection,
+} from "./expansion";
 import { FearLifecycle } from "./fear";
 import { LOCATION_IDS, LOCATION_RULES, currentLocationRule, locationRestriction } from "./locations";
 import { BRIGHT_MEMORIES, DARK_MEMORIES } from "./memories";
@@ -11,6 +26,7 @@ import {
   abilityActorId,
   enemyCardId,
   FEAR_CARD_ID,
+  freshAlterations,
   locationCardId,
   powerCardId,
   type AbilityKey,
@@ -26,10 +42,12 @@ import {
   type DreamSnapshot,
   type DreamState,
   type EnemyId,
+  type LocationId,
   type MemoryRanks,
   type RandomSource,
   type Resolution,
   type SpotTone,
+  type TerrorId,
   type TutorialPreset,
 } from "./types";
 import { DreamZones } from "./zones";
@@ -49,6 +67,10 @@ export interface DreamOptions {
    * stay unplaced. Omit it for a normal randomized game.
    */
   tutorialPreset?: TutorialPreset;
+  /** Optional Shadows of the Subconscious expansion configuration. Omit for vanilla Base Mode. */
+  expansion?: ExpansionConfig;
+  /** Selected 10 bright & 10 dark memory indices (0..14) sampled for expansion ranking. */
+  memoryIndices?: { bright: number[]; dark: number[] };
 }
 
 type ActorRef =
@@ -67,11 +89,14 @@ export class Dream implements DreamContext {
   readonly fear: FearLifecycle;
   readonly rng: RandomSource;
   readonly state: DreamState;
+  readonly expansion: ExpansionRuntime | null;
 
   private finalAnnouncementSent = false;
   private started = false;
   /** True while a public flow (start/play/endTurn/openLockedRoom) is running. */
   private _busy = false;
+  /** Core ability uses this round (excludes recruited ally powers, matching GLOSSARY.md). */
+  private abilityUsesThisRound = 0;
 
   constructor(private readonly options: DreamOptions) {
     const preset = options.tutorialPreset;
@@ -92,7 +117,27 @@ export class Dream implements DreamContext {
       over: null,
     };
 
-    const built = buildCards(preset ? preset.ranks : options.ranks);
+    const expansionConfig = preset ? undefined : options.expansion;
+    let built: BuiltCards;
+    let fearCardId = FEAR_CARD_ID;
+    let bossId = null;
+
+    if (expansionConfig) {
+      const pool = buildExpansionPool(expansionConfig, this.rng, options.memoryIndices);
+      bossId = pool.bossId;
+      fearCardId = bossId ? bossCardId(bossId) : FEAR_CARD_ID;
+      this.expansion = new ExpansionRuntime(
+        expansionConfig,
+        bossId,
+        pool.brightIndices,
+        pool.darkIndices,
+      );
+      built = buildCards(options.ranks, { pool, expansion: this.expansion });
+    } else {
+      this.expansion = null;
+      built = buildCards(preset ? preset.ranks : options.ranks);
+    }
+
     const cards = built.cards;
     const byId = new Map(cards.map((card) => [card.id, card]));
 
@@ -108,11 +153,12 @@ export class Dream implements DreamContext {
       locationIds = [...preset.locationIds];
       for (const card of cards) card.seen = false;
     } else {
+      const lockedRoomCount = this.expansion?.hasDeepVault ? 4 : 3;
       visionIds = this.rng.shuffle(built.visionIds);
-      roomIds = visionIds.splice(0, 3);
+      roomIds = visionIds.splice(0, lockedRoomCount);
       const half = Math.ceil(visionIds.length / 2);
       const fearIndex = half + this.rng.int(visionIds.length - half + 1);
-      visionIds.splice(fearIndex, 0, FEAR_CARD_ID);
+      visionIds.splice(fearIndex, 0, fearCardId);
 
       for (const card of cards) card.seen = false;
       const firstRoomId = roomIds[0];
@@ -127,7 +173,16 @@ export class Dream implements DreamContext {
       { visionIds, lockedRoomIds: roomIds, locationIds },
       this.rng,
     );
-    this.fear = new FearLifecycle(this.zones);
+    if (this.expansion?.hasRepressedAndFragile) {
+      this.zones.setResetCardHook(applyDepthOneMemoryFlags);
+    }
+    this.fear = new FearLifecycle(this.zones, {
+      cardId: fearCardId,
+      bossId,
+      baseOffset: this.expansion?.hasEnduringNightmare ? 11 : 9,
+      maxAppearances: this.expansion?.hasEnduringNightmare ? 5 : 4,
+      maxUpgrades: this.expansion?.hasExhaustedResolve ? 2 : Number.POSITIVE_INFINITY,
+    });
   }
 
   get host(): DreamHost {
@@ -147,6 +202,7 @@ export class Dream implements DreamContext {
     if (!this.actorAvailability(actorId).playable) return;
 
     await this.runFlow(async () => {
+      const cost = this.costFor(actor);
       let result: Resolution;
       if (actor.kind === "ability") {
         result = await ABILITY_RULES[actor.key].resolve(this, actor.upgraded);
@@ -155,7 +211,7 @@ export class Dream implements DreamContext {
       }
       if (!result) return;
 
-      this.applyCost(actor);
+      this.applyCost(actor, cost);
       await this.settle();
       await this.offerUpgrade();
       if (result === "end") await this.afterScene();
@@ -173,12 +229,15 @@ export class Dream implements DreamContext {
   }
 
   get snapshot(): DreamSnapshot {
+    this.fear.syncDynamicValue(this.zones);
     const cardViews: Record<string, CardView> = {};
     for (const card of this.zones.allCards()) cardViews[card.id] = toCardView(card);
-    const score = scoreDream(this.zones);
+    const score = scoreDream(this.zones, {
+      darkWinsTies: this.expansion?.darkWinsContestTies ?? false,
+    });
     const max = 3 + this.state.bonus;
 
-    return {
+    const snap: DreamSnapshot = {
       cards: cardViews,
       zones: this.zones.snapshot(),
       visionKnowledge: this.zones.visionKnowledge(),
@@ -205,6 +264,10 @@ export class Dream implements DreamContext {
         ? { why: this.state.over.why, title: score.title }
         : null,
     };
+    if (this.expansion) {
+      snap.expansion = this.expansion.toSnapshot(this.zones.lockedRoomCards());
+    }
+    return snap;
   }
 
   // ── DreamHost boundary helpers ────────────────────────────────────────────
@@ -362,7 +425,9 @@ export class Dream implements DreamContext {
 
     this.state.used = 0;
     this.state.uses = 0;
+    this.abilityUsesThisRound = 0;
     this.state.challenged = false;
+    this.zones.shufflingBlocked = false;
     this.state.sceneLogStart = this.state.log.length;
     if (this.state.sceneLogStart > 0) this.state.marks.push(this.state.sceneLogStart);
 
@@ -395,13 +460,25 @@ export class Dream implements DreamContext {
     for (let index = 0; index < (location.draw ?? 0); index++) {
       await this.drawVision();
     }
-    await this.arrive(location);
+    await this.arrive(location, firstVisit);
   }
 
-  private async arrive(location: Card): Promise<void> {
+  private async arrive(location: Card, firstVisit: boolean): Promise<void> {
     const rule = currentLocationRule(this);
     if (rule?.announce) await this.spot(location.id, `${location.name}: ${location.text}`);
     await rule?.enter?.(this, location);
+    if (this.expansion?.hasDeepVault && firstVisit && location.tone === "d") {
+      const readyAbilities = this.actorIds().filter(
+        (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
+      );
+      if (readyAbilities.length > 0) {
+        const drained = this.rng.pick(readyAbilities);
+        this.setActorRest(drained, 1);
+        await this.cue({ kind: "workDrain", sourceId: location.id, targetIds: [drained] });
+        this.log(`Dark-Place Fatigue rests ${this.actorName(drained)}.`);
+        await this.settle(350);
+      }
+    }
     await this.unspot();
   }
 
@@ -428,6 +505,16 @@ export class Dream implements DreamContext {
     await this.settle(400);
     if (this.fear.isFear(cardId)) {
       await this.cue({ kind: "fearEnter", cardId, appearances: this.fear.appearances });
+      await this.fear.afterEnter(this, cardId);
+      return;
+    }
+    const card = this.zones.card(cardId);
+    if (card.kind === "terror") {
+      await TERROR_REVEAL_EFFECTS[card.contentId as TerrorId]?.({
+        log: (text) => this.log(text),
+        drawVision: () => this.drawVision(),
+        clearKnownVisions: (options) => this.zones.clearKnownVisions(options),
+      });
     }
   }
 
@@ -489,37 +576,48 @@ export class Dream implements DreamContext {
       }
     } else {
       const done: string[] = [];
+      let enemyActed = false;
       for (;;) {
         const darkCard = this.zones
           .sceneCards()
-          .filter((card) => this.zones.alignmentOf(card.id) === "dark" && !done.includes(card.id))
+          .filter(
+            (card) =>
+              (this.zones.alignmentOf(card.id) === "dark" || this.isDoppelActing(card)) &&
+              !done.includes(card.id),
+          )
           .sort((a, b) => b.v - a.v)[0];
         if (!darkCard) break;
         done.push(darkCard.id);
+        if (darkCard.kind === "terror") continue;
         await this.spot(
           darkCard.id,
           `${darkCard.name}: ${darkCard.text}`,
-          darkCard.contentId === "devil" ? "fear" : "threat",
+          darkCard.contentId === "devil" || darkCard.kind === "fear" ? "fear" : "threat",
         );
+        if (darkCard.kind === "enemy") enemyActed = true;
         await this.resolveDarkCard(darkCard);
         await this.unspot();
       }
 
-      const enemies = this.zones
-        .sceneCards()
-        .filter((card) => card.kind === "enemy")
-        .map((card) => card.id);
-      for (const enemyId of enemies) {
-        const victimPool = this.zones.sceneCards().filter((card) => card.kind === "ally");
-        if (victimPool.length === 0) continue;
-        const victim = this.rng.pick(victimPool);
-        const enemy = this.zones.card(enemyId);
-        await this.spot(enemyId, `${enemy.name} pushes an ally away.`, "threat");
-        await this.cue({ kind: "enemyShove", enemyId, victimId: victim.id });
-        this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
-        this.log(`${victim.name} drifts away, back into the dream.`);
-        await this.cue({ kind: "deckShuffle" });
-        await this.unspot();
+      if (enemyActed) await this.drainFragileMemories();
+
+      await this.runEnemyShoves();
+
+      if (this.zones.hasInScene(terrorCardId("falling"))) {
+        const victim = this.zones
+          .sceneCards()
+          .filter(
+            (card) => this.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored,
+          )
+          .sort((a, b) => b.v - a.v)[0];
+        if (victim) {
+          await this.spot(terrorCardId("falling"), "Falling Forever claims a bright card.", "fear");
+          await this.cue({ kind: "darkSinge", cardId: victim.id });
+          this.zones.moveToBanished(victim.id);
+          this.log(`Falling Forever banishes ${victim.name}.`);
+          await this.settle(500);
+          await this.unspot();
+        }
       }
     }
 
@@ -532,9 +630,96 @@ export class Dream implements DreamContext {
     await this.afterScene();
   }
 
+  private isDoppelActing(card: Card): boolean {
+    return (
+      this.fear.bossId === "doppel" &&
+      this.fear.isFear(card.id) &&
+      Boolean(this.expansion?.doppelCopiedEnemyId)
+    );
+  }
+
+  private async drainFragileMemories(): Promise<void> {
+    const fragileDrained: string[] = [];
+    for (const card of this.zones.sceneCards()) {
+      if (card.altered.fragile && !card.altered.anchored) {
+        card.v = Math.max(0, card.v - 2);
+        card.altered.drained = true;
+        fragileDrained.push(card.id);
+      }
+    }
+    if (fragileDrained.length > 0) {
+      this.log("Fragile bright memories lose 2 value under enemy pressure.");
+      await this.cue({ kind: "partnerDrain", cardIds: fragileDrained });
+      await this.settle(400);
+    }
+  }
+
+  /** Used by Depth III+ Post-Dark Collapse: surviving Enemies (and Doppel) act & push allies. */
+  async runSurvivingEnemies(): Promise<void> {
+    if (currentLocationRule(this)?.blocksDarkTurn) return;
+    const done: string[] = [];
+    let enemyActed = false;
+    for (;;) {
+      const actor = this.zones
+        .sceneCards()
+        .filter((card) => (card.kind === "enemy" || this.isDoppelActing(card)) && !done.includes(card.id))
+        .sort((a, b) => b.v - a.v)[0];
+      if (!actor) break;
+      done.push(actor.id);
+      if (actor.kind === "enemy") enemyActed = true;
+      await this.spot(
+        actor.id,
+        `${actor.name}: ${actor.text}`,
+        actor.kind === "fear" ? "fear" : "threat",
+      );
+      await this.resolveDarkCard(actor);
+      await this.unspot();
+    }
+    if (enemyActed) await this.drainFragileMemories();
+    await this.runEnemyShoves();
+  }
+
+  private async runEnemyShoves(): Promise<void> {
+    const enemies = this.zones
+      .sceneCards()
+      .filter((card) => card.kind === "enemy")
+      .map((card) => card.id);
+    for (const enemyId of enemies) {
+      const victimPool = this.zones
+        .sceneCards()
+        .filter((card) => card.kind === "ally" && !card.altered.anchored);
+      if (victimPool.length === 0) continue;
+      const victim = this.rng.pick(victimPool);
+      const enemy = this.zones.card(enemyId);
+      await this.spot(enemyId, `${enemy.name} pushes an ally away.`, "threat");
+      await this.cue({ kind: "enemyShove", enemyId, victimId: victim.id });
+      this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
+      this.log(`${victim.name} drifts away, back into the dream.`);
+      await this.cue({ kind: "deckShuffle" });
+      await this.unspot();
+    }
+  }
+
   private async resolveDarkCard(card: Card): Promise<void> {
     if (card.kind === "dmem") {
-      const victims = this.zones.sceneCards().filter((item) => item.kind === "bmem");
+      if (card.altered.repressed) {
+        const drainTarget = this.zones
+          .sceneCards()
+          .filter(
+            (item) => this.zones.alignmentOf(item.id) === "bright" && !item.altered.anchored,
+          )
+          .sort((a, b) => b.v - a.v)[0];
+        if (drainTarget) {
+          drainTarget.v = Math.max(0, drainTarget.v - 2);
+          drainTarget.altered.drained = true;
+          this.log(`Repressed ${card.name} drains 2 from ${drainTarget.name}.`);
+          await this.cue({ kind: "partnerDrain", cardIds: [drainTarget.id] });
+          await this.settle(350);
+        }
+      }
+      const victims = this.zones
+        .sceneCards()
+        .filter((item) => item.kind === "bmem" && !item.altered.anchored);
       if (victims.length === 0) return;
       const victim = this.rng.pick(victims);
       await this.cue({ kind: "darkSinge", cardId: victim.id });
@@ -546,7 +731,19 @@ export class Dream implements DreamContext {
     if (card.kind === "enemy") {
       const rule = ENEMY_RULES[card.contentId as EnemyId];
       if (!rule) throw new Error(`Unknown enemy: ${card.contentId}`);
-      await rule.resolveDark(this);
+      await rule.resolveDark(this, card);
+      return;
+    }
+    if (
+      card.kind === "fear" &&
+      this.fear.bossId === "doppel" &&
+      this.expansion?.doppelCopiedEnemyId
+    ) {
+      const copied = ENEMY_RULES[this.expansion.doppelCopiedEnemyId];
+      if (copied) {
+        this.log(`The Doppelgänger echoes ${copied.name}.`);
+        await copied.resolveDark(this, card);
+      }
     }
   }
 
@@ -558,6 +755,8 @@ export class Dream implements DreamContext {
       this.zones.moveToMemory(cardId);
       await this.settle(170);
     }
+    this.zones.clearAnchored();
+    this.fear.syncDynamicValue(this.zones);
 
     if (this.zones.activeLocationId) {
       const location = this.zones.activeLocationCard();
@@ -568,11 +767,16 @@ export class Dream implements DreamContext {
       }
     }
 
+    if (this.expansion) {
+      this.expansion.ranLastScene = this.expansion.ranThisScene;
+      this.expansion.ranThisScene = false;
+    }
+
     await this.showSummary();
 
     if (caught) {
       await this.cue({ kind: "nightmareJolt" });
-      this.finish("YOUR WORST FEAR caught up with you. You jolt awake.");
+      this.finish(`${this.zones.card(this.fear.cardId).name} caught up with you. You jolt awake.`);
       return;
     }
     if (this.zones.finalScene) {
@@ -592,6 +796,18 @@ export class Dream implements DreamContext {
 
   private finish(why: string): void {
     if (this.state.over) return;
+    if (this.expansion?.hasDeepVault) {
+      const breachCards = this.zones.lockedRoomCards().filter((card) => isBreachCard(card));
+      if (breachCards.length > 0) {
+        this.expansion.breachTriggered = true;
+        for (const card of breachCards) {
+          card.seen = false;
+          this.zones.moveToMemory(card.id);
+          this.log(`Waking Dark Breach: ${card.name} escapes the locked room into memory.`);
+        }
+      }
+    }
+    this.fear.syncDynamicValue(this.zones);
     this.state.over = { why };
     this.log(why);
   }
@@ -697,16 +913,30 @@ export class Dream implements DreamContext {
   }
 
   private costFor(actor: ActorRef): AbilityCost {
-    if (actor.kind === "ability") return ABILITY_RULES[actor.key].cost(actor.upgraded);
-    return ALLY_POWER_COST;
+    const base =
+      actor.kind === "ability"
+        ? ABILITY_RULES[actor.key].cost(actor.upgraded)
+        : ALLY_POWER_COST;
+    let restTurns = base.restTurns;
+    if (
+      actor.kind === "ability" &&
+      this.expansion?.hasHeavyRecovery &&
+      (actor.key === "embrace" || actor.key === "collapse")
+    ) {
+      restTurns = Math.max(restTurns, 3);
+    }
+    if (actor.kind === "ability" && this.zones.hasInScene(terrorCardId("teeth"))) {
+      restTurns = Math.max(restTurns, 3);
+    }
+    return { ...base, restTurns };
   }
 
-  private applyCost(actor: ActorRef): void {
-    const cost = this.costFor(actor);
+  private applyCost(actor: ActorRef, cost: AbilityCost = this.costFor(actor)): void {
     // An effect can remove its own actor (Best Friend borrowing Help and
     // choosing itself to step back, for example). The action was still taken,
     // so its budget and hospital use are charged; a vanished actor needs no rest.
     if (this.findActor(actor.id)) this.setActorRest(actor.id, cost.restTurns);
+    if (actor.kind === "ability") this.abilityUsesThisRound += cost.hospitalUses;
     this.state.uses += cost.hospitalUses;
     this.state.used += cost.actionPoints;
   }
@@ -746,6 +976,25 @@ export class Dream implements DreamContext {
         : { kind: "ally", cardId: actor.cardId };
     const locationBlock = locationRestriction(this, action);
     if (locationBlock) return { playable: false, whyNot: locationBlock };
+
+    // Both Sleep Paralysis and Crumbling Teeth scope strictly to the 6 core abilities (matching GLOSSARY.md / Hospital).
+    if (this.zones.hasInScene(terrorCardId("paralysis")) && action.kind === "ability") {
+      if (action.key === "run") {
+        return { playable: false, whyNot: "blocked by Sleep Paralysis" };
+      }
+      if (this.abilityUsesThisRound >= 1) {
+        return { playable: false, whyNot: "only 1 ability while Sleep Paralysis is here" };
+      }
+    }
+
+    if (
+      this.expansion?.hasNoConsecutiveRun &&
+      this.expansion.ranLastScene &&
+      action.kind === "ability" &&
+      action.key === "run"
+    ) {
+      return { playable: false, whyNot: "cannot Run two scenes in a row" };
+    }
 
     if (actor.kind === "ability") {
       const rule = ABILITY_RULES[actor.key];
@@ -802,7 +1051,20 @@ interface BuiltCards {
   locationIds: string[];
 }
 
-function buildCards(ranks: MemoryRanks): BuiltCards {
+interface BuildCardsOptions {
+  pool: ExpansionPoolSelection;
+  expansion: ExpansionRuntime;
+}
+
+function applyDepthOneMemoryFlags(card: Card): void {
+  if (card.orig.kind === "dmem" && card.orig.v >= 8) {
+    card.altered.repressed = true;
+  } else if (card.orig.kind === "bmem" && card.orig.v >= 8) {
+    card.altered.fragile = true;
+  }
+}
+
+function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
   const cards: Card[] = [];
   const visionIds: string[] = [];
   const locationIds: string[] = [];
@@ -812,40 +1074,50 @@ function buildCards(ranks: MemoryRanks): BuiltCards {
       ...card,
       seen: false,
       orig: { kind: card.kind, v: card.v, text: card.text },
-      altered: { pacified: false, drained: false, transmuted: false },
+      altered: freshAlterations(),
+      ...(exp && isExpansionCardId(card.id) ? { isExpansion: true } : {}),
     };
+    if (exp?.expansion.hasRepressedAndFragile) applyDepthOneMemoryFlags(built);
     cards.push(built);
     return built;
   };
 
-  BRIGHT_MEMORIES.forEach((name, index) => {
-    const id = `bmem:${index}`;
+  const brightIndices = exp ? exp.pool.brightIndices : BRIGHT_MEMORIES.map((_, index) => index);
+  const brightNames = exp ? ALL_BRIGHT_MEMORIES : BRIGHT_MEMORIES;
+  brightIndices.forEach((memIndex, slot) => {
+    const name = brightNames[memIndex];
+    if (!name) throw new Error(`Unknown bright memory index: ${memIndex}`);
+    const id = `bmem:${memIndex}`;
     add({
       id,
       contentId: id,
       kind: "bmem",
       name,
-      v: ranks.bright[index] ?? index + 1,
+      v: ranks.bright[slot] ?? slot + 1,
       text: "",
     });
     visionIds.push(id);
   });
 
-  DARK_MEMORIES.forEach((name, index) => {
-    const id = `dmem:${index}`;
+  const darkIndices = exp ? exp.pool.darkIndices : DARK_MEMORIES.map((_, index) => index);
+  const darkNames = exp ? ALL_DARK_MEMORIES : DARK_MEMORIES;
+  darkIndices.forEach((memIndex, slot) => {
+    const name = darkNames[memIndex];
+    if (!name) throw new Error(`Unknown dark memory index: ${memIndex}`);
+    const id = `dmem:${memIndex}`;
     add({
       id,
       contentId: id,
       kind: "dmem",
       name,
-      v: ranks.dark[index] ?? index + 1,
+      v: ranks.dark[slot] ?? slot + 1,
       text: "Banishes a bright memory.",
     });
     visionIds.push(id);
   });
 
-  for (const id of POWER_IDS) {
-    const rule = POWER_RULES[id];
+  for (const id of exp ? exp.pool.allyIds : POWER_IDS) {
+    const rule = POWER_RULES[id as AllyId];
     const cardId = powerCardId(id);
     add({
       id: cardId,
@@ -858,8 +1130,8 @@ function buildCards(ranks: MemoryRanks): BuiltCards {
     visionIds.push(cardId);
   }
 
-  for (const id of ENEMY_IDS) {
-    const rule = ENEMY_RULES[id];
+  for (const id of exp ? exp.pool.enemyIds : ENEMY_IDS) {
+    const rule = ENEMY_RULES[id as EnemyId];
     const cardId = enemyCardId(id);
     add({
       id: cardId,
@@ -872,17 +1144,46 @@ function buildCards(ranks: MemoryRanks): BuiltCards {
     visionIds.push(cardId);
   }
 
-  add({
-    id: FEAR_CARD_ID,
-    contentId: "fear",
-    kind: "fear",
-    name: "YOUR WORST FEAR",
-    v: 11,
-    text: "If it reaches your memory, the dream ends. It cannot be banished.",
-  });
+  if (exp) {
+    for (const id of exp.pool.terrorIds) {
+      const rule = TERROR_RULES[id as TerrorId];
+      const cardId = terrorCardId(id);
+      add({
+        id: cardId,
+        contentId: id,
+        kind: "terror",
+        name: rule.name,
+        v: rule.value,
+        text: rule.text,
+      });
+      visionIds.push(cardId);
+    }
+  }
 
-  for (const id of LOCATION_IDS) {
-    const rule = LOCATION_RULES[id];
+  const baseFearV = exp?.expansion.hasEnduringNightmare ? 13 : 11;
+  if (exp?.pool.bossId) {
+    const boss = bossArchetypeMeta(exp.pool.bossId);
+    add({
+      id: boss.cardId,
+      contentId: boss.id,
+      kind: "fear",
+      name: boss.name,
+      v: baseFearV,
+      text: boss.text,
+    });
+  } else {
+    add({
+      id: FEAR_CARD_ID,
+      contentId: "fear",
+      kind: "fear",
+      name: "YOUR WORST FEAR",
+      v: baseFearV,
+      text: "If it reaches your memory, the dream ends. It cannot be banished.",
+    });
+  }
+
+  for (const id of exp ? exp.pool.locationIds : LOCATION_IDS) {
+    const rule = LOCATION_RULES[id as LocationId];
     const cardId = locationCardId(id);
     add({
       id: cardId,
@@ -918,5 +1219,6 @@ function toCardView(card: Card): CardView {
   if (card.origTone !== undefined) view.origTone = card.origTone;
   if (card.draw !== undefined) view.draw = card.draw;
   if (card.rounds !== undefined) view.rounds = card.rounds;
+  if (card.isExpansion) view.isExpansion = true;
   return view;
 }
