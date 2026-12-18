@@ -60,7 +60,17 @@ export interface MemoryDeltaPreview {
   contests: MemoryDeltaContest[];
   warnings: MemoryDeltaContest[];
   gains: MemoryDeltaContest[];
+  /** Value-only bright change from cards entering/leaving the projected memory. */
+  baseBrightDelta: number;
+  /** Value-only dark change from cards entering/leaving the projected memory. */
+  baseDarkDelta: number;
+  /**
+   * Total bright score change, including any contest bonus that is won or
+   * lost because of this action. Equals `baseBrightDelta` plus the bonus swing
+   * reported in `contests`.
+   */
   brightDelta: number;
+  /** Total dark score change, including contest bonus swings. */
   darkDelta: number;
   /** True when only one branch of the pending choice would produce this delta. */
   conditional: boolean;
@@ -306,10 +316,13 @@ function formatBonus(value: number): string {
 }
 
 /**
- * Counterfactual target preview: what the projected memory (current memory +
- * the scene, plus a drifting location) would score after using the selected
- * targeting action on `hoveredCardId`. Returns null when the target is not a
- * known scene card.
+ * Counterfactual target preview for using the selected targeting action on
+ * `hoveredCardId`. Returns null when the target is not a known scene card.
+ *
+ * `embrace` is immediate: it compares current memory with current memory plus
+ * the target, so its deltas are the actual post-Embrace score change. The
+ * other modes project what end of turn would put into memory (current memory +
+ * the scene, plus a drifting location) and apply their effect to that.
  */
 export function simulateMemoryDelta(
   snapshot: DreamSnapshot,
@@ -321,33 +334,39 @@ export function simulateMemoryDelta(
 
   const preview = computeEndTurnPreview(snapshot);
 
-  // Baseline: what end of turn would put into memory without this action.
-  // A neighbor-banish or a stay never adds the location; only a drift does.
-  const projectedBefore: string[] = [...snapshot.zones.memory, ...snapshot.zones.scene];
-  if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
-    projectedBefore.push(preview.locationId);
-  }
-
-  let projectedAfter = [...projectedBefore];
+  let projectedBefore: string[];
+  let projectedAfter: string[];
   let zeroUid: string | null = null;
-  switch (mode) {
-    case "embrace":
-      // Stays in projected memory; nothing changes.
-      break;
-    case "makePeace":
-      // Make Peace zeroes a dark target's value; the counts stay the same.
-      if (viewAlignment(target) === "dark") zeroUid = hoveredCardId;
-      break;
-    case "collapse":
-      // Collapse banishes the chosen card and the active location.
-      projectedAfter = projectedAfter.filter(
-        (id) => id !== hoveredCardId && id !== preview.locationId,
-      );
-      break;
-    case "recruit":
-      // A recruited ally becomes an actor and stops counting for score.
-      projectedAfter = projectedAfter.filter((id) => id !== hoveredCardId);
-      break;
+
+  if (mode === "embrace") {
+    // The card locks into memory right now. Other scene cards, dark-turn
+    // losses and any location drift are not part of the immediate gain.
+    projectedBefore = [...snapshot.zones.memory];
+    projectedAfter = [...snapshot.zones.memory, hoveredCardId];
+  } else {
+    // Baseline: what end of turn would put into memory without this action.
+    // A neighbor-banish or a stay never adds the location; only a drift does.
+    projectedBefore = [...snapshot.zones.memory, ...snapshot.zones.scene];
+    if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
+      projectedBefore.push(preview.locationId);
+    }
+    projectedAfter = [...projectedBefore];
+    switch (mode) {
+      case "makePeace":
+        // Make Peace zeroes a dark target's value; the counts stay the same.
+        if (viewAlignment(target) === "dark") zeroUid = hoveredCardId;
+        break;
+      case "collapse":
+        // Collapse banishes the chosen card and the active location.
+        projectedAfter = projectedAfter.filter(
+          (id) => id !== hoveredCardId && id !== preview.locationId,
+        );
+        break;
+      case "recruit":
+        // A recruited ally becomes an actor and stops counting for score.
+        projectedAfter = projectedAfter.filter((id) => id !== hoveredCardId);
+        break;
+    }
   }
 
   const beforeTally = tallyCards(snapshot, projectedBefore, null);
@@ -385,6 +404,8 @@ export function simulateMemoryDelta(
     contests,
     warnings,
     gains,
+    baseBrightDelta: afterTally.brightValues - beforeTally.brightValues,
+    baseDarkDelta: afterTally.darkValues - beforeTally.darkValues,
     brightDelta: afterTally.brightTotal - beforeTally.brightTotal,
     darkDelta: afterTally.darkTotal - beforeTally.darkTotal,
     conditional: mode === "recruit",

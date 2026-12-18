@@ -502,6 +502,8 @@ describe("simulateMemoryDelta", () => {
 
     // Bright values 5+5+3+4 = 17 plus the +5 bonus -> 22; after recruit 14.
     // Dark values 4+5+3 = 12 with no bonus; unchanged by recruiting.
+    expect(delta.baseBrightDelta).toBe(-3);
+    expect(delta.baseDarkDelta).toBe(0);
     expect(delta.brightDelta).toBe(-8);
     expect(delta.darkDelta).toBe(0);
 
@@ -543,31 +545,195 @@ describe("simulateMemoryDelta", () => {
     expect(delta.warnings).toEqual([]);
     expect(delta.gains).toEqual([]);
     // Angel (value 3) leaves the projection: only its value is lost.
+    expect(delta.baseBrightDelta).toBe(-3);
+    expect(delta.baseDarkDelta).toBe(0);
     expect(delta.brightDelta).toBe(-3);
     expect(delta.darkDelta).toBe(0);
   });
 
-  it("embrace changes nothing in the projection", () => {
-    const harness = setupAlliesBoard();
-    const snapshot = harness.dream.snapshot;
+  it("embrace previews the immediate bright gain and Memories contest for a value-6 memory", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    // Target: bmem:5 = value 6. Other scene cards and a drifting location would
+    // join an end-of-turn projection, but Embrace is immediate and ignores them.
+    zones.addToScene("bmem:5");
+    zones.addToScene("bmem:4");
+    zones.addToScene("dmem:2");
+    const home = setActiveLocation(dream, "home");
+    zones.card(home).rounds = 2;
+    const snapshot = dream.snapshot;
     const raw = JSON.stringify(snapshot);
 
-    const delta = simulateMemoryDelta(snapshot, "embrace", powerCardId("bff"))!;
+    const delta = simulateMemoryDelta(snapshot, "embrace", "bmem:5")!;
 
     expect(delta.mode).toBe("embrace");
-    expect(delta.targetUid).toBe(powerCardId("bff"));
+    expect(delta.targetUid).toBe("bmem:5");
     expect(delta.conditional).toBe(false);
-    for (const contest of delta.contests) {
-      expect(contest.changed).toBe(false);
-      expect(contest.brightAfter).toBe(contest.brightBefore);
-      expect(contest.darkAfter).toBe(contest.darkBefore);
-      expect(contest.bonusAfter).toBe(contest.bonusBefore);
-    }
-    expect(delta.warnings).toEqual([]);
-    expect(delta.gains).toEqual([]);
-    expect(delta.brightDelta).toBe(0);
+    // +6 value and +5 for winning the Memories Contest.
+    expect(delta.baseBrightDelta).toBe(6);
+    expect(delta.baseDarkDelta).toBe(0);
+    expect(delta.brightDelta).toBe(11);
     expect(delta.darkDelta).toBe(0);
+
+    const memories = delta.contests[1]!;
+    expect(memories).toEqual({
+      id: "memories",
+      label: "Memories Contest",
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 1,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 5,
+      changed: true,
+      text: "Memories Contest: 0 → +5",
+    });
+    expect(delta.gains).toEqual([memories]);
+    expect(delta.warnings).toEqual([]);
+
+    // The baseline is current memory, not end-of-turn memory: the extra scene
+    // cards and the drifting bright Home above are not counted.
+    expect(delta.contests[0]).toMatchObject({
+      id: "companions",
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 0,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 0,
+      changed: false,
+      text: "Allies Contest: 0 → 0",
+    });
+    expect(delta.contests[2]).toMatchObject({
+      id: "places",
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 0,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 0,
+      changed: false,
+      text: "Places Contest: 0 → 0",
+    });
+
+    // The snapshot is untouched and every call returns fresh objects.
     expect(JSON.stringify(snapshot)).toBe(raw);
+    const again = simulateMemoryDelta(snapshot, "embrace", "bmem:5")!;
+    expect(again).toEqual(delta);
+    expect(again).not.toBe(delta);
+    expect(again.contests).not.toBe(delta.contests);
+    expect(again.contests[1]).not.toBe(delta.contests[1]);
+    expect(again.gains).not.toBe(delta.gains);
+  });
+
+  it("embrace previews a dark target as a dark gain including its Memories contest bonus", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    zones.addToScene("dmem:2"); // value 3
+    zones.addToScene("bmem:5"); // other scene cards are outside the baseline
+    const snapshot = dream.snapshot;
+    const raw = JSON.stringify(snapshot);
+
+    const delta = simulateMemoryDelta(snapshot, "embrace", "dmem:2")!;
+
+    expect(delta.baseBrightDelta).toBe(0);
+    expect(delta.baseDarkDelta).toBe(3);
+    expect(delta.brightDelta).toBe(0);
+    // +3 value and +5 for the dark side winning the Memories Contest.
+    expect(delta.darkDelta).toBe(8);
+
+    const memories = delta.contests[1]!;
+    expect(memories).toEqual({
+      id: "memories",
+      label: "Memories Contest",
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 0,
+      darkAfter: 1,
+      bonusBefore: 0,
+      bonusAfter: -5,
+      changed: true,
+      text: "Memories Contest: 0 → -5",
+    });
+    expect(delta.warnings).toEqual([memories]);
+    expect(delta.gains).toEqual([]);
+    expect(JSON.stringify(snapshot)).toBe(raw);
+  });
+
+  it("embrace with existing memory separates value-only base deltas from contest swings", () => {
+    // Existing dark memory: its -5 Memories bonus is erased by adding a bright
+    // memory, so the total dark delta moves although the base dark delta is 0.
+    const darkHarness = createHarness();
+    darkHarness.dream.zones.moveToMemory("dmem:0"); // value 1
+    darkHarness.dream.zones.addToScene("bmem:5"); // value 6
+    const darkDelta = simulateMemoryDelta(darkHarness.dream.snapshot, "embrace", "bmem:5")!;
+
+    expect(darkDelta.baseBrightDelta).toBe(6);
+    expect(darkDelta.baseDarkDelta).toBe(0);
+    expect(darkDelta.brightDelta).toBe(6);
+    expect(darkDelta.darkDelta).toBe(-5);
+    const memoriesAfterDark = darkDelta.contests[1]!;
+    expect(memoriesAfterDark).toEqual({
+      id: "memories",
+      label: "Memories Contest",
+      brightBefore: 0,
+      darkBefore: 1,
+      brightAfter: 1,
+      darkAfter: 1,
+      bonusBefore: -5,
+      bonusAfter: 0,
+      changed: true,
+      text: "Memories Contest: -5 → 0",
+    });
+    expect(darkDelta.gains).toEqual([memoriesAfterDark]);
+    expect(darkDelta.warnings).toEqual([]);
+
+    // Existing bright memory and ally: the Memories and Allies bonuses are
+    // already won and unchanged, so the bright total moves only by the +6 value.
+    const brightHarness = createHarness();
+    brightHarness.dream.zones.moveToMemory("bmem:0"); // value 1
+    brightHarness.dream.zones.moveToMemory(powerCardId("dad")); // value 5
+    brightHarness.dream.zones.addToScene("bmem:5"); // value 6
+    const brightDelta = simulateMemoryDelta(brightHarness.dream.snapshot, "embrace", "bmem:5")!;
+
+    expect(brightDelta.baseBrightDelta).toBe(6);
+    expect(brightDelta.baseDarkDelta).toBe(0);
+    expect(brightDelta.brightDelta).toBe(6);
+    expect(brightDelta.darkDelta).toBe(0);
+    expect(brightDelta.contests[0]).toMatchObject({
+      id: "companions",
+      brightBefore: 1,
+      darkBefore: 0,
+      brightAfter: 1,
+      darkAfter: 0,
+      bonusBefore: 5,
+      bonusAfter: 5,
+      changed: false,
+    });
+    const memoriesAfterBright = brightDelta.contests[1]!;
+    expect(memoriesAfterBright).toMatchObject({
+      id: "memories",
+      brightBefore: 1,
+      darkBefore: 0,
+      brightAfter: 2,
+      darkAfter: 0,
+      bonusBefore: 5,
+      bonusAfter: 5,
+      changed: false,
+      text: "Memories Contest: +5 → +5",
+    });
+    expect(brightDelta.gains).toEqual([]);
+    expect(brightDelta.warnings).toEqual([]);
+    expect(brightDelta.contests[2]).toMatchObject({
+      id: "places",
+      brightBefore: 0,
+      darkBefore: 0,
+      brightAfter: 0,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 0,
+      changed: false,
+    });
   });
 
   it("makePeace zeroes a dark memory's value without changing counts or bonuses", () => {
@@ -592,6 +758,8 @@ describe("simulateMemoryDelta", () => {
     });
     expect(delta.warnings).toEqual([]);
     expect(delta.gains).toEqual([]);
+    expect(delta.baseBrightDelta).toBe(0);
+    expect(delta.baseDarkDelta).toBe(-7);
     expect(delta.brightDelta).toBe(0);
     expect(delta.darkDelta).toBe(-7);
     // Pure: the real card keeps its value.
@@ -608,10 +776,14 @@ describe("simulateMemoryDelta", () => {
     zones.addToScene("bmem:0");
 
     const onEnemy = simulateMemoryDelta(dream.snapshot, "makePeace", boss)!;
+    expect(onEnemy.baseDarkDelta).toBe(-4);
+    expect(onEnemy.baseBrightDelta).toBe(0);
     expect(onEnemy.darkDelta).toBe(-4);
     expect(onEnemy.brightDelta).toBe(0);
 
     const onBright = simulateMemoryDelta(dream.snapshot, "makePeace", "bmem:0")!;
+    expect(onBright.baseDarkDelta).toBe(0);
+    expect(onBright.baseBrightDelta).toBe(0);
     expect(onBright.darkDelta).toBe(0);
     expect(onBright.brightDelta).toBe(0);
     expect(onBright.warnings).toEqual([]);
@@ -679,6 +851,8 @@ describe("simulateMemoryDelta", () => {
     });
 
     // Boss (4 dark) and Home (4 bright) leave, and both their +5 bonuses vanish.
+    expect(delta.baseBrightDelta).toBe(-4);
+    expect(delta.baseDarkDelta).toBe(-4);
     expect(delta.brightDelta).toBe(-9);
     expect(delta.darkDelta).toBe(-9);
     expect(JSON.stringify(snapshot)).toBe(raw);
@@ -716,6 +890,10 @@ describe("simulateMemoryDelta", () => {
       bonusAfter: 0,
       changed: false,
     });
+    // Only the Boss value leaves the projection; the erased -5 bonus is the
+    // difference between the base dark delta (-4) and the total (-9).
+    expect(delta.baseBrightDelta).toBe(0);
+    expect(delta.baseDarkDelta).toBe(-4);
     expect(delta.brightDelta).toBe(0);
     expect(delta.darkDelta).toBe(-9);
   });

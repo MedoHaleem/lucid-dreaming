@@ -82,6 +82,24 @@ export interface MemoryRanks {
   dark: number[];
 }
 
+/**
+ * Deterministic starting stacks for the guided tutorial.
+ *
+ * When passed to `new Dream({ tutorialPreset })`, the initial shuffle is
+ * skipped: locations and visions are placed in exactly the given order, no
+ * cards are taken for the locked room, and cards outside these stacks stay
+ * unplaced. `seed` seeds the engine PRNG for every later random draw.
+ */
+export interface TutorialPreset {
+  seed: number;
+  /** Fixed memory card values, passed straight to card construction. */
+  ranks: MemoryRanks;
+  /** Exact top-to-bottom upcoming location ids. */
+  locationIds: string[];
+  /** Exact top-to-bottom vision ids, including the fear at its chosen position. */
+  visionIds: string[];
+}
+
 export interface AllySlot {
   cardId: string;
   rest: number;
