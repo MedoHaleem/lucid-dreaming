@@ -186,6 +186,7 @@ describe("computeStemMix", () => {
     expect(brightLead.tension).toBe(0);
 
     const darkDanger = computeStemMix({ bright: 5, dark: 25 }, { enemies: 3, allies: 1 });
+    expect(darkDanger.core).toBe(0.78);
     expect(darkDanger.bright).toBe(0);
     expect(darkDanger.dark).toBeGreaterThan(0.6);
     expect(darkDanger.tension).toBeCloseTo(0.71, 2);
@@ -292,5 +293,86 @@ describe("StemMixer", () => {
     const ok = await mixer.loadAndStart(TEST_MANIFEST, { core: 0.78, bright: 0, dark: 0, tension: 0 });
     expect(ok).toBe(false);
     expect(mixer.isActive).toBe(false);
+  });
+
+  it("silences stems during playWaking, prevents stacked stingers, and stops them on resetMood", async () => {
+    setStudioManifestForTest(TEST_MANIFEST);
+    const fake = makeFakeAudioContext();
+    vi.stubGlobal("AudioContext", function FakeAudioCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(16),
+      })),
+    );
+
+    const audio = new DreamAudio(false);
+    document.dispatchEvent(new Event("pointerdown"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Stem gain nodes are indices 4..7 after [master, bgmBus, sfxBus, proceduralBus].
+    const stemGains = fake.gainNodes.slice(4, 8);
+    expect(stemGains[0]!.gain.value).toBeCloseTo(0.78, 2);
+
+    // First waking stinger silences all stems and plays a stinger source.
+    audio.playWaking({ bright: 20, dark: 5 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stemGains.every((g) => g.gain.value === 0)).toBe(true);
+    expect(fake.sources).toHaveLength(5);
+    const firstStinger = fake.sources[4]!;
+
+    // A score update while still on the waking screen must not restart the BGM stems.
+    audio.updateMood({ bright: 25, dark: 5 });
+    expect(stemGains.every((g) => g.gain.value === 0)).toBe(true);
+
+    // Starting a second waking stinger stops the first instead of overlapping.
+    audio.playWaking({ bright: 2, dark: 18 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(firstStinger.stop).toHaveBeenCalled();
+    const secondStinger = fake.sources[5]!;
+
+    // Starting a new dream (resetMood) stops the active stinger and restores core bed.
+    audio.resetMood();
+    expect(secondStinger.stop).toHaveBeenCalled();
+    expect(stemGains[0]!.gain.value).toBeCloseTo(0.78, 2);
+    audio.dispose();
+  });
+
+  it("ignores a late-resolving waking stinger after resetMood", async () => {
+    setStudioManifestForTest(TEST_MANIFEST);
+    const fake = makeFakeAudioContext();
+    let resolveStinger: (() => void) | null = null;
+    const realFetch = vi.fn(async (url: string) => {
+      if (String(url).includes("stingers")) {
+        await new Promise<void>((resolve) => {
+          resolveStinger = resolve;
+        });
+      }
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(16) };
+    });
+    vi.stubGlobal("AudioContext", function FakeAudioCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal("fetch", realFetch);
+
+    const audio = new DreamAudio(false);
+    document.dispatchEvent(new Event("pointerdown"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    audio.playWaking({ bright: 20, dark: 5 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(resolveStinger).not.toBeNull();
+
+    // Player clicks New Dream before the waking stinger finishes decoding.
+    audio.resetMood();
+    resolveStinger!();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Only the 4 stem sources should ever have been started.
+    expect(fake.sources).toHaveLength(4);
+    audio.dispose();
   });
 });

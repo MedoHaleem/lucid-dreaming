@@ -160,6 +160,7 @@ export class StemMixer {
       if (!channel) continue;
       const target = weights[name];
       try {
+        channel.gain.gain.cancelScheduledValues(now);
         channel.gain.gain.setTargetAtTime(target, now, timeConstant);
       } catch {
         channel.gain.gain.value = target;

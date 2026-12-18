@@ -214,6 +214,9 @@ export class DreamAudio {
   private stingerBuffers = new Map<StingerKey, AudioBuffer>();
   private stingerLoading = new Map<StingerKey, Promise<AudioBuffer | null>>();
   private pendingStingers: Readonly<Record<StingerKey, { url: string }>> | null = null;
+  private activeStinger: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private stingerGen = 0;
+  private wakingActive = false;
   private stingerIdleId: number | null = null;
   private stingerTimerId: number | null = null;
   private muteSuspendTimer: number | null = null;
@@ -341,6 +344,8 @@ export class DreamAudio {
     }
     this.transitionGen += 1;
     this.clearPendingFade();
+    this.wakingActive = false;
+    this.stopActiveStinger();
     this.stemMixer?.stop();
     this.stemMixer = null;
     this.stopChannel(this.activeChannel);
@@ -377,26 +382,33 @@ export class DreamAudio {
     if (locationContentId !== undefined) this.setLocationContext(locationContentId);
     this.lastScore = score;
     this.lastSceneBalance = sceneBalance;
+    const nextMood = selectMusicMood(score, this.targetMood);
+    this.targetMood = nextMood;
+    if (this.wakingActive) return;
     if (this.stemMixer?.isActive) {
       this.stemMixer.setWeights(computeStemMix(score, sceneBalance));
     }
-    const nextMood = selectMusicMood(score, this.targetMood);
-    if (nextMood === this.targetMood) return;
-    this.targetMood = nextMood;
     if (this.unlocked && !this.stemMixer?.isActive && !this.stemBooted) {
       void this.transitionTo(nextMood);
     }
   }
 
   resetMood(): void {
+    this.wakingActive = false;
+    this.stopActiveStinger();
     this.lastScore = { bright: 0, dark: 0 };
     this.lastSceneBalance = undefined;
+    const moodChanged = this.targetMood !== "neutral";
+    this.targetMood = "neutral";
     if (this.stemMixer?.isActive) {
       this.stemMixer.setWeights(computeStemMix(this.lastScore));
     }
-    if (this.targetMood === "neutral") return;
-    this.targetMood = "neutral";
-    if (this.unlocked && !this.stemMixer?.isActive && !this.stemBooted) {
+    if (
+      this.unlocked &&
+      !this.stemMixer?.isActive &&
+      !this.stemBooted &&
+      (moodChanged || !this.activeChannel)
+    ) {
       void this.transitionTo("neutral");
     }
   }
@@ -614,6 +626,72 @@ export class DreamAudio {
     if (whoosh !== null) this.playWhoosh(whoosh);
   }
 
+  private stopActiveStinger(): void {
+    this.stingerGen += 1;
+    const active = this.activeStinger;
+    this.activeStinger = null;
+    if (!active) return;
+    try {
+      active.source.stop();
+    } catch {
+      // Source may already be stopped.
+    }
+    try {
+      active.source.disconnect();
+      active.gain.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  }
+
+  private startStinger(ctx: AudioContext, buffer: AudioBuffer, gainScale: number): void {
+    if (!this.sfxBus) return;
+    const active = this.activeStinger;
+    this.activeStinger = null;
+    if (active) {
+      try {
+        active.source.stop();
+      } catch {
+        // Source may already be stopped.
+      }
+      try {
+        active.source.disconnect();
+        active.gain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+    const clampedGain = Math.max(0, Math.min(1.1, gainScale));
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = clampedGain;
+    source.connect(gain);
+    gain.connect(this.sfxBus);
+    const entry = { source, gain };
+    this.activeStinger = entry;
+    source.onended = () => {
+      if (this.activeStinger === entry) this.activeStinger = null;
+      try {
+        source.disconnect();
+        gain.disconnect();
+      } catch {
+        // Already disconnected or context closed.
+      }
+    };
+    source.start();
+  }
+
+  private silenceBgmForWaking(): void {
+    this.stemMixer?.setWeights({ core: 0, bright: 0, dark: 0, tension: 0 }, 0.18);
+    if (this.activeChannel) {
+      this.transitionGen += 1;
+      this.clearPendingFade();
+      this.stopChannel(this.activeChannel);
+      this.activeChannel = null;
+    }
+  }
+
   playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
     const key: StingerKey =
       score.bright > score.dark
@@ -622,12 +700,16 @@ export class DreamAudio {
           ? "wake_dark"
           : "wake_tie";
     if (this.silent || this.disposed || this.muted) return;
+    this.stopActiveStinger();
+    const gen = this.stingerGen;
+    this.wakingActive = true;
+    this.silenceBgmForWaking();
     const stinger = this.stingerBuffers.get(key);
     if (stinger && this.ctx && this.sfxBus) {
       if (this.ctx.state === "suspended") {
         void this.ctx.resume().catch(() => {});
       }
-      this.triggerBuffer(this.ctx, stinger, 0.95);
+      this.startStinger(this.ctx, stinger, 0.95);
       return;
     }
     const pendingEntry = this.pendingStingers?.[key];
@@ -638,8 +720,16 @@ export class DreamAudio {
           void ctx.resume().catch(() => {});
         }
         void this.loadStinger(ctx, key, pendingEntry.url).then((decoded) => {
-          if (this.disposed || this.muted || this.ctx !== ctx || !this.sfxBus) return;
-          if (decoded) this.triggerBuffer(ctx, decoded, 0.95);
+          if (
+            gen !== this.stingerGen ||
+            this.disposed ||
+            this.muted ||
+            this.ctx !== ctx ||
+            !this.sfxBus
+          ) {
+            return;
+          }
+          if (decoded) this.startStinger(ctx, decoded, 0.95);
           else this.playSfx(key);
         });
         return;
@@ -736,16 +826,20 @@ export class DreamAudio {
       if (manifest && this.bgmBus) {
         const mixer = new StemMixer(ctx, this.bgmBus);
         this.stemMixer = mixer;
-        const ok = await mixer.loadAndStart(
-          manifest,
-          computeStemMix(this.lastScore, this.lastSceneBalance),
-        );
+        const initialWeights = this.wakingActive
+          ? { core: 0, bright: 0, dark: 0, tension: 0 }
+          : computeStemMix(this.lastScore, this.lastSceneBalance);
+        const ok = await mixer.loadAndStart(manifest, initialWeights);
         if (this.disposed || this.ctx !== ctx) {
           mixer.stop();
           return;
         }
         if (ok) {
-          mixer.setWeights(computeStemMix(this.lastScore, this.lastSceneBalance));
+          mixer.setWeights(
+            this.wakingActive
+              ? { core: 0, bright: 0, dark: 0, tension: 0 }
+              : computeStemMix(this.lastScore, this.lastSceneBalance),
+          );
           this.pendingStingers = manifest.stingers;
           this.scheduleStingerPreload(ctx, manifest.stingers);
           return;
