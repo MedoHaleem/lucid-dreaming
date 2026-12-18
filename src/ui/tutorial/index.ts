@@ -15,7 +15,7 @@
  *   director.ts TutorialDirector — start()/stop()/complete() lifecycle,
  *               `notify(trigger)` plus dedicated trigger methods, all
  *               `can*` gating predicates with automatic coach nudge, and an
- *               `onChange`/`subscribe` event stream for the overlay.
+ *               `onChange` event stream for the overlay.
  *
  * Quick consumer recipes
  * ----------------------
@@ -60,6 +60,5 @@ export {
   TutorialDirector,
   type TutorialChangeListener,
   type TutorialDirectorEvent,
-  type TutorialDirectorListener,
   type TutorialDirectorState,
 } from "./director";

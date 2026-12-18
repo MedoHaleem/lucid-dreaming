@@ -4,6 +4,7 @@ import type { Dream } from "../game/dream";
 import type { DreamSnapshot } from "../game/types";
 import { App } from "./app";
 import type { BrowserHost } from "./browser-host";
+import { getPacingRate, resetPacingForTests } from "./pacing";
 import { TUTORIAL_COMPLETED_KEY } from "./setup";
 import type { TutorialDirector } from "./tutorial/director";
 import type { TutorialOverlay } from "./tutorial/overlay";
@@ -59,6 +60,7 @@ interface AppInternals {
   host: BrowserHost | null;
   overlay: TutorialOverlay | null;
   tutorialRun: boolean;
+  audio: { isMuted: boolean };
 }
 
 function internals(app: App): AppInternals {
@@ -284,6 +286,7 @@ beforeEach(() => {
 
 afterEach(() => {
   shutdownApps();
+  resetPacingForTests();
   document.body.innerHTML = "";
   store.clear();
   vi.restoreAllMocks();
@@ -665,7 +668,7 @@ describe("App tutorial exit — clean teardown at every kind of pause", () => {
 
 describe("App tutorial completion — any ending and the primary CTA", () => {
   it(
-    "completes on a nightmare ending with dynamic score, and Start Your First Real Dream opens standard ranking",
+    "completes on a defeat by YOUR WORST FEAR with dynamic score, and Start Your First Real Dream opens standard ranking",
     async () => {
       const app = await launchTutorial();
       const director = internals(app).director!;
@@ -680,7 +683,7 @@ describe("App tutorial completion — any ending and the primary CTA", () => {
       expect(internals(app).busy).toBe(false);
 
       // Any tutorial game over completes (not only "You wake at peace"): use
-      // the App's own ending seam with a nightmare-style final snapshot.
+      // the App's own ending seam with a fear-defeat final snapshot.
       const troubled: DreamSnapshot = {
         ...base,
         score: { ...base.score, bright: 20, dark: 40, title: "You wake troubled" },
@@ -771,4 +774,195 @@ describe("App tutorial touch input", () => {
     expect(internals(app).director?.nudgeCount).toBe(0);
     expect(internals(app).busy).toBe(true); // embrace is awaiting the pick
   });
+});
+
+describe("App tutorial chrome gating — strict steps vs free play", () => {
+  it(
+    "Step 1 absorbs journal, mute, speed and preview clicks with control nudges; Step 14 restores all four",
+    async () => {
+      const app = await launchTutorial();
+      const director = internals(app).director!;
+      const audio = internals(app).audio;
+      expect(getPacingRate()).toBe(1);
+      expect(audio.isMuted).toBe(false);
+      expect(requireElement<HTMLButtonElement>("#bAudio").textContent).toBe("Sound: On");
+      expect(requireElement<HTMLButtonElement>("#bSpeed").textContent).toBe("Speed: 1×");
+      expect(requireElement<HTMLButtonElement>("#bPreview").getAttribute("aria-pressed")).toBe("false");
+      const nudgesAtStart = director.nudgeCount;
+
+      const previewNodes = () =>
+        document.querySelector(
+          "#tactical-overlay-svg, .tactical-intent-legend, .preview-exec-badge, .preview-location-pill, .tactical-preview-sr",
+        );
+
+      // #bJour: no journal, no veil, coach nudged.
+      requireElement<HTMLButtonElement>("#bJour").click();
+      expect(director.nudgeCount).toBe(nudgesAtStart + 1);
+      expect(director.lastNudgeReason).toBe("control:bJour");
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+      expect(document.querySelector("#dlg h2")).toBeNull();
+      expect(director.currentStep?.id).toBe("welcome");
+
+      // #bAudio: still unmuted, label and aria untouched, coach nudged.
+      requireElement<HTMLButtonElement>("#bAudio").click();
+      expect(director.nudgeCount).toBe(nudgesAtStart + 2);
+      expect(director.lastNudgeReason).toBe("control:bAudio");
+      expect(audio.isMuted).toBe(false);
+      expect(requireElement<HTMLButtonElement>("#bAudio").textContent).toBe("Sound: On");
+      expect(requireElement<HTMLButtonElement>("#bAudio").getAttribute("aria-pressed")).toBe("false");
+
+      // #bSpeed: speed stays 1×, label and aria untouched, coach nudged.
+      requireElement<HTMLButtonElement>("#bSpeed").click();
+      expect(director.nudgeCount).toBe(nudgesAtStart + 3);
+      expect(director.lastNudgeReason).toBe("control:bSpeed");
+      expect(getPacingRate()).toBe(1);
+      expect(requireElement<HTMLButtonElement>("#bSpeed").textContent).toBe("Speed: 1×");
+      expect(requireElement<HTMLButtonElement>("#bSpeed").getAttribute("aria-pressed")).toBe("false");
+
+      // #bPreview: no tactical preview mounted, label and aria untouched, nudged.
+      requireElement<HTMLButtonElement>("#bPreview").click();
+      expect(director.nudgeCount).toBe(nudgesAtStart + 4);
+      expect(director.lastNudgeReason).toBe("control:bPreview");
+      expect(requireElement<HTMLButtonElement>("#bPreview").getAttribute("aria-pressed")).toBe("false");
+      expect(requireElement<HTMLButtonElement>("#bPreview").textContent).toBe("Preview scene end");
+      expect(previewNodes()).toBeNull();
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+      expect(director.currentStep?.id).toBe("welcome");
+      expect(internals(app).busy).toBe(false);
+
+      // Step 14 free play: the same four controls perform their real actions
+      // and no longer nudge.
+      await driveToStep14(app);
+      expect(director.currentStep?.id).toBe("final-scene-free-play");
+      expect(director.nudgeCount).toBe(nudgesAtStart + 4);
+
+      requireElement<HTMLButtonElement>("#bJour").click();
+      await waitFor(
+        () => document.querySelector("#dlg h2")?.textContent === "Dream journal",
+        "journal at Step 14",
+      );
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      requireElement<HTMLButtonElement>('#dlg [data-action="close"]').click();
+      await waitFor(() => document.getElementById("veil")?.hidden === true, "journal closed at Step 14");
+
+      const audioBtn = requireElement<HTMLButtonElement>("#bAudio");
+      audioBtn.click();
+      expect(audio.isMuted).toBe(true);
+      expect(audioBtn.textContent).toBe("Sound: Muted");
+      expect(audioBtn.getAttribute("aria-pressed")).toBe("true");
+      audioBtn.click();
+      expect(audio.isMuted).toBe(false);
+      expect(audioBtn.textContent).toBe("Sound: On");
+      expect(audioBtn.getAttribute("aria-pressed")).toBe("false");
+
+      const speedBtn = requireElement<HTMLButtonElement>("#bSpeed");
+      speedBtn.click();
+      expect(getPacingRate()).toBe(2);
+      expect(speedBtn.textContent).toBe("Speed: 2×");
+      expect(speedBtn.getAttribute("aria-pressed")).toBe("true");
+      speedBtn.click();
+      expect(getPacingRate()).toBe(1);
+      expect(speedBtn.textContent).toBe("Speed: 1×");
+      expect(speedBtn.getAttribute("aria-pressed")).toBe("false");
+
+      const previewBtn = requireElement<HTMLButtonElement>("#bPreview");
+      previewBtn.click();
+      expect(previewBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(previewBtn.textContent).toBe("Hide preview");
+      expect(previewNodes()).not.toBeNull();
+      previewBtn.click();
+      expect(previewBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(previewBtn.textContent).toBe("Preview scene end");
+
+      expect(director.nudgeCount).toBe(nudgesAtStart + 4);
+      expect(director.currentStep?.id).toBe("final-scene-free-play");
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+      expect(internals(app).tutorialRun).toBe(true);
+    },
+    20000,
+  );
+});
+
+async function startStandardBoard(app: App): Promise<void> {
+  requireElement<HTMLButtonElement>('[data-action="begin"]').click();
+  await waitFor(
+    () => document.querySelector(".setup-rank h2")?.textContent === "Your bright memories",
+    "standard bright ranking",
+  );
+  for (let index = 0; index < 10; index += 1) {
+    requireElement<HTMLButtonElement>(`[data-rank-index="${index}"]`).click();
+  }
+  requireElement<HTMLButtonElement>('[data-action="done"]').click();
+  await waitFor(
+    () => document.querySelector(".setup-rank h2")?.textContent === "Your dark memories",
+    "standard dark ranking",
+  );
+  for (let index = 0; index < 10; index += 1) {
+    requireElement<HTMLButtonElement>(`[data-rank-index="${index}"]`).click();
+  }
+  requireElement<HTMLButtonElement>('[data-action="done"]').click();
+  await waitFor(
+    () =>
+      document.getElementById("wrap")?.hidden === false &&
+      document.getElementById("app")?.hidden === true,
+    "standard board",
+  );
+  await waitIdle(app);
+}
+
+describe("App standard-run chrome — tutorial gating never leaks", () => {
+  it(
+    "journal, mute, speed and preview all work in a normal game",
+    async () => {
+      const app = new App();
+      apps.push(app);
+      await startStandardBoard(app);
+      expect(internals(app).director).toBeNull();
+      expect(internals(app).tutorialRun).toBe(false);
+
+      // Journal opens and closes normally.
+      requireElement<HTMLButtonElement>("#bJour").click();
+      await waitFor(
+        () => document.querySelector("#dlg h2")?.textContent === "Dream journal",
+        "standard journal",
+      );
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      requireElement<HTMLButtonElement>('#dlg [data-action="close"]').click();
+      await waitFor(() => document.getElementById("veil")?.hidden === true, "standard journal closed");
+
+      // Mute toggles (and back).
+      const audioBtn = requireElement<HTMLButtonElement>("#bAudio");
+      audioBtn.click();
+      expect(internals(app).audio.isMuted).toBe(true);
+      expect(audioBtn.textContent).toBe("Sound: Muted");
+      expect(audioBtn.getAttribute("aria-pressed")).toBe("true");
+      audioBtn.click();
+      expect(internals(app).audio.isMuted).toBe(false);
+      expect(audioBtn.textContent).toBe("Sound: On");
+
+      // Speed toggles 1× → 2× → 1×.
+      const speedBtn = requireElement<HTMLButtonElement>("#bSpeed");
+      speedBtn.click();
+      expect(getPacingRate()).toBe(2);
+      expect(speedBtn.textContent).toBe("Speed: 2×");
+      speedBtn.click();
+      expect(getPacingRate()).toBe(1);
+      expect(speedBtn.textContent).toBe("Speed: 1×");
+
+      // Tactical preview pins and unpins normally.
+      const previewBtn = requireElement<HTMLButtonElement>("#bPreview");
+      previewBtn.click();
+      expect(previewBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(previewBtn.textContent).toBe("Hide preview");
+      previewBtn.click();
+      expect(previewBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(previewBtn.textContent).toBe("Preview scene end");
+
+      // None of the four clicks nudged anything or created tutorial artifacts.
+      expectNoTutorialArtifacts();
+      expect(document.querySelector(".tutorial-coach-nudge, .tutorial-coach-panel")).toBeNull();
+      expect(internals(app).director).toBeNull();
+    },
+    15000,
+  );
 });

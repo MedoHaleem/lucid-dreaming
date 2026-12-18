@@ -252,11 +252,39 @@ describe("TUTORIAL_STEPS schema", () => {
     expect(body(10)).not.toMatch(/open the Locked Room|click the Locked Room|swap your ally/i);
     expect(body(11)).toContain("YOUR WORST FEAR");
     expect(body(11)).toMatch(/defeat/);
+    expect(body(11)).toContain("the dream ends immediately in defeat");
     expect(body(12)).toContain("Run");
     expect(body(12)).toContain("YOUR WORST FEAR");
     expect(body(13)).toContain("upgrade");
     expect(body(14)).toContain("End Turn");
     expect(body(14)).toMatch(/last visions/);
+  });
+
+  it("uses the glossary's fear/dream vocabulary in every player-facing step body", () => {
+    TUTORIAL_STEPS.forEach((step) => {
+      expect(step.bodyHtml, step.stepLabel).not.toMatch(/nightmare/i);
+    });
+    // The fear is named as the glossary's YOUR WORST FEAR; "the dream" is the
+    // thing that ends in defeat.
+    expect(TUTORIAL_STEPS[10]!.bodyHtml).toContain("<b>YOUR WORST FEAR</b>");
+    expect(TUTORIAL_STEPS[10]!.bodyHtml).toContain("the dream ends immediately in defeat");
+    expect(TUTORIAL_STEPS[11]!.bodyHtml).toContain("every threat");
+  });
+
+  it("Step 13 copy promises any upgrade (ability, ally slot or action) and never Back", () => {
+    const step13 = TUTORIAL_STEPS[12]!.bodyHtml;
+    // Spec §5.2 / glossary Upgrade: improve an ability, add an ally slot, or
+    // gain +1 action each turn — the engine's non-cancelable offer really
+    // lists all three, and stepping Back is not part of the offer.
+    expect(step13).toContain("any upgrade you like");
+    expect(step13).toContain("evolve a core ability");
+    expect(step13).toContain("add an ally slot");
+    expect(step13).toContain("+1 action");
+    expect(step13).not.toMatch(/\bBack\b/);
+    expect(step13).not.toMatch(/reconsider/i);
+    // Not "one of your core abilities evolves": the first offer also includes
+    // the ally slot and +1 action options that are not ability evolutions.
+    expect(step13).not.toMatch(/one of your core abilities evolves/i);
   });
 
   it("does not route the Step 6 auto-answered refresh prompt through allowedInput", () => {

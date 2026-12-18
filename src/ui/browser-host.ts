@@ -13,6 +13,14 @@ import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
 import { scaledDuration } from "./pacing";
 import type { TutorialDirector } from "./tutorial/director";
+import { isBrightRefreshPromptTitle, isUpgradePromptTitle } from "./tutorial/prompts";
+
+/**
+ * Normal-speed readable beat for tutorial summaries (all four auto-dismiss so
+ * the player never needs a click). `?fast` stays immediate and 2× pacing halves
+ * it via `scaledDuration`; `summaryAutoDismissMs` still overrides both.
+ */
+export const TUTORIAL_SUMMARY_BEAT_MS = 1200;
 
 export interface BrowserHostDeps {
   board: Board;
@@ -27,7 +35,7 @@ export interface BrowserHostDeps {
    * Omit for standard runs (behaviour is unchanged).
    */
   director?: TutorialDirector;
-  /** Tutorial summary beat; defaults to 0ms in fast mode and 220ms otherwise. */
+  /** Tutorial summary beat; defaults to 0ms in fast mode and 1200ms at 1× otherwise. */
   summaryAutoDismissMs?: number;
 }
 
@@ -213,7 +221,8 @@ export class BrowserHost implements DreamHost {
         // this promise, so a click must never be required to reach the next
         // round / finished / waking screen. Standard runs keep "Go on".
         const autoDismissMs = this.deps.director
-          ? (this.deps.summaryAutoDismissMs ?? (this.deps.fast ? 0 : 220))
+          ? (this.deps.summaryAutoDismissMs ??
+            (this.deps.fast ? 0 : scaledDuration(TUTORIAL_SUMMARY_BEAT_MS)))
           : undefined;
         await dialogs.showSummary(event.lines, { autoDismissMs });
         // Exiting mid-summary resolves the dialog as aborted; stop the stale
@@ -228,7 +237,7 @@ export class BrowserHost implements DreamHost {
         this.deps.audio?.resetSubconscious();
         // GAME_OVER is idempotent in the director; App also checks the snapshot
         // after play()/endTurn() resolves. Firing here guarantees completion on
-        // any ending (including a Step 14 nightmare defeat).
+        // any ending (including a Step 14 defeat by YOUR WORST FEAR).
         this.deps.director?.gameOver();
         this.deps.onFinished(snapshot);
         break;
@@ -249,7 +258,7 @@ export class BrowserHost implements DreamHost {
         if (
           director &&
           director.currentStep?.id === "challenge-the-unknown" &&
-          request.title === "A bright vision. Refresh 1 ability."
+          isBrightRefreshPromptTitle(request.title)
         ) {
           const cardId = request.candidateIds.includes("ability:embrace")
             ? "ability:embrace"
@@ -270,8 +279,7 @@ export class BrowserHost implements DreamHost {
         return { kind: "pickOnBoard", cardId };
       }
       case "chooseOption": {
-        const isUpgrade =
-          request.title === "You grow stronger" || request.title === "Upgrade which ability?";
+        const isUpgrade = isUpgradePromptTitle(request.title);
         // Step 12 → 13 happens when "You grow stronger" opens. A re-opened
         // first dialog / the ability list is stale on Step 13 and ignored.
         director?.promptOpened(isUpgrade ? "upgrade" : "choice");
