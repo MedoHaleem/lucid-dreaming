@@ -94,7 +94,6 @@ describe("TutorialDirector lifecycle and state", () => {
     expect(director.finished).toBe(false);
     expect(director.total).toBe(14);
     expect(director.index).toBe(0);
-    expect(director.stepIndex).toBe(0);
     expect(director.step).toBeNull();
     expect(director.currentStep).toBeNull();
     expect(director.state).toEqual(EMPTY_STATE);
@@ -247,26 +246,21 @@ describe("TutorialDirector lifecycle and state", () => {
     expect(director.index).toBe(0);
   });
 
-  it("exposes subscribe() as an onChange alias and returns working unsubscribe functions", () => {
+  it("returns working unsubscribe functions from onChange", () => {
     const director = new TutorialDirector();
     const viaOnChange: string[] = [];
-    const viaSubscribe: string[] = [];
     const offChange = director.onChange((event) => viaOnChange.push(event.type));
-    const offSubscribe = director.subscribe((event) => viaSubscribe.push(event.type));
 
     director.start();
     director.canClickEndTurn(); // nudge
     director.manualNext(); // advance
 
     expect(viaOnChange).toEqual(["start", "nudge", "advance"]);
-    expect(viaSubscribe).toEqual(["start", "nudge", "advance"]);
 
     offChange();
-    offSubscribe();
     director.stop();
     director.nudge("after-unsubscribe");
     expect(viaOnChange).toEqual(["start", "nudge", "advance"]);
-    expect(viaSubscribe).toEqual(["start", "nudge", "advance"]);
     expect(director.state.nudgeCount).toBe(2);
   });
 

@@ -178,7 +178,7 @@ function expectEndedAtPeace(flow: TutorialFlow, finalMemory: string[]): void {
   expect(flow.host.events.filter((event) => event.type === "finished")).toHaveLength(1);
   expect(summaries(flow)).toHaveLength(4);
   expect(summaries(flow).at(-1)?.at).toBe("step14-end-turn");
-  // The nightmare ending never fired.
+  // The fear-defeat ending never fired.
   const cueKinds = flow.timeline.flatMap((entry) =>
     entry.event.type === "cue" ? [entry.event.cue.kind] : [],
   );

@@ -3,10 +3,10 @@ import type { MemoryRanks, TutorialPreset } from "../../game/types";
 /**
  * Curated, deterministic stacks for the Guided Tutorial ("The First Dream").
  *
- * The values below are the ones validated against the real engine in
- * `D:\prog_src\Dream-notes\guided-tutorial\flow-validation.md`; changing any
- * of them changes card values, the deal order, the Run drift result, or the
- * final 51/11 score asserted by the tutorial flow tests.
+ * The values below are the ones validated against the real engine in the
+ * Guided Tutorial flow (see `docs/guided-tutorial-qa.md` and the flow tests);
+ * changing any of them changes card values, the deal order, the Run drift
+ * result, or the final 51/11 score asserted by the tutorial flow tests.
  *
  * Pass `TUTORIAL_PRESET` straight to `new Dream({ tutorialPreset: TUTORIAL_PRESET })`.
  * The engine copies the arrays in its constructor and consumes no randomness

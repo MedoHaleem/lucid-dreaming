@@ -236,18 +236,29 @@ describe("TutorialOverlay + real Board — Step 3 score preview badge", () => {
     board.selectionIds = new Set(["bmem:5", "enemy:roommate", "dmem:2"]);
     board.selectionTitle = "Embrace which card?";
     board.sync(dream.snapshot);
-    // Badges follow the open targeting selection regardless of the active step.
+    // Before the step advance the picker is open while Step 1 is still current;
+    // no allow-list applies there, so every candidate is badged (general preview).
     expect(document.querySelectorAll(".score-preview-badge")).toHaveLength(3);
     director.promptOpened("board");
+    await flush();
 
-    // Real pre-Embrace state: 0/0 with bmem:5 = 6 in the scene.
+    // Real pre-Embrace state: 0/0 with bmem:5 = 6 in the scene. Step 3 allows
+    // only bmem:5, so only its badge may exist (forbidden candidates lose the
+    // misleading +7/+8 Dark totals).
     expect(director.currentStep?.id).toBe("claim-the-memory");
     expect(dream.snapshot.score.bright).toBe(0);
     expect(dream.snapshot.cards["bmem:5"]?.v).toBe(6);
-    await flush();
+    expect(document.querySelectorAll("#stage .card.cand")).toHaveLength(3);
 
     const badges = Array.from(document.querySelectorAll<HTMLElement>(".score-preview-badge"));
-    expect(badges).toHaveLength(3);
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.dataset.previewTarget).toBe("bmem:5");
+    expect(
+      document.querySelector('#stage .card[data-card-id="enemy:roommate"] .score-preview-badge'),
+    ).toBeNull();
+    expect(
+      document.querySelector('#stage .card[data-card-id="dmem:2"] .score-preview-badge'),
+    ).toBeNull();
     const card = document.querySelector<HTMLElement>('#stage .card[data-card-id="bmem:5"]')!;
     const badge = card.querySelector<HTMLElement>(".score-preview-badge")!;
     expect(badge).not.toBeNull();
@@ -258,10 +269,10 @@ describe("TutorialOverlay + real Board — Step 3 score preview badge", () => {
     expect(badge.dataset.brightTotal).toBe("+11");
     expect(badge.getAttribute("aria-hidden")).toBe("true");
 
-    // Step 3 spotlight: the bmem:5 card and every preview badge.
+    // Step 3 spotlight: the bmem:5 card and the single allowed preview badge.
     expect(card.classList.contains("tutorial-focus")).toBe(true);
     expect(badge.classList.contains("tutorial-focus")).toBe(true);
-    expect(document.querySelectorAll(".score-preview-badge.tutorial-focus")).toHaveLength(3);
+    expect(document.querySelectorAll(".score-preview-badge.tutorial-focus")).toHaveLength(1);
 
     // The projection's total is the real post-Embrace score (11/0): 6 card
     // value + the +5 Memories contest (T1's immediate-Embrace preview fix).

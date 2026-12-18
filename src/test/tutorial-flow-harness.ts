@@ -17,10 +17,11 @@ import { TUTORIAL_PRESET } from "../ui/tutorial/preset";
  * that follows the validated exploration flow and enforces the director's
  * gating on every scripted answer.
  *
- * This is an adaptation of the exploration harness in
- * `D:\prog_src\Dream-wt\explore\src\game\tutorial-flow.explore.fixture.ts`
- * (copied here so tests never depend on the explore branch at runtime).
- * Unknown prompts throw, so an unscripted branch shows up as a failure.
+ * This is an adaptation of the validated exploration flow harness, kept here
+ * as a tracked test fixture so tests never depend on an exploration branch at
+ * runtime; the preset and expected outcomes live in tracked files and tests
+ * (`preset.ts`, `flow.test.ts`, `docs/guided-tutorial-qa.md`). Unknown prompts
+ * throw, so an unscripted branch shows up as a failure.
  */
 
 export interface TutorialFlowScript {

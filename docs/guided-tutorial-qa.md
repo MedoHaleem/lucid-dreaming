@@ -1,9 +1,9 @@
-# Guided Tutorial — QA evidence (ticket 05)
+# Guided Tutorial — QA evidence (tickets 05–06)
 
 *Independent end-to-end verification of "The First Dream" on integration tip `d3258eb`
-(merged with the concurrent VFX pass), plus the T5 browser smoke, docs and any small
-integration fixes. Spec: `D:\Downloads\guided_tutorial_prd_technical_spec.md` §6–§7;
-ticket: `D:\prog_src\Dream\.scratch\guided-tutorial\issues\05-verify-docs.md`.*
+(merged with the concurrent VFX pass), plus the T5 browser smoke, docs and the
+T6 review-fix pass. Spec: Guided Tutorial PRD & Technical Specification §6–§7;
+tickets 05 (verify/docs) and 06 (review fixes).*
 
 ## Reproduce
 
@@ -26,26 +26,27 @@ check; the tutorial engine runs on its own fixed seed and never depends on it.
 `TUTORIAL_HTML` points at another built/extracted `index.html`,
 `TUTORIAL_SHOTS_DIR` overrides the screenshot folder.
 
-Output: 19 PNG screenshots plus `steps.json` (full per-step DOM/layout audits)
+Output: 21 PNG screenshots plus `steps.json` (full per-step DOM/layout audits)
 and `report.json` in `%TEMP%/lucid-tutorial-smoke-shots` by default.
 
 ## Results (final integration tip)
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit / DOM | `npm test` | **542 passed / 53 files** (incl. 14 tutorial/guard files, 113 tests) |
+| Unit / DOM | `npm test` | **551 passed / 54 files** (incl. 15 tutorial/guard files, 122 tests) |
 | Types | `npm run typecheck` | clean |
 | Build | `npm run build` | clean; `dist/index.html` single file, 63 images / 38 tracks / 4 fonts, 0 external references |
 | Existing e2e | `node scripts/e2e-smoke.mjs` | **passed** unchanged (title `Start Dream` → ranking → board → journal → ability → End Turn → full autoplay → waking → Dream again; 0 external requests, 0 console errors) |
-| Tutorial e2e | `node scripts/tutorial-smoke.mjs` | **passed** all three runs; 0 console/page errors, 0 failed requests, 0 external requests (98 local file/data requests); 19 screenshots |
+| Tutorial e2e | `node scripts/tutorial-smoke.mjs` | **passed** all four runs (incl. the 390×844 mobile Title → Step 3 pass); 0 console/page errors, 0 failed requests, 0 external requests (98 local file/data requests); 21 screenshots |
 | Package script | `npm run test:tutorial` | build + the same tutorial smoke, passed |
 
 `tutorial-smoke.mjs` runs:
 
 1. **Run A — clean Title → full 14 steps → Make Peace path.** Title `Start Dream`
    + top-level `Guided Tutorial` + `.tut-badge` `First Time?`; no setup screen;
-   every step's spotlight selectors (see table below); Step 3 badge text
-   `+6 Bright`, `Memories Contest: 0 → +5`, `+11 Bright total`; off-script Fight
+   every step's spotlight selectors (see table below); Step 3's single allowed
+   badge on `bmem:5` reads `+6 Bright`, `Memories Contest: 0 → +5`,
+   `+11 Bright total` (forbidden candidates carry no badge); off-script Fight
    click at Step 2 is absorbed and nudges the coach; same-tick double-clicks on
    Embrace (Step 2), Challenge (Step 6), End Turn (Steps 7 and 10) and Run
    (Step 12); help → Guardian Angel → Recruit; Guardian Angel banishes Health
@@ -57,7 +58,8 @@ and `report.json` in `%TEMP%/lucid-tutorial-smoke-shots` by default.
    face-up `bmem:5` / `enemy:roommate` / `dmem:2`, same face-down visions, all
    actors ready). A 390×844 mobile Step 1 geometry/screenshot pass. Then
    Embrace → picker open → real `Escape` and real empty-space mouse click both
-   leave the picker (3 candidates), preview badges and focus rings intact and
+   leave the picker (3 candidates), the single allowed preview badge and its
+   focus rings intact and
    only nudge the coach. A real mouse click at (1365,45) lands on
    `BUTTON.tutorial-exit` (not covered by the backdrop/picker/coach) and returns
    to a clean Title. `Start Dream` → ranking → standard board (58 cards) →
@@ -68,6 +70,15 @@ and `report.json` in `%TEMP%/lucid-tutorial-smoke-shots` by default.
    used) wakes at the same 51/11 "You wake at peace". The ending's
    `Replay Tutorial` CTA opens fresh deterministic Step 1; Exit returns to a
    clean Title.
+4. **Run M — mobile 390×844, Title → Guided Tutorial → Step 1 → Step 2
+   Embrace → Step 3 picker.** At each step the spotlight selectors pass the
+   same visibility/in-viewport/z-index/ring/center-hit checks as desktop. The
+   ability bar sits below the fold at this phone height, so the smoke scrolls
+   the Step 2 target into view before auditing (as a player would), then
+   returns to the top for the Step 3 picker. At the picker all 3 candidate
+   cards and the single `bmem:5` badge are visible in the viewport; the coach
+   panel flips to the bottom (366×158 at 12,674) and intersects the candidates
+   and badge by **0 px²**; no horizontal page overflow.
 
 ## Spec §7 checklist
 
@@ -97,7 +108,7 @@ spotlight selector:
 | --- | --- | --- | --- |
 | 1 | Welcome to Lucid Dreaming | `#score-hud`, `#memory-zone` | bottom / center, 440×195, 0 px² overlap |
 | 2 | Action Points & Embrace | `#ap-counter`, `[data-actor-id="ability:embrace"]` | top / right, 440×143 |
-| 3 | Claim the Memory | `[data-card-id="bmem:5"]`, `.score-preview-badge` (3/3) | top / right, 440×185 |
+| 3 | Claim the Memory | `[data-card-id="bmem:5"]`, `.score-preview-badge` (1/1, only `bmem:5`) | top / right, 440×185 |
 | 4 | Push Back Threats | `[data-actor-id="ability:fight"]` | top / right, 440×143 |
 | 5 | Target the Enemy | `[data-card-id="enemy:roommate"]` | top / right, 440×143 |
 | 6 | Challenge the Unknown | `[data-actor-id="ability:challenge"]` | top / right, 440×164 |
@@ -125,13 +136,17 @@ hit-tests correctly over the veil.
   in the Step 3 screenshot and the preview badge is bound to that card.
 - At the Step 3 picker, the badge reads **`+6 Bright`**,
   **`Memories Contest: 0 → +5`**, **`+11 Bright total`**; `data-bright-delta="+6"`
-  and `data-bright-total="+11"`; three preview badges exist (one per candidate).
+  and `data-bright-total="+11"`; only one preview badge exists, on `bmem:5`.
+  The forbidden `enemy:roommate` / `dmem:2` candidates carry no badge (so no
+  misleading `+7`/`+8 Dark total`), and the focused `.score-preview-badge`
+  count is 1/1. Free play and general previews still badge all candidates
+  (`score-preview.test.ts`).
 - After picking `bmem:5` the live `#score-hud` reads **`Bright 11 · Dark 0`**
   (6 card value + 5 Memories Contest), AP drops 3→2, and the coach advances to
   Step 4. A raw +6 plus the +5 contest equals the +11 total shown.
 - Final scripted score **51 / 11** ("You wake at peace") on both the Make Peace
-  path (Run A) and direct End Turn path (Run C), matching the flow-validation
-  score breakdown. Free play can legitimately change the ending; the UI reads
+  path (Run A) and direct End Turn path (Run C), matching the validated flow
+  test score breakdown. Free play can legitimately change the ending; the UI reads
   the snapshot dynamically and never hard-codes 51/11.
 
 ### 3. Rapid Click Resilience — PASS (with one stated coverage limit)
@@ -164,7 +179,7 @@ teaches the rule and the three Contests but cannot demonstrate an unlock).
 ### 4. Clean State Teardown — PASS
 
 - While the Step 3 board picker is open (3 candidates, disabled End Turn,
-  3 preview badges, 4 focus rings), `document.elementFromPoint` at the center of
+  1 allowed preview badge, 2 focus rings), `document.elementFromPoint` at the center of
   the coach's Exit button returns `BUTTON.tutorial-exit` and a **real CDP mouse
   click** at (1365,45) activates it. No backdrop/picker/coach coverage.
 - Result: Title screen with `#app` visible, `#wrap` and `#veil` hidden, `#dlg`
@@ -198,14 +213,14 @@ degradation, not a QA failure on normal profiles.
 
 ## Layering & visual observations (screenshots reviewed)
 
-Reviewed with the image viewer under
-`C:\Users\Medo\AppData\Local\Temp\lucid-tutorial-smoke-shots` (19 PNGs):
+Reviewed with the image viewer from the temp screenshot folder generated by
+`scripts/tutorial-smoke.mjs` (default `%TEMP%/lucid-tutorial-smoke-shots`, 21 PNGs):
 
 | File | What it shows |
 | --- | --- |
 | `00-title-clean.png`, `12-title-after-completion.png`, `17-title-reloaded-completed.png` | Start Dream + Guided Tutorial side by side; `First Time?` pill present only before completion. |
 | `01-step1-welcome.png` | Backdrop over the board; gold rings on the score HUD and Memory zone; titled coach at bottom center. |
-| `02-step3-score-preview.png` | Card + all three preview badges lifted above the dimmer; `bmem:5` ring strongest; coach top-right clear of the three scene cards and badges. |
+| `02-step3-score-preview.png` | `bmem:5` + its single allowed preview badge lifted above the dimmer; the two forbidden candidates carry no badge; coach top-right clear of the three scene cards and the badge. |
 | `03-step8-option-dialog-over-veil.png` | "your Guardian Angel" modal over the veil; coach panel readable above it at top-right with clickable Exit. |
 | `04-step10-contests-and-locked-room.png` | Bright gold ring around the whole contest bar and around the empty Locked Room slot; coach top-left, not touching either target. |
 | `05-step11-fear.png`, `06-step12-fear-run.png` | `fear:worst` ring above the backdrop; Run card ring; coach top-right clear of the ability bar. |
@@ -214,17 +229,27 @@ Reviewed with the image viewer under
 | `11-waking-score-sheet.png` | Standard waking sheet: "You wake at peace", "The visions have run out.", "Bright 51, dark 11.", the three contest lines, "What you carried back", and the four tutorial CTAs. |
 | `13-replay-step1-fresh.png` | Replay at Step 1 with 3 AP / 0/0 and the same deal. |
 | `14-mobile-step1.png` | 390×844: no horizontal overflow; score HUD and Memory zone rings visible; coach docked bottom (366×167), clears both targets and the board is readable. |
+| `18-mobile-step2-embrace.png` | 390×844: scrolled to the ability bar; `#ap-counter` and the Embrace actor ringed; coach docked top (366×121 at 12,12); no target overlap. |
+| `19-mobile-step3-picker.png` | 390×844: Step 3 picker with all three candidates in viewport, only `bmem:5` badged; coach auto-flipped to the bottom (366×158 at 12,674), 0 px² overlap with candidates/badge. |
 | `15-picker-open-before-exit.png`, `16-title-after-mid-prompt-exit.png` | Picker open with Exit fully visible/clickable top-right; clean Title after the real mouse click. |
 | `C-waking-score-sheet.png` | Direct-End-Turn run's identical 51/11 waking sheet. |
 
 **No layering/visibility defect was found in real Chrome, so no CSS/overlay
-changes were needed in T5.** Notes: on Step 10 the coach sits top-left over
+changes were needed in T5 or in the ticket-06 mobile pass.** Notes: on Step 10 the coach sits top-left over
 non-target table space (near the Locations heading) to avoid the wide contest
 bar; it does not cover either target. Anchor targets (`#memory-zone`,
 `#locked-room-zone`, `#contest-hud`) are transparent, `pointer-events: none`
 overlays whose parent zones/bar carry the lift; visual confirmation comes from
 the screenshots. Step 13's ring is on `#dlg` inside the z-5000 veil and the
 panel moves to `<body>` at z 5100.
+
+**Mobile finding (ticket 06):** at 390×844 the ability bar and `#ap-counter`
+are below the fold, so the mobile Run M smoke scrolls the Step 2 target into
+view before the audit (the page scrolls vertically with no horizontal
+overflow; this is the normal phone layout, not a tutorial defect). At Step 3
+the overlay's existing collision logic flipped the panel to the bottom edge,
+so all three candidates and the single badge stayed in the viewport with
+0 px² panel overlap; no `src/` CSS/overlay change was required.
 
 ## Gaps / limitations (honest notes)
 
@@ -236,8 +261,9 @@ panel moves to `<body>` at z 5100.
   a tutorial UI click.
 - **Engine:** headless Chrome (new headless) only, at 1440×1100 and an emulated
   390×844 mobile viewport. No Firefox/Safari; the mobile pass is visual/geometry
-  at Step 1, not a full touch-driven run (touch two-tap bypass on strict steps
-  is covered in `tutorial-app.test.ts`).
+  from Title through the Step 3 picker (Steps 1–3, scrolling the below-fold
+  ability bar at Step 2), not a full touch-driven run (touch two-tap bypass on
+  strict steps is covered in `tutorial-app.test.ts`).
 - **Timing:** the smoke uses `?fast=1` (like the existing e2e). Normal-speed
   VFX/waking durations and the standard-game visuals are covered by
   `test:e2e` / `test:visual`; the tutorial-specific screenshots are fast-mode
@@ -245,7 +271,7 @@ panel moves to `<body>` at z 5100.
   were measured through computed styles).
 - **Ending paths:** Run A (Make Peace) and Run C (direct End Turn) both finish
   51/11 "You wake at peace". Other free-play outcomes (e.g. Stand Tall 38/11,
-  nightmare) and the `Start Your First Real Dream` CTA are covered by
+  a defeat by YOUR WORST FEAR) and the `Start Your First Real Dream` CTA are covered by
   `tutorial-app.test.ts`; the browser smoke does not click "Start Your First
   Real Dream" (it uses `Main Menu` then `Start Dream` to prove the same
   standard flow).
@@ -254,8 +280,63 @@ panel moves to `<body>` at z 5100.
 
 ## Implementation fixes in T5
 
-No `src/` changes were required: all three real-browser runs and all 14 step
+No `src/` changes were required: all real-browser runs and all 14 step
 audits passed against the integrated implementation. T5 adds
 `scripts/tutorial-smoke.mjs`, `"test:tutorial"`, README/CHANGELOG updates and
 this QA record. (The only fixes during T5 were to the new smoke script's own
 assumptions about engine labels/timings, not to game code.)
+
+## Review-fix pass (ticket 06)
+
+A focused hardening pass on the merged tutorial work; the 14-step flow, preset
+and score outcomes are unchanged.
+
+- **Copy / glossary.** Steps 11–12 use the glossary's "the dream" / "YOUR WORST
+  FEAR" / "every threat" wording; Step 13 now says any upgrade is welcome and
+  names all three real offers (evolve a core ability, add an ally slot, +1
+  action) without promising Back on the non-cancelable first dialog. Transcripts
+  and comments in the tutorial docs/app/host/tests use "defeat"/"YOUR WORST
+  FEAR"; legacy engine cue names (`nightmareJolt`, `fx-nightmare-jolt`,
+  `nightmare_jolt`) and the older VFX prose are untouched.
+- **No machine-local paths.** Tutorial sources, the flow-harness header and this
+  document refer to tracked files/tests (`preset.ts`, `flow.test.ts`, this QA
+  record) instead of machine-local absolute paths or untracked issue tickets.
+- **Strict chrome gating.** `App` registers a document capture-phase click
+  listener: while a strict tutorial step is active, `#bJour`, `#bAudio`,
+  `#bSpeed` and the spec layer's `#bPreview` are absorbed with
+  `preventDefault`/`stopPropagation` and `director.nudge("control:<id>")`, so
+  no journal, mute, pace change or tactical preview happens. Step 14 free play,
+  standard games and Exit/Continue/board/dialog controls are unchanged.
+  `tutorial-app.test.ts` covers Step 1 for all four controls, Step 14 for all
+  four actions and a standard game's journal/mute/speed/preview.
+- **Step 3 single badge.** `renderScorePreviewBadges()` accepts
+  `options.allowedCardIds`; the overlay passes the active strict step's
+  `pickCardIds` (Step 3 → `bmem:5`). Only that candidate is badged and ringed;
+  forbidden candidates carry no Dark-total badges. General previews (no
+  allow-list) and free play keep all candidate badges. Unit and overlay tests
+  were updated from 3 badges to 1, and the Chrome smoke asserts exactly one
+  badge bound to `bmem:5` on desktop and mobile.
+- **Readable summaries.** `BrowserHost` tutorial summaries now auto-dismiss
+  after `TUTORIAL_SUMMARY_BEAT_MS = 1200` at 1× (`scaledDuration` → 600ms at
+  2×), stay 0ms under `?fast`, and an explicit `summaryAutoDismissMs` override
+  still wins. `tutorial-host.test.ts` uses fake timers to prove still-open at
+  1199ms and closed at ~1200ms.
+- **Shared prompt predicates.** `src/ui/tutorial/prompts.ts` owns
+  `UPGRADE_PROMPT_TITLES` / `isUpgradePromptTitle()` and
+  `BRIGHT_REFRESH_PROMPT_TITLE` / `isBrightRefreshPromptTitle()`, used by
+  `browser-host.ts` and `dialogs.ts`. `prompts.test.ts` drives the real engine
+  through the tutorial to Step 14 and pins both emitted upgrade titles/options
+  and the Step 6 bright refresh against the predicates.
+- **One teardown sweep.** `clearTutorialArtifacts(doc)` (overlay.ts) and
+  `clearTutorialHud(doc)` (hud.ts) own removal of every tutorial node/class,
+  score badges, `#ap-counter` unwrap and `tutorial-active`; `App.clearTutorialDom`
+  delegates to the shared helper and only resets the shared `#dlg` shell.
+- **Removed dead aliases.** `TutorialDirector.stepIndex`, `.subscribe()` and
+  `TutorialDirectorListener` were removed from the class, barrel and tests;
+  the spec-facing API (`canUseManualNext`, `nudgeCoachPanel`, `allowUnlockRoom`,
+  `ROOM_OPENED`, `allowAnyUpgrade`, `onChange`, `index.ts` barrel) stays.
+
+**Verification after the review fixes:** `npm test` = 551 passed / 54 files;
+`npm run typecheck` and `npm run build` clean; `node scripts/tutorial-smoke.mjs`
+passed all four runs with 21 screenshots, 0 console/page errors, 0 failed and 0
+external requests; `node scripts/e2e-smoke.mjs` passed unchanged.

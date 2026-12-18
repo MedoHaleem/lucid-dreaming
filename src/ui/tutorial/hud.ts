@@ -40,6 +40,34 @@ const ZONE_ANCHOR_CLASS = "tutorial-zone-anchor";
 const CONTEST_ANCHOR_CLASS = "tutorial-contest-anchor";
 const AP_ANCHOR_CLASS = "tutorial-hud-anchor tutorial-ap-anchor";
 
+/** Every id this module creates, plus `#ap-counter` for the unwrap in teardown. */
+export const TUTORIAL_HUD_IDS = [
+  SCORE_HUD_ID,
+  MEMORY_ZONE_ID,
+  LOCKED_ROOM_ZONE_ID,
+  CONTEST_HUD_ID,
+] as const;
+
+/**
+ * Remove every tutorial HUD anchor this module owns and unwrap `#ap-counter`,
+ * restoring Board's exact non-tutorial `#acts` markup. Idempotent; shared by
+ * `TutorialHud.destroy()` and `clearTutorialArtifacts()`.
+ */
+export function clearTutorialHud(doc: Document = document): void {
+  const wrapper = doc.getElementById(AP_COUNTER_ID);
+  if (wrapper) {
+    const acts = wrapper.parentElement;
+    if (acts && acts.id === "acts") {
+      while (wrapper.firstChild) acts.insertBefore(wrapper.firstChild, wrapper);
+    }
+    wrapper.remove();
+  }
+  for (const id of TUTORIAL_HUD_IDS) doc.getElementById(id)?.remove();
+  doc.querySelectorAll(`.${ZONE_ANCHOR_CLASS}, .${CONTEST_ANCHOR_CLASS}`).forEach((node) => {
+    node.remove();
+  });
+}
+
 /** Formats the exact #score-hud text, e.g. "Bright 11 · Dark 0". */
 export function scoreHudText(snapshot: Pick<DreamSnapshot, "score"> | null): string {
   const bright = Math.max(0, Math.floor(snapshot?.score.bright ?? 0));
@@ -73,13 +101,7 @@ export class TutorialHud {
   /** Remove every artifact this class owns and unwrap #acts. */
   destroy(): void {
     this.destroyed = true;
-    this.unwrapApCounter();
-    for (const id of [SCORE_HUD_ID, MEMORY_ZONE_ID, LOCKED_ROOM_ZONE_ID, CONTEST_HUD_ID]) {
-      this.doc.getElementById(id)?.remove();
-    }
-    this.doc.querySelectorAll(`.${ZONE_ANCHOR_CLASS}, .${CONTEST_ANCHOR_CLASS}`).forEach((node) => {
-      node.remove();
-    });
+    clearTutorialHud(this.doc);
   }
 
   // ── #score-hud ────────────────────────────────────────────────────────────
@@ -150,15 +172,5 @@ export class TutorialHud {
     wrapper.className = AP_ANCHOR_CLASS;
     for (const node of Array.from(acts.childNodes)) wrapper.appendChild(node);
     acts.appendChild(wrapper);
-  }
-
-  private unwrapApCounter(): void {
-    const wrapper = this.doc.getElementById(AP_COUNTER_ID);
-    if (!wrapper) return;
-    const acts = wrapper.parentElement;
-    if (acts && acts.id === "acts") {
-      while (wrapper.firstChild) acts.insertBefore(wrapper.firstChild, wrapper);
-    }
-    wrapper.remove();
   }
 }

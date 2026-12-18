@@ -38,7 +38,9 @@ interface MountedTutorial {
   dispose(): void;
 }
 
-function mountTutorial(options: { summaryAutoDismissMs?: number } = {}): MountedTutorial {
+function mountTutorial(
+  options: { summaryAutoDismissMs?: number; fast?: boolean } = {},
+): MountedTutorial {
   const finishes: DreamSnapshot[] = [];
   const events: TutorialDirectorEvent[] = [];
   const director = new TutorialDirector();
@@ -51,7 +53,7 @@ function mountTutorial(options: { summaryAutoDismissMs?: number } = {}): Mounted
     onFinished: (snapshot) => {
       finishes.push(snapshot);
     },
-    fast: true,
+    fast: options.fast ?? true,
     director,
     ...(options.summaryAutoDismissMs !== undefined
       ? { summaryAutoDismissMs: options.summaryAutoDismissMs }
@@ -81,7 +83,7 @@ function mountTutorial(options: { summaryAutoDismissMs?: number } = {}): Mounted
 
 const mounted: MountedTutorial[] = [];
 
-function mount(options: { summaryAutoDismissMs?: number } = {}): MountedTutorial {
+function mount(options: { summaryAutoDismissMs?: number; fast?: boolean } = {}): MountedTutorial {
   const m = mountTutorial(options);
   mounted.push(m);
   return m;
@@ -356,6 +358,43 @@ describe("BrowserHost tutorial gating — board pickers", () => {
     await summary;
     expect(done).toBe(true);
     host.dispose();
+  });
+});
+
+describe("BrowserHost tutorial summary auto-dismiss", () => {
+  it("keeps the default summary readable at normal speed (~1200ms), with ?fast immediate and an explicit override winning", async () => {
+    vi.useFakeTimers();
+    try {
+      // Normal speed, default beat: visible at 1000ms and 1199ms, gone by ~1200ms.
+      const m = mount({ fast: false });
+      const summary = m.host.present({ type: "summary", lines: ["The dream, as you remember it"] });
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      expect(document.querySelector("#dlg h2")?.textContent).toBe("The dream, as you remember it");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(199);
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      await summary;
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+
+      // ?fast stays immediate (no timer, no click).
+      const fast = mount({ fast: true });
+      const fastSummary = fast.host.present({ type: "summary", lines: ["Fast summary"] });
+      await fastSummary;
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+
+      // Explicit override still wins at normal speed.
+      const override = mount({ fast: false, summaryAutoDismissMs: 5000 });
+      const held = override.host.present({ type: "summary", lines: ["Held summary"] });
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(3600);
+      await held;
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
