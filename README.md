@@ -12,7 +12,7 @@ npm run dev       # Vite development server
 npm run build     # type-check, inline everything -> dist/index.html + zip-ready release/
 npm run build:single # standard release + standalone release/Lucid-Dreaming.html
 npm run build:single-only # only the standalone release/Lucid-Dreaming.html file
-npm test          # 481 unit / DOM tests (Vitest)
+npm test          # 542 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
 npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
@@ -175,7 +175,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 ## Tests
 
-`npm test` runs 481 tests across 45 files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs 542 tests across 53 files. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.

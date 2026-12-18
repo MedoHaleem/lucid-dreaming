@@ -75,6 +75,49 @@ describe("browser dialogs", () => {
     expect(document.getElementById("veil")?.hidden).toBe(true);
   });
 
+  it("pickFromFan/orderCards accept a tutorial guard and non-cancelable ordering", async () => {
+    const { dream } = createHarness();
+    const snapshot = dream.snapshot;
+    const [first, second] = snapshot.zones.visions;
+    if (!first || !second) throw new Error("Need two visions");
+
+    // Fan pick: disallowed card clicks keep the sheet open, allowed resolves.
+    const picked = dialogs.pickFromFan(snapshot, "Pick one", [first, second], false, {
+      guard: (cardId) => cardId === first,
+    });
+    let fans = [...document.querySelectorAll<HTMLElement>("#dlg .fanc")];
+    fans[1]?.click();
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    expect(document.querySelector("#dlg h2")?.textContent).toBe("Pick one");
+    fans[0]?.click();
+    expect(await picked).toBe(first);
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+
+    // Order sheet: no Cancel in strict mode; a guarded card click is ignored,
+    // then the same card toggles once the gate allows it.
+    let allowSecond = false;
+    const ordered = dialogs.orderCards(snapshot, "Order these", [first, second], {
+      cancelable: false,
+      guard: (cardId) => cardId !== second || allowSecond,
+    });
+    expect([...document.querySelectorAll("#dlg button")].map((item) => item.textContent)).toEqual([
+      "Done",
+    ]);
+    fans = [...document.querySelectorAll<HTMLElement>("#dlg .fanc")];
+    fans[1]?.click();
+    expect(fans[1]?.getAttribute("aria-pressed")).toBe("false");
+    expect(document.querySelectorAll("#dlg .badge")).toHaveLength(0);
+    allowSecond = true;
+    fans[1]?.click();
+    expect(button("Done").disabled).toBe(true);
+    fans[0]?.click();
+    expect(button("Done").disabled).toBe(false);
+    expect(document.querySelectorAll("#dlg .badge")).toHaveLength(2);
+    button("Done").click();
+    expect(await ordered).toEqual([second, first]);
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+  });
+
   it("pickFromFan can be non-cancellable, and showCards waits for Continue", async () => {
     const { dream } = createHarness();
     const snapshot = dream.snapshot;
@@ -176,5 +219,164 @@ describe("browser dialogs", () => {
     expect(pickFan("x")).toEqual({ kind: "pickFromFan", cardId: "x" });
     expect(order(["a"])).toEqual({ kind: "orderCards", cardIds: ["a"] });
     expect(locationCardId("store")).toBe("loc:store");
+  });
+
+  it("tags option buttons with data-option-id and lets a guard keep the dialog open", async () => {
+    const guard = vi.fn((optionId: string | null) => optionId === "recruit");
+    const pending = dialogs.chooseOption(
+      "your Guardian Angel",
+      [
+        { id: "use", label: "Use" },
+        { id: "recruit", label: "Recruit" },
+      ],
+      { cancelable: false, guard },
+    );
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("#dlg [data-option-id]")];
+    expect(buttons.map((button) => button.dataset.optionId)).toEqual(["use", "recruit"]);
+    expect(buttons.map((button) => button.textContent)).toEqual(["Use", "Recruit"]);
+    expect(document.querySelector("#dlg button")?.textContent).not.toBe("Cancel");
+
+    // Disallowed option: guard rejects, the dialog and veil stay open.
+    buttons[0]?.click();
+    expect(guard).toHaveBeenCalledWith("use");
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    expect(document.querySelector("#dlg h2")?.textContent).toBe("your Guardian Angel");
+
+    buttons[1]?.click();
+    expect(guard).toHaveBeenLastCalledWith("recruit");
+    expect(await pending).toBe("recruit");
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+  });
+
+  it("marks both upgrade dialogs with .upgrade-modal and resets the class on the next dialog", async () => {
+    const offer = dialogs.chooseOption(
+      "You grow stronger",
+      [{ id: "upgrade", label: "Upgrade an ability" }],
+      { cancelable: false },
+    );
+    expect(document.getElementById("dlg")?.classList.contains("upgrade-modal")).toBe(true);
+    button("Upgrade an ability").click();
+    expect(await offer).toBe("upgrade");
+
+    const list = dialogs.chooseOption(
+      "Upgrade which ability?",
+      [{ id: "fight", label: "Fight becomes Stand Tall" }],
+      { cancelable: true, cancelLabel: "Back" },
+    );
+    expect(document.getElementById("dlg")?.classList.contains("upgrade-modal")).toBe(true);
+    button("Back").click();
+    expect(await list).toBeNull();
+
+    const plain = dialogs.chooseOption("Choose", [{ id: "one", label: "One" }], { cancelable: false });
+    expect(document.getElementById("dlg")?.classList.contains("upgrade-modal")).toBe(false);
+    button("One").click();
+    expect(await plain).toBe("one");
+  });
+
+  it("showSummary can auto-dismiss after a beat or immediately, and abortOpenDialog unwinds a pending summary", async () => {
+    vi.useFakeTimers();
+    try {
+      const immediate = dialogs.showSummary(["One."], { autoDismissMs: 0 });
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+      await immediate;
+
+      const timed = dialogs.showSummary(["Two."], { autoDismissMs: 200 });
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(199);
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await timed;
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+
+      const aborted = dialogs.showSummary(["Three."], { autoDismissMs: 5000 });
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      dialogs.abortOpenDialog();
+      await aborted;
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+      // The cleared auto-dismiss timer must not touch a later dialog.
+      const next = dialogs.showSummary(["Four."]);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(document.getElementById("veil")?.hidden).toBe(false);
+      button("Go on").click();
+      await next;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("abortOpenDialog resolves a pending option/fan with null and hides the veil", async () => {
+    const option = dialogs.chooseOption("Pick", [{ id: "a", label: "A" }], { cancelable: false });
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    dialogs.abortOpenDialog();
+    expect(await option).toBeNull();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+
+    const { dream } = createHarness();
+    const first = dream.snapshot.zones.visions[0]!;
+    const fan = dialogs.pickFromFan(dream.snapshot, "Fan", [first], false);
+    dialogs.abortOpenDialog();
+    expect(await fan).toBeNull();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+    // Safe when nothing is open.
+    expect(() => dialogs.abortOpenDialog()).not.toThrow();
+  });
+
+  it("showEnd tutorial variant swaps in the tailored CTAs while journal stays shared", () => {
+    const { dream } = createHarness();
+    dream.zones.moveToMemory("bmem:0");
+    const snapshot = dream.snapshot;
+    const onJournal = vi.fn();
+    const onStartReal = vi.fn();
+    const onReplayTutorial = vi.fn();
+    const onMainMenu = vi.fn();
+    dialogs.showEnd(
+      snapshot,
+      { onJournal, onStartReal, onReplayTutorial, onMainMenu },
+      { variant: "tutorial" },
+    );
+    const actions = [...document.querySelectorAll<HTMLButtonElement>("#dlg [data-action]")];
+    expect(actions.map((action) => action.dataset.action)).toEqual([
+      "start-real",
+      "replay-tutorial",
+      "main-menu",
+      "journal",
+    ]);
+    expect(actions.map((action) => action.textContent)).toEqual([
+      "Start Your First Real Dream",
+      "Replay Tutorial",
+      "Main Menu",
+      "Read the dream journal",
+    ]);
+    expect(actions[0]?.classList.contains("go")).toBe(true);
+    expect(document.querySelector("#dlg [data-action='again']")).toBeNull();
+    expect(document.activeElement).toBe(actions[0]);
+
+    actions[1]?.click();
+    expect(onReplayTutorial).toHaveBeenCalledOnce();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+
+    dialogs.showEnd(
+      snapshot,
+      { onJournal, onStartReal, onReplayTutorial, onMainMenu },
+      { variant: "tutorial" },
+    );
+    document.querySelector<HTMLButtonElement>('#dlg [data-action="start-real"]')?.click();
+    expect(onStartReal).toHaveBeenCalledOnce();
+
+    dialogs.showEnd(
+      snapshot,
+      { onJournal, onStartReal, onReplayTutorial, onMainMenu },
+      { variant: "tutorial" },
+    );
+    document.querySelector<HTMLButtonElement>('#dlg [data-action="journal"]')?.click();
+    expect(onJournal).toHaveBeenCalledOnce();
+
+    dialogs.showEnd(
+      snapshot,
+      { onJournal, onStartReal, onReplayTutorial, onMainMenu },
+      { variant: "tutorial" },
+    );
+    document.querySelector<HTMLButtonElement>('#dlg [data-action="main-menu"]')?.click();
+    expect(onMainMenu).toHaveBeenCalledOnce();
   });
 });

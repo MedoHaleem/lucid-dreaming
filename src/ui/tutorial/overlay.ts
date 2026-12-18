@@ -397,9 +397,17 @@ export class TutorialOverlay {
         this.hud = new TutorialHud({ document: this.doc, root: this.root });
       }
     }
-    this.root.classList.add("tutorial-active");
+    // Guard every class write: MutationObservers fire on classList.add even
+    // when the token is already present in some DOM implementations (notably
+    // happy-dom), so an unguarded add here would re-trigger our own observer
+    // on every refresh and spin forever.
+    if (!this.root.classList.contains("tutorial-active")) {
+      this.root.classList.add("tutorial-active");
+    }
     const stage = this.doc.getElementById("stage");
-    stage?.classList.add("tutorial-active");
+    if (stage && !stage.classList.contains("tutorial-active")) {
+      stage.classList.add("tutorial-active");
+    }
     this.ensurePanel();
     this.ensureBackdrop(stage);
     this.startObserver();
