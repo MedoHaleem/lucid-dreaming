@@ -297,25 +297,20 @@ button.title-halo {
   background: transparent;
   box-shadow: none;
   appearance: none;
-  cursor: pointer;
+  cursor: default;
   pointer-events: auto;
-  transition: transform 0.25s ease;
 }
 
-button.title-halo:hover:not(:disabled) {
+button.title-halo:hover:not(:disabled),
+button.title-halo:active:not(:disabled) {
   border: 0;
   background: transparent;
   box-shadow: none;
-  transform: scale(1.03);
-}
-
-button.title-halo:hover:not(:disabled) b {
-  box-shadow: 0 0 36px rgba(247, 210, 127, 0.62);
+  transform: none;
 }
 
 button.title-halo:focus-visible {
-  outline: 2px solid rgba(255, 226, 166, 0.55);
-  outline-offset: 6px;
+  outline: none;
   box-shadow: none;
 }
 
