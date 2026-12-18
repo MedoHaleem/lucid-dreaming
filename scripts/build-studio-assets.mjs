@@ -124,6 +124,12 @@ function encodeSeamlessLoop(inputMp4, outputWebm) {
   if (size > LOOP_MAX_BYTES) {
     size = encodeWithCrf(46);
   }
+  if (size > LOOP_MAX_BYTES) {
+    if (existsSync(tmpOut)) rmSync(tmpOut);
+    throw new Error(
+      `Loop ${path.basename(outputWebm)} exceeded budget: ${size} bytes > ${LOOP_MAX_BYTES} bytes`,
+    );
+  }
   if (existsSync(outputWebm)) rmSync(outputWebm);
   renameSync(tmpOut, outputWebm);
   const info = probe(outputWebm);
@@ -177,6 +183,12 @@ function encodeMorphSlice(inputMp4, outputWebm, { startS, endS, speed = 1, poste
   if (size > MORPH_MAX_BYTES) size = encodeWithCrf(42);
   if (size > MORPH_MAX_BYTES) size = encodeWithCrf(48);
   if (size > MORPH_MAX_BYTES) size = encodeWithCrf(52);
+  if (size > MORPH_MAX_BYTES) {
+    if (existsSync(tmpOut)) rmSync(tmpOut);
+    throw new Error(
+      `Morph ${path.basename(outputWebm)} exceeded budget: ${size} bytes > ${MORPH_MAX_BYTES} bytes`,
+    );
+  }
   if (existsSync(outputWebm)) rmSync(outputWebm);
   renameSync(tmpOut, outputWebm);
 
@@ -233,6 +245,11 @@ function encodeParallaxPlane(inputImg, outputWebp) {
   if (size > PARALLAX_MAX_BYTES) size = encodeWith(1280, 65);
   if (size > PARALLAX_MAX_BYTES) size = encodeWith(1280, 50);
   if (size > PARALLAX_MAX_BYTES) size = encodeWith(1280, 35);
+  if (size > PARALLAX_MAX_BYTES) {
+    throw new Error(
+      `Parallax plane ${path.basename(outputWebp)} exceeded budget: ${size} bytes > ${PARALLAX_MAX_BYTES} bytes`,
+    );
+  }
   return size;
 }
 

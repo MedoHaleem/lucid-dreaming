@@ -234,14 +234,21 @@ export class DreamAudio {
   private locationContext: string | null | undefined = undefined;
   private readonly onUnlock: (() => void) | null = null;
 
+  private resumeIfNeeded(ctx: AudioContext): void {
+    const state = ctx.state as string;
+    if (state !== "running" && state !== "closed") {
+      void ctx.resume?.().catch(() => {});
+    }
+  }
+
   private readonly onVisibilityChange = (): void => {
     if (this.disposed || !this.ctx || typeof document === "undefined") return;
     if (document.hidden) {
       if (this.ctx.state === "running") {
         void this.ctx.suspend?.().catch(() => {});
       }
-    } else if (!this.muted && this.ctx.state === "suspended") {
-      void this.ctx.resume?.().catch(() => {});
+    } else if (!this.muted) {
+      this.resumeIfNeeded(this.ctx);
     }
   };
 
@@ -286,8 +293,9 @@ export class DreamAudio {
           this.muteSuspendTimer = null;
         }
         const now = this.ctx.currentTime;
+        const currentGain = this.master.gain.value;
         this.master.gain.cancelScheduledValues(now);
-        this.master.gain.setValueAtTime(this.master.gain.value, now);
+        this.master.gain.setValueAtTime(currentGain, now);
         this.master.gain.linearRampToValueAtTime(0, now + 0.14);
         const ctx = this.ctx;
         this.muteSuspendTimer = window.setTimeout(() => {
@@ -305,13 +313,12 @@ export class DreamAudio {
       this.muteSuspendTimer = null;
     }
     this.ensureStarted();
-    if (this.ctx && this.ctx.state === "suspended") {
-      void this.ctx.resume?.().catch(() => {});
-    }
+    if (this.ctx) this.resumeIfNeeded(this.ctx);
     if (this.ctx && this.master) {
       const now = this.ctx.currentTime;
+      const currentGain = this.master.gain.value;
       this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setValueAtTime(this.master.gain.value, now);
+      this.master.gain.setValueAtTime(currentGain, now);
       this.master.gain.linearRampToValueAtTime(1, now + 0.14);
     }
     // A mode requested while muted was remembered, not applied; catch up now.
@@ -379,12 +386,12 @@ export class DreamAudio {
     locationContentId?: string | null,
     sceneBalance?: SceneActorBalance,
   ): void {
-    if (locationContentId !== undefined) this.setLocationContext(locationContentId);
     this.lastScore = score;
     this.lastSceneBalance = sceneBalance;
     const nextMood = selectMusicMood(score, this.targetMood);
     this.targetMood = nextMood;
     if (this.wakingActive) return;
+    if (locationContentId !== undefined) this.setLocationContext(locationContentId);
     if (this.stemMixer?.isActive) {
       this.stemMixer.setWeights(computeStemMix(score, sceneBalance));
     }
@@ -465,11 +472,11 @@ export class DreamAudio {
         AWAKEN_SWEEP.toHz,
         now + AWAKEN_SWEEP.durationS,
       );
-      filter.Q.cancelScheduledValues(now);
       const qNow =
         Number.isFinite(filter.Q.value) && filter.Q.value > 0
           ? filter.Q.value
           : AWAKEN_SWEEP.q;
+      filter.Q.cancelScheduledValues(now);
       filter.Q.setValueAtTime(qNow, now);
       filter.Q.exponentialRampToValueAtTime(
         AWAKEN_SWEEP.q,
@@ -508,9 +515,7 @@ export class DreamAudio {
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.proceduralBus) return;
-      if (ctx.state === "suspended") {
-        void ctx.resume().catch(() => {});
-      }
+      this.resumeIfNeeded(ctx);
       let noise = this.noiseBuffer;
       if (name === "deckShuffle" && !noise) {
         noise = createWhiteNoiseBuffer(ctx);
@@ -566,9 +571,7 @@ export class DreamAudio {
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.synth) return false;
-      if (ctx.state === "suspended") {
-        void ctx.resume().catch(() => {});
-      }
+      this.resumeIfNeeded(ctx);
       return work(this.synth);
     } catch {
       // A chime or whoosh is decorative; a broken audio API must never hit gameplay.
@@ -585,9 +588,7 @@ export class DreamAudio {
     }
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxBus) return;
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
-    }
+    this.resumeIfNeeded(ctx);
     const cached = this.sfxBuffers.get(key);
     if (cached) {
       this.triggerBuffer(ctx, cached, gainScale);
@@ -684,12 +685,37 @@ export class DreamAudio {
 
   private silenceBgmForWaking(): void {
     this.stemMixer?.setWeights({ core: 0, bright: 0, dark: 0, tension: 0 }, 0.18);
+    this.transitionGen += 1;
+    this.clearPendingFade();
     if (this.activeChannel) {
-      this.transitionGen += 1;
-      this.clearPendingFade();
       this.stopChannel(this.activeChannel);
       this.activeChannel = null;
     }
+  }
+
+  private playWakingFallback(key: StingerKey, gen: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus) return;
+    this.resumeIfNeeded(ctx);
+    const cached = this.sfxBuffers.get(key);
+    if (cached) {
+      this.startStinger(ctx, cached, 1);
+      return;
+    }
+    void this.loadSfx(ctx, key).then((buffer) => {
+      if (
+        !buffer ||
+        gen !== this.stingerGen ||
+        !this.wakingActive ||
+        this.disposed ||
+        this.muted ||
+        this.ctx !== ctx ||
+        !this.sfxBus
+      ) {
+        return;
+      }
+      this.startStinger(ctx, buffer, 1);
+    });
   }
 
   playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
@@ -699,16 +725,15 @@ export class DreamAudio {
         : score.dark > score.bright
           ? "wake_dark"
           : "wake_tie";
-    if (this.silent || this.disposed || this.muted) return;
+    if (this.silent || this.disposed) return;
     this.stopActiveStinger();
     const gen = this.stingerGen;
     this.wakingActive = true;
     this.silenceBgmForWaking();
+    if (this.muted) return;
     const stinger = this.stingerBuffers.get(key);
     if (stinger && this.ctx && this.sfxBus) {
-      if (this.ctx.state === "suspended") {
-        void this.ctx.resume().catch(() => {});
-      }
+      this.resumeIfNeeded(this.ctx);
       this.startStinger(this.ctx, stinger, 0.95);
       return;
     }
@@ -716,12 +741,11 @@ export class DreamAudio {
     if (pendingEntry?.url) {
       const ctx = this.ensureContext();
       if (ctx && this.sfxBus) {
-        if (ctx.state === "suspended") {
-          void ctx.resume().catch(() => {});
-        }
+        this.resumeIfNeeded(ctx);
         void this.loadStinger(ctx, key, pendingEntry.url).then((decoded) => {
           if (
             gen !== this.stingerGen ||
+            !this.wakingActive ||
             this.disposed ||
             this.muted ||
             this.ctx !== ctx ||
@@ -730,12 +754,12 @@ export class DreamAudio {
             return;
           }
           if (decoded) this.startStinger(ctx, decoded, 0.95);
-          else this.playSfx(key);
+          else this.playWakingFallback(key, gen);
         });
         return;
       }
     }
-    this.playSfx(key);
+    this.playWakingFallback(key, gen);
   }
 
   private ensureContext(): AudioContext | null {
@@ -808,9 +832,7 @@ export class DreamAudio {
   private ensureStarted(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
-    }
+    this.resumeIfNeeded(ctx);
     if (!this.unlocked) {
       this.unlocked = true;
       void this.bootMusic(ctx);
@@ -851,7 +873,7 @@ export class DreamAudio {
     }
     if (this.disposed || this.ctx !== ctx) return;
     this.stemBooted = false;
-    void this.transitionTo(this.targetMood);
+    if (!this.wakingActive) void this.transitionTo(this.targetMood);
     // Warm remaining moods in the background so later mood switches start promptly.
     for (const mood of ["neutral", "bright", "dark"] as const) {
       if (mood !== this.targetMood) void this.loadBgm(ctx, mood);
@@ -952,6 +974,7 @@ export class DreamAudio {
   }
 
   private async transitionTo(mood: MusicMood): Promise<void> {
+    if (this.wakingActive) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.bgmBus) return;
 
@@ -960,8 +983,9 @@ export class DreamAudio {
         this.transitionGen += 1;
         this.clearPendingFade();
         const now = ctx.currentTime;
+        const currentGain = this.activeChannel.gain.gain.value;
         this.activeChannel.gain.gain.cancelScheduledValues(now);
-        this.activeChannel.gain.gain.setValueAtTime(this.activeChannel.gain.gain.value, now);
+        this.activeChannel.gain.gain.setValueAtTime(currentGain, now);
         this.activeChannel.gain.gain.linearRampToValueAtTime(1, now + 0.6);
       }
       return;
@@ -978,8 +1002,9 @@ export class DreamAudio {
     if (outgoing) {
       // Fade the currently playing song completely to silence BEFORE starting the next song.
       const now = ctx.currentTime;
+      const currentGain = outgoing.gain.gain.value;
       outgoing.gain.gain.cancelScheduledValues(now);
-      outgoing.gain.gain.setValueAtTime(outgoing.gain.gain.value, now);
+      outgoing.gain.gain.setValueAtTime(currentGain, now);
       outgoing.gain.gain.linearRampToValueAtTime(0, now + FADE_OUT_S);
 
       await new Promise<void>((resolve) => {
@@ -991,7 +1016,7 @@ export class DreamAudio {
         }, Math.round(FADE_OUT_S * 1000) + 60);
       });
 
-      if (gen !== this.transitionGen || this.disposed) return;
+      if (gen !== this.transitionGen || this.wakingActive || this.disposed) return;
       if (this.activeChannel === outgoing) {
         this.stopChannel(outgoing);
         this.activeChannel = null;
@@ -999,7 +1024,7 @@ export class DreamAudio {
     }
 
     const buffer = await bufferPromise;
-    if (!buffer || gen !== this.transitionGen || !this.ctx || !this.bgmBus) return;
+    if (!buffer || gen !== this.transitionGen || this.wakingActive || !this.ctx || !this.bgmBus) return;
 
     // Defensive cleanup: guarantee strictly one BGM channel exists.
     if (this.activeChannel) {

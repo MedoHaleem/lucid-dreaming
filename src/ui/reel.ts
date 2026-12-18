@@ -32,6 +32,21 @@ function digitsOf(text: string): string[] {
   return digits;
 }
 
+function digitGroupsOf(text: string): string[] {
+  const groups: string[] = [];
+  let current = "";
+  for (const character of text) {
+    if (isAsciiDigit(character)) {
+      current += character;
+    } else if (current.length > 0) {
+      groups.push(current);
+      current = "";
+    }
+  }
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
+
 /**
  * Updates a numeric readout with a slot-reel roll from `previous` (or the
  * element's current text when `previous` is omitted) to `next`.
@@ -77,18 +92,35 @@ export function setReelText(
   }
 
   const oldText = previous !== undefined ? String(previous) : currentText;
-  const oldDigits = digitsOf(oldText);
+  const oldGroups = digitGroupsOf(oldText);
+  const nextGroups = digitGroupsOf(nextText);
   const nextDigits = digitsOf(nextText);
-  // Right-align the old digits under the new ones (odometer semantics).
+  // Right-align digits within each contiguous number group when group counts
+  // match so independent numbers (e.g. "Bright 22 · Dark 17" → "Bright 22 · Dark 7")
+  // never cross-wire digits; fall back to global right-alignment otherwise.
   const fromDigits: string[] = new Array(nextDigits.length).fill("");
-  for (let index = 0; index < nextDigits.length; index += 1) {
-    if (oldDigits.length === 0) {
-      fromDigits[index] = nextDigits[index]!;
-      continue;
+  if (oldGroups.length > 0 && oldGroups.length === nextGroups.length) {
+    let cursor = 0;
+    for (let groupIndex = 0; groupIndex < nextGroups.length; groupIndex += 1) {
+      const oldGroup = oldGroups[groupIndex]!;
+      const nextGroup = nextGroups[groupIndex]!;
+      for (let index = 0; index < nextGroup.length; index += 1) {
+        const fromEnd = nextGroup.length - 1 - index;
+        const oldIndex = oldGroup.length - 1 - fromEnd;
+        fromDigits[cursor++] = oldIndex >= 0 ? oldGroup[oldIndex]! : "";
+      }
     }
-    const fromEnd = nextDigits.length - 1 - index;
-    const oldIndex = oldDigits.length - 1 - fromEnd;
-    fromDigits[index] = oldIndex >= 0 ? oldDigits[oldIndex]! : "";
+  } else {
+    const oldDigits = digitsOf(oldText);
+    for (let index = 0; index < nextDigits.length; index += 1) {
+      if (oldDigits.length === 0) {
+        fromDigits[index] = nextDigits[index]!;
+        continue;
+      }
+      const fromEnd = nextDigits.length - 1 - index;
+      const oldIndex = oldDigits.length - 1 - fromEnd;
+      fromDigits[index] = oldIndex >= 0 ? oldDigits[oldIndex]! : "";
+    }
   }
   const canRoll = oldText.length > 0 && oldText !== nextText;
 

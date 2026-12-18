@@ -197,4 +197,16 @@ describe("setReelText — slot-reel numeric readout helper", () => {
     // No JS timers: the CSS animation owns the roll and fill-mode holds the end.
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("aligns digits per number group so unchanged numbers do not roll from another group", () => {
+    const el = readout("Bright 22 · Dark 17");
+    setReelText(el, "Bright 22 · Dark 7");
+    expect(el.textContent).toBe("Bright 22 · Dark 7");
+    expect(digits(el).map((span) => [span.dataset.from, span.dataset.to])).toEqual([
+      ["2", "2"],
+      ["2", "2"],
+      ["7", "7"],
+    ]);
+    expect(rolling(el)).toHaveLength(0);
+  });
 });

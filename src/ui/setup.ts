@@ -173,7 +173,7 @@ export class SetupScreen {
     // Intro → bright ranking and bright → dark ranking share the same gentle
     // crossfade as the board hand-off (a direct redraw in older engines).
     runViewTransition(() => {
-      this.drawRank();
+      this.drawRank({ index: 0 });
       window.scrollTo(0, 0);
     });
   }

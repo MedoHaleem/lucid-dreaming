@@ -65,6 +65,43 @@ interface PendingDialog {
  */
 let pendingDialog: PendingDialog | null = null;
 let activePileCleanup: (() => void) | null = null;
+let activeDismissibleClose: (() => void) | null = null;
+let escapeDismissBound = false;
+
+function onDismissibleKeyDown(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || !activeDismissibleClose) return;
+  const veil = document.getElementById("veil");
+  if (!veil || veil.hidden) {
+    clearDismissibleClose();
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const close = activeDismissibleClose;
+  clearDismissibleClose();
+  close();
+}
+
+function setDismissibleClose(close: () => void): void {
+  activeDismissibleClose = close;
+  if (!escapeDismissBound && typeof document !== "undefined") {
+    document.addEventListener("keydown", onDismissibleKeyDown);
+    escapeDismissBound = true;
+  }
+}
+
+function clearDismissibleClose(): void {
+  activeDismissibleClose = null;
+  if (escapeDismissBound && typeof document !== "undefined") {
+    document.removeEventListener("keydown", onDismissibleKeyDown);
+    escapeDismissBound = false;
+  }
+}
+
+/** True while a promise-based choice/fan/order/summary dialog awaits an answer. */
+export function hasPendingDialog(): boolean {
+  return pendingDialog !== null;
+}
 
 function trackDialog(modal: PendingDialog): () => void {
   abortOpenDialog();
@@ -86,6 +123,7 @@ function prepareNewDialog(): HTMLDivElement {
  * open. Used by BrowserHost.dispose() so an exited tutorial unwinds cleanly.
  */
 export function abortOpenDialog(): void {
+  clearDismissibleClose();
   const modal = pendingDialog;
   pendingDialog = null;
   const pileCleanup = activePileCleanup;
@@ -395,11 +433,14 @@ export function showPile(
   };
   activePileCleanup = runOnClose;
 
-  const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
-  close?.addEventListener("click", () => {
+  const dismiss = () => {
+    clearDismissibleClose();
     hideVeil();
     runOnClose();
-  });
+  };
+  const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
+  close?.addEventListener("click", dismiss);
+  setDismissibleClose(dismiss);
   showVeil();
   close?.focus();
 }
@@ -437,8 +478,13 @@ export function showCardPreview(snapshot: DreamSnapshot, cardId: string): void {
       void video.play?.()?.catch(() => {});
     });
   }
+  const dismiss = () => {
+    clearDismissibleClose();
+    hideVeil();
+  };
   const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
-  close?.addEventListener("click", hideVeil);
+  close?.addEventListener("click", dismiss);
+  setDismissibleClose(dismiss);
   showVeil();
   close?.focus();
 }
@@ -455,11 +501,14 @@ export function showJournal(snapshot: DreamSnapshot, onClose: () => void): void 
           `<li>${escapeHtml(line)}</li>`,
       )
       .join("")}</ul><div class="row"><button type="button" data-action="close">Close</button></div>`;
-  const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
-  close?.addEventListener("click", () => {
+  const dismiss = () => {
+    clearDismissibleClose();
     hideVeil();
     onClose();
-  });
+  };
+  const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
+  close?.addEventListener("click", dismiss);
+  setDismissibleClose(dismiss);
   showVeil();
   close?.focus();
 }

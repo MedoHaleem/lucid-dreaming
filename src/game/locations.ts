@@ -97,7 +97,7 @@ const STORE: LocationRule = {
   value: 4,
   text: "The highest bright card stays for the next round.",
   async afterDark(ctx, location) {
-    if (ctx.zones.finalScene || (location.rounds ?? 0) >= 2) return;
+    if (ctx.zones.finalScene || (location.rounds ?? 0) >= 2 || ctx.fear.inScene()) return;
     const held = ctx.zones
       .sceneCards()
       .filter((card) => ctx.zones.alignmentOf(card.id) === "bright")
@@ -182,6 +182,7 @@ const HELL: LocationRule = {
       if (darkCount * 2 > scene.length) break;
       const drawn = await ctx.drawVision();
       if (!drawn) break;
+      if (!ctx.zones.hasInScene(drawn)) continue;
       step += 1;
       await ctx.cue({
         kind: "hellEscalationFlip",

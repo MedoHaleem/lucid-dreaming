@@ -899,7 +899,7 @@ export function playWakingCeremony(
       safeCall(() => audio?.awakenSweep?.());
     }
 
-    function cleanup(): void {
+    function cleanup(aborted: boolean): void {
       stopPulse();
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
@@ -908,17 +908,19 @@ export function playWakingCeremony(
       overlay.remove();
       document.body?.classList.remove("waking-ceremony-open");
       if (activeCeremony === handle) activeCeremony = null;
-      // Skipping before the 180ms gasp must still surface the audio filter;
-      // once it has opened naturally this is a no-op.
-      if (pose === "troubled") openGasp();
-      if (previouslyFocused?.isConnected) focusSafely(previouslyFocused);
+      if (!aborted) {
+        // Skipping before the 180ms gasp must still surface the audio filter;
+        // once it has opened naturally this is a no-op.
+        if (pose === "troubled") openGasp();
+        if (previouslyFocused?.isConnected) focusSafely(previouslyFocused);
+      }
     }
 
-    function finish(skipped: boolean): void {
+    function finish(skipped: boolean, aborted = false): void {
       if (finished) return;
       finished = true;
-      if (skipped) reveal();
-      cleanup();
+      if (skipped && !aborted) reveal();
+      cleanup(aborted);
       resolve();
     }
 
@@ -957,7 +959,7 @@ export function playWakingCeremony(
       finish(true);
     }
 
-    handle = { abort: () => finish(true) };
+    handle = { abort: () => finish(false, true) };
     activeCeremony = handle;
 
     overlay.addEventListener("click", onClick);

@@ -52,6 +52,7 @@ export class App {
     cardId: string;
     pointerId: number;
     startY: number;
+    committed: boolean;
   } | null = null;
   /** Ignore the synthetic click that follows an upward-drag commit. */
   private suppressTouchClickUntil = 0;
@@ -82,6 +83,7 @@ export class App {
   };
 
   private readonly onJourClick = (): void => {
+    if (dialogs.hasPendingDialog()) return;
     this.audio.playSfx("ui_click");
     this.openJournal();
   };
@@ -126,6 +128,7 @@ export class App {
           cardId: this.armedCardId,
           pointerId: event.pointerId ?? 0,
           startY: event.clientY,
+          committed: false,
         };
       }
       return;
@@ -136,14 +139,18 @@ export class App {
 
   private readonly onDocumentPointerMove = (event: PointerEvent): void => {
     const drag = this.touchDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag || drag.committed || event.pointerId !== drag.pointerId) return;
     if (drag.startY - event.clientY > 40) {
       this.commitTouchDrag();
     }
   };
 
   private readonly onDocumentPointerEnd = (event: PointerEvent): void => {
-    if (!this.touchDrag || event.pointerId !== this.touchDrag.pointerId) return;
+    const drag = this.touchDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag.committed) {
+      this.suppressTouchClickUntil = performance.now() + 350;
+    }
     this.touchDrag = null;
   };
 
@@ -310,6 +317,8 @@ export class App {
         dlg.replaceChildren();
       }
     }
+    const veil = doc.getElementById("veil");
+    if (veil && !veil.hidden) hideVeil();
   }
 
   private resetToTitleState(): void {
@@ -549,6 +558,7 @@ export class App {
     if (!drag || drag.cardId !== this.armedCardId) return;
     this.suppressTouchClickUntil = performance.now() + 350;
     this.clearTouchArm();
+    this.touchDrag = { ...drag, committed: true };
     this.handleCardClick(drag.cardId, false);
   }
 
@@ -588,11 +598,12 @@ export class App {
     const selection = this.board.selectionIds;
     if (selection && selection.has(cardId)) {
       const card = snapshot.cards[cardId];
+      const actor = snapshot.actors.find((item) => item.id === cardId);
       this.armTouchCard(
         cardId,
         "Tap again to choose",
-        card?.name ?? "Memory",
-        card?.text ?? "",
+        card?.name ?? actor?.name ?? "Memory",
+        card?.text ?? actor?.text ?? "",
         "Flick up or tap again to choose. Tap an empty space to cancel.",
         this.touchDeltaFor(cardId, snapshot),
       );
@@ -631,7 +642,9 @@ export class App {
   private handleCardClick(cardId: string, touch = false): void {
     const dream = this.dream;
     if (!dream) return;
-    if (touch && performance.now() < this.suppressTouchClickUntil) return;
+    if (touch && (this.touchDrag?.committed || performance.now() < this.suppressTouchClickUntil)) {
+      return;
+    }
     const run = this.runToken;
     const host = this.host;
     const director = this.director;
@@ -645,11 +658,10 @@ export class App {
     const strictTutorial = Boolean(director?.active && director.currentStep?.strictGate);
     const canArm =
       touch &&
-      !this.busy &&
       !strictTutorial &&
       (selection !== null
         ? candidate
-        : Boolean(actor && actor.rest === 0 && actor.playable));
+        : !this.busy && Boolean(actor && actor.rest === 0 && actor.playable));
     if (canArm) {
       if (this.armedCardId === cardId) {
         this.clearTouchArm();
@@ -729,7 +741,7 @@ export class App {
   }
 
   private openJournal(): void {
-    if (!this.dream) return;
+    if (!this.dream || dialogs.hasPendingDialog()) return;
     const snapshot = this.dream.snapshot;
     dialogs.showJournal(snapshot, () => {
       if (snapshot.outcome) {
@@ -781,6 +793,7 @@ export class App {
     if (tutorial) this.completeTutorial();
     const withCeremony = options.ceremony !== false;
     if (withCeremony) {
+      dialogs.abortOpenDialog();
       this.audio.playWaking(snapshot.score);
       try {
         await playWakingCeremony(snapshot, {

@@ -110,10 +110,12 @@ function bindStagePointer(stage: HTMLElement | null): void {
     boundStage.addEventListener("pointerleave", onPointerLeave, { passive: true });
     if (!resizeBound && typeof window !== "undefined") {
       window.addEventListener("resize", invalidateStageRect, { passive: true });
+      window.addEventListener("scroll", invalidateStageRect, { passive: true, capture: true });
       resizeBound = true;
     }
   } else if (resizeBound && typeof window !== "undefined") {
     window.removeEventListener("resize", invalidateStageRect);
+    window.removeEventListener("scroll", invalidateStageRect, true);
     resizeBound = false;
   }
 }

@@ -204,4 +204,21 @@ describe("location rules", () => {
       ]),
     );
   });
+
+  it("Favorite Toy store does not hold a card when YOUR WORST FEAR catches you", async () => {
+    const { dream } = createHarness();
+    ensureInVisions(dream, FEAR_CARD_ID);
+    stackKnownTop(dream, [FEAR_CARD_ID, "bmem:5", "bmem:0"]);
+    promoteLocation(dream, "store");
+    await dream.start();
+
+    await dream.endTurn();
+
+    const snapshot = dream.snapshot;
+    expect(snapshot.outcome).not.toBeNull();
+    expect(snapshot.zones.held).toBeNull();
+    expect(snapshot.zones.memory).toEqual(
+      expect.arrayContaining([FEAR_CARD_ID, "bmem:5", "bmem:0", locationCardId("store")]),
+    );
+  });
 });

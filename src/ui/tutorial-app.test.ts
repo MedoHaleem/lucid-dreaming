@@ -4,6 +4,7 @@ import type { Dream } from "../game/dream";
 import type { DreamSnapshot } from "../game/types";
 import { App } from "./app";
 import type { BrowserHost } from "./browser-host";
+import { chooseOption } from "./dialogs";
 import { getPacingRate, resetPacingForTests } from "./pacing";
 import { TUTORIAL_COMPLETED_KEY } from "./setup";
 import type { TutorialDirector } from "./tutorial/director";
@@ -962,6 +963,93 @@ describe("App standard-run chrome — tutorial gating never leaks", () => {
       expectNoTutorialArtifacts();
       expect(document.querySelector(".tutorial-coach-nudge, .tutorial-coach-panel")).toBeNull();
       expect(internals(app).director).toBeNull();
+    },
+    15000,
+  );
+
+  it(
+    "arms touch candidates during standard board pickers, suppresses post-drag clicks, and blocks journal aborting modals",
+    async () => {
+      const app = new App();
+      apps.push(app);
+      await startStandardBoard(app);
+
+      // Start Embrace (opens a cancelable board picker while runGame holds busy=true).
+      const embraceCard = requireElement<HTMLElement>('[data-actor-id="ability:embrace"]');
+      embraceCard.click();
+      await waitFor(
+        () => document.querySelectorAll("#stage .card.cand").length > 0,
+        "standard embrace picker",
+      );
+      const firstCand = requireElement<HTMLElement>("#stage .card.cand");
+      const candId = firstCand.dataset.cardId!;
+
+      // First touch tap on a picker candidate arms it and shows the inspection dock.
+      const touchDown = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(touchDown, "pointerType", { value: "touch" });
+      firstCand.dispatchEvent(touchDown);
+      firstCand.click();
+      expect(document.getElementById("touch-peek")).not.toBeNull();
+      expect(document.querySelectorAll("#stage .card.cand").length).toBeGreaterThan(0);
+
+      // Escape while Dream journal is open closes the journal without cancelling the picker.
+      requireElement<HTMLButtonElement>("#bJour").click();
+      await waitFor(
+        () => document.querySelector("#dlg h2")?.textContent === "Dream journal",
+        "journal over picker",
+      );
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await waitFor(() => document.getElementById("veil")?.hidden === true, "journal closed via Escape");
+      expect(document.querySelectorAll("#stage .card.cand").length).toBeGreaterThan(0);
+
+      // Re-arm and commit via upward drag; even if finger stays down >350ms, trailing click is suppressed.
+      const touchDown2 = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(touchDown2, "pointerType", { value: "touch" });
+      firstCand.dispatchEvent(touchDown2);
+      firstCand.click();
+      expect(document.getElementById("touch-peek")).not.toBeNull();
+
+      const dragDown = new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 9,
+        pointerType: "touch",
+        clientY: 300,
+      });
+      firstCand.dispatchEvent(dragDown);
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          pointerId: 9,
+          pointerType: "touch",
+          clientY: 200,
+        }),
+      );
+      await waitIdle(app);
+      expect(internals(app).dream!.snapshot.zones.memory).toContain(candId);
+
+      // Lift finger and fire trailing synthetic click: must NOT open a card preview modal.
+      document.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          pointerId: 9,
+          pointerType: "touch",
+          clientY: 200,
+        }),
+      );
+      const trailingDown = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(trailingDown, "pointerType", { value: "touch" });
+      firstCand.dispatchEvent(trailingDown);
+      firstCand.click();
+      expect(document.getElementById("veil")?.hidden).toBe(true);
+
+      // Opening journal must NOT abort a pending required option dialog.
+      const pending = chooseOption("You grow stronger", [{ id: "act", label: "+1 action" }], {
+        cancelable: false,
+      });
+      requireElement<HTMLButtonElement>("#bJour").click();
+      expect(document.querySelector("#dlg h2")?.textContent).toBe("You grow stronger");
+      requireElement<HTMLButtonElement>('#dlg button[data-option-id="act"]').click();
+      expect(await pending).toBe("act");
     },
     15000,
   );

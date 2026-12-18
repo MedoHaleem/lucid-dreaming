@@ -126,6 +126,20 @@ function sceneCardsOf(snapshot: DreamSnapshot): CardView[] {
   return cards;
 }
 
+/** Highest bright card in `sceneIds` (scene order breaks ties), matching STORE.afterDark. */
+function toyStoreHeldUid(
+  snapshot: DreamSnapshot,
+  sceneIds: readonly string[],
+): string | null {
+  let best: CardView | null = null;
+  for (const id of sceneIds) {
+    const card = snapshot.cards[id];
+    if (!card || viewAlignment(card) !== "bright") continue;
+    if (!best || card.v > best.v) best = card;
+  }
+  return best?.id ?? null;
+}
+
 /**
  * Mirrors Dream.resolveEndTurn / afterScene / STORE.afterDark for the current
  * board without touching the real state. Returns fresh objects every call.
@@ -200,15 +214,10 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   }
 
   // 4. Toy Store keeps the highest bright scene card (ties: first in scene).
-  let heldByToyStoreUid: string | null = null;
-  if (active?.contentId === "store" && locTransition === "STAY_ROUND_2") {
-    let best: CardView | null = null;
-    for (const card of sceneCards) {
-      if (viewAlignment(card) !== "bright") continue;
-      if (!best || card.v > best.v) best = card;
-    }
-    heldByToyStoreUid = best?.id ?? null;
-  }
+  const heldByToyStoreUid =
+    active?.contentId === "store" && locTransition === "STAY_ROUND_2"
+      ? toyStoreHeldUid(snapshot, snapshot.zones.scene)
+      : null;
   // Dark cards resolve (and can banish/push bright cards) before STORE.afterDark.
   const heldByToyStoreProjected =
     heldByToyStoreUid !== null &&
@@ -344,28 +353,60 @@ export function simulateMemoryDelta(
     projectedAfter = [...snapshot.zones.memory, hoveredCardId];
   } else {
     const preview = baselinePreview ?? computeEndTurnPreview(snapshot);
+    const active = preview.locationId ? snapshot.cards[preview.locationId] ?? null : null;
+    const toyStoreStays = active?.contentId === "store" && preview.locTransition === "STAY_ROUND_2";
     // Baseline: what end of turn would put into memory without this action.
     // A neighbor-banish or a stay never adds the location; only a drift does.
-    projectedBefore = [...snapshot.zones.memory, ...snapshot.zones.scene];
+    // A staying Toy Store holds the highest bright card out of memory until next round.
+    projectedBefore = [
+      ...snapshot.zones.memory,
+      ...(preview.heldByToyStoreUid
+        ? snapshot.zones.scene.filter((id) => id !== preview.heldByToyStoreUid)
+        : snapshot.zones.scene),
+    ];
     if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
       projectedBefore.push(preview.locationId);
     }
-    projectedAfter = [...projectedBefore];
     switch (mode) {
-      case "makePeace":
-        // Make Peace zeroes a dark target's value; the counts stay the same.
+      case "makePeace": {
+        // Make Peace locks the card into memory right now (zeroing a dark target).
+        // Because it leaves the scene before STORE.afterDark, a staying Toy Store
+        // holds the highest remaining bright card in the scene instead.
         if (viewAlignment(target) === "dark") zeroUid = hoveredCardId;
+        const remainingScene = snapshot.zones.scene.filter((id) => id !== hoveredCardId);
+        const heldAfter = toyStoreStays ? toyStoreHeldUid(snapshot, remainingScene) : null;
+        projectedAfter = [
+          ...snapshot.zones.memory,
+          hoveredCardId,
+          ...(heldAfter ? remainingScene.filter((id) => id !== heldAfter) : remainingScene),
+        ];
+        if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
+          projectedAfter.push(preview.locationId);
+        }
         break;
+      }
       case "collapse":
-        // Collapse banishes the chosen card and the active location.
-        projectedAfter = projectedAfter.filter(
-          (id) => id !== hoveredCardId && id !== preview.locationId,
-        );
+        // Collapse banishes the chosen card and the active location, skipping dark
+        // turn and STORE.afterDark so all remaining scene cards enter memory.
+        projectedAfter = [
+          ...snapshot.zones.memory,
+          ...snapshot.zones.scene.filter((id) => id !== hoveredCardId),
+        ];
         break;
-      case "recruit":
+      case "recruit": {
         // A recruited ally becomes an actor and stops counting for score.
-        projectedAfter = projectedAfter.filter((id) => id !== hoveredCardId);
+        // If Toy Store stays, it holds the highest remaining bright card in the scene.
+        const remainingScene = snapshot.zones.scene.filter((id) => id !== hoveredCardId);
+        const heldAfter = toyStoreStays ? toyStoreHeldUid(snapshot, remainingScene) : null;
+        projectedAfter = [
+          ...snapshot.zones.memory,
+          ...(heldAfter ? remainingScene.filter((id) => id !== heldAfter) : remainingScene),
+        ];
+        if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
+          projectedAfter.push(preview.locationId);
+        }
         break;
+      }
     }
   }
 

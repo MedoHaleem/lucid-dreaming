@@ -449,6 +449,6 @@ export class TutorialDirector {
   shouldForceNonCancelable(): boolean {
     if (!this._active) return false;
     const step = this._steps[this._index];
-    return step?.strictGate === true;
+    return step?.strictGate === true && step.allowedInput.freePlay !== true;
   }
 }

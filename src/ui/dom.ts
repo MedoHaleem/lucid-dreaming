@@ -34,23 +34,128 @@ function cleanupDialogVideos(dialog: HTMLElement | null): void {
   });
 }
 
+const MODAL_FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
+let veilReturnFocus: HTMLElement | null = null;
+let veilKeyTrapBound = false;
+
+function backgroundRoots(): HTMLElement[] {
+  const appRoot = document.getElementById("app-root");
+  if (appRoot) return [appRoot];
+  const roots: HTMLElement[] = [];
+  const app = document.getElementById("app");
+  const wrap = document.getElementById("wrap");
+  if (app) roots.push(app);
+  if (wrap) roots.push(wrap);
+  return roots;
+}
+
+function setBackgroundInert(inert: boolean): void {
+  for (const root of backgroundRoots()) {
+    const inertEl = root as HTMLElement & { inert?: boolean };
+    inertEl.inert = inert;
+    if (inert) root.setAttribute("aria-hidden", "true");
+    else root.removeAttribute("aria-hidden");
+  }
+}
+
+function modalFocusableElements(): HTMLElement[] {
+  const dlg = document.getElementById("dlg");
+  const containers: HTMLElement[] = [];
+  if (dlg) containers.push(dlg);
+  const coach = document.querySelector<HTMLElement>(".tutorial-coach-panel.is-over-veil");
+  if (coach) containers.push(coach);
+  const result: HTMLElement[] = [];
+  for (const container of containers) {
+    for (const el of container.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE_SELECTOR)) {
+      if (el.hidden || el.closest("[hidden]")) continue;
+      result.push(el);
+    }
+  }
+  return result;
+}
+
+function onVeilKeyDown(event: KeyboardEvent): void {
+  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const veil = document.getElementById("veil");
+  if (!veil || veil.hidden) return;
+  const focusable = modalFocusableElements();
+  if (focusable.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const active = document.activeElement;
+  const currentIndex = active instanceof HTMLElement ? focusable.indexOf(active) : -1;
+  let nextIndex: number;
+  if (event.shiftKey) {
+    nextIndex = currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1;
+  } else {
+    nextIndex = currentIndex < 0 || currentIndex >= focusable.length - 1 ? 0 : currentIndex + 1;
+  }
+  event.preventDefault();
+  focusable[nextIndex]?.focus();
+}
+
 /** Reset the shared dialog element before a new overlay fills it. */
 export function prepareDialog(): HTMLDivElement {
   const dialog = byId<HTMLDivElement>("dlg");
   cleanupDialogVideos(dialog);
   dialog.className = "box";
   dialog.style.maxWidth = "";
+  delete dialog.dataset.wakingPose;
   dialog.replaceChildren();
   return dialog;
 }
 
 export function showVeil(): void {
-  byId("veil").hidden = false;
+  const veil = byId("veil");
+  if (veil.hidden) {
+    const active = document.activeElement;
+    veilReturnFocus =
+      active instanceof HTMLElement && !veil.contains(active) ? active : null;
+  }
+  veil.hidden = false;
+  setBackgroundInert(true);
+  if (!veilKeyTrapBound && typeof document !== "undefined") {
+    document.addEventListener("keydown", onVeilKeyDown, true);
+    veilKeyTrapBound = true;
+  }
 }
 
 export function hideVeil(): void {
+  const veil = document.getElementById("veil");
+  const wasOpen = Boolean(veil && !veil.hidden);
   cleanupDialogVideos(document.getElementById("dlg"));
-  byId("veil").hidden = true;
+  if (veil) veil.hidden = true;
+  setBackgroundInert(false);
+  if (veilKeyTrapBound && typeof document !== "undefined") {
+    document.removeEventListener("keydown", onVeilKeyDown, true);
+    veilKeyTrapBound = false;
+  }
+  if (wasOpen) {
+    const restore = veilReturnFocus;
+    veilReturnFocus = null;
+    const active = document.activeElement;
+    const focusLost =
+      !active ||
+      active === document.body ||
+      active === document.documentElement ||
+      (veil !== null && veil.contains(active));
+    if (
+      focusLost &&
+      restore?.isConnected &&
+      !restore.hidden &&
+      !restore.closest("[hidden]") &&
+      !(restore as HTMLButtonElement).disabled
+    ) {
+      try {
+        restore.focus();
+      } catch {
+        // Ignore unfocusable elements in minimal DOM mocks.
+      }
+    }
+  }
 }
 
 export function sleep(ms: number): Promise<void> {

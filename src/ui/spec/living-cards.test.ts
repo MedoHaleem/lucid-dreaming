@@ -175,4 +175,39 @@ describe("living-cards layer", () => {
     );
     expect(poster?.getAttribute("src")).toContain("fear_stage_2.webp");
   });
+
+  it("removes living-art video when a card loses candidate/inspected eligibility while still on stage", async () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    await dream.start();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    const snap = dream.snapshot;
+    snap.zones.scene = ["bmem:9"];
+    snap.zones.visions = snap.zones.visions.filter((id: string) => id !== "bmem:9");
+
+    const ctx: SpecLayerContext = {
+      board,
+      audio: {} as SpecLayerContext["audio"],
+      getSnapshot: () => snap,
+      getFast: () => false,
+      root: document.getElementById("wrap") as HTMLElement,
+    };
+
+    livingCardsLayer.init?.(ctx);
+    await Promise.resolve();
+    board.selectionIds = new Set(["bmem:9"]);
+    board.sync(snap);
+    livingCardsLayer.onSync?.(snap, ctx);
+    expect(
+      document.querySelector('#stage .card[data-card-id="bmem:9"] video.living-art'),
+    ).not.toBeNull();
+
+    // Selection ends: bmem:9 stays face-up on stage without .cand or apex tier.
+    board.selectionIds = null;
+    board.sync(snap);
+    livingCardsLayer.onSync?.(snap, ctx);
+    expect(
+      document.querySelector('#stage .card[data-card-id="bmem:9"] video.living-art'),
+    ).toBeNull();
+  });
 });

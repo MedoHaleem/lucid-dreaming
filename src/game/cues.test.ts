@@ -520,4 +520,35 @@ describe("new resolver cues", () => {
     ]);
     expect(harness.dream.snapshot.zones.scene).toHaveLength(5);
   });
+
+  it("Hell skips hellEscalationFlip when a fourth-appearance fear crumbles out of the scene", async () => {
+    const harness = createHarness();
+    harness.dream.fear.appearances = 3;
+    for (const id of ["bmem:0", "bmem:1", "bmem:2"]) {
+      harness.dream.zones.addToScene(id);
+    }
+    ensureInVisions(harness.dream, FEAR_CARD_ID);
+    const tail = [
+      FEAR_CARD_ID,
+      enemyCardId("boss"),
+      enemyCardId("ex"),
+      enemyCardId("bully"),
+      "dmem:0",
+    ];
+    stackKnownTop(harness.dream, tail);
+    const captured = captureCueSnapshots(harness);
+
+    await LOCATION_RULES.hell.enter!(
+      harness.dream,
+      harness.dream.zones.card(locationCardId("hell")),
+    );
+
+    const hits = cuesOfKind(captured, "hellEscalationFlip");
+    expect(hits.some((hit) => hit.cue.targetIds.includes(FEAR_CARD_ID))).toBe(false);
+    expect(hits.map((hit) => hit.cue.meta.step)).toEqual([1, 2, 3, 4]);
+    for (const hit of hits) {
+      expect(hit.snapshot.zones.scene).toContain(hit.cue.targetIds[0]);
+    }
+    expect(harness.dream.zones.hasInBanished(FEAR_CARD_ID)).toBe(true);
+  });
 });

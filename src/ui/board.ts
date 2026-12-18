@@ -89,6 +89,7 @@ interface CardElement extends HTMLDivElement {
   _cand?: boolean;
   _dim?: boolean;
   _off?: boolean;
+  _lastPointerType?: string | null;
 }
 
 interface SyncIndex {
@@ -121,12 +122,12 @@ export class Board {
   private readonly stage = byId<HTMLDivElement>("stage");
   private readonly elements = new Map<string, CardElement>();
   private captionTimer: number | null = null;
+  private baseCaption = "";
 
   busy = false;
   spotId: string | null = null;
   spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
-  private lastPointerType: string | null = null;
   private lastLayout: Layout | null = null;
   private ambient: AmbientField | null = null;
   private particles: ParticleStage | null = null;
@@ -209,6 +210,7 @@ export class Board {
     this.selectionIds = null;
     this.selectionTitle = null;
     this.targetingActorId = null;
+    this.baseCaption = "";
     this.lastLayout = null;
     this.lastZoneSignature = "";
     this.lastGeometryKey = "";
@@ -308,6 +310,7 @@ export class Board {
       clearTimeout(this.captionTimer);
       this.captionTimer = null;
     }
+    this.baseCaption = text;
     (this.stripEl ?? byId("strip")).textContent = text;
   }
 
@@ -317,11 +320,15 @@ export class Board {
   }
 
   flashCaption(text: string, ms: number): void {
-    this.setCaption(text);
+    if (this.captionTimer !== null) {
+      clearTimeout(this.captionTimer);
+      this.captionTimer = null;
+    }
+    (this.stripEl ?? byId("strip")).textContent = text;
     this.captionTimer = window.setTimeout(() => {
       this.captionTimer = null;
       const strip = this.stripEl ?? byId("strip");
-      if (strip.textContent === text) strip.textContent = "";
+      if (strip.textContent === text) strip.textContent = this.baseCaption;
     }, ms);
   }
 
@@ -760,18 +767,18 @@ export class Board {
    * and status pill stays reachable without sideways scrolling or clipping.
    */
   private buildMobileLayout(snapshot: DreamSnapshot, parentW: number): Layout {
-    const W = Math.max(320, Math.round(parentW));
+    const W = Math.max(280, Math.round(parentW));
     const pad = Math.max(10, Math.min(14, Math.round(W * 0.032)));
     const laneW = W - pad * 2;
     const top = 12;
 
     // Compact pile rail at the right of the location stack.
-    const pileW = Math.max(70, Math.min(82, Math.round(laneW * 0.23)));
+    const pileW = Math.max(58, Math.min(82, Math.round(laneW * 0.23)));
     const pileH = Math.round(pileW * 1.46);
-    const pileGap = 10;
+    const pileGap = laneW < 310 ? 8 : 10;
     const railX = W - pad - pileW * 2 - pileGap;
     const railY2 = top + pileH + 30;
-    const locW = Math.max(140, railX - pad - 12);
+    const locW = Math.max(110, railX - pad - 12);
     const locH = Math.round(locW * 0.6);
     const locLabelY = top + locH + 17;
     const railBottom = railY2 + pileH + 24;
@@ -955,11 +962,14 @@ export class Board {
       back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision");
     }
     element.addEventListener("pointerdown", (event) => {
-      this.lastPointerType = (event as PointerEvent).pointerType ?? null;
+      element._lastPointerType = (event as PointerEvent).pointerType ?? null;
+    });
+    element.addEventListener("pointercancel", () => {
+      element._lastPointerType = null;
     });
     element.addEventListener("click", () => {
-      const touch = this.lastPointerType === "touch";
-      this.lastPointerType = null;
+      const touch = element._lastPointerType === "touch";
+      element._lastPointerType = null;
       // Mouse/keyboard callers keep the original single-argument callback shape;
       // touch is the only path that needs to distinguish a first inspection tap.
       if (touch) this.callbacks.onCardClick(cardId, true);
@@ -968,6 +978,7 @@ export class Board {
     element.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
         event.preventDefault();
+        element._lastPointerType = null;
         element.click();
       }
     });

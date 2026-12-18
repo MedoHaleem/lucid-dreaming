@@ -374,6 +374,7 @@ function attachStage(stage: HTMLElement): void {
   stage.addEventListener("pointerleave", handlePointerLeave);
   if (typeof window !== "undefined") {
     window.addEventListener("resize", invalidateActiveCardRect, { passive: true });
+    window.addEventListener("scroll", invalidateActiveCardRect, { passive: true, capture: true });
   }
   if (gyroListening) stage.classList.add("is-gyro");
 }
@@ -384,6 +385,7 @@ function detachStage(): void {
   stageElement.removeEventListener("pointerleave", handlePointerLeave);
   if (typeof window !== "undefined") {
     window.removeEventListener("resize", invalidateActiveCardRect);
+    window.removeEventListener("scroll", invalidateActiveCardRect, true);
   }
   stageElement = null;
 }

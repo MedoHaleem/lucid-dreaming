@@ -185,7 +185,23 @@ for (const type of assetTypes) {
   }
 }
 if (existsSync(studioSourceDir)) {
-  cpSync(studioSourceDir, path.join(stageDir, "media", "studio"), { recursive: true });
+  const studioStageDir = path.join(stageDir, "media", "studio");
+  cpSync(studioSourceDir, studioStageDir, { recursive: true });
+  const releaseManifestPath = path.join(studioStageDir, "manifest.json");
+  if (existsSync(releaseManifestPath)) {
+    const rewriteUrls = (value) => {
+      if (typeof value === "string") return value.replace(/^\.\/assets\//, "./");
+      if (Array.isArray(value)) return value.map(rewriteUrls);
+      if (value && typeof value === "object") {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) out[k] = rewriteUrls(v);
+        return out;
+      }
+      return value;
+    };
+    const manifestJson = JSON.parse(readFileSync(releaseManifestPath, "utf8"));
+    writeFileSync(releaseManifestPath, JSON.stringify(rewriteUrls(manifestJson), null, 2) + "\n", "utf8");
+  }
   mediaFiles += studioAssetCount + 1;
 }
 

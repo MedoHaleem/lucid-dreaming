@@ -213,7 +213,7 @@ function syncCards(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
       } catch {
         // Ignore mock errors.
       }
-      if (!onStage || !element.isConnected) {
+      if (!hasActiveMorph || !onStage || !element.isConnected) {
         existingLiving.remove();
         mountedLivingCards.delete(element);
       }

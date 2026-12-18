@@ -886,4 +886,48 @@ describe("feel-canvas layer", () => {
     expect(keyframes).not.toContain("filter");
     expect(keyframes).not.toContain("transform");
   });
+
+  it("allows two-tone gold+lavender bursts at the same center, respects live reduced-motion, and clears hidden stale frames", () => {
+    const fx = getFeelFx();
+    const rect = { x: 200, y: 200, w: 100, h: 150 };
+    expect(fx.burst(rect, { tone: "gold", count: 16 })).toBe(16);
+    // Same center + same tone within 80ms coalesces:
+    expect(fx.burst(rect, { tone: "gold", count: 16 })).toBe(0);
+    // Same center + complementary tone still emits:
+    expect(fx.burst(rect, { tone: "lavender", count: 12 })).toBe(12);
+    expect(fx.getStats().particles).toBe(28);
+
+    // Clearing targeting while tab is hidden clears the canvas when no work remains.
+    fx.clear();
+    fx.setTargeting({
+      source: { x: 100, y: 500, w: 80, h: 100 },
+      candidates: [rect],
+      pointer: { x: 220, y: 240 },
+    });
+    stepFrame(16);
+    fakeCtx.clearRect.mockClear();
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    fx.setTargeting(null);
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(fakeCtx.clearRect).toHaveBeenCalled();
+
+    // Toggling reduced-motion ON after first mount immediately stops and blocks bursts.
+    const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes("prefers-reduced-motion"),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      expect(fx.burst(rect, { tone: "gold", count: 10, coalesce: false })).toBe(0);
+      expect(fx.getStats().particles).toBe(0);
+    } finally {
+      matchMediaSpy.mockRestore();
+    }
+  });
 });

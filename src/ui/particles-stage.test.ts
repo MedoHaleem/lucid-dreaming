@@ -145,4 +145,48 @@ describe("tsParticles stage controller", () => {
       vi.useRealTimers();
     }
   });
+
+  it("lazy-boots tsParticles if OS prefers-reduced-motion starts on and later turns off", async () => {
+    let changeHandler: ((event: MediaQueryListEvent) => void) | null = null;
+    const mql = {
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      addEventListener: vi.fn((type: string, cb: (event: MediaQueryListEvent) => void) => {
+        if (type === "change") changeHandler = cb;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    const matchMediaSpy = vi
+      .spyOn(window, "matchMedia")
+      .mockReturnValue(mql as unknown as MediaQueryList);
+    try {
+      const sky = makeFakeContainer();
+      const fear = makeFakeContainer();
+      const fx = makeFakeContainer();
+      const adapter: ParticleRuntimeAdapter = {
+        supported: () => true,
+        loadContainer: vi.fn(async (role) =>
+          role === "sky" ? sky.handle : role === "fear" ? fear.handle : fx.handle,
+        ),
+      };
+
+      const stage = mountParticleStage(
+        document.createElement("div"),
+        document.createElement("div"),
+        document.createElement("div"),
+        { adapter },
+      );
+      await stage.ready();
+      expect(adapter.loadContainer).not.toHaveBeenCalled();
+      expect(changeHandler).not.toBeNull();
+
+      mql.matches = false;
+      changeHandler!({ matches: false } as MediaQueryListEvent);
+      await stage.ready();
+      expect(adapter.loadContainer).toHaveBeenCalledTimes(3);
+      stage.destroy();
+    } finally {
+      matchMediaSpy.mockRestore();
+    }
+  });
 });

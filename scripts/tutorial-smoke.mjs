@@ -1688,7 +1688,10 @@ try {
   evidence.errors = cdp.errors;
   evidence.failedRequests = cdp.failedRequests;
   evidence.requests = cdp.requests;
-  evidence.mobile = { audit: mobileAudit, state: mobile, problems: mobileProblems };
+  evidence.mobile = {
+    runBStep1: { audit: mobileAudit, state: mobile, problems: mobileProblems },
+    runM: { finalStepAudit: mobileStepAudit, step3Layout: mobileStep3 },
+  };
   writeFileSync(path.join(shotsDir, "steps.json"), JSON.stringify(evidence.steps, null, 2));
   writeFileSync(
     path.join(shotsDir, "report.json"),
@@ -1700,7 +1703,8 @@ try {
         errors: evidence.errors,
         failedRequests: evidence.failedRequests,
         requestCount: evidence.requests.length,
-        mobileProblems: evidence.notes,
+        mobile: evidence.mobile,
+        mobileProblems: [...mobileProblems, ...evidence.notes],
         stepKeys: Object.keys(evidence.steps),
       },
       null,

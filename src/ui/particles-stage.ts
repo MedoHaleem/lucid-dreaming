@@ -265,9 +265,8 @@ export function mountParticleStage(
     options.reducedMotion === undefined && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
-  const reducedMotion = options.reducedMotion ?? motionQuery?.matches ?? false;
 
-  if (reducedMotion || !adapter.supported()) return NOOP_STAGE;
+  if (options.reducedMotion === true || !adapter.supported()) return NOOP_STAGE;
 
   let destroyed = false;
   let sky: StageContainerHandle | null = null;
@@ -281,7 +280,9 @@ export function mountParticleStage(
   let fearQueue: Promise<void> = Promise.resolve();
   const timers = new Set<number>();
   let idleTimer: number | null = null;
-  let motionSuspended = false;
+  let motionSuspended = Boolean(motionQuery?.matches);
+  let booted = false;
+  let initPromise: Promise<void> = Promise.resolve();
 
   const syncPlaybackState = (): void => {
     if (destroyed) return;
@@ -296,11 +297,14 @@ export function mountParticleStage(
     if (timers.size > 0 || (fx?.count ?? 0) > 0) fx?.play();
   };
 
-  // Pause/resume the three tsParticles containers when the OS reduced-motion
-  // preference or document visibility changes while a dream is running.
+  let startBoot = (): void => {};
+
+  // Pause/resume (or lazy-boot) the three tsParticles containers when the OS
+  // reduced-motion preference or document visibility changes during a dream.
   const onMotionPreference = (event: MediaQueryListEvent): void => {
     if (destroyed) return;
     motionSuspended = event.matches;
+    if (!motionSuspended && !booted) startBoot();
     syncPlaybackState();
   };
   const onVisibilityChange = (): void => {
@@ -409,33 +413,42 @@ export function mountParticleStage(
       .catch(() => {});
   };
 
-  const initPromise = (async () => {
-    try {
-      const [loadedSky, loadedFear, loadedFx] = await Promise.all([
-        adapter.loadContainer("sky", skyHost, buildSkyOptions(currentMood)),
-        adapter.loadContainer("fear", fearHost, buildFearStageOptions()),
-        adapter.loadContainer("fx", fxHost, buildOverlayBaseOptions()),
-      ]);
-      if (destroyed) {
-        loadedSky?.destroy();
-        loadedFear?.destroy();
-        loadedFx?.destroy();
-        return;
+  startBoot = (): void => {
+    if (booted || destroyed) return;
+    booted = true;
+    initPromise = (async () => {
+      try {
+        const [loadedSky, loadedFear, loadedFx] = await Promise.all([
+          adapter.loadContainer("sky", skyHost, buildSkyOptions(currentMood)),
+          adapter.loadContainer("fear", fearHost, buildFearStageOptions()),
+          adapter.loadContainer("fx", fxHost, buildOverlayBaseOptions()),
+        ]);
+        if (destroyed) {
+          loadedSky?.destroy();
+          loadedFear?.destroy();
+          loadedFx?.destroy();
+          return;
+        }
+        sky = loadedSky;
+        fear = loadedFear;
+        fx = loadedFx;
+        sky?.resize();
+        fear?.resize();
+        fx?.resize();
+        if (fear && !fearState) fear.pause();
+        if (fx && timers.size === 0 && fx.count === 0) fx.pause();
+        if (resolveSkyProfile(currentMood) !== "night") queueSkyReset(currentMood);
+        if (fearState) queueFearSync();
+        if (motionSuspended || (typeof document !== "undefined" && document.hidden)) {
+          syncPlaybackState();
+        }
+      } catch {
+        // Non-fatal: board visuals still work cleanly without OffscreenCanvas particles.
       }
-      sky = loadedSky;
-      fear = loadedFear;
-      fx = loadedFx;
-      sky?.resize();
-      fear?.resize();
-      fx?.resize();
-      if (fear && !fearState) fear.pause();
-      if (fx && timers.size === 0 && fx.count === 0) fx.pause();
-      if (resolveSkyProfile(currentMood) !== "night") queueSkyReset(currentMood);
-      if (fearState) queueFearSync();
-    } catch {
-      // Non-fatal: board visuals still work cleanly without OffscreenCanvas particles.
-    }
-  })();
+    })();
+  };
+
+  if (!motionSuspended) startBoot();
 
   return {
     ready: () => initPromise,

@@ -379,4 +379,41 @@ describe("browser dialogs", () => {
     document.querySelector<HTMLButtonElement>('#dlg [data-action="main-menu"]')?.click();
     expect(onMainMenu).toHaveBeenCalledOnce();
   });
+
+  it("clears wakingPose on subsequent dialogs, traps Tab, restores focus, and closes info sheets on Escape", () => {
+    const { dream } = createHarness();
+    const snapshot = dream.snapshot;
+    const trigger = document.getElementById("bJour") as HTMLButtonElement;
+    trigger.focus();
+
+    dialogs.showEnd(
+      snapshot,
+      { onDreamAgain: () => {}, onJournal: () => {} },
+      { wakingPose: "peace" },
+    );
+    const dlg = document.getElementById("dlg") as HTMLDivElement;
+    expect(dlg.dataset.wakingPose).toBe("peace");
+    expect(document.getElementById("wrap")?.getAttribute("aria-hidden")).toBe("true");
+
+    // Opening the journal clears the ending's wakingPose styling.
+    const onClose = vi.fn();
+    dialogs.showJournal(snapshot, onClose);
+    expect(dlg.dataset.wakingPose).toBeUndefined();
+
+    // Tab stays trapped inside the modal instead of reaching background controls.
+    const closeBtn = dlg.querySelector<HTMLButtonElement>('[data-action="close"]')!;
+    expect(document.activeElement).toBe(closeBtn);
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    closeBtn.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Escape closes dismissible info sheets cleanly and restores focus to trigger.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.dispatchEvent(esc);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+    expect(document.getElementById("wrap")?.hasAttribute("aria-hidden")).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  });
 });

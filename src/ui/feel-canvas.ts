@@ -378,6 +378,7 @@ function blankTether(): Tether {
 interface BurstHistoryEntry {
   x: number;
   y: number;
+  tone: 0 | 1;
   at: number;
 }
 
@@ -428,12 +429,27 @@ class FeelFx {
   private randomState = 0x9e3779b9;
   private readonly burstHistory: BurstHistoryEntry[] = [];
   private burstHistoryCursor = 0;
+  private motionQuery: MediaQueryList | null = null;
+
+  private readonly handleMotionChange = (event: MediaQueryListEvent): void => {
+    if (this.destroyed) return;
+    if (event.matches) this.clear();
+  };
 
   private readonly handleResize = (): void => {
     if (this.destroyed || !this.canvas || !this.ctx) return;
     this.measure();
     if (this.hasWork()) this.wake();
   };
+
+  private clearCanvas(): void {
+    if (!this.ctx) return;
+    try {
+      this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+    } catch {
+      /* a torn-down context is fine to ignore */
+    }
+  }
 
   private readonly handleVisibilityChange = (): void => {
     if (this.destroyed || typeof document === "undefined") return;
@@ -449,12 +465,18 @@ class FeelFx {
       this.lastTimestamp = null;
     } else if (this.hasWork()) {
       this.wake();
+    } else {
+      this.clearCanvas();
     }
   };
 
   private readonly frame = (timestamp: number): void => {
     this.rafId = null;
     if (this.destroyed || !this.ctx) return;
+    if (prefersReducedMotionForFx()) {
+      this.clear();
+      return;
+    }
     const ts = Number.isFinite(timestamp)
       ? timestamp
       : (this.lastTimestamp ?? 0) + 1000 / 60;
@@ -481,7 +503,7 @@ class FeelFx {
     for (let index = 0; index < FEEL_MAX_PULSES; index += 1) this.pulses.push(blankPulse());
     for (let index = 0; index < FEEL_MAX_TETHERS; index += 1) this.tethers.push(blankTether());
     for (let index = 0; index < FEEL_MAX_BURST_HISTORY; index += 1) {
-      this.burstHistory.push({ x: 0, y: 0, at: -Infinity });
+      this.burstHistory.push({ x: 0, y: 0, tone: 0, at: -Infinity });
     }
   }
 
@@ -493,9 +515,12 @@ class FeelFx {
 
   private ensureMounted(): boolean {
     if (this.destroyed) return false;
+    if (prefersReducedMotionForFx()) {
+      if (this.canvas && this.ctx) this.clear();
+      return false;
+    }
     if (this.canvas && this.ctx) return true;
     if (this.mountFailed) return false;
-    if (prefersReducedMotionForFx()) return false;
     if (typeof document === "undefined" || !document.body) return false;
 
     let canvas: HTMLCanvasElement | null = null;
@@ -529,6 +554,10 @@ class FeelFx {
       window.addEventListener("orientationchange", this.handleResize, { passive: true });
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.handleVisibilityChange);
+      }
+      if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        this.motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+        this.motionQuery.addEventListener?.("change", this.handleMotionChange);
       }
       return true;
     } catch {
@@ -611,9 +640,10 @@ class FeelFx {
     return slot;
   }
 
-  private recentBurstAt(x: number, y: number, at: number): boolean {
+  private recentBurstAt(x: number, y: number, tone: 0 | 1, at: number): boolean {
     for (let index = 0; index < FEEL_MAX_BURST_HISTORY; index += 1) {
       const entry = this.burstHistory[index]!;
+      if (entry.tone !== tone) continue;
       if (at - entry.at > FEEL_BURST_COALESCE_MS) continue;
       const dx = entry.x - x;
       const dy = entry.y - y;
@@ -622,10 +652,11 @@ class FeelFx {
     return false;
   }
 
-  private recordBurst(x: number, y: number, at: number): void {
+  private recordBurst(x: number, y: number, tone: 0 | 1, at: number): void {
     const entry = this.burstHistory[this.burstHistoryCursor]!;
     entry.x = x;
     entry.y = y;
+    entry.tone = tone;
     entry.at = at;
     this.burstHistoryCursor = (this.burstHistoryCursor + 1) % FEEL_MAX_BURST_HISTORY;
   }
@@ -643,12 +674,12 @@ class FeelFx {
 
     const centerX = rect.x + rect.w / 2;
     const centerY = rect.y + rect.h / 2;
+    const tone: 0 | 1 = options.tone === "lavender" ? 1 : 0;
     const at = nowMs();
-    if (options.coalesce !== false && this.recentBurstAt(centerX, centerY, at)) return 0;
-    this.recordBurst(centerX, centerY, at);
+    if (options.coalesce !== false && this.recentBurstAt(centerX, centerY, tone, at)) return 0;
+    this.recordBurst(centerX, centerY, tone, at);
 
     this.seedRandom(options.seed);
-    const tone: 0 | 1 = options.tone === "lavender" ? 1 : 0;
     const count = Math.max(1, Math.min(FEEL_MAX_PARTICLES, Math.floor(options.count ?? 18)));
     const lifeMs = Math.max(120, finite(options.lifeMs, 920));
     const spread = Math.max(8, finite(options.spreadPx, Math.max(36, Math.max(rect.w, rect.h) * 0.62)));
@@ -817,12 +848,14 @@ class FeelFx {
           this.targetHasPointer = false;
         }
       }
+      if (!this.hasWork() && this.rafId === null) this.clearCanvas();
       return;
     }
     const source = toFeelRect(input.source);
     if (!source || (source.w <= 0 && source.h <= 0)) {
       this.targetActive = false;
       this.candCount = 0;
+      if (!this.hasWork() && this.rafId === null) this.clearCanvas();
       return;
     }
     this.targetActive = true;
@@ -854,6 +887,7 @@ class FeelFx {
   setPointer(pointer: FeelPoint | null): void {
     if (!pointer || !Number.isFinite(pointer.x) || !Number.isFinite(pointer.y)) {
       this.targetHasPointer = false;
+      if (!this.hasWork() && this.rafId === null) this.clearCanvas();
       return;
     }
     this.targetPointerX = pointer.x;
@@ -881,6 +915,7 @@ class FeelFx {
       }
     }
     if (this.tetherCount > 0) this.wake();
+    else if (!this.hasWork() && this.rafId === null) this.clearCanvas();
   }
 
   /** Current snap index for the live pointer; -1 when not snapping. */
@@ -963,6 +998,8 @@ class FeelFx {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     }
+    this.motionQuery?.removeEventListener?.("change", this.handleMotionChange);
+    this.motionQuery = null;
     this.canvas?.remove();
     this.canvas = null;
     this.ctx = null;

@@ -1292,12 +1292,21 @@ describe("waking ceremony", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     // clearWakingCeremony() (used by App.showSetup) aborts a live ceremony and
-    // removes the backdrop + pose marks completely.
-    pending = playWakingCeremony(snapshot, options);
+    // removes the backdrop + pose marks without running reveal/audio/focus side effects.
+    const abortAudio = audioSpies();
+    const troubledSnapshot = {
+      ...snapshot,
+      score: { ...snapshot.score, bright: 5, dark: 20 },
+    };
+    pending = playWakingCeremony(troubledSnapshot, {
+      ...options,
+      audio: abortAudio,
+    });
     expect(document.getElementById("waking-ceremony")).not.toBeNull();
     expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(1);
     clearWakingCeremony();
     await pending;
+    expect(abortAudio.awakenSweep).not.toHaveBeenCalled();
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(document.getElementById("waking-backdrop")).toBeNull();
     expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);

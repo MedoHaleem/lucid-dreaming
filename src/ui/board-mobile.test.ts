@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness, takeFirst } from "../test/helpers";
 import { Board } from "./board";
 
@@ -95,6 +95,49 @@ describe("phone board layout", () => {
     // Keyboard activation is never treated as a confirming touch.
     element.click();
     expect(clicks.pop()).toEqual({ id: ready.id, touch: undefined });
+
+    // A cancelled touch gesture never leaks into a subsequent keyboard activation.
+    const canceledTouch = new Event("pointerdown");
+    Object.defineProperty(canceledTouch, "pointerType", { value: "touch" });
+    element.dispatchEvent(canceledTouch);
+    element.dispatchEvent(new Event("pointercancel"));
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(clicks.pop()).toEqual({ id: ready.id, touch: undefined });
+
+    // Flash caption restores the active picker caption when it expires.
+    vi.useFakeTimers();
+    try {
+      board.setCaption("Embrace which card?   (click an empty space to cancel)");
+      board.flashCaption("2× pace", 10);
+      expect(document.getElementById("strip")?.textContent).toBe("2× pace");
+      vi.advanceTimersByTime(10);
+      expect(document.getElementById("strip")?.textContent).toBe(
+        "Embrace which card?   (click an empty space to cancel)",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+    board.stopAmbient();
+  });
+
+  it("fits a 296px container (320px viewport minus body padding) without horizontal overflow", async () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    await dream.start();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    const wrap = document.getElementById("wrap")!;
+    Object.defineProperty(wrap, "clientWidth", { value: 296, configurable: true });
+    board.resetView();
+    board.sync(dream.snapshot);
+
+    const stage = document.getElementById("stage")!;
+    expect(stage.dataset.layout).toBe("mobile");
+    expect(stage.style.width).toBe("296px");
+    for (const element of document.querySelectorAll<HTMLElement>(".card")) {
+      const { x } = translateOf(element);
+      const w = parseFloat(element.style.width);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + w).toBeLessThanOrEqual(296 + 0.01);
+    }
     board.stopAmbient();
   });
 });

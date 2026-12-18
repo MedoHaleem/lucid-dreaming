@@ -86,8 +86,11 @@ export class BrowserHost implements DreamHost {
     if (this.disposed) return;
     const keyEvent = event as KeyboardEvent;
     if (keyEvent.key !== "Escape") return;
+    const veil = document.getElementById("veil");
+    const veilOpen = Boolean(veil && !veil.hidden);
     const active = this.activeSelection;
     if (active) {
+      if (veilOpen) return;
       if (active.strict) {
         this.deps.director?.nudge("off-script");
         return;
@@ -184,8 +187,9 @@ export class BrowserHost implements DreamHost {
         await this.render();
         break;
       case "cue": {
-        const snapshot = (await this.render()) ?? this.snapshot();
+        const rendered = await this.render();
         if (this.disposed) return;
+        const snapshot = rendered ?? this.snapshot();
         // UPGRADE_CHOSEN is emitted by the engine's `upgradeChosen` cue: after
         // the whole upgrade flow succeeded (ability / act / ally), never for
         // Back. It may advance Step 13 → 14 before home exists (allowed).

@@ -935,6 +935,49 @@ describe("simulateMemoryDelta", () => {
     first.warnings.push(first.contests[0]!);
     expect(simulateMemoryDelta(frozen, "recruit", powerCardId("dad"))!.contests[0]!.brightBefore).not.toBe(999);
   });
+
+  it("accounts for a staying Toy Store hold in recruit, makePeace, and collapse previews", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    const store = setActiveLocation(dream, "store");
+    zones.card(store).rounds = 1;
+    // Mom (v=6) would be held by Toy Store; Dad (v=5) and enemy:boss (v=4) enter memory.
+    const mom = powerCardId("mom");
+    const dad = powerCardId("dad");
+    const boss = enemyCardId("boss");
+    zones.card(mom).v = 6;
+    zones.card(dad).v = 5;
+    zones.addToScene(mom);
+    zones.addToScene(dad);
+    zones.addToScene(boss);
+
+    // Recruiting Dad removes the only ally entering memory (Mom is held by Store),
+    // flipping the Allies Contest from tie (1 vs 1) to dark (-5: 0 vs 1).
+    const recruitDad = simulateMemoryDelta(dream.snapshot, "recruit", dad)!;
+    expect(recruitDad.baseBrightDelta).toBe(-5);
+    expect(recruitDad.contests[0]).toMatchObject({
+      brightBefore: 1,
+      darkBefore: 1,
+      brightAfter: 0,
+      darkAfter: 1,
+      bonusBefore: 0,
+      bonusAfter: -5,
+    });
+
+    // Collapsing Boss banishes Toy Store and skips afterDark, so Mom is no longer held
+    // and both Mom and Dad enter memory while Boss is banished.
+    const collapseBoss = simulateMemoryDelta(dream.snapshot, "collapse", boss)!;
+    expect(collapseBoss.baseBrightDelta).toBe(6);
+    expect(collapseBoss.baseDarkDelta).toBe(-4);
+    expect(collapseBoss.contests[0]).toMatchObject({
+      brightBefore: 1,
+      darkBefore: 1,
+      brightAfter: 2,
+      darkAfter: 0,
+      bonusBefore: 0,
+      bonusAfter: 5,
+    });
+  });
 });
 
 describe("targetingModeFromSelection", () => {

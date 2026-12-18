@@ -1347,4 +1347,82 @@ describe("BrowserHost Phase 4.1 mood wiring", () => {
     ).rejects.toThrow("Missing element #dlg");
     expect(audio.currentSubconsciousMode).toBe("lucid");
   });
+
+  it("preserves waking pose filter across post-finish updateMood and silences BGM even when muted", () => {
+    const { audio, ctx } = createRig();
+    audio.resetSubconscious();
+    audio.playWaking({ bright: 5, dark: 18 });
+    audio.setSubconsciousMode("submerged");
+
+    // Post-finish syncBoard() calls updateMood(..., null, ...); must not overwrite waking filter.
+    audio.updateMood({ bright: 5, dark: 18 }, null);
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+
+    // Resetting mood for a new dream restores normal updateMood behavior.
+    audio.resetMood();
+    audio.updateMood({ bright: 10, dark: 2 }, null);
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+
+    // Muted playWaking still marks wakingActive so unmuting does not resume BGM.
+    audio.toggleMute();
+    audio.playWaking({ bright: 12, dark: 4 });
+    audio.setSubconsciousMode("submerged");
+    audio.updateMood({ bright: 12, dark: 4 }, null);
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+
+    // Interrupted AudioContext (iOS WebKit) is resumed on unmute/interaction.
+    const mutableCtx = ctx as { state: string };
+    mutableCtx.state = "interrupted";
+    audio.toggleMute();
+    expect(ctx.state).toBe("running");
+  });
+
+  it("cancels in-flight BGM transition and fallback waking MP3 on waking/reset", async () => {
+    const { audio, ctx } = createRig();
+    const internal = audio as unknown as {
+      transitionTo(mood: "neutral" | "bright" | "dark"): Promise<void>;
+      loadBgm: (...args: unknown[]) => Promise<unknown>;
+      loadSfx: (...args: unknown[]) => Promise<unknown>;
+      activeChannel: unknown;
+      activeStinger: { source: FakeBufferSource } | null;
+      sfxBuffers: Map<string, FakeBuffer>;
+    };
+
+    // 1. In-flight BGM transition with activeChannel === null must not start after playWaking().
+    let resolveBgm!: (buf: FakeBuffer) => void;
+    internal.loadBgm = () =>
+      new Promise((resolve) => {
+        resolveBgm = resolve;
+      });
+    const bgmPending = internal.transitionTo("neutral");
+    audio.playWaking({ bright: 15, dark: 5 });
+    resolveBgm(ctx.createBuffer(1, 48000 * 60, 48000));
+    await bgmPending;
+    expect(internal.activeChannel).toBeNull();
+
+    // 2. Fallback wake MP3 loaded asynchronously must not play after resetMood().
+    audio.resetMood();
+    let resolveWakeSfx!: (buf: FakeBuffer) => void;
+    internal.loadSfx = () =>
+      new Promise((resolve) => {
+        resolveWakeSfx = resolve;
+      });
+    const sourcesBefore = ctx.nodes.filter((node) => node instanceof FakeBufferSource).length;
+    audio.playWaking({ bright: 15, dark: 5 });
+    audio.resetMood();
+    resolveWakeSfx(ctx.createBuffer(1, 48000 * 5, 48000));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ctx.nodes.filter((node) => node instanceof FakeBufferSource).length).toBe(sourcesBefore);
+
+    // 3. Cached fallback wake MP3 is tracked as activeStinger and stopped on resetMood().
+    const cachedWake = ctx.createBuffer(1, 48000 * 5, 48000);
+    internal.sfxBuffers.set("wake_bright", cachedWake);
+    audio.playWaking({ bright: 15, dark: 5 });
+    expect(internal.activeStinger).not.toBeNull();
+    const stingerSource = internal.activeStinger!.source;
+    audio.resetMood();
+    expect(internal.activeStinger).toBeNull();
+    expect(stingerSource.stops).toHaveLength(1);
+  });
 });

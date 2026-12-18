@@ -848,4 +848,16 @@ describe("TutorialDirector generic prompt kinds", () => {
       expect(director.finished).toBe(true);
     }
   });
+
+  it("shouldForceNonCancelable returns false when allowedInput.freePlay is true", () => {
+    const director = new TutorialDirector([
+      customStep("free-with-strict", {
+        strictGate: true,
+        allowedInput: { freePlay: true },
+        advanceOn: { type: "GAME_OVER" },
+      }),
+    ]);
+    director.start();
+    expect(director.shouldForceNonCancelable()).toBe(false);
+  });
 });

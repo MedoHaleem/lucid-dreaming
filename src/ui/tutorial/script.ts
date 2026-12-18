@@ -244,7 +244,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     scene: 3,
     title: "YOUR WORST FEAR!",
     bodyHtml:
-      "If a location ends its final round while <b>YOUR WORST FEAR</b> is still in the scene, the dream ends immediately in defeat. Read on to learn how to escape it.",
+      "If a scene ends while <b>YOUR WORST FEAR</b> is still here, the dream ends immediately in defeat. Read on to learn how to escape it.",
     dockPosition: "top",
     strictGate: true,
     spotlightSelectors: ['[data-card-id="fear:worst"]'],

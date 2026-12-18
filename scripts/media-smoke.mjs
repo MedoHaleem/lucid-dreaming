@@ -350,8 +350,38 @@ try {
       planeDataUrls: planes.filter((p) => p.src.startsWith('data:image/webp;base64,')).length,
     };
   })()`);
+  const builtHtml = readFileSync(mediaHtml, "utf8");
+  const embeddedWebmMatches = builtHtml.match(/data:video\/webm;base64,[A-Za-z0-9+/=]+/g) ?? [];
+  check(
+    embeddedWebmMatches.length >= 10,
+    `bundle embeds living-card + morph WebM data URLs (${embeddedWebmMatches.length} found)`,
+  );
+  // On a random round-1 deal, 0 living videos or 0 parallax planes can legitimately be mounted.
+  // Always decode at least one embedded WebM video over file:// so this check is never vacuous.
+  const sampleVideoProbe =
+    studioRuntime.videoCount > 0
+      ? { ok: studioRuntime.videoDataUrls === studioRuntime.videoCount && studioRuntime.videoErrors === 0, source: "mounted" }
+      : await cdp.evaluate(`(async () => {
+          const src = ${JSON.stringify(embeddedWebmMatches[0] ?? "")};
+          if (!src) return { ok: false, source: "missing" };
+          const video = document.createElement("video");
+          video.muted = true;
+          video.playsInline = true;
+          video.preload = "auto";
+          const result = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve({ ok: false, source: "probe-timeout" }), 5000);
+            video.onloadeddata = () => { clearTimeout(timer); resolve({ ok: video.videoWidth > 0 && !video.error, source: "probe" }); };
+            video.onerror = () => { clearTimeout(timer); resolve({ ok: false, source: "probe-error" }); };
+            video.src = src;
+          });
+          video.remove();
+          return result;
+        })()`);
   check(studioRuntime.parallaxPresent, "parallax sanctuary container mounted in #stage-bg over file://");
-  check(studioRuntime.videoDataUrls === studioRuntime.videoCount, `embedded living-card WebM videos (${studioRuntime.videoDataUrls}/${studioRuntime.videoCount} data:video/webm)`);
+  check(
+    studioRuntime.videoDataUrls === studioRuntime.videoCount && sampleVideoProbe.ok,
+    `embedded living-card WebM videos decoded (${studioRuntime.videoDataUrls}/${studioRuntime.videoCount} mounted, check=${sampleVideoProbe.source})`,
+  );
   check(studioRuntime.planeDataUrls === studioRuntime.planeCount, `embedded parallax WebP planes (${studioRuntime.planeDataUrls}/${studioRuntime.planeCount} data:image/webp)`);
   check(studioRuntime.videoErrors === 0, `no living-card video errors (${studioRuntime.videoErrors})`);
   const external = cdp.requests.filter((url) => /^https?:\/\//i.test(url));
