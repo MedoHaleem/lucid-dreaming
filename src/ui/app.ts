@@ -72,6 +72,7 @@ export class App {
       byId("app"),
       (ranks) => this.startDream(ranks),
       () => this.audio.playSfx("ui_click"),
+      undefined,
       (rank, side) => this.audio.playRankChime?.(rank, side),
     );
     mountSpecLayers({

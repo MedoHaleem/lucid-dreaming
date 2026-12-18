@@ -36,6 +36,29 @@ const PREVIEW_NODE_SELECTOR = [
   ".tactical-preview-sr",
 ].join(", ");
 
+/**
+ * #bEnd may carry the stable tutorial anchor `<span id="end-turn-btn">`
+ * (index.html). Keep the label inside that span so switching to "Jolt Awake"
+ * and back never removes the anchor; fixtures without the span (the existing
+ * tactical-preview tests) still get the plain button textContent.
+ */
+function endLabelTarget(target: HTMLButtonElement): HTMLElement {
+  return target.querySelector<HTMLElement>("#end-turn-btn") ?? target;
+}
+
+function readEndLabel(target: HTMLButtonElement): string {
+  return (endLabelTarget(target).textContent ?? "").trim();
+}
+
+function writeEndLabel(target: HTMLButtonElement, label: string): void {
+  const inner = target.querySelector<HTMLElement>("#end-turn-btn");
+  if (inner) {
+    if (inner.textContent !== label) inner.textContent = label;
+  } else if (target.textContent !== label) {
+    target.textContent = label;
+  }
+}
+
 interface Box {
   x: number;
   y: number;
@@ -556,9 +579,9 @@ export function createTacticalPreviewLayer(): SpecLayer {
       if (
         warningActive ||
         target.classList.contains("btn-fear-warning") ||
-        target.textContent?.trim() === FEAR_LABEL
+        readEndLabel(target) === FEAR_LABEL
       ) {
-        target.textContent = END_LABEL;
+        writeEndLabel(target, END_LABEL);
         target.classList.remove("btn-fear-warning");
       }
     }
@@ -573,7 +596,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
       return;
     }
     if (fear) {
-      if (target.textContent !== FEAR_LABEL) target.textContent = FEAR_LABEL;
+      if (readEndLabel(target) !== FEAR_LABEL) writeEndLabel(target, FEAR_LABEL);
       target.classList.add("btn-fear-warning");
       warningActive = true;
       // The banner is the single persistent live announcement for the fear
@@ -911,7 +934,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
       attach(button);
       if (warningActive) {
         // A rebuilt #bEnd has to inherit the persistent warning state.
-        button.textContent = FEAR_LABEL;
+        writeEndLabel(button, FEAR_LABEL);
         button.classList.add("btn-fear-warning");
         if (fearBanner?.isConnected) addDescribedBy(button, FEAR_BANNER_ID);
       }

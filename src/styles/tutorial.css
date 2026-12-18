@@ -1,0 +1,594 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Guided Tutorial presentation layer (ticket 03 · spec §6).
+   Imported from src/main.ts after the base and spec sheets.
+
+   Layering model (Chromium-verified):
+   • `.tutorial-backdrop` is mounted INSIDE #stage, so its z-index 900 shares a
+     stacking context with the board cards/zones (which otherwise sit inside
+     #stage's `isolation: isolate`). `.tutorial-focus` (960) therefore paints
+     above the dimmer.
+   • While the overlay is mounted it adds `.tutorial-active` to #stage, which
+     clears #stage's `perspective`. That makes `position: fixed` resolve against
+     the viewport, so the backdrop escapes #stage's overflow/border-radius and
+     truly covers the whole viewport. #ctl is lifted to 950 so End Turn and the
+     turn controls stay above the dimmer; #contest-scale-bar already paints
+     above #stage as a sibling. The coach panel (980) sits above all of those.
+   • The panel normally lives in #wrap. When #veil is open (z-index 5000) it is
+     moved to <body> with `.is-over-veil` (z-index 5100), because a child of
+     #wrap's z-index:1 stacking context can never rise above the veil.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ── Spotlight dimmer ───────────────────────────────────────────────────────── */
+
+.tutorial-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: rgba(6, 9, 18, 0.52);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 220ms ease;
+}
+
+.tutorial-backdrop.is-hidden {
+  opacity: 0;
+}
+
+/* Clears #stage's perspective only while a tutorial is mounted so the fixed
+   backdrop (a child of #stage) is viewport-relative and not clipped by
+   #stage's overflow: hidden / border-radius. Layout geometry is untouched. */
+#stage.tutorial-active {
+  perspective: none;
+}
+
+#wrap.tutorial-active #ctl {
+  position: relative;
+  z-index: 950;
+}
+
+/* ── Spotlight ring ─────────────────────────────────────────────────────────── */
+
+.tutorial-focus {
+  position: relative;
+  z-index: 960 !important;
+  box-shadow: 0 0 0 3px #ffd166, 0 0 24px rgba(255, 209, 102, 0.7) !important;
+  animation: tutorialPulse 1.8s infinite ease-in-out;
+}
+
+/* The base rule's `position: relative` above is for inline/flow anchors only.
+   Absolutely positioned board pieces must keep their geometry, so restore it
+   at higher specificity for every kind of target. */
+.card.tutorial-focus,
+.zone.tutorial-focus,
+.tutorial-zone-anchor.tutorial-focus,
+.tutorial-contest-anchor.tutorial-focus,
+.score-preview-badge.tutorial-focus {
+  position: absolute;
+}
+
+#score-hud.tutorial-focus {
+  position: fixed;
+}
+
+#ap-counter.tutorial-focus {
+  position: relative;
+}
+
+/* The static `box-shadow !important` in `.tutorial-focus` wins over CSS
+   animations, so the pulse rides on the outline (and the ring itself stays
+   exactly at the spec values). Outline follows border-radius in Chromium. */
+@keyframes tutorialPulse {
+  0%,
+  100% {
+    outline: 2px solid rgba(255, 209, 102, 0.25);
+    outline-offset: 3px;
+  }
+  50% {
+    outline: 3px solid rgba(255, 220, 140, 0.95);
+    outline-offset: 6px;
+  }
+}
+
+/* #ctl targets (End Turn): put the ring on the whole button, not just the
+   inner label span. #end-turn-btn keeps the `.tutorial-focus` class so the
+   script selector and tests stay stable. */
+#ctl #bEnd #end-turn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ctl #bEnd:has(#end-turn-btn.tutorial-focus) {
+  position: relative;
+  z-index: 960 !important;
+  box-shadow: 0 0 0 3px #ffd166, 0 0 24px rgba(255, 209, 102, 0.7) !important;
+  animation: tutorialPulse 1.8s infinite ease-in-out;
+}
+
+#ctl #bEnd #end-turn-btn.tutorial-focus {
+  position: static;
+  z-index: auto !important;
+  box-shadow: none !important;
+  animation: none;
+}
+
+/* Anchors inside stacking-context parents must lift the parent above the
+   z-900 backdrop. The anchor itself then carries the ring. */
+#zMem:has(#memory-zone.tutorial-focus),
+#zRoom:has(#locked-room-zone.tutorial-focus) {
+  z-index: 960 !important;
+}
+
+#acts:has(#ap-counter.tutorial-focus) {
+  z-index: 960 !important;
+}
+
+#contest-scale-bar:has(#contest-hud.tutorial-focus) {
+  z-index: 950;
+}
+
+/* ── HUD anchors + tutorial-only score HUD ──────────────────────────────────── */
+
+.tutorial-zone-anchor {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.tutorial-contest-anchor {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+#score-hud {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 209, 102, 0.5);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(26, 29, 68, 0.95), rgba(11, 14, 39, 0.97));
+  box-shadow: 0 10px 26px rgba(4, 6, 22, 0.5), 0 0 18px rgba(255, 209, 102, 0.14),
+    inset 0 1px 0 rgba(255, 236, 190, 0.1);
+  color: #fff1cc;
+  font: 700 12px/1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#ap-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+}
+
+/* ── Coach panel ────────────────────────────────────────────────────────────── */
+
+.tutorial-coach-panel {
+  position: fixed;
+  z-index: 980;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 440px;
+  max-width: 440px;
+  padding: 15px 17px 16px;
+  border: 1px solid rgba(255, 209, 102, 0.42);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 95% 130% at 8% 0%, rgba(255, 209, 102, 0.15), transparent 62%),
+    linear-gradient(165deg, rgba(29, 31, 70, 0.95), rgba(11, 14, 39, 0.97));
+  box-shadow: 0 24px 58px rgba(2, 4, 18, 0.68), 0 0 0 1px rgba(8, 10, 28, 0.72),
+    0 0 30px rgba(255, 209, 102, 0.1), inset 0 1px 0 rgba(255, 241, 210, 0.1);
+  color: #f7f0df;
+  font-family: var(--sans);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+}
+
+.tutorial-coach-panel[data-dock="top"] {
+  top: 16px;
+}
+
+.tutorial-coach-panel[data-dock="bottom"] {
+  bottom: 20px;
+}
+
+/* Desktop horizontal candidates (chosen by overlay collision avoidance). */
+@media (min-width: 768px) {
+  .tutorial-coach-panel[data-horizontal="right"] {
+    right: 16px;
+  }
+
+  .tutorial-coach-panel[data-horizontal="left"] {
+    left: 16px;
+  }
+
+  .tutorial-coach-panel[data-horizontal="center"] {
+    left: 50%;
+    translate: -50% 0;
+  }
+}
+
+/* Above the modal veil. The panel is relocated to <body> while #veil is open
+   so this z-index lives in the same stacking context as the veil (5000). */
+.tutorial-coach-panel.is-over-veil {
+  z-index: 5100;
+}
+
+.tutorial-coach-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-step-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 209, 102, 0.46);
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffe6a6;
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tutorial-exit {
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #cfc6e6;
+  font: 600 11.5px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  text-decoration: underline;
+  text-decoration-color: rgba(207, 198, 230, 0.42);
+  text-underline-offset: 3px;
+  text-align: right;
+  cursor: pointer;
+}
+
+.tutorial-exit:hover:not(:disabled) {
+  border-color: rgba(255, 209, 102, 0.34);
+  background: rgba(255, 209, 102, 0.08);
+  color: #fff1cc;
+  translate: none;
+  box-shadow: none;
+}
+
+.tutorial-exit:focus-visible {
+  outline: 2px solid var(--focus, #ffd166);
+  outline-offset: 2px;
+}
+
+.tutorial-coach-title {
+  margin: 0;
+  color: #fff3d6;
+  font: italic 400 23px/1.08 var(--serif);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.tutorial-coach-body {
+  color: #ece5f5;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.tutorial-coach-body b,
+.tutorial-coach-body strong {
+  color: #ffe08f;
+  font-weight: 700;
+}
+
+.tutorial-coach-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.tutorial-continue {
+  min-width: 132px;
+  padding: 9px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Off-script nudge: 280ms horizontal shake + border flash. The panel centers
+   with the individual `translate` property (above), so animating `transform`
+   here does not break centering. */
+.tutorial-coach-panel.tutorial-coach-nudge {
+  animation: tutorialCoachNudge 280ms ease-in-out;
+}
+
+@keyframes tutorialCoachNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+    border-color: rgba(255, 209, 102, 0.42);
+  }
+  15% {
+    transform: translateX(-6px);
+    border-color: #ffd166;
+  }
+  35% {
+    transform: translateX(6px);
+    border-color: #ff8f6b;
+  }
+  55% {
+    transform: translateX(-4px);
+    border-color: #ffd166;
+  }
+  75% {
+    transform: translateX(3px);
+    border-color: #ffd166;
+  }
+  90% {
+    transform: translateX(-1px);
+    border-color: #ffd166;
+  }
+}
+
+/* ── Mobile: full-width compact banner ──────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .tutorial-coach-panel {
+    left: 12px;
+    right: 12px;
+    width: calc(100vw - 24px);
+    max-width: none;
+    padding: 12px 14px;
+    gap: 6px;
+    border-radius: 15px;
+    translate: none;
+  }
+
+  .tutorial-coach-panel[data-dock="top"] {
+    top: 12px;
+    bottom: auto;
+  }
+
+  .tutorial-coach-panel[data-dock="bottom"] {
+    bottom: 12px;
+    top: auto;
+  }
+
+  /* Collision fallback chosen by the overlay: flip to the other edge. */
+  .tutorial-coach-panel[data-dock="top"].is-flipped {
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .tutorial-coach-panel[data-dock="bottom"].is-flipped {
+    bottom: auto;
+    top: 12px;
+  }
+
+  .tutorial-coach-title {
+    font-size: 19px;
+  }
+
+  .tutorial-coach-body {
+    font-size: 12.5px;
+    line-height: 1.48;
+  }
+
+  .tutorial-step-pill {
+    padding: 3px 8px;
+    font-size: 9.5px;
+  }
+
+  .tutorial-continue {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  #score-hud {
+    top: 84px;
+    left: 12px;
+    padding: 6px 10px;
+    font-size: 10.5px;
+  }
+}
+
+/* ── Score preview badges (Step 3 / any open targeting picker) ──────────────── */
+
+.score-preview-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: max-content;
+  max-width: 200px;
+  padding: 7px 9px 8px;
+  border: 1px solid rgba(255, 209, 102, 0.78);
+  border-radius: 10px;
+  background: linear-gradient(165deg, rgba(24, 26, 58, 0.98), rgba(8, 10, 28, 0.99));
+  box-shadow: 0 10px 24px rgba(2, 4, 16, 0.66), 0 0 16px rgba(255, 209, 102, 0.22);
+  color: #f7f0df;
+  font: 600 10.5px/1.32 var(--sans);
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+  cursor: default;
+}
+
+.score-preview-badge__eyebrow {
+  color: #ffd166;
+  font: 700 8.5px/1.2 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.score-preview-badge__line--bright,
+.score-preview-badge__total--bright {
+  color: #ffe08f;
+  font-weight: 700;
+}
+
+.score-preview-badge__line--dark,
+.score-preview-badge__total--dark {
+  color: #c4b5fd;
+  font-weight: 700;
+}
+
+.score-preview-badge__contest {
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 235, 190, 0.14);
+  color: #d8f3e3;
+}
+
+.score-preview-badge__contest--warning {
+  color: #ffcf99;
+}
+
+.score-preview-badge__total {
+  color: #fff3d6;
+  font-weight: 700;
+}
+
+@media (max-width: 767px) {
+  .score-preview-badge {
+    top: -8px;
+    max-width: 168px;
+    padding: 5px 7px 6px;
+    font-size: 9px;
+    line-height: 1.28;
+    white-space: normal;
+  }
+
+  .score-preview-badge__eyebrow {
+    font-size: 8px;
+  }
+}
+
+/* ── Title screen: Start Dream + permanent Guided Tutorial entry ────────────── */
+
+.setup-actions--modes {
+  align-items: stretch;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.setup-actions--modes .go,
+.setup-actions--modes .tut-entry {
+  flex: 1 1 0;
+  min-width: 192px;
+  min-height: 44px;
+  padding: 12px 20px;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+
+.tut-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 209, 102, 0.72);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(54, 46, 100, 0.94), rgba(23, 21, 58, 0.97));
+  color: #ffe9b6;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  font-style: italic;
+  text-align: center;
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.18), 0 0 24px rgba(255, 209, 102, 0.24),
+    inset 0 1px 0 rgba(255, 241, 210, 0.14);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.2s ease,
+    translate 0.18s ease;
+}
+
+.tut-entry:hover:not(:disabled) {
+  border-color: #ffe3a0;
+  background: linear-gradient(180deg, rgba(66, 55, 118, 0.96), rgba(30, 26, 70, 0.98));
+  color: #fff5da;
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.32), 0 0 32px rgba(255, 209, 102, 0.42),
+    inset 0 1px 0 rgba(255, 241, 210, 0.18);
+}
+
+.tut-entry:focus-visible {
+  outline: 3px solid var(--focus, #ffd166);
+  outline-offset: 3px;
+}
+
+.tut-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe9a6 0%, #ffd166 55%, #f0ba4d 100%);
+  color: #2c1a07;
+  font: 700 9.5px/1 var(--sans);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(238, 179, 76, 0.32);
+}
+
+@media (max-width: 767px) {
+  .setup-actions--modes {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+  }
+
+  .setup-actions--modes .go,
+  .setup-actions--modes .tut-entry {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-backdrop {
+    transition: none;
+  }
+
+  .tutorial-focus,
+  #ctl #bEnd:has(#end-turn-btn.tutorial-focus) {
+    animation: none;
+  }
+
+  .tutorial-coach-panel.tutorial-coach-nudge {
+    animation: none;
+    border-color: #ffd166;
+    box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.42), 0 24px 58px rgba(2, 4, 18, 0.68);
+  }
+}
