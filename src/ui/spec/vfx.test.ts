@@ -550,24 +550,27 @@ describe("resolver cue VFX cleanup", () => {
         false,
       );
       // Synchronous impact: hit-stop on the struck card, tier-2 shake vars and
-      // a data-being-destroyed ghost with its own SVG filter.
+      // the real card warping through the shared SVG displacement filter.
       expect(stage.classList.contains("fx-impact")).toBe(true);
       expect(stage.classList.contains("fx-impact--2")).toBe(true);
       expect(stage.dataset.impactTier).toBe("2");
       expect(stage.style.getPropertyValue("--fx-impact-duration")).toBe("300ms");
       expect(card.classList.contains("fx-hitstop")).toBe(true);
-      const ghost = fxLayer.querySelector<HTMLElement>('[data-being-destroyed="true"]');
-      expect(ghost).not.toBeNull();
-      expect(ghost!.querySelector("feTurbulence")).not.toBeNull();
-      expect(ghost!.querySelector("feDisplacementMap")?.getAttribute("xChannelSelector")).toBe("R");
-      expect(ghost!.querySelector("feDisplacementMap")?.getAttribute("yChannelSelector")).toBe("G");
+      expect(card.getAttribute("data-being-destroyed")).toBe("true");
+      expect(card.style.filter).toContain("url(#dream-dissolve)");
+      expect(document.querySelector("#dream-dissolve feTurbulence")).not.toBeNull();
+      const displacement = document.querySelector("#dream-dissolve feDisplacementMap");
+      expect(displacement?.getAttribute("xChannelSelector")).toBe("R");
+      expect(displacement?.getAttribute("yChannelSelector")).toBe("G");
 
       await vi.advanceTimersByTimeAsync(1000);
       await pending;
       expect(stage.classList.contains("fx-impact")).toBe(false);
       expect(stage.dataset.impactTier).toBeUndefined();
       expect(card.classList.contains("fx-hitstop")).toBe(false);
-      expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
+      expect(card.hasAttribute("data-being-destroyed")).toBe(false);
+      expect(card.style.filter).toBe("");
+      expect(Number(displacement?.getAttribute("scale"))).toBe(0);
       expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
       expect(fxLayer.querySelectorAll(TEMP_NODE_SELECTOR)).toHaveLength(0);
       expect(stage.querySelectorAll(".fx-hitstop")).toHaveLength(0);
@@ -587,8 +590,8 @@ describe("resolver cue VFX cleanup", () => {
       const vignette = fxLayer.querySelector<HTMLElement>(".fx-impact-vignette");
       expect(vignette).not.toBeNull();
       expect(fxLayer.querySelector(".fx-fear-vignette.fx-vig-2")).not.toBeNull();
-      // 60ms hit-stop lead-in + 120ms vignette + 40ms cleanup pad.
-      await vi.advanceTimersByTimeAsync(230);
+      // 95ms hit-stop lead-in + 120ms vignette + 40ms cleanup pad.
+      await vi.advanceTimersByTimeAsync(300);
       expect(fxLayer.querySelector(".fx-impact-vignette")).toBeNull();
       await vi.advanceTimersByTimeAsync(620);
       await pendingFear;

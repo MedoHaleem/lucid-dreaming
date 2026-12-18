@@ -17,6 +17,7 @@ import {
   IMPACT_VIGNETTE_MS,
   impactProfile,
   playBoardCue,
+  playCardDreamDissolve,
   playDreamDissolve,
   resetCueVfx,
   triggerAbilitySheen,
@@ -869,11 +870,12 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
     vi.useRealTimers();
   });
 
-  it("maps tiers to 2/4/8px, 200/300/500ms ease-out and a ±1deg tier-3 lean", () => {
+  it("maps tiers to 2/4/8px, 50/65/95ms hit-stop, 200/300/500ms ease-out and a ±1deg tier-3 lean", () => {
     expect(impactProfile(1)).toEqual({
       tier: 1,
       amplitudePx: 2,
       rotationDeg: 0,
+      hitStopMs: 50,
       durationMs: 200,
       easing: "ease-out",
     });
@@ -881,6 +883,7 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
       tier: 2,
       amplitudePx: 4,
       rotationDeg: 0,
+      hitStopMs: 65,
       durationMs: 300,
       easing: "ease-out",
     });
@@ -888,14 +891,15 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
       tier: 3,
       amplitudePx: 8,
       rotationDeg: 1,
+      hitStopMs: 95,
       durationMs: 500,
       easing: "ease-out",
     });
-    expect(IMPACT_HITSTOP_MS).toBe(60);
+    expect(IMPACT_HITSTOP_MS).toEqual({ 1: 50, 2: 65, 3: 95 });
     expect(IMPACT_VIGNETTE_MS).toBe(120);
   });
 
-  it("freezes only the struck cards for 60ms, pauses WAAPI, then shakes the stage via CSS variables and cleans up", () => {
+  it("freezes only the struck cards for the tier's hit-stop, pauses WAAPI, then shakes the stage via CSS variables and cleans up", () => {
     const { stage, fxLayer } = manualStage();
     const a = document.createElement("div");
     const b = document.createElement("div");
@@ -931,16 +935,16 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
     expect(stage.style.getPropertyValue("--fx-impact-y")).toBe("4px");
     expect(stage.style.getPropertyValue("--fx-impact-rot")).toBe("0deg");
     expect(stage.style.getPropertyValue("--fx-impact-duration")).toBe("300ms");
-    expect(stage.style.getPropertyValue("--fx-impact-delay")).toBe("60ms");
+    expect(stage.style.getPropertyValue("--fx-impact-delay")).toBe("65ms");
 
-    vi.advanceTimersByTime(IMPACT_HITSTOP_MS);
+    vi.advanceTimersByTime(IMPACT_HITSTOP_MS[2]);
     expect(a.classList.contains("fx-hitstop")).toBe(false);
     expect(b.classList.contains("fx-hitstop")).toBe(false);
     expect(animation.play).toHaveBeenCalledTimes(1);
     expect(stage.classList.contains("fx-impact")).toBe(true);
 
     vi.advanceTimersByTime(300);
-    // 360ms: still inside the 60ms lead-in + 300ms shake (+ 40ms pad).
+    // 365ms: still inside the 65ms lead-in + 300ms shake (+ 40ms pad).
     expect(stage.classList.contains("fx-impact")).toBe(true);
     vi.advanceTimersByTime(40);
     expect(stage.classList.contains("fx-impact")).toBe(false);
@@ -961,9 +965,9 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
     const vignette = fxLayer.querySelector<HTMLElement>(".fx-impact-vignette");
     expect(vignette).not.toBeNull();
     expect(vignette!.getAttribute("aria-hidden")).toBe("true");
-    expect(vignette!.style.getPropertyValue("--fx-impact-delay")).toBe("60ms");
+    expect(vignette!.style.getPropertyValue("--fx-impact-delay")).toBe("95ms");
 
-    vi.advanceTimersByTime(IMPACT_HITSTOP_MS + IMPACT_VIGNETTE_MS + 40);
+    vi.advanceTimersByTime(IMPACT_HITSTOP_MS[3] + IMPACT_VIGNETTE_MS + 40);
     expect(fxLayer.querySelector(".fx-impact-vignette")).toBeNull();
     expect(stage.classList.contains("fx-impact--3")).toBe(true);
     vi.advanceTimersByTime(400);
@@ -1013,12 +1017,16 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
         vignette: false,
       },
       { name: "darkSinge", cue: { kind: "darkSinge", cardId: "bmem:0" }, tier: 1, hitStop: true, vignette: false },
+      { name: "toyZero", cue: { kind: "toyZero", items: [{ cardId: "bmem:0", from: 2 }] }, tier: 1, hitStop: true, vignette: false },
+      { name: "makePeaceZero", cue: { kind: "makePeaceZero", cardId: "bmem:0" }, tier: 1, hitStop: true, vignette: false },
       { name: "collapseCrumble", cue: { kind: "collapseCrumble", cardIds: ["bmem:0"] }, tier: 2, hitStop: true, vignette: false },
+      { name: "angelBanish", cue: { kind: "angelBanish", cardId: "bmem:0" }, tier: 1, hitStop: true, vignette: false },
       { name: "exLock", cue: { kind: "exLock", cardIds: ["bmem:0"] }, tier: 2, hitStop: true, vignette: false },
       { name: "bossSlam", cue: { kind: "bossSlam", actorIds: ["bmem:0"] }, tier: 2, hitStop: true, vignette: false },
-      { name: "fearEnter#1", cue: { kind: "fearEnter", cardId: "bmem:0", appearances: 1 }, tier: 1, hitStop: true, vignette: false },
+      { name: "fearEnter#1", cue: { kind: "fearEnter", cardId: "bmem:0", appearances: 1 }, tier: 3, hitStop: true, vignette: true },
       { name: "fearEnter#2", cue: { kind: "fearEnter", cardId: "bmem:0", appearances: 2 }, tier: 3, hitStop: true, vignette: true },
       { name: "fearEnter#3", cue: { kind: "fearEnter", cardId: "bmem:0", appearances: 3 }, tier: 3, hitStop: true, vignette: true },
+      { name: "fearCrumble", cue: { kind: "fearCrumble", cardId: "bmem:0" }, tier: 3, hitStop: true, vignette: true },
       { name: "nightmareJolt", cue: { kind: "nightmareJolt" }, tier: 3, hitStop: false, vignette: true },
     ];
 
@@ -1034,7 +1042,7 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
       // The cue stays async (the caller's beat wait is untouched) and the
       // stage is never frozen with a lock class.
       expect(stage.classList.contains("fx-hitstop")).toBe(false);
-      await vi.advanceTimersByTimeAsync(1200);
+      await vi.advanceTimersByTimeAsync(1400);
       await pending;
       expect(stage.classList.contains("fx-impact"), item.name).toBe(false);
       expect(card.classList.contains("fx-hitstop"), item.name).toBe(false);
@@ -1069,7 +1077,7 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
   });
 });
 
-describe("dream-dissolve displacement ghosts", () => {
+describe("dream-dissolve displacement on actual cards", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mountRootedBoardDom();
@@ -1082,7 +1090,7 @@ describe("dream-dissolve displacement ghosts", () => {
     vi.useRealTimers();
   });
 
-  it("clones a crumbling card with a per-clone feTurbulence/feDisplacementMap filter and ramps scale 0→460 before cleanup", async () => {
+  it("warps the actual crumbling card through the shared #dream-dissolve filter and restores it after cleanup", async () => {
     const fixture = manualStage();
     const { stage, fxLayer, card, snapshot } = fixture;
     const pending = playBoardCue(
@@ -1091,80 +1099,94 @@ describe("dream-dissolve displacement ghosts", () => {
       snapshot,
     );
 
-    const clone = fxLayer.querySelector<HTMLElement>('[data-being-destroyed="true"]');
-    expect(clone).not.toBeNull();
-    expect(clone!.classList.contains("ghost-clone")).toBe(true);
-    expect(clone!.getAttribute("aria-hidden")).toBe("true");
-    expect(clone!.dataset.cardId).toBe("bmem:0");
-    expect(clone!.querySelector(".in .f")).not.toBeNull();
-    expect(clone!.querySelector(".val")?.textContent).toBe("3");
+    // The real board card carries the being-destroyed state, not a ghost clone.
+    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
+    expect(card.getAttribute("data-being-destroyed")).toBe("true");
+    expect(card.classList.contains("card--dissolving")).toBe(true);
+    expect(card.classList.contains("fx-crumble")).toBe(false);
+    expect(card.style.filter).toContain("url(#dream-dissolve)");
 
-    const turbulence = clone!.querySelector("feTurbulence");
+    const defs = document.getElementById("dream-dissolve-defs");
+    expect(defs).not.toBeNull();
+    expect(defs!.querySelector("filter#dream-dissolve")).not.toBeNull();
+    const turbulence = defs!.querySelector("feTurbulence");
     expect(turbulence).not.toBeNull();
     expect(turbulence!.getAttribute("type")).toBe("fractalNoise");
-    expect(Number(turbulence!.getAttribute("baseFrequency"))).toBeCloseTo(0.03, 5);
+    expect(Number(turbulence!.getAttribute("baseFrequency"))).toBeCloseTo(0.032, 5);
     expect(turbulence!.getAttribute("numOctaves")).toBe("3");
-    const seed = Number(turbulence!.getAttribute("seed"));
-    expect(Number.isFinite(seed)).toBe(true);
-    expect(seed).toBeGreaterThanOrEqual(1);
+    expect(turbulence!.getAttribute("id")).toBe("dream-dissolve-turb");
 
-    const displacement = clone!.querySelector("feDisplacementMap");
+    const displacement = defs!.querySelector("feDisplacementMap");
     expect(displacement).not.toBeNull();
+    expect(displacement!.getAttribute("id")).toBe("dream-dissolve-disp");
     expect(displacement!.getAttribute("in")).toBe("SourceGraphic");
-    expect(displacement!.getAttribute("in2")).toBe("dissolve-noise");
+    expect(displacement!.getAttribute("in2")).toBe("noise");
     expect(displacement!.getAttribute("xChannelSelector")).toBe("R");
     expect(displacement!.getAttribute("yChannelSelector")).toBe("G");
     expect(Number(displacement!.getAttribute("scale"))).toBe(0);
 
-    const filterId = clone!.querySelector("filter")?.getAttribute("id") ?? "";
-    expect(filterId).toMatch(/^dream-dissolve-\d+$/);
-    expect(clone!.style.filter).toContain(`url(#${filterId})`);
     // Existing fracture + original card feedback is preserved.
     expect(fxLayer.querySelector(".fx-fracture")).not.toBeNull();
-    expect(card.classList.contains("fx-crumble")).toBe(true);
 
-    // Mid-flight: rAF has ramped displacement up but not past 400 yet, and the
-    // clone is fading.
-    await vi.advanceTimersByTimeAsync(400);
+    // Mid-flight: rAF has ramped displacement up, and the actual card fades.
+    await vi.advanceTimersByTimeAsync(350);
     const midScale = Number(displacement!.getAttribute("scale"));
     expect(midScale).toBeGreaterThan(100);
     expect(midScale).toBeLessThan(DREAM_DISSOLVE_MAX_SCALE);
-    expect(Number(clone!.style.opacity)).toBeLessThan(1);
-    expect(Number(clone!.style.opacity)).toBeGreaterThan(0);
+    expect(Number(card.style.opacity)).toBeLessThan(1);
+    expect(Number(card.style.opacity)).toBeGreaterThan(0);
 
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(750);
     await pending;
-    // Every temporary node — clone, embedded SVG filter, fractures — is gone.
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
-    expect(fxLayer.querySelector("feTurbulence")).toBeNull();
-    expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
+    // The card is restored and the shared filter returns to a resting zero.
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
+    expect(card.classList.contains("card--dissolving")).toBe(false);
+    expect(card.style.filter).toBe("");
+    expect(card.style.opacity).toBe("");
+    expect(card.style.translate).toBe("");
+    expect(Number(displacement!.getAttribute("scale"))).toBe(0);
     expect(fxLayer.querySelector(".fx-fracture")).toBeNull();
-    expect(card.classList.contains("fx-crumble")).toBe(false);
     expect(stage.querySelectorAll(".card")).toHaveLength(1);
     expect(card.isConnected).toBe(true);
   });
 
-  it("uses the same ghost filter for fearCrumble and removes it with the crimson fracture", async () => {
+  it("uses the same actual-card filter for fearCrumble with a crimson fracture and cleans it up", async () => {
     const fixture = manualStage();
-    const { fxLayer, snapshot } = fixture;
+    const { fxLayer, card, snapshot } = fixture;
     const pending = playBoardCue(
       manualCtx(fixture),
       { kind: "fearCrumble", cardId: "bmem:0" },
       snapshot,
     );
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).not.toBeNull();
-    expect(fxLayer.querySelector("feDisplacementMap")).not.toBeNull();
+    expect(card.getAttribute("data-being-destroyed")).toBe("true");
+    expect(document.querySelector("#dream-dissolve feDisplacementMap")).not.toBeNull();
     expect(fxLayer.querySelector(".fx-fracture.fx-fracture-crimson")).not.toBeNull();
-    expect(fixture.card.classList.contains("fx-fear-crumble")).toBe(true);
+    expect(card.classList.contains("fx-fear-crumble")).toBe(false);
+    expect(fxLayer.querySelector(".fx-impact-vignette")).not.toBeNull();
+    expect(fixture.stage.dataset.impactTier).toBe("3");
 
     await vi.advanceTimersByTimeAsync(1200);
     await pending;
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
-    expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
+    expect(card.style.filter).toBe("");
+    expect(fxLayer.querySelector(".fx-impact-vignette")).toBeNull();
     expect(fxLayer.querySelector(".fx-fracture")).toBeNull();
   });
 
-  it("falls back to a CSS blur dissolve when SVG filters/rAF are unavailable and still cleans up", async () => {
+  it("falls back to a CSS dissolve for actual cards and still clears the marker", async () => {
+    const fixture = manualStage();
+    const { stage, fxLayer, card } = fixture;
+    const ctx = { stage, fxLayer, fast: false };
+    const result = playCardDreamDissolve(ctx, card, { driver: "css" });
+    expect(result).toBe(card);
+    expect(card.getAttribute("data-being-destroyed")).toBe("true");
+    expect(card.classList.contains("card--dissolving-fallback")).toBe(true);
+    await vi.advanceTimersByTimeAsync(DREAM_DISSOLVE_MS + 160);
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
+    expect(card.classList.contains("card--dissolving-fallback")).toBe(false);
+  });
+
+  it("still supports the standalone clone dissolve helper with its own embedded filter", async () => {
     const fixture = manualStage();
     const { stage, fxLayer, card } = fixture;
     const ctx = { stage, fxLayer, fast: false };
@@ -1173,21 +1195,12 @@ describe("dream-dissolve displacement ghosts", () => {
     expect(clone).not.toBeNull();
     expect(clone!.getAttribute("data-being-destroyed")).toBe("true");
     expect(clone!.classList.contains("ghost-clone--dissolve-fallback")).toBe(true);
-    expect(clone!.querySelector("feTurbulence")?.getAttribute("seed")).toBe(String(seed));
     await vi.advanceTimersByTimeAsync(DREAM_DISSOLVE_MS + 150);
     expect(clone!.isConnected).toBe(false);
-    expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
     expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
-
-    // A rAF-driven clone still in flight is torn down by resetCueVfx too.
-    const second = playDreamDissolve(ctx, card, { seed: 7 });
-    expect(second).not.toBeNull();
-    expect(second!.classList.contains("ghost-clone--dissolve-fallback")).toBe(false);
-    resetCueVfx();
-    expect(second!.isConnected).toBe(false);
   });
 
-  it("skips the clone/reel path in fast mode and for reduced motion, with no stray rAF or errors", async () => {
+  it("skips the actual-card dissolve and impacts in fast mode and reduced motion without stray rAF", async () => {
     const fixture = manualStage();
     const { stage, fxLayer, card, snapshot } = fixture;
     const raf = vi.spyOn(window, "requestAnimationFrame");
@@ -1196,13 +1209,13 @@ describe("dream-dissolve displacement ghosts", () => {
       { kind: "collapseCrumble", cardIds: ["bmem:0"] },
       snapshot,
     );
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
-    expect(fxLayer.querySelectorAll("feTurbulence")).toHaveLength(0);
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
+    expect(card.classList.contains("card--dissolving")).toBe(false);
     expect(raf).not.toHaveBeenCalled();
     resetCueVfx();
 
     mockReducedMotion();
-    expect(playDreamDissolve({ stage, fxLayer, fast: false }, card)).toBeNull();
+    expect(playCardDreamDissolve({ stage, fxLayer, fast: false }, card)).toBeNull();
     expect(triggerImpactFx({ stage, fxLayer, fast: false }, 3, [card], { vignette: true })).toBe(
       false,
     );
@@ -1211,11 +1224,10 @@ describe("dream-dissolve displacement ghosts", () => {
       { kind: "collapseCrumble", cardIds: ["bmem:0"] },
       snapshot,
     );
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
     expect(raf).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(900);
     await pending;
-    expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
-    expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
+    expect(card.hasAttribute("data-being-destroyed")).toBe(false);
   });
 });

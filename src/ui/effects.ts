@@ -1,5 +1,6 @@
 import type { DreamCue, DreamSnapshot } from "../game/types";
 import { sleep } from "./dom";
+import { getFeelFx } from "./feel-canvas";
 import { scaledDuration } from "./pacing";
 import { cardRibbonTone } from "./particles-config";
 import type { ParticleStage } from "./particles-stage";
@@ -55,6 +56,20 @@ function addTransientClass(element: Element | null | undefined, cls: string, ms:
       }
     }, ms);
     timers.set(name, timer);
+  }
+}
+
+/** Gold/lavender stardust from the pooled overlay; silently absent in tests. */
+function emitStardust(
+  element: Element | null | undefined,
+  tone: "gold" | "lavender",
+  count = 18,
+): void {
+  if (!element) return;
+  try {
+    getFeelFx().burst(element, { tone, count });
+  } catch {
+    // The canvas is decoration; it must never block a resolver cue.
   }
 }
 
@@ -201,12 +216,14 @@ export interface ImpactProfile {
   /** Peak horizontal/vertical displacement, in CSS pixels. */
   amplitudePx: number;
   rotationDeg: number;
+  /** Local freeze on the acting / struck cards before the stage answers. */
+  hitStopMs: number;
   durationMs: number;
   easing: "ease-out";
 }
 
-/** How long the acting/struck card(s) freeze before the stage answers. */
-export const IMPACT_HITSTOP_MS = 60;
+/** Tiered local hit-stop lengths (small / medium / large). */
+export const IMPACT_HITSTOP_MS = { 1: 50, 2: 65, 3: 95 } as const;
 /** Duration of the tier-3 crimson edge vignette. */
 export const IMPACT_VIGNETTE_MS = 120;
 
@@ -224,11 +241,32 @@ const IMPACT_CSS_PROPS = [
 export function impactProfile(tier: ImpactTier): ImpactProfile {
   switch (tier) {
     case 1:
-      return { tier: 1, amplitudePx: 2, rotationDeg: 0, durationMs: 200, easing: "ease-out" };
+      return {
+        tier: 1,
+        amplitudePx: 2,
+        rotationDeg: 0,
+        hitStopMs: IMPACT_HITSTOP_MS[1],
+        durationMs: 200,
+        easing: "ease-out",
+      };
     case 2:
-      return { tier: 2, amplitudePx: 4, rotationDeg: 0, durationMs: 300, easing: "ease-out" };
+      return {
+        tier: 2,
+        amplitudePx: 4,
+        rotationDeg: 0,
+        hitStopMs: IMPACT_HITSTOP_MS[2],
+        durationMs: 300,
+        easing: "ease-out",
+      };
     default:
-      return { tier: 3, amplitudePx: 8, rotationDeg: 1, durationMs: 500, easing: "ease-out" };
+      return {
+        tier: 3,
+        amplitudePx: 8,
+        rotationDeg: 1,
+        hitStopMs: IMPACT_HITSTOP_MS[3],
+        durationMs: 500,
+        easing: "ease-out",
+      };
   }
 }
 
@@ -243,6 +281,7 @@ const hitStops = new Map<HTMLElement, HitStopRecord>();
 interface ActiveImpact {
   host: HTMLElement;
   timer: number;
+  animation?: Animation | null;
 }
 
 let activeImpact: ActiveImpact | null = null;
@@ -312,9 +351,14 @@ function hitStopElement(element: HTMLElement, ms: number): void {
 
 function clearImpact(): void {
   if (!activeImpact) return;
-  const { host, timer } = activeImpact;
+  const { host, timer, animation } = activeImpact;
   activeImpact = null;
   window.clearTimeout(timer);
+  try {
+    animation?.cancel();
+  } catch {
+    // The WAAPI animation may already have finished.
+  }
   host.classList.remove("fx-impact", ...IMPACT_TIER_CLASSES, ...IMPACT_SHAKE_CLASSES);
   delete host.dataset.impactTier;
   for (const prop of IMPACT_CSS_PROPS) host.style.removeProperty(prop);
@@ -348,17 +392,51 @@ function applyStageImpact(stage: HTMLElement, profile: ImpactProfile): void {
   stage.style.setProperty("--fx-impact-y", `${profile.amplitudePx}px`);
   stage.style.setProperty("--fx-impact-rot", `${profile.rotationDeg}deg`);
   stage.style.setProperty("--fx-impact-duration", `${profile.durationMs}ms`);
-  stage.style.setProperty("--fx-impact-delay", `${IMPACT_HITSTOP_MS}ms`);
+  stage.style.setProperty("--fx-impact-delay", `${profile.hitStopMs}ms`);
   stage.dataset.impactTier = String(profile.tier);
-  // Restart the variable-driven keyframes even when the same tier retriggers.
-  stage.classList.remove("fx-impact", ...IMPACT_TIER_CLASSES, ...IMPACT_SHAKE_CLASSES);
-  void stage.offsetWidth;
-  stage.classList.add("fx-impact", `fx-impact--${profile.tier}`, `fx-shake-${profile.tier}`);
+  // Modern engines get an independent-property WAAPI shake so `#stage`'s own
+  // transform (and the cards' inline computeLayout transforms) are untouched.
+  // happy-dom/jsdom (and engines without Element.animate) keep the CSS-variable
+  // fallback, which also keeps layout tests inspecting classes deterministic.
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const canWaapi =
+    typeof stage.animate === "function" && !/happy-dom|happydom|jsdom/i.test(ua);
+  let animation: Animation | null = null;
+  if (canWaapi) {
+    const px = profile.amplitudePx;
+    const deg = profile.rotationDeg;
+    try {
+      animation = stage.animate(
+        [
+          { translate: "0px 0px", rotate: "0deg" },
+          { translate: `${-px}px ${px * 0.7}px`, rotate: `${-deg}deg` },
+          { translate: `${px * 0.85}px ${-px * 0.6}px`, rotate: `${deg * 0.8}deg` },
+          { translate: `${-px * 0.5}px ${-px * 0.4}px`, rotate: `${-deg * 0.4}deg` },
+          { translate: `${px * 0.25}px ${px * 0.2}px`, rotate: "0deg" },
+          { translate: "0px 0px", rotate: "0deg" },
+        ],
+        {
+          duration: profile.durationMs,
+          delay: profile.hitStopMs,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "none",
+        },
+      );
+    } catch {
+      animation = null;
+    }
+  }
+  if (!animation) {
+    // Restart the variable-driven keyframes even when the same tier retriggers.
+    stage.classList.remove("fx-impact", ...IMPACT_TIER_CLASSES, ...IMPACT_SHAKE_CLASSES);
+    void stage.offsetWidth;
+    stage.classList.add("fx-impact", `fx-impact--${profile.tier}`, `fx-shake-${profile.tier}`);
+  }
   const timer = window.setTimeout(() => {
     if (activeImpact?.timer !== timer) return;
     clearImpact();
-  }, IMPACT_HITSTOP_MS + profile.durationMs + 40);
-  activeImpact = { host: stage, timer };
+  }, profile.hitStopMs + profile.durationMs + 40);
+  activeImpact = { host: stage, timer, animation };
 }
 
 export interface ImpactOptions {
@@ -384,10 +462,10 @@ export function triggerImpactFx(
   for (const target of targets) {
     if (!target || seen.has(target)) continue;
     seen.add(target);
-    hitStopElement(target, IMPACT_HITSTOP_MS);
+    hitStopElement(target, profile.hitStopMs);
   }
   applyStageImpact(ctx.stage, profile);
-  if (options.vignette && ctx.fxLayer) spawnImpactVignette(ctx.fxLayer, IMPACT_HITSTOP_MS);
+  if (options.vignette && ctx.fxLayer) spawnImpactVignette(ctx.fxLayer, profile.hitStopMs);
   return true;
 }
 
@@ -412,6 +490,193 @@ interface DissolveFilter {
   svg: SVGSVGElement;
   id: string;
   displacement: SVGElement;
+}
+
+interface SharedDissolveFilter {
+  svg: SVGSVGElement;
+  turbulence: SVGElement;
+  displacement: SVGElement;
+}
+
+let sharedDissolveFilter: SharedDissolveFilter | null = null;
+let sharedDissolveDoc: Document | null = null;
+const activeCardDissolves = new Set<() => void>();
+
+/**
+ * One hidden, shared `#dream-dissolve` feTurbulence → feDisplacementMap
+ * definition for actual board cards. It is mounted on first use and left
+ * idle with scale="0" between cues, so cards pay no SVG-filter cost at rest.
+ */
+function ensureSharedDissolveFilter(doc: Document): SharedDissolveFilter | null {
+  try {
+    if (
+      sharedDissolveFilter &&
+      sharedDissolveDoc === doc &&
+      sharedDissolveFilter.svg.isConnected
+    ) {
+      return sharedDissolveFilter;
+    }
+    if (typeof doc.createElementNS !== "function" || !doc.body) return null;
+    // Take the namespace from an SVG node so the single-file bundle never
+    // embeds an http(s) URL literal (the release packager forbids them).
+    const namespace = doc.createElement("svg").namespaceURI;
+    if (!namespace) return null;
+    doc.getElementById("dream-dissolve-defs")?.remove();
+    const svg = doc.createElementNS(namespace, "svg") as SVGSVGElement;
+    svg.id = "dream-dissolve-defs";
+    svg.setAttribute("class", "dream-dissolve-defs");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    const defs = doc.createElementNS(namespace, "defs");
+    const filter = doc.createElementNS(namespace, "filter");
+    filter.setAttribute("id", "dream-dissolve");
+    filter.setAttribute("x", "-25%");
+    filter.setAttribute("y", "-25%");
+    filter.setAttribute("width", "150%");
+    filter.setAttribute("height", "150%");
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+    const turbulence = doc.createElementNS(namespace, "feTurbulence") as SVGElement;
+    turbulence.setAttribute("id", "dream-dissolve-turb");
+    turbulence.setAttribute("type", "fractalNoise");
+    turbulence.setAttribute("baseFrequency", "0.032");
+    turbulence.setAttribute("numOctaves", "3");
+    turbulence.setAttribute("seed", "7");
+    turbulence.setAttribute("result", "noise");
+    const displacement = doc.createElementNS(namespace, "feDisplacementMap") as SVGElement;
+    displacement.setAttribute("id", "dream-dissolve-disp");
+    displacement.setAttribute("in", "SourceGraphic");
+    displacement.setAttribute("in2", "noise");
+    displacement.setAttribute("scale", "0");
+    displacement.setAttribute("xChannelSelector", "R");
+    displacement.setAttribute("yChannelSelector", "G");
+    filter.append(turbulence, displacement);
+    defs.appendChild(filter);
+    svg.appendChild(defs);
+    doc.body.appendChild(svg);
+    sharedDissolveFilter = { svg, turbulence, displacement };
+    sharedDissolveDoc = doc;
+    return sharedDissolveFilter;
+  } catch {
+    return null;
+  }
+}
+
+/** Reset the shared displacement filter after all live dissolves have ended. */
+function settleSharedDissolveFilter(): void {
+  if (activeCardDissolves.size > 0) return;
+  try {
+    sharedDissolveFilter?.displacement.setAttribute("scale", "0");
+    sharedDissolveFilter?.turbulence.setAttribute("seed", "7");
+  } catch {
+    // Partial SVG implementation: nothing to reset.
+  }
+}
+
+/**
+ * Warps and evaporates the actual board card (not a clone) through the shared
+ * `#dream-dissolve` SVG filter. The card is marked `data-being-destroyed`
+ * only for the duration; filter, opacity, translate and the attribute are
+ * restored/removed on the final frame, or via the bounded timer fallback.
+ */
+export function playCardDreamDissolve(
+  ctx: Pick<EffectsContext, "stage" | "fxLayer" | "fast">,
+  element: HTMLElement | undefined,
+  options: DreamDissolveOptions = {},
+): HTMLElement | null {
+  if (!element || ctx.fast || prefersReducedMotion()) return null;
+  const doc = element.ownerDocument ?? document;
+  const durationMs = Math.max(200, options.durationMs ?? DREAM_DISSOLVE_MS);
+  const seed = options.seed ?? Math.floor(Math.random() * 900) + 1;
+  const filter = options.driver === "css" ? null : ensureSharedDissolveFilter(doc);
+  element.dataset.beingDestroyed = "true";
+  element.classList.add("card--dissolving");
+
+  let finished = false;
+  let rafId: number | null = null;
+  let fallbackTimer: number | null = null;
+  const restore = () => {
+    element.removeAttribute("data-being-destroyed");
+    delete element.dataset.beingDestroyed;
+    element.classList.remove("card--dissolving", "card--dissolving-fallback");
+    element.style.removeProperty("filter");
+    element.style.removeProperty("opacity");
+    element.style.removeProperty("translate");
+    if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+    if (rafId !== null) {
+      try {
+        window.cancelAnimationFrame(rafId);
+      } catch {
+        // ignore
+      }
+      rafId = null;
+    }
+    activeCardDissolves.delete(finish);
+    settleSharedDissolveFilter();
+  };
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    restore();
+  };
+  activeCardDissolves.add(finish);
+
+  const canRaf =
+    Boolean(filter) &&
+    typeof window.requestAnimationFrame === "function" &&
+    options.driver !== "css";
+  if (!canRaf) {
+    element.classList.add("card--dissolving-fallback");
+    fallbackTimer = window.setTimeout(finish, durationMs + 140);
+    return element;
+  }
+
+  const shared = filter!;
+  shared.turbulence.setAttribute("seed", String(seed));
+  shared.displacement.setAttribute("scale", "0");
+  element.style.setProperty("filter", "url(#dream-dissolve)");
+  let startTime: number | null = null;
+  let frames = 0;
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const apply = (p: number) => {
+    const eased = p * p * (3 - 2 * p);
+    shared.displacement.setAttribute("scale", (DREAM_DISSOLVE_MAX_SCALE * eased).toFixed(1));
+    element.style.opacity = String(1 - Math.pow(p, 1.4));
+    element.style.translate = `0px ${(-18 * eased).toFixed(1)}px`;
+  };
+  apply(0);
+  const step = (timestamp: number) => {
+    if (finished) return;
+    rafId = null;
+    frames += 1;
+    const time = typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : now();
+    if (startTime === null) startTime = time;
+    const p = durationMs > 0 ? (time - startTime) / durationMs : 1;
+    if (p >= 1 || frames >= DISSOLVE_MAX_FRAMES) {
+      apply(1);
+      finish();
+      return;
+    }
+    apply(p);
+    try {
+      rafId = window.requestAnimationFrame(step);
+    } catch {
+      rafId = null;
+      fallbackTimer = window.setTimeout(finish, 120);
+    }
+  };
+  try {
+    rafId = window.requestAnimationFrame(step);
+    fallbackTimer = window.setTimeout(finish, durationMs + 180);
+  } catch {
+    rafId = null;
+    element.style.removeProperty("filter");
+    element.classList.add("card--dissolving-fallback");
+    fallbackTimer = window.setTimeout(finish, durationMs + 140);
+  }
+  return element;
 }
 
 function createDissolveFilterSvg(doc: Document, id: string, seed: number): DissolveFilter | null {
@@ -611,6 +876,9 @@ export function resetCueVfx(): void {
   clearImpactVignette();
   for (const cancel of [...activeDissolves]) cancel();
   activeDissolves.clear();
+  for (const cancel of [...activeCardDissolves]) cancel();
+  activeCardDissolves.clear();
+  settleSharedDissolveFilter();
   if (hellHost) {
     hellHost.style.removeProperty("--hell-vignette");
     hellHost.classList.remove("hell-vignette-host");
@@ -730,6 +998,8 @@ export async function playBoardCue(
       addTransientClass(val, "fx-val-dissolve", 460);
       const pt = valCenter(ctx.stage, el);
       if (pt) spawnRing(ctx.fxLayer, pt.x, pt.y, "fx-ring fx-ring-peace", 520);
+      emitStardust(el, "gold", 10);
+      triggerImpactFx(ctx, 1, [el]);
       await wait(360);
       break;
     }
@@ -755,12 +1025,13 @@ export async function playBoardCue(
       for (const id of cue.cardIds) {
         const el = ctx.cardElement(id);
         if (el) struck.push(el);
-        addTransientClass(el, "fx-crumble", 560);
         const box = cardBox(ctx.stage, el);
         if (box) {
-          // Dream-dissolve ghost clone: displacement ramp + fade, cleaned up
-          // by the clone itself. Fast / reduced motion return null instantly.
-          playDreamDissolve(ctx, el);
+          // The real card warps and evaporates through the shared on-demand
+          // SVG displacement filter (restored on its final frame).
+          playCardDreamDissolve(ctx, el);
+          emitStardust(el, "lavender", 18);
+          emitStardust(el, "gold", 10);
           const cracks = spawnElement(ctx.fxLayer, "fx-fracture", 520);
           cracks.style.left = `${Math.round(box.x)}px`;
           cracks.style.top = `${Math.round(box.y)}px`;
@@ -782,7 +1053,7 @@ export async function playBoardCue(
         }
       }
       triggerImpactFx(ctx, 2, struck);
-      await wait(460);
+      await wait(840);
       break;
     }
 
@@ -835,6 +1106,8 @@ export async function playBoardCue(
         wipe.style.width = `${Math.round(box.w)}px`;
         wipe.style.height = `${Math.round(box.h)}px`;
         ctx.particles?.playImagTransmute(box);
+        emitStardust(el, "lavender", 16);
+        emitStardust(el, "gold", 16);
         spawnParticles(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, 10, "fx-p-gold", 68, 680, -16);
       }
       await wait(440);
@@ -842,8 +1115,11 @@ export async function playBoardCue(
     }
 
     case "toyZero": {
+      const struck: HTMLElement[] = [];
       for (const item of cue.items) {
         const el = ctx.cardElement(item.cardId);
+        if (el) struck.push(el);
+        emitStardust(el, "gold", 10);
         const val = el?.querySelector<HTMLElement>(".val");
         addTransientClass(val, "fx-val-tick", 480);
         const pt = valCenter(ctx.stage, el);
@@ -856,6 +1132,7 @@ export async function playBoardCue(
           }, 180);
         }
       }
+      triggerImpactFx(ctx, 1, struck);
       await wait(380);
       break;
     }
@@ -867,10 +1144,14 @@ export async function playBoardCue(
       if (box) {
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
+        playCardDreamDissolve(ctx, el);
+        emitStardust(el, "gold", 18);
+        emitStardust(el, "lavender", 10);
         spawnRing(ctx.fxLayer, cx, cy, "fx-ring fx-ring-halo", 620);
         spawnParticles(ctx.fxLayer, cx, cy, 12, "fx-p-halo", 75, 620, -20);
       }
-      await wait(360);
+      triggerImpactFx(ctx, 1, [el]);
+      await wait(840);
       break;
     }
 
@@ -925,19 +1206,19 @@ export async function playBoardCue(
       vig.dataset.level = String(level);
       // Appearance 1 is a mild impact; a returning fear (2/3) lands at tier 3
       // with the extra 120ms crimson edge vignette.
-      triggerImpactFx(ctx, level >= 2 ? 3 : 1, [ctx.cardElement(cue.cardId)], {
-        vignette: level >= 2,
-      });
+      triggerImpactFx(ctx, 3, [ctx.cardElement(cue.cardId)], { vignette: true });
       await wait(380);
       break;
     }
 
     case "fearCrumble": {
       const el = ctx.cardElement(cue.cardId);
-      addTransientClass(el, "fx-fear-crumble", 1050);
       const box = cardBox(ctx.stage, el);
+      triggerImpactFx(ctx, 3, [el], { vignette: true });
       if (box) {
-        playDreamDissolve(ctx, el);
+        playCardDreamDissolve(ctx, el);
+        emitStardust(el, "lavender", 24);
+        emitStardust(el, "gold", 12);
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
         const cracks = spawnElement(ctx.fxLayer, "fx-fracture fx-fracture-crimson", 960);

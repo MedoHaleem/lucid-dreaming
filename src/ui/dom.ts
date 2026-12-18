@@ -96,3 +96,65 @@ export function runViewTransition(update: () => void): void {
     update();
   }
 }
+
+let cardTransitionDepth = 0;
+
+function markCardTransition(active: boolean): void {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  if (active) {
+    cardTransitionDepth += 1;
+    document.documentElement.dataset.vt = "cards";
+    return;
+  }
+  cardTransitionDepth = Math.max(0, cardTransitionDepth - 1);
+  if (cardTransitionDepth === 0) delete document.documentElement.dataset.vt;
+}
+
+/**
+ * Wraps a DOM update that moves named cards (board zones or `.rk` ranking
+ * slots) in a native same-document View Transition. The returned promise
+ * settles as soon as the update has committed, so game pacing and resolver
+ * cues never wait on the 460ms flight animation. Missing support, `?fast=1`
+ * and reduced-motion all update synchronously. Interrupted transitions from
+ * rapid clicks are swallowed by design; the newest snapshot always wins.
+ */
+export function runCardViewTransition(update: () => void): Promise<void> {
+  try {
+    if (new URLSearchParams(window.location.search).has("fast")) {
+      update();
+      return Promise.resolve();
+    }
+  } catch {
+    // DOM-less tests fall through.
+  }
+  if (prefersReducedMotion() || typeof document === "undefined") {
+    update();
+    return Promise.resolve();
+  }
+  const doc = document as ViewTransitionDocument;
+  if (typeof doc.startViewTransition !== "function") {
+    update();
+    return Promise.resolve();
+  }
+  markCardTransition(true);
+  let transition: ViewTransitionLike;
+  try {
+    transition = doc.startViewTransition(update);
+  } catch {
+    markCardTransition(false);
+    update();
+    return Promise.resolve();
+  }
+  try {
+    transition.finished?.catch(() => {}).finally(() => markCardTransition(false));
+    // `finished` normally exists; keep the guard for partial implementations.
+    if (!transition.finished) markCardTransition(false);
+    transition.ready?.catch(() => {});
+    transition.updateCallbackDone?.catch(() => {});
+  } catch {
+    markCardTransition(false);
+  }
+  return (
+    transition.updateCallbackDone ?? transition.ready ?? Promise.resolve()
+  ).catch(() => {});
+}

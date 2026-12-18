@@ -227,6 +227,11 @@ const chrome = spawn(
     `--user-data-dir=${profile}`,
     "--window-size=1440,1100",
     "--force-device-scale-factor=1",
+    // Headless Chrome on Windows defaults to (hover: none)/(pointer: none),
+    // which would make the desktop hover checks test the phone CSS. Pin the
+    // initial environment to a fine desktop pointer; the mobile pass below
+    // turns touch emulation on explicitly and restores this afterwards.
+    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
     "about:blank",
   ],
   { stdio: "ignore" },
@@ -475,6 +480,18 @@ try {
     const bgLayers = [...document.querySelectorAll('.bg-layer')].map((img) => ({ src: img.className, loaded: img.complete && img.naturalWidth > 0, w: img.naturalWidth, h: img.naturalHeight, opacity: getComputedStyle(img).opacity }));
     const halo = document.querySelector('.halo-memory');
     const cypress = document.querySelector('.cypress-right');
+    const needle = document.getElementById('contest-needle');
+    const needleTrack = needle?.closest('.contest-balance__track');
+    const contestHit = document.getElementById('contest-scale-hit');
+    const namedCards = cards.filter((card) => (card.style.getPropertyValue('view-transition-name') || '').startsWith('card-'));
+    const classedCards = cards.filter((card) => card.style.getPropertyValue('view-transition-class') === 'dream-card');
+    const sceneRots = cards
+      .filter((card) => !card.dataset.actor && !card.classList.contains('down'))
+      .map((card) => {
+        const match = /rotate\\((-?\\d+(?:\\.\\d+)?)deg\\)/.exec(card.style.transform);
+        return match ? Number(match[1]) : null;
+      })
+      .filter((value) => value !== null);
     return {
       stage: { w: Math.round(stageRect.width), h: Math.round(stageRect.height), atmo: stage.dataset.atmo, lean: stage.dataset.lean },
       cards: cards.length, faceCards: faceCards.length, abilities: abilities.length,
@@ -490,6 +507,24 @@ try {
       ariaMissing: cards.filter((card) => card.getAttribute('role') === 'button' && !card.getAttribute('aria-label')).length,
       documentScroll: [document.documentElement.scrollWidth, window.innerWidth],
       stageIsolation: getComputedStyle(stage).isolation,
+      feel: {
+        needle: needle && needleTrack
+          ? {
+              present: true,
+              side: needle.dataset.side,
+              leftPct: needleTrack.getBoundingClientRect().width > 0
+                ? Math.round(((needle.getBoundingClientRect().left + needle.getBoundingClientRect().width / 2 - needleTrack.getBoundingClientRect().left) / needleTrack.getBoundingClientRect().width) * 1000) / 10
+                : null,
+              legend: needle.closest('.contest-balance')?.getAttribute('aria-label') ?? '',
+            }
+          : { present: false },
+        contestHitHeight: contestHit ? Math.round(contestHit.getBoundingClientRect().height) : 0,
+        namedCards: namedCards.length,
+        classedCards: classedCards.length,
+        astroRot: stage.style.getPropertyValue('--astro-rot'),
+        location: stage.dataset.location ?? null,
+        sceneRots,
+      },
     };
   })()`);
 
@@ -498,6 +533,27 @@ try {
   check(boardMetrics.overflow.length === 0, `all face-up board cards contain their title and rules (${boardMetrics.overflow.length} clipped)`);
   if (boardMetrics.overflow.length) console.log(JSON.stringify(boardMetrics.overflow, null, 2));
   check(boardMetrics.bgLayers.every((layer) => layer.loaded), "all three score-reactive backdrops are painted and loaded");
+  check(
+    boardMetrics.feel.needle.present &&
+      boardMetrics.feel.needle.side === "tie" &&
+      boardMetrics.feel.needle.leftPct >= 48 &&
+      boardMetrics.feel.needle.leftPct <= 52 &&
+      /Bright 0, Dark 0/.test(boardMetrics.feel.needle.legend),
+    `contest balance needle is present and centred on the opening tie (${boardMetrics.feel.needle.leftPct}%, ${boardMetrics.feel.needle.legend})`,
+  );
+  check(
+    boardMetrics.feel.contestHitHeight >= 44,
+    `contest scale touch wrapper is at least 44px tall (${boardMetrics.feel.contestHitHeight}px)`,
+  );
+  check(
+    boardMetrics.feel.namedCards === boardMetrics.cards &&
+      boardMetrics.feel.classedCards === boardMetrics.cards,
+    `all ${boardMetrics.cards} cards carry stable View Transition names and the dream-card class`,
+  );
+  check(
+    boardMetrics.feel.astroRot === "30deg" && boardMetrics.feel.sceneRots.some((angle) => angle !== 0),
+    `astro watermark starts a notch into its round orbit and tabletop cards rest at organic angles (${boardMetrics.feel.astroRot})`,
+  );
   check(boardMetrics.canvas.w > 0 && boardMetrics.canvas.ink > 0, `flow-field canvas is drawing (${boardMetrics.canvas.ink} lit pixels)`);
   check(boardMetrics.halo?.rings === 4 && boardMetrics.cypress?.h > 100, "Memory pile halo and cypress framing are present");
   check(boardMetrics.ariaMissing === 0, "keyboard-focusable cards all have accessible names");
@@ -781,9 +837,23 @@ try {
   const roundTwo = await cdp.evaluate(`(() => {
     const abilities = [...document.querySelectorAll('.card[data-actor="ability"]')];
     const ready = abilities.filter((c) => c.dataset.playable === 'true' && c.dataset.rest === '0');
+    const stage = document.getElementById('stage');
+    const needle = document.getElementById('contest-needle');
+    const needleTrack = needle?.closest('.contest-balance__track');
+    const skyTop = getComputedStyle(stage).getPropertyValue('--sky-top').trim();
     return {
-      atmo: document.getElementById('stage').dataset.atmo,
-      lean: document.getElementById('stage').dataset.lean,
+      atmo: stage.dataset.atmo,
+      lean: stage.dataset.lean,
+      location: stage.dataset.location ?? null,
+      astroRot: stage.style.getPropertyValue('--astro-rot'),
+      skyTop,
+      needle: needle && needleTrack
+        ? {
+            side: needle.dataset.side,
+            leftPct: Math.round(((needle.getBoundingClientRect().left + needle.getBoundingClientRect().width / 2 - needleTrack.getBoundingClientRect().left) / Math.max(1, needleTrack.getBoundingClientRect().width)) * 1000) / 10,
+            legend: needle.closest('.contest-balance')?.getAttribute('aria-label') ?? '',
+          }
+        : null,
       sceneCards: document.querySelectorAll('#stage .card:not(.down):not([data-actor])').length,
       ready: ready.map((c) => c.dataset.cardId),
       resting: abilities.filter((c) => c.dataset.rest !== '0').map((c) => c.dataset.cardId),
@@ -839,6 +909,22 @@ try {
   await cdp.evaluate('document.getElementById("visual-audit-filter")?.remove()');
   check(roundTwo.ready.length > 0, "a second round still exposes at least one bright-gold ready ability after use/rest states");
   check(roundTwo.lean === "neutral" || roundTwo.lean === "bright" || roundTwo.lean === "dark", `score-reactive backdrop lean is ${roundTwo.lean} and atmosphere is ${roundTwo.atmo}`);
+  check(
+    roundTwo.astroRot === "60deg",
+    `astrolabe watermark advances by +30° on the next round (${roundTwo.astroRot})`,
+  );
+  check(
+    roundTwo.location === "hell" &&
+      /#2a1026|rgb\(42,\s*16,\s*38\)/i.test(roundTwo.skyTop),
+    `Hell keys the upper-sky wash to crimson-plum (${roundTwo.location}, ${roundTwo.skyTop})`,
+  );
+  check(
+    Boolean(roundTwo.needle) &&
+      roundTwo.needle.side === "dark" &&
+      roundTwo.needle.leftPct < 50 &&
+      /Dark leads/.test(roundTwo.needle.legend),
+    `balance needle springs to the dark side with the score (${roundTwo.needle?.leftPct}%, ${roundTwo.needle?.legend})`,
+  );
   if (roundTwo.restingStyle) {
     check(
       parseFloat(roundTwo.restingStyle.faceOpacity) < 0.8 &&
@@ -861,6 +947,7 @@ try {
   );
 
   // Mobile width check and capture.
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   // Let the desktop→phone card FLIP transitions settle before measuring bounds.
   await sleep(1000);
@@ -954,9 +1041,11 @@ try {
     fire(card, 'pointerdown');
     card.click();
     const armed = card.classList.contains('is-touch-armed');
+    const inspected = card.classList.contains('is-inspected');
+    const lift = getComputedStyle(card).translate;
     const peek = document.getElementById('touch-peek');
     const peekText = peek?.textContent ?? '';
-    return { id, armed, peekText };
+    return { id, armed, inspected, lift, peekText };
   })()`);
   await cdp.evaluate(
     "document.querySelector('.card.is-touch-armed')?.scrollIntoView({ block: 'center', inline: 'center' })",
@@ -972,7 +1061,12 @@ try {
     };
   })()`);
   check(
-    Boolean(touchArm?.armed && touchArm.peekText.includes("Tap again to play")),
+    Boolean(
+      touchArm?.armed &&
+        touchArm.inspected &&
+        touchArm.peekText.includes("Tap again to play") &&
+        /Flick up/.test(touchArm.peekText),
+    ),
     `first touch on a ready ability lifts it and floats its full text (${touchArm?.id ?? "none"})`,
   );
   check(
@@ -1027,6 +1121,47 @@ try {
     "Speed HUD restores 1× after a second press",
   );
 
+  // Upward touch drag (>40px) is the second commit path for an inspected card.
+  const flickCommit = await cdp.evaluate(`(async () => {
+    const card = [...document.querySelectorAll('.card[data-actor="ability"]')]
+      .find((c) => c.dataset.playable === 'true' && c.dataset.rest === '0');
+    if (!card) return null;
+    const fire = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerType: 'touch', pointerId: 11, clientX: x, clientY: y,
+    }));
+    const r = card.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const startY = r.top + r.height * 0.65;
+    fire(card, 'pointerdown', x, startY);
+    card.click();
+    const armedBefore = card.classList.contains('is-inspected') && Boolean(document.getElementById('touch-peek'));
+    fire(card, 'pointerdown', x, startY);
+    fire(card, 'pointermove', x, startY - 39);
+    const armedAt39 = document.querySelectorAll('.card.is-touch-armed').length;
+    fire(card, 'pointermove', x, startY - 48);
+    fire(card, 'pointerup', x, startY - 48);
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    return {
+      armedBefore,
+      armedAt39,
+      armedAfter: document.querySelectorAll('.card.is-touch-armed').length,
+      peekAfter: Boolean(document.getElementById('touch-peek')),
+      committed: document.getElementById('bEnd').disabled === true,
+    };
+  })()`);
+  check(
+    Boolean(
+      flickCommit?.armedBefore &&
+        flickCommit.armedAt39 === 1 &&
+        flickCommit.armedAfter === 0 &&
+        !flickCommit.peekAfter &&
+        flickCommit.committed,
+    ),
+    "a 39px lift stays armed; flicking the inspected card up 48px commits and clears the dock",
+  );
+  await sleep(1200);
+
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
   await sleep(120);
   check(cdp.errors.length === 0, `browser console is clean (${cdp.errors.length} errors)`);
@@ -1038,7 +1173,7 @@ try {
     viewport: { desktop: [1440, 1100], mobile: [390, 844] },
     checks,
     failures,
-    metrics: { fontStatus, introBox, ranking, darkRanking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile, touchArm, previewToggle, speedToggle },
+    metrics: { fontStatus, introBox, ranking, darkRanking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile, touchArm, flickCommit, previewToggle, speedToggle },
   };
   writeFileSync(reportFile, JSON.stringify(report, null, 2));
   console.log(`\nAudit report written to ${path.relative(root, reportFile)}`);

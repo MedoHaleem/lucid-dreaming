@@ -2,6 +2,62 @@
 
 All notable changes to **Lucid Dreaming** are recorded here. Entries put what players will notice first, with the engineering details underneath.
 
+## Unreleased — VFX, tactile & audio feel pass
+
+*The living-materials, impact-choreography and waking-tally pass. No game rules, card values, seeded deals or randomness were changed.*
+
+### Highlights
+
+- **Cards now behave like light-catching objects.** Imaginary Friend's prism border turns continuously, collector foil still counter-moves under pointer/gyro light, and card motion uses the damped `linear()` springs (525ms lift, 690ms flip). Scene and memory cards settle at deterministic ±2.6° tabletop angles.
+- **Impacts have weight.** A 50 / 65 / 95ms local hit-stop precedes ±2px, ±4px or ±8px + ±1° stage shakes; large hits flash a 120ms crimson vignette. The stage shake is a WAAPI `translate`/`rotate` animation so the card layout transforms stay untouched.
+- **Destruction is organic.** Collapse, Guardian Angel banishment and the fourth-appearance fear shatter now warp the *actual* card through a shared on-demand `#dream-dissolve` `feTurbulence → feDisplacementMap` filter, then restore it and reset displacement to zero.
+- **The waking tally is sequential and audible.** Each memory card pulses left-to-right with a stardust trail, then the three `+5` contests resolve one by one on the beam with rising triangle chimes and medium impacts; final reels and banner wait until the tally settles.
+- **One pooled stardust canvas.** A lazily mounted, DPR-clamped (`≤ 2`) fixed `<canvas id="fx-canvas">` (120-particle ring buffer, one sleeping rAF) draws gold/lavender bursts, magnetic quadratic targeting arcs snapping to `.cand` at 36px, and pulsing violet enemy→ally intent tethers.
+- **Audio is fully procedural where it counts.** `DreamSynth` adds rank 1–10 triangle chimes, score triads, the three-note rising bonus triad (330/392/523 Hz), and band-pass noise whooshes on flips and Run draws. The master low-pass now sweeps to 440 Hz for every fan reveal and back to 20 kHz on resync, through a compressor limiter.
+- **The table reacts to where you are.** Heaven/Childhood Home warm the upper sky gold-indigo, Hell/Prison/Grave turn it crimson-plum, and the Dormitory borrows the current alignment. The ~6% astrolabe steps +30° each round rather than spinning constantly.
+
+### Materials, motion & rendering
+
+- Transmuted cards use `conic-gradient(from calc(210deg + var(--spin)))`; a typed `@property --spin` (`inherits: false`) drives a 5s linear `prism-spin`, gated off under reduced motion.
+- Rest-wake, contest-pill warning and candidate rings now paint their shadows once on `::after` and animate only `opacity`. The stale base `cand-pulse` box-shadow keyframes are gone.
+- All 58 board cards receive a unique, stable `view-transition-name` and `view-transition-class: dream-card`; zone-changing syncs run inside native `startViewTransition` with a 460ms `--spring-flip` group. `.rk` ranking edits use named `dream-rk` transitions too. Rejected/interrupted transitions are swallowed and the root is suppressed only for card-level flights.
+- Micro-copy floors in material pills, rest pills, contest drawer labels and hints are now 11–12px with tabular numerals; `#bAudio`/`#bSpeed` are persistent ≥44px controls.
+- Reduced motion: loops stop, springs collapse to ~150ms ease, hit-stop/shake/vignette/dissolve/trails skip, and the waking ceremony runs a ~50ms-beat causal tally with a 300ms hold. Runtime OS preference changes now pause/resume the flow field and tsParticles layers.
+- Dormitory, Heaven/Home and Hell/Prison/Grave sky washes are keyed from `#stage[data-location]` set by the board; astrolabe rotation comes from `--astro-rot = round × 30°`; a `.sky-wash` layer cross-fades `--sky-top/--sky-glow/--sky-edge`.
+
+### Impact, canvas & tally
+
+- Hit-stop tiers: small 50ms, medium 65ms, large 95ms. New coverage includes Favorite Toy pacify/Make Peace as small, a `+5` Contest Pill Bright↔Dark lead flip as medium, and first-appearance fear + fourth-appearance fear shatter as large with the crimson vignette.
+- Shockwave/targets: `triggerImpactFx` uses WAAPI on `#stage` with independent `translate`/`rotate` in real browsers; happy-dom/jsdom keep the CSS-variable fallback so layout tests remain deterministic.
+- Actual-card dissolve: `playCardDreamDissolve` manages one shared hidden SVG defs node, applies `filter: url(#dream-dissolve)` to `[data-being-destroyed="true"]`, ramps displacement to 460 and fades/lifts via rAF with a bounded timer fallback; cleanup restores filter/opacity/translate and resets the map. A CSS blur fallback still exists for no-SVG engines.
+- Waking ceremony: `WAKING_MEMORY_STEP_MS=300`, `WAKING_CONTEST_STEP_MS=420`, `WAKING_HOLD_MS=800`; 2× pace gives 150/210ms; `?fast=1` uses 8ms beats and skips trails/impacts; reduced motion caps the memory budget and uses ~50ms beats. `playWakingCeremony` accepts `getCardElement`, `onTrail`, `onImpact` callbacks and audio hooks `playScoreChime`/`playBonusChime`/`playChime`.
+- Contest HUD: `#contest-scale-hit` wraps the bar in a 44px target; `#contest-needle` maps `(bright−dark)/max(1,total)` to 8–92% with a 1410ms `--spring-scale` transition, progressive CSS anchor positioning and `data-needle-motion`. `contestBalanceFor`/`contestBalanceLabel` are exported pure helpers.
+- Canvas overlay: `getFeelFx()` + the auto-discovered `feel-canvas` layer; `getStats()` exposes idle/mounted/dpr/particle counts for tests. The loop is fully inert in `?fast=1`, and reduced motion never mounts the canvas. The `#bEnd` fear warning uses an opacity-only halo.
+
+### Audio
+
+- New `src/ui/dream-synth.ts` shares DreamAudio's lazy `AudioContext`/procedural bus and preallocates a reusable 1s white-noise buffer; 45ms per-key cooldown prevents stacked duplicate voices.
+- Master chain is now `buses → master low-pass → DynamicsCompressor → master gain → destination` (all optional nodes degrade gracefully). Submerged = 440 Hz/Q1.4, lucid = 20 kHz/Q0.7; `awakenSweep` runs 440→20 kHz over 0.55s.
+- `playRankChime`, `playScoreChime`, `playBonusChime`, `playWhoosh`, `playFearDread` and `playChime` are public on `DreamAudio`; setup ranking calls rank chimes, board face-up transitions call whooshes, and `playCue` whooshes Run/cardDeal/location/challenge cues.
+- `showCards` now always ducks the master filter while the fan overlay is open and calls `resyncSubconscious()` on close; `pickFromFan` does the same.
+
+### Touch & accessibility
+
+- First touch sets `.is-touch-armed.is-inspected`, lifts 28px / scales 1.12 and shows `#touch-peek` with full text plus a projected contest delta line for target choices.
+- A second touch or an upward drag >40px on the inspected card commits (39px leaves it armed); outside tap/Escape cancels; synthetic post-drag clicks are suppressed for 350ms. `.is-touch-armed` remains as an alias for existing tooling.
+- Files added: `src/ui/feel-canvas.ts`, `src/ui/dream-synth.ts`, `src/ui/spec/layers/feel-canvas.layer.ts`, `src/styles/spec-balance.css`, `src/styles/spec-feel.css`, `src/styles/spec-feel-canvas.css`, `src/ui/feel-canvas.test.ts`, `src/ui/feel-integration.test.ts`, `src/ui/spec/balance.test.ts`.
+
+### Verification
+
+- **TypeScript:** clean (`npm run typecheck`).
+- **Unit / DOM:** **427 passed** across **40 files** (up from 372/37 at the start of this pass).
+- **Visual audit:** **61/61 checks passed**, 0 console errors, at 1440×1100 and 390×844. The audit now pins desktop media to a fine pointer, enables touch emulation for the phone pass, and checks the needle, 44px scale wrapper, card View Transition hooks, +30°/round astrolabe, Hell sky wash, balance movement, and the 39px no-commit / 48px flick-up touch drag.
+- **Browser e2e:** full autoplay passes in `?fast=1`; a separate 2× normal-motion run also completed through the new waking tally to the ending dialog and "Dream again" with zero external requests.
+- **Offline media smoke:** embedded ranking/board artwork and all 3 full music tracks decode; zero external requests or console errors.
+- **Captures:** all `docs/visual/*.png` refreshed; `docs/visual/audit-report.json` regenerated.
+
+---
+
 ## Unreleased — 18 December 2026
 
 *The celestial polish release, built on v0.5.0. No game rules, card values, seeded deals or randomness were changed.*

@@ -365,9 +365,11 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
   }
   if (!ctx) return NOOP_AMBIENT;
   const drawing = ctx;
-  const reduceMotion =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionQuery =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  let reduceMotion = motionQuery?.matches ?? false;
 
   const model = new FlowFieldModel({ count: 66, goldRatio: 0.74, rng: ambientRandom(0x51a7e11) });
   const pointer: PointerState = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5, strength: 0, targetStrength: 0 };
@@ -445,6 +447,27 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
     if (!document.hidden) last = performance.now();
   };
 
+  // Respect a live OS/browser reduced-motion toggle without requiring a board
+  // remount: stop the rAF loop and paint one static frame, or resume gently.
+  const onMotionPreference = (event: MediaQueryListEvent): void => {
+    if (destroyed) return;
+    reduceMotion = event.matches;
+    if (reduceMotion) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      pointer.targetStrength = 0;
+      stage.classList.remove("is-pointing");
+      time = 8;
+      paint();
+      return;
+    }
+    if (!raf && width > 0 && height > 0) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  };
+  motionQuery?.addEventListener?.("change", onMotionPreference);
+
   stage.addEventListener("pointermove", onPointerMove, { passive: true });
   stage.addEventListener("pointerleave", onPointerLeave, { passive: true });
   document.addEventListener("visibilitychange", onVisibility);
@@ -487,6 +510,7 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerleave", onPointerLeave);
       document.removeEventListener("visibilitychange", onVisibility);
+      motionQuery?.removeEventListener?.("change", onMotionPreference);
       stage.classList.remove("is-pointing");
       stage.style.removeProperty("--pointer-x");
       stage.style.removeProperty("--pointer-y");
