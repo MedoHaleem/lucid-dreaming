@@ -261,10 +261,11 @@ export function mountParticleStage(
   options: MountParticleStageOptions = {},
 ): ParticleStage {
   const adapter = options.adapter ?? browserAdapter;
-  const reducedMotion =
-    options.reducedMotion ??
-    (typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const motionQuery =
+    options.reducedMotion === undefined && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  const reducedMotion = options.reducedMotion ?? motionQuery?.matches ?? false;
 
   if (reducedMotion || !adapter.supported()) return NOOP_STAGE;
 
@@ -280,6 +281,25 @@ export function mountParticleStage(
   let fearQueue: Promise<void> = Promise.resolve();
   const timers = new Set<number>();
   let idleTimer: number | null = null;
+  let motionSuspended = false;
+
+  // Pause/resume the three tsParticles containers when the OS reduced-motion
+  // preference changes while a dream is running. The reduced initial state
+  // still returns the complete no-op stage above.
+  const onMotionPreference = (event: MediaQueryListEvent): void => {
+    if (destroyed) return;
+    motionSuspended = event.matches;
+    if (motionSuspended) {
+      sky?.pause();
+      fear?.pause();
+      fx?.pause();
+      return;
+    }
+    sky?.play();
+    if (fearState) fear?.play();
+    if (timers.size > 0 || (fx?.count ?? 0) > 0) fx?.play();
+  };
+  motionQuery?.addEventListener?.("change", onMotionPreference);
 
   const schedule = (delayMs: number, fn: () => void): void => {
     if (destroyed) return;
@@ -308,7 +328,7 @@ export function mountParticleStage(
   };
 
   const spawnBatch = (specs: readonly OverlayParticleSpec[]): void => {
-    if (destroyed || specs.length === 0) return;
+    if (destroyed || motionSuspended || specs.length === 0) return;
     fx?.play();
     for (const spec of specs) {
       schedule(spec.delayMs, () => {
@@ -464,6 +484,7 @@ export function mountParticleStage(
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      motionQuery?.removeEventListener?.("change", onMotionPreference);
       if (idleTimer !== null) clearTimeout(idleTimer);
       idleTimer = null;
       for (const id of timers) clearTimeout(id);

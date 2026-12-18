@@ -27,8 +27,8 @@
   z-index: 1400 !important;
   translate: 0 -16px;
   scale: 1.07;
-  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), translate 180ms ease-out,
-    scale 220ms var(--spring-lift);
+  transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift),
+    scale 525ms var(--spring-lift);
 }
 
 #stage .card.is-touch-armed > .in > .f,

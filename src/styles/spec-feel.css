@@ -1,0 +1,100 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Feel pass integration: named-card View Transitions, two-step touch lift and
+   small text additions that sit on top of the earlier celestial sheets.
+   Imported last so its explicit two-step values win over the base dock.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ── Named-card View Transitions ───────────────────────────────────────────── */
+
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+/* Persistent tactile HUD controls: never smaller than a 44px target, even
+   before the coarse-pointer sheet takes over. */
+#ctl #bAudio,
+#ctl #bSpeed {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* While the waking tally plays, lift the pointer-transparent stardust canvas
+   above the ceremony sheet so trails to the Bright/Dark counters stay visible.
+   The ambient palette/backdrop remains beneath it. */
+body.waking-ceremony-open #fx-canvas {
+  z-index: 4850;
+}
+
+/* Board cards glide scene → memory / locked room with the 690ms spring. */
+::view-transition-group(*.dream-card) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--spring-flip);
+}
+
+::view-transition-old(*.dream-card),
+::view-transition-new(*.dream-card) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-out;
+}
+
+/* Ranking cards in `.rk` slots share the native snapshot machinery. */
+::view-transition-group(*.dream-rk) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--spring-lift);
+}
+
+::view-transition-old(*.dream-rk),
+::view-transition-new(*.dream-rk) {
+  animation-duration: 200ms;
+  animation-timing-function: ease-out;
+}
+
+/* Card-level flights must not also cross-fade the whole page root. */
+html[data-vt="cards"]::view-transition-group(root),
+html[data-vt="cards"]::view-transition-old(root),
+html[data-vt="cards"]::view-transition-new(root) {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ── Two-step touch inspection: spec lift + delta note ────────────────────── */
+
+#stage .card.is-touch-armed.is-inspected {
+  z-index: 1400 !important;
+  translate: 0 -28px;
+  scale: 1.12;
+  touch-action: none;
+  transition:
+    transform 690ms var(--spring-flip),
+    translate 525ms var(--spring-lift),
+    scale 525ms var(--spring-lift);
+}
+
+.touch-peek__delta {
+  margin: 5px 0 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 211, 106, 0.28);
+  border-radius: 9px;
+  background: rgba(8, 10, 30, 0.58);
+  color: #ffe6a8;
+  font: 600 11.5px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #stage .card.is-touch-armed.is-inspected {
+    transition-duration: 150ms;
+    transition-timing-function: ease;
+  }
+}

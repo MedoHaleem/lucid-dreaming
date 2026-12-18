@@ -11,6 +11,12 @@ import {
   type ProceduralName,
   type SubconsciousMode,
 } from "./dream-audio-engine";
+import {
+  DreamSynth,
+  whooshForCue,
+  type ChimeTone,
+  type DreamSynthSide,
+} from "./dream-synth";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";
 
 export {
@@ -24,6 +30,18 @@ export {
   proceduralForCue,
 } from "./dream-audio-engine";
 export type { ProceduralName, SubconsciousMode } from "./dream-audio-engine";
+export {
+  BONUS_CHIME_FREQUENCIES,
+  RANK_CHIME,
+  SCORE_CHIME,
+  SYNTH_COOLDOWN_MS,
+  WHOOSH_SPEC,
+  normalizeSynthSide,
+  rankChimeFrequency,
+  whooshForCue,
+  whooshPitch,
+} from "./dream-synth";
+export type { ChimeTone, DreamSynthSide, NormalizedSynthSide } from "./dream-synth";
 
 const BGM_VOLUME = 0.44;
 const SFX_VOLUME = 0.46;
@@ -192,6 +210,7 @@ export class DreamAudio {
   private proceduralBus: GainNode | null = null;
   private filter: BiquadFilterNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private synth: DreamSynth | null = null;
   private bgmBuffers = new Map<MusicMood, AudioBuffer>();
   private bgmLoading = new Map<MusicMood, Promise<AudioBuffer | null>>();
   private activeChannel: BgmChannel | null = null;
@@ -306,7 +325,7 @@ export class DreamAudio {
   }
 
   /**
-   * Awakening sweep (unlockRoom / abilityRefresh): exponential 460 Hz → 18 kHz
+   * Awakening sweep (unlockRoom / abilityRefresh): exponential 440 Hz → 20 kHz
    * over 0.55 s with Q returning to 0.7. Ends in the lucid state. Safe to call
    * before the AudioContext/filter exists.
    */
@@ -381,6 +400,60 @@ export class DreamAudio {
     }
   }
 
+  // ── DreamSynth voices (VFX / tactile pass) ─────────────────────────────────
+  //
+  // Every voice below shares the existing lazy AudioContext, procedural bus
+  // and master low-pass + limiter. They respect mute / silent (`?fast=1`) and
+  // never throw; the boolean return only reports whether a voice was scheduled.
+
+  /** Rank 1-10 triangle chime; dark uses the lower sawtooth variant. */
+  playRankChime(rank: number, side: DreamSynthSide = "bright"): boolean {
+    return this.withSynth((synth) => synth.playRankChime(rank, side));
+  }
+
+  /**
+   * Generic chime alias: tone "bright" / "dark" plays the rank chime at `step`;
+   * tone "score" treats `step` as a signed score and plays the score chime.
+   */
+  playChime(step: number, tone: ChimeTone = "bright"): boolean {
+    return this.withSynth((synth) => synth.playChime(step, tone));
+  }
+
+  /** Three-note waking score chime: bright, dark, or the neutral tie. */
+  playScoreChime(side: DreamSynthSide = "tie"): boolean {
+    return this.withSynth((synth) => synth.playScoreChime(side));
+  }
+
+  /** One of the three rising +5 bonus chimes; `index` is 0, 1 or 2. */
+  playBonusChime(index: number): boolean {
+    return this.withSynth((synth) => synth.playBonusChime(index));
+  }
+
+  /** Band-pass white-noise whoosh on the shared 1 s buffer (flips / Run draws). */
+  playWhoosh(pitchMultiplier = 1): boolean {
+    return this.withSynth((synth) => synth.playWhoosh(pitchMultiplier));
+  }
+
+  /** Optional low-frequency fear dread bed; `stage` 1-3 scales gain and length. */
+  playFearDread(stage = 1): boolean {
+    return this.withSynth((synth) => synth.playFearDread(stage));
+  }
+
+  private withSynth(work: (synth: DreamSynth) => boolean): boolean {
+    if (this.silent || this.muted) return false;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.synth) return false;
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+      return work(this.synth);
+    } catch {
+      // A chime or whoosh is decorative; a broken audio API must never hit gameplay.
+      return false;
+    }
+  }
+
   playSfx(key: SfxKey, gainScale = 1): void {
     if (this.silent || this.muted) return;
     if (key === "ability_refresh") {
@@ -420,6 +493,11 @@ export class DreamAudio {
     const mapped = sfxForCue(cue);
     if (mapped) this.playSfx(mapped.key, mapped.gain ?? 1);
     for (const name of proceduralForCue(cue)) this.playProcedural(name);
+    // Run draws and obvious face-up reveals get a band-pass noise whoosh.
+    // Board flip callbacks share the "whoosh" cooldown, so a render + cue for
+    // the same flip collapses into one sound.
+    const whoosh = whooshForCue(cue);
+    if (whoosh !== null) this.playWhoosh(whoosh);
   }
 
   playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
@@ -451,6 +529,11 @@ export class DreamAudio {
         this.proceduralBus = graph.proceduralBus;
         this.filter = graph.filter;
         this.noiseBuffer = graph.noiseBuffer;
+        this.synth = new DreamSynth({
+          ctx,
+          destination: graph.proceduralBus,
+          noiseBuffer: graph.noiseBuffer,
+        });
         // The filter was created at the desired target, so nothing is pending.
         this.appliedSubconsciousMode = graph.filter ? this.subconsciousMode : null;
         return ctx;

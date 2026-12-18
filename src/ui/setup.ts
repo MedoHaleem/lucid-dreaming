@@ -1,7 +1,7 @@
 import { BRIGHT_MEMORIES, DARK_MEMORIES } from "../game/memories";
 import type { MemoryRanks } from "../game/types";
 import { cardArtUrl } from "./card-art";
-import { escapeHtml, runViewTransition } from "./dom";
+import { escapeHtml, runCardViewTransition, runViewTransition } from "./dom";
 import { cardSigilMarkup } from "./ornaments";
 import { weightTierFor } from "./spec/layers/rituals.layer";
 
@@ -84,6 +84,8 @@ export class SetupScreen {
     private readonly onStart: (ranks: MemoryRanks) => void,
     private readonly onClickSound?: () => void,
     private readonly onTutorial?: () => void,
+    /** Rank chime hook from the feel pass (integration tip); fifth so onTutorial stays fourth. */
+    private readonly onRank?: (rank: number, side: "bright" | "dark") => void,
   ) {}
 
   showIntro(): void {
@@ -175,7 +177,7 @@ export class SetupScreen {
           const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of 10`;
           const rankAttr = rank === undefined ? "" : ` data-weight="${rank}"`;
           return (
-            `<button type="button" class="rk ${this.side}" data-rank-index="${index}"${rankAttr}${tierAttr} aria-label="${escapeHtml(memory)}. ${state}.">` +
+            `<button type="button" class="rk ${this.side}" data-rank-index="${index}"${rankAttr}${tierAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.">` +
             artMarkup +
             '<span class="rk-shade" aria-hidden="true"></span>' +
             `<span class="rk-sigil" aria-hidden="true">${motif}</span>` +
@@ -248,15 +250,16 @@ export class SetupScreen {
       let value = 1;
       while (used.has(value)) value += 1;
       this.selected.set(index, value);
+      this.onRank?.(value, this.side === "b" ? "bright" : "dark");
     }
-    this.drawRank({ index });
+    this.transitionDraw({ index });
   }
 
   private undoRank(): void {
     const previous = this.history.pop();
     if (!previous) return;
     this.selected = new Map(previous.map(([index, weight]) => [index, weight] as const));
-    this.drawRank({ action: "undo" });
+    this.transitionDraw({ action: "undo" });
   }
 
   private clearRanks(): void {
@@ -264,7 +267,7 @@ export class SetupScreen {
       this.pushHistory();
       this.selected.clear();
     }
-    this.drawRank({ action: "clear" });
+    this.transitionDraw({ action: "clear" });
   }
 
   // ── Pointer drag-to-swap ────────────────────────────────────────────────────
@@ -378,7 +381,14 @@ export class SetupScreen {
       this.selected.set(targetIndex, sourceWeight);
     }
     this.onClickSound?.();
-    this.drawRank({ index: targetIndex });
+    const landed = this.selected.get(targetIndex);
+    if (landed !== undefined) this.onRank?.(landed, this.side === "b" ? "bright" : "dark");
+    this.transitionDraw({ index: targetIndex });
+  }
+
+  /** Ranking edits animate named `.rk` cards instead of cross-fading the page. */
+  private transitionDraw(focus?: RankFocus): void {
+    void runCardViewTransition(() => this.drawRank(focus));
   }
 
   private detachDragListeners(): void {

@@ -76,29 +76,46 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(markup).not.toContain("<polygon");
   });
 
-  it("spins the astrolabe slowly, masks the central scene lane clear, and is static under reduced motion", () => {
+  it("advances the astrolabe by a typed round angle, masks the centre, and keeps it static under reduced motion", () => {
     expect(css).toMatch(/\.astrolabe\s*\{[^}]*pointer-events:\s*none/);
     expect(css).toMatch(/\.astrolabe\s*\{[^}]*z-index:\s*0/);
-    expect(css).toMatch(/\.astrolabe\s*\{[^}]*opacity:\s*0\.(?:2|3)\d/);
+    expect(css).toMatch(/\.astrolabe\s*\{[^}]*opacity:\s*0\.06\s*;/);
     expect(css).toContain("mask-image: radial-gradient(");
     expect(css).toContain("transparent 0 28%"); // soft hole over the central lane
     expect(css).toContain("-webkit-mask-image: radial-gradient(");
 
-    const motion = css.indexOf("@media (prefers-reduced-motion: no-preference)");
-    expect(motion).toBeGreaterThan(-1);
-    expect(css.indexOf("animation: astrolabe-spin 360s linear infinite;")).toBeGreaterThan(motion);
-    expect(css.indexOf("animation: astrolabe-counter-spin 240s linear infinite;")).toBeGreaterThan(
-      motion,
+    const astrolabeRule = css.match(/\.astrolabe\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(astrolabeRule).toContain("rotate: var(--astro-rot, 0deg)");
+    expect(astrolabeRule).toContain(
+      "transition: color 900ms ease, opacity 900ms ease, rotate 1100ms var(--spring-flip)",
     );
-    expect(css.indexOf("animation: astrolabe-moon-drift 420s linear infinite;")).toBeGreaterThan(
-      motion,
+    // The instrument no longer drifts continuously; the board advances the
+    // registered angle once per round (+30deg) on #stage.
+    expect(css).toContain("@property --astro-rot");
+    expect(css).toMatch(/@property\s+--astro-rot\s*\{[^}]*syntax:\s*"<angle>"[^}]*inherits:\s*true/);
+    expect(css).not.toContain("astrolabe-spin");
+    expect(css).not.toContain("astrolabe-counter-spin");
+    expect(css).not.toContain("astrolabe-moon-drift");
+
+    // Location tints stay in a faint 5.5%–8.5% band around the ~6% base.
+    const variantOpacities = Array.from(
+      css.matchAll(
+        /#stage\[data-atmo="(?:bright|dark|uncertain|hell|heaven|none)"\] \.astrolabe\s*\{[^}]*opacity:\s*([0-9.]+)/g,
+      ),
+      (match) => Number(match[1]),
     );
-    expect(css).toContain("@keyframes astrolabe-spin");
-    expect(css).toContain("@keyframes astrolabe-counter-spin");
-    expect(css.slice(0, motion)).not.toContain("animation: astrolabe-spin");
+    expect(variantOpacities).toHaveLength(6);
+    for (const opacity of variantOpacities) {
+      expect(opacity).toBeGreaterThanOrEqual(0.055);
+      expect(opacity).toBeLessThanOrEqual(0.085);
+    }
+
+    expect(css).toMatch(
+      /\.astrolabe__ring,\s*\.astrolabe__ticks line,\s*\.astrolabe__bands ellipse\s*\{[^}]*vector-effect:\s*non-scaling-stroke/,
+    );
 
     // Reduced motion explicitly resets every atmosphere animation and keeps
-    // the instrument at its painted angle.
+    // the instrument at its round angle with a short, non-spring ease.
     const reduced = css.match(
       /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/,
     )?.[1];
@@ -109,9 +126,71 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(reduced).toContain(".atmo-bloom,");
     expect(reduced).toContain(".film-grain");
     expect(reduced).toMatch(/animation:\s*none/);
+    expect(reduced).toContain("rotate 150ms ease");
+    expect(reduced).toContain("--sky-top 150ms ease");
   });
 
-  it("reuses #stage data-atmo variables for location-reactive lighting without board changes", () => {
+  it("paints a registered sky-wash from activeLocation contentId and Dormitory alignment", () => {
+    expect(markup).toMatch(/<div class="sky-wash" aria-hidden="true"><\/div>/);
+    expect(markup.indexOf('class="sky-wash"')).toBeGreaterThan(-1);
+    expect(markup.indexOf('class="sky-wash"')).toBeLessThan(markup.indexOf('class="atmo-bloom"'));
+
+    for (const [name, initial] of [
+      ["--sky-top", "#1b1e46"],
+      ["--sky-glow", "#d9b56a"],
+      ["--sky-edge", "#0d1230"],
+    ] as const) {
+      expect(css).toMatch(
+        new RegExp(
+          `@property\\s+${name}\\s*\\{[^}]*syntax:\\s*"<color>"[^}]*inherits:\\s*true[^}]*initial-value:\\s*${initial}`,
+        ),
+      );
+    }
+    expect(css).toContain(
+      "transition: --sky-top 900ms ease, --sky-glow 900ms ease, --sky-edge 900ms ease;",
+    );
+
+    const washRule = css.match(/\.sky-wash\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(washRule).toContain("var(--sky-top");
+    expect(washRule).toContain("var(--sky-glow");
+    expect(washRule).toContain("var(--sky-edge");
+    expect(washRule).toContain("pointer-events: none");
+    expect(washRule).toContain("z-index: 0");
+    expect(washRule).toContain("transition: opacity 900ms ease");
+
+    // Heaven / Childhood Home: warm gold-indigo (#2b2254 with the cadmium-gold token).
+    const warmRule =
+      css.match(
+        /#stage\[data-location="heaven"\],\s*#stage\[data-location="home"\]\s*\{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(warmRule).toContain("--sky-top: #2b2254;");
+    expect(warmRule).toContain("--sky-glow: var(--gold);");
+    expect(warmRule).toContain("--sky-edge: #141633;");
+
+    // Hell / Prison / Grave: crimson-plum (#2a1026 with #f43f5e).
+    const crimsonRule =
+      css.match(
+        /#stage\[data-location="hell"\],\s*#stage\[data-location="prison"\],\s*#stage\[data-location="grave"\]\s*\{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(crimsonRule).toContain("--sky-top: #2a1026;");
+    expect(crimsonRule).toContain("--sky-glow: #f43f5e;");
+    expect(crimsonRule).toContain("--sky-edge: #180a16;");
+
+    // Dormitory follows the active alignment lean; generic tone buckets cover
+    // every other contentId, plus a base fallback on #stage itself.
+    for (const lean of ["bright", "dark", "neutral"]) {
+      expect(css).toContain(`#stage[data-location="dorm"][data-lean="${lean}"] {`);
+    }
+    expect(css).toContain('#stage[data-location="dorm"] {');
+    for (const atmo of ["bright", "dark", "uncertain", "hell", "heaven", "none"]) {
+      expect(css).toMatch(new RegExp(`#stage\\[data-atmo="${atmo}"\\]\\s*\\{[^}]*--sky-top:`));
+    }
+    // Feature sheets must consume the shared cadmium-gold token, never a raw
+    // #ffd36a literal (the design-system purity test enforces this).
+    expect(css).not.toMatch(/#ffd36a\b/i);
+  });
+
+  it("reuses #stage data-atmo variables for location-reactive lighting", () => {
     expect(markup).toMatch(/<div class="atmo-bloom" aria-hidden="true"><\/div>/);
     expect(css).toContain(".atmo-bloom {");
     expect(css).toContain("var(--atmo-c");

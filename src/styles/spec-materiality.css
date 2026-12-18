@@ -242,7 +242,10 @@
   box-shadow: inset 0 0 22px rgba(9, 9, 18, 0.88), 0 8px 20px rgba(5, 6, 20, 0.55);
 }
 
-/* Imaginary Friend's transmutation: an iridescent prism rim around the card. */
+/* Imaginary Friend's transmutation: an iridescent prism rim around the card.
+   The typed --spin angle is animated on the pseudo-element itself (it cannot
+   inherit from the card), so the conic cut turns while the gradient stays
+   masked to the 2px border reserve. */
 .card--transmuted:not(.down) > .in::before {
   content: "";
   position: absolute;
@@ -251,7 +254,7 @@
   padding: 2px;
   border-radius: calc(var(--card-radius) + 2px);
   background: conic-gradient(
-    from 210deg,
+    from calc(210deg + var(--spin, 0deg)),
     #7dd3fc,
     #c4b5fd,
     #f9a8d4,
@@ -265,6 +268,27 @@
   mask-composite: exclude;
   opacity: 0.95;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card--transmuted:not(.down) > .in::before {
+    animation: prism-spin 5s linear infinite;
+  }
+}
+
+@keyframes prism-spin {
+  from {
+    --spin: 0deg;
+  }
+  to {
+    --spin: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card--transmuted:not(.down) > .in::before {
+    animation: none;
+  }
 }
 
 /* ── 3.3 Value-delta ghosts & cause pills ─────────────────────────────────── */
@@ -333,7 +357,7 @@
   padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font: 700 clamp(10px, 0.62em, 12px) / 1.15 var(--sans);
+  font: 700 clamp(11px, 0.66em, 12px) / 1.15 var(--sans);
   letter-spacing: 0.035em;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(5, 6, 20, 0.45);
@@ -399,6 +423,22 @@
   border-color: rgba(250, 204, 21, 0.45);
 }
 
+/* The rest-wake halo is painted once on the card's own ::after and only its
+   opacity moves. `.cand` owns its ring on the same pseudo, so resting actors
+   exclude candidates; focus-visible keeps its dedicated outline + inset ring. */
+#stage .card.actor--rest-1:not(.dim):not(.cand):not(:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 8;
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  border-radius: calc(var(--card-radius) + 4px);
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.24), 0 0 22px rgba(250, 204, 21, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  opacity: 0.82;
+  pointer-events: none;
+}
+
 /* Closed-eye / half-open eye glyphs plus the "Rests 2" / "Wakes Next" pill
    live above the face content and rotate with the card. */
 .actor-status {
@@ -439,7 +479,7 @@
   padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font: 700 clamp(10px, 0.6em, 12px) / 1.15 var(--sans);
+  font: 700 clamp(11px, 0.64em, 12px) / 1.15 var(--sans);
   letter-spacing: 0.055em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -585,7 +625,7 @@
     animation: material-fear-fracture-throb 1.8s ease-in-out infinite alternate;
   }
 
-  #stage .card.actor--rest-1:not(.dim):not(:focus-visible) > .in > .f {
+  #stage .card.actor--rest-1:not(.dim):not(.cand):not(:focus-visible)::after {
     animation: material-rest-wake 2.2s ease-in-out infinite alternate;
   }
 }
@@ -613,13 +653,9 @@
 
 @keyframes material-rest-wake {
   from {
-    border-color: rgba(250, 204, 21, 0.45);
-    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.12), 0 0 14px rgba(250, 204, 21, 0.18),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    opacity: 0.52;
   }
   to {
-    border-color: rgba(253, 224, 71, 0.85);
-    box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.28), 0 0 26px rgba(250, 204, 21, 0.36),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    opacity: 1;
   }
 }

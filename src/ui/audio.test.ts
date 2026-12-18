@@ -4,15 +4,24 @@ import { createHarness, setActiveLocation } from "../test/helpers";
 import {
   activeLocationContentId,
   AWAKEN_SWEEP,
+  BONUS_CHIME_FREQUENCIES,
   DreamAudio,
   isSubmergedLocation,
+  normalizeSynthSide,
   PROCEDURAL_NAMES,
   PROCEDURAL_SPEC,
   proceduralForCue,
+  RANK_CHIME,
+  rankChimeFrequency,
+  SCORE_CHIME,
   selectMusicMood,
   sfxForCue,
   SUBMERGED_LOCATIONS,
   SUBCONSCIOUS_TARGETS,
+  SYNTH_COOLDOWN_MS,
+  WHOOSH_SPEC,
+  whooshForCue,
+  whooshPitch,
 } from "./audio";
 import { ALL_SFX_KEYS, musicUrl, sfxUrl, type SfxKey } from "./sound-assets";
 
@@ -208,12 +217,74 @@ describe("piano & violin music and SFX registry", () => {
 });
 
 describe("Phase 4.1 subconscious filter targets and procedural cue mapping", () => {
-  it("uses the spec's low-pass cutoff, Q and time constants for lucid and submerged", () => {
+  it("uses the VFX pass low-pass cutoffs (20 kHz lucid / 440 Hz submerged), Q and time constants", () => {
     expect(SUBCONSCIOUS_TARGETS).toEqual({
-      lucid: { frequency: 18000, q: 0.7, timeConstant: 0.25 },
-      submerged: { frequency: 460, q: 1.4, timeConstant: 0.18 },
+      lucid: { frequency: 20000, q: 0.7, timeConstant: 0.25 },
+      submerged: { frequency: 440, q: 1.4, timeConstant: 0.18 },
     });
-    expect(AWAKEN_SWEEP).toEqual({ fromHz: 460, toHz: 18000, durationS: 0.55, q: 0.7 });
+    expect(AWAKEN_SWEEP).toEqual({ fromHz: 440, toHz: 20000, durationS: 0.55, q: 0.7 });
+  });
+
+  it("DreamSynth recipes: 45 ms cooldown, triangle rank ladder C4→A4, lower saw dark, 330/392/523 bonus triad", () => {
+    expect(SYNTH_COOLDOWN_MS).toBe(45);
+    expect(BONUS_CHIME_FREQUENCIES).toEqual([330, 392, 523]);
+
+    expect(RANK_CHIME.bright.waveform).toBe("triangle");
+    expect(RANK_CHIME.dark.waveform).toBe("sawtooth");
+    expect(SCORE_CHIME.bright.waveform).toBe("triangle");
+    expect(SCORE_CHIME.tie.waveform).toBe("triangle");
+    expect(SCORE_CHIME.dark.waveform).toBe("sawtooth");
+    expect(SCORE_CHIME.bright.frequencies).toEqual([392, 493.88, 587.33]);
+    expect(SCORE_CHIME.tie.frequencies).toEqual([349.23, 440, 523.25]);
+    expect(SCORE_CHIME.dark.frequencies).toEqual([196, 233.08, 293.66]);
+
+    const ladder = Array.from({ length: 10 }, (_, index) =>
+      rankChimeFrequency(index + 1, "bright"),
+    );
+    expect(ladder[0]).toBe(261.63);
+    expect(ladder[9]).toBe(440);
+    for (let index = 1; index < ladder.length; index += 1) {
+      expect(ladder[index]! / ladder[index - 1]!).toBeCloseTo(2 ** (1 / 12), 3);
+    }
+    for (let index = 1; index < ladder.length; index += 1) {
+      expect(ladder[index]!).toBeGreaterThan(ladder[index - 1]!);
+    }
+
+    // Dark is the same semitone ladder one octave down (and sawtooth in the voice).
+    expect(rankChimeFrequency(1, "dark")).toBe(130.81);
+    expect(rankChimeFrequency(10, "dark")).toBe(220);
+    expect(rankChimeFrequency(10, "d")).toBe(220);
+    // Ranks clamp into 1..10 instead of producing nonsense frequencies.
+    expect(rankChimeFrequency(0, "bright")).toBe(261.63);
+    expect(rankChimeFrequency(99, "bright")).toBe(440);
+    expect(rankChimeFrequency(Number.NaN, "bright")).toBe(261.63);
+
+    expect(normalizeSynthSide("b")).toBe("bright");
+    expect(normalizeSynthSide("d")).toBe("dark");
+    expect(normalizeSynthSide("peace")).toBe("bright");
+    expect(normalizeSynthSide("troubled")).toBe("dark");
+    expect(normalizeSynthSide("unsure")).toBe("tie");
+    expect(normalizeSynthSide(undefined)).toBe("bright");
+
+    expect(WHOOSH_SPEC.centreFromHz).toBe(520);
+    expect(WHOOSH_SPEC.centreToHz).toBe(2400);
+    expect(whooshPitch()).toBe(1);
+    expect(whooshPitch(0)).toBe(WHOOSH_SPEC.minPitch);
+    expect(whooshPitch(99)).toBe(WHOOSH_SPEC.maxPitch);
+  });
+
+  it("maps Run draws and obvious flip/reveal cues to whooshes, leaving other cues alone", () => {
+    expect(whooshForCue({ kind: "runWind", cardIds: ["bmem:0", "dmem:0"] })).toBeGreaterThan(0);
+    expect(
+      whooshForCue({ kind: "hellEscalationFlip", targetIds: ["dmem:0"], meta: { step: 2 } }),
+    ).toBeGreaterThan(0);
+    expect(whooshForCue({ kind: "cardDeal", cardId: "bmem:0" })).toBeGreaterThan(0);
+    expect(whooshForCue({ kind: "locationArrive", cardId: "loc:home", tone: "b" })).toBeGreaterThan(0);
+    expect(whooshForCue({ kind: "challengeReveal", cardId: "bmem:0" })).toBeGreaterThan(0);
+    expect(whooshForCue({ kind: "turnEnd" })).toBeNull();
+    expect(whooshForCue({ kind: "deckShuffle" })).toBeNull();
+    expect(whooshForCue({ kind: "embraceGlow", cardId: "bmem:0" })).toBeNull();
+    expect(whooshForCue({ kind: "nightmareJolt" })).toBeNull();
   });
 
   it("submerges only the grave and the hospital room", () => {
@@ -257,7 +328,7 @@ describe("Phase 4.1 subconscious filter targets and procedural cue mapping", () 
       peakGain: 0.08,
     });
     expect(PROCEDURAL_SPEC.deckShuffle).toMatchObject({
-      noiseDurationS: 0.35,
+      noiseDurationS: 1,
       bursts: 4,
       burstS: 0.045,
       spacingS: 0.055,
@@ -351,6 +422,13 @@ describe("DreamAudio fallbacks without an AudioContext", () => {
       audio.playCue({ kind: "turnEnd" });
       audio.playCue({ kind: "unlockRoom" });
       audio.playCue({ kind: "abilityRefresh", actorId: abilityActorId("fight") });
+      audio.playRankChime(4, "dark");
+      audio.playChime(3);
+      audio.playChime(-5, "score");
+      audio.playScoreChime("bright");
+      audio.playBonusChime(1);
+      audio.playWhoosh(1.2);
+      audio.playFearDread(2);
       audio.playSfx("ui_click");
       audio.playWaking({ bright: 9, dark: 3 });
       audio.toggleMute();
@@ -370,6 +448,12 @@ describe("DreamAudio fallbacks without an AudioContext", () => {
       audio.playCue({ kind: "embraceGlow", cardId: "bmem:0" });
       audio.playCue({ kind: "turnEnd" });
       audio.playCue({ kind: "unlockRoom" });
+      audio.playRankChime(1, "bright");
+      audio.playChime(9, "dark");
+      audio.playScoreChime("dark");
+      audio.playBonusChime(2);
+      audio.playWhoosh();
+      audio.playFearDread(3);
       audio.awakenSweep();
       audio.playSfx("ui_click");
       audio.toggleMute();

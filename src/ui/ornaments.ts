@@ -85,8 +85,8 @@ const ASTROLABE_MOON_PHASES: readonly string[] = [
  * Inline sacred-geometry astrolabe / armillary sphere. Concentric dotted
  * rings, an orbit-tick ruler, inclined armillary bands and eight moon phases
  * sit on the outer rim, leaving the central Dream Scene lane empty (CSS also
- * masks a soft hole over the middle). The whole instrument turns imperceptibly
- * in spec-atmosphere.css and is static under reduced motion.
+ * masks a soft hole over the middle). The board advances it by a notch each
+ * round in spec-atmosphere.css and it stays static under reduced motion.
  */
 function astrolabeMarkup(): string {
   const centre = 400;
@@ -204,6 +204,7 @@ export function stageOrnamentsMarkup(): string {
     '<path d="M82 132C74 170 94 188 80 225C70 252 94 265 80 290" fill="none" stroke="#d9a55d" stroke-opacity=".23" stroke-width="1.8" stroke-linecap="round"/>' +
     '<path d="M132 146C128 178 148 200 128 231C114 254 132 280 120 302" fill="none" stroke="#b6a8e0" stroke-opacity=".18" stroke-width="1.6" stroke-linecap="round"/>' +
     "</svg>" +
+    '<div class="sky-wash" aria-hidden="true"></div>' +
     '<div class="atmo-bloom" aria-hidden="true"></div>' +
     astrolabeMarkup() +
     '<div class="film-grain" aria-hidden="true"></div>'

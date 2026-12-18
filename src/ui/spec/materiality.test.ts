@@ -12,6 +12,9 @@ import type { SpecLayerContext } from "./types";
 
 const CSS_PATH = resolve(process.cwd(), "src/styles/spec-materiality.css");
 const ATMOSPHERE_CSS_PATH = resolve(process.cwd(), "src/styles/spec-atmosphere.css");
+const STYLES_CSS_PATH = resolve(process.cwd(), "src/styles.css");
+const READABILITY_CSS_PATH = resolve(process.cwd(), "src/styles/spec-readability.css");
+const MOBILE_CSS_PATH = resolve(process.cwd(), "src/styles/spec-mobile.css");
 const ORIGINAL_ORIENTATION_EVENT = window.DeviceOrientationEvent;
 
 function mountDom(): void {
@@ -1080,7 +1083,49 @@ describe("spec-materiality.css contract", () => {
     expect(css).not.toContain("actor--rest-1:not(.dim) > .in > .f,\n#stage .card.actor--rest-1:not(.dim) > .in > .k {\n  border-color");
     expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(css).toContain("material-fear-breathe 4s");
-    expect(css).toContain("material-rest-wake 2.2s");
+
+    // Rest-wake is a pre-painted halo on the card's ::after; only opacity
+    // moves. The old leaf animation that repainted border-color/box-shadow is
+    // gone, and candidates keep sole ownership of their own ::after ring.
+    const wakeRule = css.match(
+      /#stage \.card\.actor--rest-1:not\(\.dim\):not\(\.cand\):not\(:focus-visible\)::after\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(wakeRule).toContain("box-shadow:");
+    expect(wakeRule).toContain("opacity: 0.82;");
+    expect(wakeRule).toContain("pointer-events: none;");
+    expect(css).toContain(
+      "#stage .card.actor--rest-1:not(.dim):not(.cand):not(:focus-visible)::after {\n    animation: material-rest-wake 2.2s ease-in-out infinite alternate;",
+    );
+    expect(css).not.toMatch(
+      /#stage \.card\.actor--rest-1:not\(\.dim\):not\(:focus-visible\) > \.in > \.f\s*\{[^}]*animation:/,
+    );
+    const wakeFrames = css.match(/@keyframes material-rest-wake\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(wakeFrames).toContain("opacity:");
+    expect(wakeFrames).not.toContain("box-shadow");
+    expect(wakeFrames).not.toContain("border-color");
+  });
+
+  it("animates the transmuted prism conic cut with typed --spin, and holds it still under reduced motion", () => {
+    const prismRule =
+      css.match(/\.card--transmuted:not\(\.down\) > \.in::before\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(prismRule).toContain("from calc(210deg + var(--spin, 0deg))");
+    expect(prismRule).toContain("background: conic-gradient(");
+    expect(css).toMatch(
+      /@keyframes prism-spin\s*\{\s*from\s*\{\s*--spin:\s*0deg;\s*\}\s*to\s*\{\s*--spin:\s*360deg;\s*\}\s*\}/,
+    );
+
+    const prismMotion = css.indexOf("animation: prism-spin 5s linear infinite;");
+    expect(prismMotion).toBeGreaterThan(-1);
+    const prismMotionMedia = css.lastIndexOf("@media (prefers-reduced-motion: no-preference)", prismMotion);
+    expect(prismMotionMedia).toBeGreaterThan(-1);
+    expect(css.slice(prismMotionMedia, prismMotion)).toContain(
+      ".card--transmuted:not(.down) > .in::before",
+    );
+
+    const prismReduce = css.match(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.card--transmuted:not\(\.down\) > \.in::before\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(prismReduce).toContain("animation: none;");
   });
 
   it("registers typed non-inheriting tilt, pan and idle-sweep custom properties", () => {
@@ -1138,15 +1183,114 @@ describe("spec-materiality.css contract", () => {
     expect(css).toContain(".card.is-tilting .material-foil__glare");
   });
 
-  it("mounts atmospheric film grain and an astrolabe behind the card plane", () => {
+  it("mounts film grain, a sky wash and a round-driven astrolabe behind the card plane", () => {
     expect(ornaments).toContain('class="film-grain"');
+    expect(ornaments).toContain('class="sky-wash"');
     expect(ornaments).toContain('class="astrolabe"');
+    expect(ornaments).toContain('class="atmo-bloom"');
     expect(ornaments).toContain("astrolabe__moon");
     expect(atmosphereCss).toContain("feTurbulence");
     expect(atmosphereCss).toContain("%23grain");
-    expect(atmosphereCss).toContain("astrolabe-spin 360s linear infinite");
+    expect(atmosphereCss).toContain("rotate: var(--astro-rot, 0deg)");
+    expect(atmosphereCss).toContain("rotate 1100ms var(--spring-flip)");
+    expect(atmosphereCss).not.toContain("astrolabe-spin");
+    expect(atmosphereCss).toContain("--sky-glow");
+    expect(atmosphereCss).toContain("vector-effect: non-scaling-stroke");
     expect(atmosphereCss).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(atmosphereCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(atmosphereCss).toContain("var(--atmo-c");
+  });
+
+  it("pre-paints candidate, rest-wake and contest-warning halos and animates only opacity", () => {
+    const stylesCss = readFileSync(STYLES_CSS_PATH, "utf8");
+    const readabilityCss = readFileSync(READABILITY_CSS_PATH, "utf8");
+
+    // Candidate: the old box-shadow keyframes are gone; the stage ring paints
+    // its shadow once and pulses opacity through cand-pulse-gpu.
+    expect(stylesCss).not.toMatch(/@keyframes\s+cand-pulse\s*\{/);
+    expect(stylesCss).not.toContain("animation: cand-pulse 1.15s");
+    const candFrames =
+      stylesCss.match(/@keyframes cand-pulse-gpu\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(candFrames).toContain("opacity:");
+    expect(candFrames).not.toContain("box-shadow");
+    const candRule = stylesCss.match(/#stage \.card\.cand::after\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(candRule).toContain("box-shadow:");
+    expect(candRule).toContain("animation: cand-pulse-gpu 1.1s ease-in-out infinite alternate;");
+    const baseCand = stylesCss.match(/\.card\.cand::after\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(baseCand).toContain("box-shadow:");
+    expect(baseCand).not.toContain("animation:");
+
+    // Contest warning: the outer amber glow lives on ::after, which alone
+    // pulses opacity; the pill keeps only the static inset highlight.
+    const warningFrames =
+      readabilityCss.match(/@keyframes contest-pill-warning-pulse\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(warningFrames).toContain("opacity:");
+    expect(warningFrames).not.toContain("box-shadow");
+    const warningAfter =
+      readabilityCss.match(/\.contest-pill--warning::after\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(warningAfter).toContain("box-shadow:");
+    expect(warningAfter).toContain("opacity: 0.72;");
+    expect(warningAfter).toContain("pointer-events: none;");
+    const warningAnim = readabilityCss.indexOf(
+      "animation: contest-pill-warning-pulse 1.1s ease-in-out infinite;",
+    );
+    expect(warningAnim).toBeGreaterThan(-1);
+    expect(
+      readabilityCss.slice(
+        readabilityCss.lastIndexOf("@media (prefers-reduced-motion: no-preference)", warningAnim),
+        warningAnim,
+      ),
+    ).toContain(".contest-pill--warning::after");
+    const warningRule =
+      readabilityCss.match(/^\.contest-pill--warning\s*\{([^}]*)\}/m)?.[1] ?? "";
+    expect(warningRule).not.toContain("0 0 16px");
+  });
+
+  it("uses 525ms lift / 690ms flip-settle springs and enforces the 11px micro-copy floor", () => {
+    const stylesCss = readFileSync(STYLES_CSS_PATH, "utf8");
+    const mobileCss = readFileSync(MOBILE_CSS_PATH, "utf8");
+    const readabilityCss = readFileSync(READABILITY_CSS_PATH, "utf8");
+
+    const baseCard = stylesCss.match(/^\.card\s*\{([^}]*)\}/m)?.[1] ?? "";
+    expect(baseCard).toContain(
+      "transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift);",
+    );
+    const stageCard = stylesCss.match(/#stage \.card\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(stageCard).toContain(
+      "transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift);",
+    );
+    const stageFace = stylesCss.match(/#stage \.card > \.in\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(stageFace).toContain("transition: transform 690ms var(--spring-flip);");
+    expect(mobileCss).toContain("scale 525ms var(--spring-lift)");
+    expect(mobileCss).not.toContain("220ms var(--spring-lift)");
+
+    expect(css).toContain("font: 700 clamp(11px, 0.66em, 12px) / 1.15 var(--sans);");
+    expect(css).toContain("font: 700 clamp(11px, 0.64em, 12px) / 1.15 var(--sans);");
+    const eyebrow =
+      readabilityCss.match(/\.contest-drawer__eyebrow\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(eyebrow).toContain("font: 700 11px/1.2 var(--sans);");
+    const totalName =
+      readabilityCss.match(/\.contest-drawer__total-name\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(totalName).toContain("font: 700 11px/1.2 var(--sans);");
+    const hint = readabilityCss.match(/\.contest-drawer__hint\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(hint).toContain("font: italic 11.5px/1.4 var(--sans);");
+    expect(readabilityCss).not.toContain("font-size: 9.5px;");
+    expect(readabilityCss).not.toContain("font: italic 10.5px/1.4 var(--sans);");
+    expect(readabilityCss).not.toContain("font: 700 10.5px/1.2 var(--sans);");
+    expect(readabilityCss).not.toContain("font: 700 10px/1.2 var(--sans);");
+  });
+
+  it("uses a finite 150ms ease allowance under reduced motion while stopping ambient loops", () => {
+    const stylesCss = readFileSync(STYLES_CSS_PATH, "utf8");
+    expect(stylesCss).not.toContain("0.001ms");
+    expect(stylesCss).toContain("animation-duration: 150ms !important;");
+    expect(stylesCss).toContain("animation-delay: 0ms !important;");
+    expect(stylesCss).toContain("animation-timing-function: ease !important;");
+    expect(stylesCss).toContain("transition-duration: 150ms !important;");
+    expect(stylesCss).toContain("transition-timing-function: ease !important;");
+    expect(stylesCss).toContain(".starlight-halo i,");
+    expect(stylesCss).toContain("#zVis.visions-fear-imminent");
+    const reducedBlock = stylesCss.slice(stylesCss.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reducedBlock).toContain("animation: none !important;");
   });
 });

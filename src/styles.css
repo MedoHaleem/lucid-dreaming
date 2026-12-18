@@ -1130,7 +1130,7 @@ button.ghost {
   will-change: transform, translate;
   /* Placement uses transform/translate only; leaf faces carry the shading so
      `.in` keeps its preserve-3d context (see the 3D-safe pass below). */
-  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), translate 0.22s var(--spring-lift);
+  transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift);
 }
 
 .card:not([data-lift="true"]):not(.cand) {
@@ -1142,7 +1142,7 @@ button.ghost {
   inset: 0;
   border-radius: inherit;
   transform-style: preserve-3d;
-  transition: transform 0.55s;
+  transition: transform 690ms var(--spring-flip);
 }
 
 .card.down .in {
@@ -1569,20 +1569,6 @@ button.ghost {
   box-shadow: 0 0 0 2px rgba(19, 17, 46, 0.9), 0 0 22px rgba(255, 211, 106, 0.86),
     0 0 48px rgba(250, 177, 72, 0.38);
   pointer-events: none;
-  animation: cand-pulse 1.15s ease-in-out infinite alternate;
-}
-
-@keyframes cand-pulse {
-  from {
-    opacity: 0.82;
-    box-shadow: 0 0 0 2px rgba(19, 17, 46, 0.9), 0 0 16px rgba(255, 211, 106, 0.62),
-      0 0 34px rgba(250, 177, 72, 0.24);
-  }
-  to {
-    opacity: 1;
-    box-shadow: 0 0 0 2px rgba(19, 17, 46, 0.9), 0 0 26px rgba(255, 211, 106, 0.96),
-      0 0 58px rgba(250, 177, 72, 0.48);
-  }
 }
 
 .card.spot,
@@ -2382,7 +2368,7 @@ button.ghost {
 #stage .card {
   opacity: 1;
   filter: none;
-  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1), translate 0.22s var(--spring-lift);
+  transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift);
 }
 
 #stage .card > .in {
@@ -2985,9 +2971,20 @@ button.ghost {
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
+    animation-duration: 150ms !important;
+    animation-delay: 0ms !important;
+    animation-timing-function: ease !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-duration: 150ms !important;
+    transition-timing-function: ease !important;
     scroll-behavior: auto !important;
+  }
+
+  /* These ambient loops are not inside a no-preference block, so stop them
+     explicitly before the finite-motion 150ms allowance above. */
+  .title-halo i,
+  .starlight-halo i,
+  #zVis.visions-fear-imminent {
+    animation: none !important;
   }
 }
