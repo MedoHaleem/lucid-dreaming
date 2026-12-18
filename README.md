@@ -14,6 +14,7 @@ npm run build:single # standard release + standalone release/Lucid-Dreaming.html
 npm run build:single-only # only the standalone release/Lucid-Dreaming.html file
 npm test          # 542 unit / DOM tests (Vitest)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
+npm run test:tutorial # build + headless Chrome 14-step Guided Tutorial playthrough and screenshots
 npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
 ```
@@ -87,6 +88,12 @@ src/
     dream-synth.ts           zero-asset DreamSynth chimes, bonus triad and noise whooshes
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
     setup.ts                 intro and memory-ranking screens
+    tutorial/                Guided Tutorial: script, director, overlay, HUD, preview, preset
+      script.ts              the 14 steps: spotlight selectors, coach copy, allowed input, triggers
+      director.ts            strict gating state machine, nudge events and completion
+      overlay.ts             coach panel, dimmer, spotlight rings, score preview and waking cleanup
+      preset.ts              fixed 1..10 ranks, seed 20260401, 3 locations, 11-card vision order
+      hud.ts, score-preview.ts  tutorial-only HUD anchors and Step 3 target score preview badges
     spec/
       registry.ts            auto-discovers the presentation layers in ./layers
       waking-ceremony.ts     skippable sequential memory→contest waking tally and outcome backdrops
@@ -95,6 +102,7 @@ src/
     card-face.ts, dom.ts     card markup + view transitions / DOM helpers
     styles.css               base Starry Night sheet with the 3D-safe leaf compositing pass
     setup.test.ts            tap/drag ranking, undo history, focus restoration
+  styles/tutorial.css        tutorial backdrop, spotlight rings, coach panel and HUD anchors
   styles/spec-*.css          layer stylesheets, loaded after the base Starry Night sheet
     spec-typography.css      self-hosted Cinzel / Cinzel Decorative typography
     spec-materiality.css     typed @property tilt math + triple-layer collector foil
@@ -155,6 +163,18 @@ The game-feel pass adds presentation and readability without moving a single rul
 
 Each layer lives in `src/ui/spec/layers/*.layer.ts`, is auto-discovered by `mountSpecLayers` (`src/ui/spec/registry.ts`) and receives `init/onReset/onSync/onCue/destroy` hooks from the board. Adding a layer is additive: it owns its DOM overlays and its `src/styles/spec-*.css` file. Layers never edit `Dream` or its zones; every piece of UI state is derived from the snapshot or plain DOM. Two deliberate interpretations are worth knowing: Dad's `deckShuffle` riffle keeps bookmarks because reordering the top five is public information, and `simulateMemoryDelta` projects memory from the current board without guessing random dark-phase removals (Neighbor's location banish is the one deterministic exception the preview models).
 
+### Guided Tutorial ("The First Dream")
+
+The Title screen carries two top-level modes side by side: **Start Dream** and the permanently available **Guided Tutorial** button. Until the tutorial is completed, the latter shows a small `First Time?` (`.tut-badge`) pill; after completion only the pill is removed. Launching the tutorial skips setup and ranking and deals the fixed `1..10` ranks immediately, with a `?fast` build unaffected in rules.
+
+- **14 steps, 3 scenes, ~3–4 minutes.** The curated preset (`src/ui/tutorial/preset.ts`, seed `20260401`) plays Tree house (rounds 1–2) → Hell → Childhood Home. It keeps the validated opening `bmem:5` (value 6), `enemy:roommate` (2), `dmem:2` (3) and the rest of the exact 11-card order, so the printed numbers are real: Embrace on `bmem:5` previews `+6 Bright`, `Memories Contest: 0 → +5` and `+11 Bright total`, and the scripted Make Peace / direct-End-Turn paths finish at **Bright 51 / Dark 11, “You wake at peace”**.
+- **Guidance on the real board.** The overlay dims the table (`.tutorial-backdrop`), rings every active target (`.tutorial-focus`, lifted to z-index 960 above the dimmer) and adds tutorial-only HUD anchors (`#score-hud`, `#memory-zone`, `#locked-room-zone`, `#contest-hud`, `#ap-counter`). A glass coach panel reports `Step X of 14`, optional `Continue →` and an always-available `Exit Tutorial`; it repositions horizontally and, on phones, flips between the top and bottom edges. While a dialog is open the panel moves to `<body>` above the veil (z-index 5100) so its copy and Exit stay readable and clickable. Off-target clicks shake the panel (`.tutorial-coach-nudge`) and never mutate state.
+- **Strict gating, then free play.** Steps 1–13 accept only the scripted actor, card or option; Escape and empty-space clicks cannot cancel a strict picker or option dialog. The Step 6 bright-reveal refresh and every summary dialog are answered automatically, Step 8 asks for `your Guardian Angel` then the `recruit` option, Step 9 banishes `dmem:3`, and Step 13 spotlights `.upgrade-modal` on both dialogs (`You grow stronger` → `Upgrade which ability?`) and allows any ability upgrade, ally slot or permanent action. Step 14 removes the dimmer and all focus rings and leaves the board ungated for the final turn. The player can still choose a different ending in free play, so the score is read dynamically rather than hard-coded.
+- **Waking, completion and replay.** The standard Waking Score & Contest Breakdown opens with tutorial CTAs: `Start Your First Real Dream` (normal setup, ranking and an ungated board), `Replay Tutorial` (a fresh deterministic run), `Main Menu` (Title) and `Read the dream journal`. Completion stores `ld_tutorial_completed = "1"`; it is the only key the tutorial touches and is also set on a nightmare ending, so the `First Time?` badge stays gone after any wake. `Exit Tutorial` — mid-pick, mid-dialog or mid-summary — aborts the run cleanly, strips every `.tutorial-*` node/class and temporary HUD anchor, hides the veil and returns to Title with `Start Dream` fully ungated. Replays from Title or the ending CTA restart at Step 1 with 3 AP, 0/0 and the same opening deal.
+- **Known product limits.** The preset has no Locked Room card or ally swap, so Step 10 rings the empty `#locked-room-zone` and `#contest-hud` while the coach explains the rule and the three Contests; there is no interactive unlock to perform. `dmem:3` and the recruited Guardian Angel do not score, and the final memory order depends on the path. If storage is blocked the badge may reappear after completion (the run itself still completes normally).
+
+`npm run test:tutorial` builds `dist/index.html` and plays the whole 14-step tutorial in headless Chrome from a clean profile: top-level entry and badge, every step's spotlight selectors (present, non-zero box, in viewport, lifted above the backdrop, not covered by the coach panel), the Step 3 preview badge, auto-refresh/auto-dismissed summaries, both upgrade dialogs, free play, the 51/11 waking sheet, `ld_tutorial_completed`, Main Menu persistence, deterministic replay, the Replay Tutorial CTA, Escape/outside-click picker resilience, a real-mouse Exit Tutorial click while a picker is open, same-tick double-clicks on Embrace/Challenge/End Turn/Run, and a normal ungated Start Dream afterwards. It writes screenshots plus `steps.json`/`report.json` evidence to `%TEMP%/lucid-tutorial-smoke-shots` (`TUTORIAL_SHOTS_DIR` overrides the folder; `TUTORIAL_HTML` points at a built or extracted `index.html`).
+
 ### Starry Night visual system
 
 The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule rather than a filter:
@@ -196,8 +216,12 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `spec/tactical-preview.test.ts`, `spec/restrictions.test.ts`, `spec/readability.test.ts`, `spec/materiality.test.ts`, `spec/atmosphere.test.ts`, `spec/vfx.test.ts`, `spec/rituals.test.ts`, `spec/balance.test.ts` — every layer's DOM state, cleanup, reduced-motion and purity guarantees, including pinned preview/legend/fear banner, typed tilt props, foil layers, prism spin, opacity-only halos, gyro consent/teardown, grain/astrolabe/sky wash, hit-stop tiers, actual-card dissolve, contest needle/lead flips, sequential memory→contest waking tally, reels and touch toggles.
 - `particles-config.test.ts`, `particles-stage.test.ts` — sky profiles, memory-ribbon traces, event burst schedules, dual-container lifecycle and timer cleanup.
 - `flow-field.test.ts`, `ornaments.test.ts`, `design-system.test.ts`, `card-face.test.ts`, `board-states.test.ts` — the perimeter flow field, motif/halo markup, palette and contrast tokens, card scale thresholds, accessible card roles, lift/focus states and target dimming.
+- `tutorial/` (11 files) plus `tutorial-app.test.ts` and `setup-tutorial.test.ts` — the 14-step script/director/host seam, strict gating and nudges, auto-answered refresh, auto-dismissed summaries, upgrade-modal tagging, overlay/HUD anchors and layout, Step 3 score preview, title badge/entry, full App run and ending CTAs, mid-prompt/mid-dialog/mid-summary teardown, deterministic replay and touch bypass on strict steps.
+- `flow-guard.test.ts` — the engine `_busy` mutex absorbs duplicate `play`, `endTurn` and `openLockedRoom` calls while a prompt/turn is in flight, without touching state, events or the pending choice.
 
 `npm run test:e2e` builds `dist/index.html`, launches the installed Chrome/Edge (set `CHROME_PATH` to choose a binary), ranks both memory lists, plays a real ability, ends a turn, autoplays a complete dream through the browser UI, reads the journal, wakes, and starts over. `?fast=1` skips presentation waits for that run; the smoke test seeds `Math.random` and accepts `E2E_SEED` for reproducible runs.
+
+`npm run test:tutorial` builds the single file and runs `scripts/tutorial-smoke.mjs` in headless Chrome from a fresh temp profile (clean `localStorage`), using `?fast=1`. It drives all 14 steps with DOM clicks, checks spotlight/layering/coach-panel geometry at every step (including the over-veil upgrade dialogs), captures screenshots at Steps 1, 3, 8, 10, 11, 12, 13, 14, the waking sheet, both Titles and a 390×844 phone pass, then checks replay, the ending's `Replay Tutorial` CTA, mid-picker Exit teardown and standard Start Dream. Evidence (19 screenshots, `steps.json`, `report.json`) lands in `%TEMP%/lucid-tutorial-smoke-shots` unless `TUTORIAL_SHOTS_DIR` is set. No external network requests, console errors or failed requests are allowed.
 
 `npm run test:media` opens the game in normal (non-silent) mode with external HTTP/HTTPS blocked, checks that ranking art and board illustrations decode from embedded WebP URLs, unlocks audio with a real click, waits for all three full music tracks to decode and a track to start, and reports any audio/decode errors. Point `MEDIA_HTML` at an extracted `index.html` to run the same check against a release zip. Set `E2E_OFFLINE=1 E2E_HTML=<extracted>/index.html` for the full offline e2e journey against an extracted zip.
 
