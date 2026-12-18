@@ -28,4 +28,32 @@ describe("Starry Night ornaments", () => {
     expect(html).toContain("cypress-rim");
     expect(html).not.toContain("<polygon");
   });
+
+  it("adds the film-grain veil, location bloom and sacred-geometry astrolabe behind the cards", () => {
+    const html = stageOrnamentsMarkup();
+    // Atmosphere layers are decorative and hidden from assistive tech.
+    expect(html).toMatch(/<div class="atmo-bloom" aria-hidden="true"><\/div>/);
+    expect(html).toMatch(/<div class="film-grain" aria-hidden="true"><\/div>/);
+    expect(html).toMatch(/<svg class="astrolabe"[^>]*aria-hidden="true"[^>]*focusable="false">/);
+
+    // Astrolabe: concentric dotted/dashed rings, orbit ticks, armillary bands
+    // and a full cycle of eight moon phases on the outer rim.
+    expect(html).toContain("astrolabe__rings");
+    expect(html).toContain("astrolabe__ticks");
+    expect(html).toContain("astrolabe__bands");
+    expect(html.match(/class="astrolabe__moon /g)).toHaveLength(8);
+    for (let phase = 0; phase < 8; phase += 1) {
+      expect(html).toContain(`astrolabe__moon--${phase}`);
+    }
+    expect(html.match(/class="astrolabe__ring\b/g)!.length).toBeGreaterThanOrEqual(5);
+    expect(html).toContain("stroke-dasharray");
+    expect(html).toMatch(/<g class="astrolabe__ticks"[^>]*>(?:\s*<line [^>]*\/>){72}<\/g>/);
+    expect(html).toContain("<ellipse");
+
+    // The grain and astrolabe are appended once, inside the ornament layer;
+    // the existing ornament shapes are untouched.
+    expect(html.match(/class="astrolabe"/g)).toHaveLength(1);
+    expect(html.match(/class="film-grain"/g)).toHaveLength(1);
+    expect(html.match(/class="atmo-bloom"/g)).toHaveLength(1);
+  });
 });

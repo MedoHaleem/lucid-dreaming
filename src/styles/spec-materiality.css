@@ -2,8 +2,47 @@
    Phase 3 — Card materiality (spec §3.1–3.3)
    Tilt, alignment shaders, fear escalation, rest stages and value ghosts.
    Loaded after the Starry Night base sheet; nothing here overrides Board's
-   inline `.card` placement transform or the base rest rule in styles.css.
+   inline `.card` placement transform. Rest dimming stays on the `.f`/`.k`
+   leaf faces so `.card` never flattens the preserve-3d flip.
    ──────────────────────────────────────────────────────────────────────────── */
+
+/* ── 3.1 Typed tilt / pan properties ────────────────────────────────────────
+   Registered as non-inheriting so the browser can interpolate them on the
+   compositor path and their values never leak down the card tree by accident.
+   The layer mirrors the values onto each consumer: `.in` for tilt and the
+   foil layers for light. */
+
+@property --rx {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --ry {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --px {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+
+@property --py {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+
+/* Idle sweep phase for the collector foil (registered so a gradient angle can
+   be animated without JavaScript). */
+@property --spin {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 
 /* ── 3.1 Pointer-tracked tilt ─────────────────────────────────────────────── */
 
@@ -21,29 +60,180 @@
   will-change: transform;
 }
 
-/* Bright cards and upgraded abilities: a specular foil that follows the
-   pointer via --px/--py. It is a dedicated layer inside `.f` so it sits above
-   the art but beneath the `.hd`/`.bd` reading plates (contrast stays intact)
-   and coexists with the base `.f::after` fx-sheen. */
+/* ── Collector foil: spectral ribbon + ridge diffraction + specular glare ──
+   Bright cards and upgraded abilities carry a layered collector foil inside
+   `.f`, above the art (z-index 3) and beneath the `.hd`/`.bd` reading plates
+   (z-index 4), so text contrast stays intact and the base `.f::after`
+   fx-sheen is untouched.
+
+   The `.material-foil` wrapper deliberately has no z-index / opacity /
+   transform / filter of its own: it must NOT create a stacking context, or
+   the child blend modes would stop seeing the card art behind them. Each
+   layer is a direct blending participant inside `.f`'s isolated group. */
 .material-foil {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.material-foil__layer {
+  position: absolute;
+  inset: 0;
   z-index: 3;
+  display: block;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(
+}
+
+/* 1. Color-dodge spectral ribbon: repeating diffraction colours panned by the
+      pointer and masked into a soft pool that hugs --px/--py. */
+.material-foil__spectral {
+  inset: -26%;
+  background-image:
+    repeating-linear-gradient(
+      calc(118deg + var(--spin, 0deg) + var(--ry, 0deg) * 1.35),
+      rgba(125, 211, 252, 0) 0%,
+      rgba(125, 211, 252, 0.34) 2.6%,
+      rgba(196, 181, 253, 0.42) 5.2%,
+      rgba(249, 168, 212, 0.34) 7.8%,
+      rgba(253, 230, 138, 0.4) 10.4%,
+      rgba(134, 239, 172, 0.28) 13%,
+      rgba(125, 211, 252, 0) 15.6%
+    ),
+    repeating-linear-gradient(
+      calc(62deg - var(--spin, 0deg) * 0.6 - var(--rx, 0deg) * 1.1),
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0) 3%,
+      rgba(186, 230, 253, 0.12) 6%,
+      rgba(255, 255, 255, 0) 9%
+    );
+  background-size: 210% 210%, 180% 180%;
+  background-position:
+    calc(var(--px, 50%) * 1.25 - 12.5%) calc(var(--py, 50%) * 1.25 - 12.5%),
+    calc(var(--px, 50%) * 0.7 + 15%) calc(var(--py, 50%) * 0.7 + 15%);
+  mix-blend-mode: color-dodge;
+  opacity: 0.52;
+  -webkit-mask-image: radial-gradient(
     circle at var(--px, 50%) var(--py, 50%),
-    rgba(255, 251, 235, 0.32),
-    rgba(56, 189, 248, 0.08) 45%,
-    transparent 70%
+    rgba(9, 11, 32, 0.96) 0%,
+    rgba(9, 11, 32, 0.72) 32%,
+    rgba(9, 11, 32, 0) 72%
   );
-  mix-blend-mode: screen;
-  opacity: 0.85;
+  mask-image: radial-gradient(
+    circle at var(--px, 50%) var(--py, 50%),
+    rgba(9, 11, 32, 0.96) 0%,
+    rgba(9, 11, 32, 0.72) 32%,
+    rgba(9, 11, 32, 0) 72%
+  );
   transition: opacity 0.25s ease;
 }
 
-.card.is-tilting .material-foil {
+/* 2. Counter-rotated overlay ridge diffraction: fine diagonal impasto ridges
+      and a slower cross-hatch that twist against --ry / --rx. */
+.material-foil__ridge {
+  inset: -42%;
+  background-image:
+    repeating-linear-gradient(
+      calc(46deg - var(--spin, 0deg) * 0.8 - var(--ry, 0deg) * 1.7),
+      rgba(255, 255, 255, 0) 0px,
+      rgba(255, 248, 228, 0.5) 1px,
+      rgba(173, 216, 255, 0.28) 2px,
+      rgba(255, 255, 255, 0) 3.5px,
+      rgba(255, 240, 210, 0.18) 5px,
+      rgba(255, 255, 255, 0) 7px
+    ),
+    repeating-linear-gradient(
+      calc(136deg + var(--rx, 0deg) * 1.5 + var(--spin, 0deg) * 0.5),
+      rgba(255, 255, 255, 0) 0 11px,
+      rgba(214, 226, 255, 0.24) 11px 12px,
+      rgba(255, 255, 255, 0) 12px 21px
+    );
+  background-position:
+    calc(var(--px, 50%) * 1.3 - 15%) calc(var(--py, 50%) * 1.3 - 15%),
+    calc(var(--px, 50%) * 0.8 + 10%) calc(var(--py, 50%) * 0.8 + 10%);
+  mix-blend-mode: overlay;
+  opacity: 0.62;
+  transform: rotate(calc(var(--ry, 0deg) * -1.5)) scale(1.1);
+  transition: opacity 0.25s ease;
+  will-change: transform;
+}
+
+/* 3. Soft white specular glare pooled around the pointer. */
+.material-foil__glare {
+  background-image: radial-gradient(
+    circle at var(--px, 50%) var(--py, 50%),
+    rgba(255, 251, 235, 0.32) 0%,
+    rgba(255, 250, 236, 0.18) 18%,
+    rgba(186, 230, 253, 0.08) 42%,
+    rgba(125, 211, 252, 0) 66%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.88;
+  transition: opacity 0.25s ease;
+}
+
+.card.is-tilting .material-foil__glare {
   opacity: 1;
+}
+
+.card.is-tilting .material-foil__spectral {
+  opacity: 0.72;
+}
+
+/* Idle collector shimmer: an unhurried spectral sweep whenever the card is not
+   being tilted by pointer or gyroscope. No animation at all under reduced
+   motion, and pointer/gyro tilt pauses the idle loop so light stays coherent. */
+@media (prefers-reduced-motion: no-preference) {
+  .material-foil__spectral {
+    animation: material-foil-sweep 9s ease-in-out infinite alternate;
+  }
+
+  .material-foil__ridge {
+    animation: material-foil-ridge-drift 11s ease-in-out infinite alternate;
+  }
+
+  .material-foil__glare {
+    animation: material-foil-glare 7.5s ease-in-out infinite alternate;
+  }
+
+  .card.is-tilting .material-foil__spectral,
+  .card.is-tilting .material-foil__ridge,
+  .card.is-tilting .material-foil__glare {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes material-foil-sweep {
+  from {
+    --spin: -34deg;
+  }
+  to {
+    --spin: 34deg;
+  }
+}
+
+@keyframes material-foil-ridge-drift {
+  from {
+    --spin: 22deg;
+    opacity: 0.48;
+  }
+  to {
+    --spin: -22deg;
+    opacity: 0.68;
+  }
+}
+
+@keyframes material-foil-glare {
+  from {
+    transform: translate3d(-5%, -3%, 0) scale(1.02);
+    opacity: 0.7;
+  }
+  to {
+    transform: translate3d(5%, 4%, 0) scale(1.1);
+    opacity: 0.96;
+  }
 }
 
 /* Dark memories, enemies and dark places: matte finish and an inset ink-bleed
@@ -143,7 +333,7 @@
   padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font: 700 clamp(9px, 0.56em, 11px) / 1.15 var(--sans);
+  font: 700 clamp(10px, 0.62em, 12px) / 1.15 var(--sans);
   letter-spacing: 0.035em;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(5, 6, 20, 0.45);
@@ -182,17 +372,27 @@
 
 /* ── 3.2 Two-stage rest visuals ───────────────────────────────────────────── */
 
-/* Higher-specificity overrides of the base resting rule in styles.css
-   (`.card[data-actor][data-rest]:not([data-rest="0"])`). `#stage` wins without
-   editing the shared sheet; `:not(.dim)` lets selection dimming still win. */
-#stage .card.actor--rest-2:not(.dim) {
-  opacity: 0.48;
-  filter: saturate(0.35);
+/* Rest dimming is painted on the leaf faces only. `opacity`/`filter` on
+   `.card` would flatten `.in`'s preserve-3d flip and dim the eye glyph / pill
+   overlay that sits outside the faces, so the card itself stays neutral.
+   `:not(.dim)` lets selection dimming still win; `#stage` keeps these above
+   the base resting rule in styles.css. */
+#stage .card.actor--rest-2:not(.dim),
+#stage .card.actor--rest-1:not(.dim) {
+  opacity: 1;
+  filter: none;
 }
 
-#stage .card.actor--rest-1:not(.dim) {
+#stage .card.actor--rest-2:not(.dim) > .in > .f,
+#stage .card.actor--rest-2:not(.dim) > .in > .k {
+  opacity: 0.48;
+  filter: saturate(0.35) drop-shadow(0 6px 8px rgba(5, 7, 25, 0.5));
+}
+
+#stage .card.actor--rest-1:not(.dim) > .in > .f,
+#stage .card.actor--rest-1:not(.dim) > .in > .k {
   opacity: 0.74;
-  filter: saturate(0.75);
+  filter: saturate(0.75) drop-shadow(0 6px 8px rgba(5, 7, 25, 0.5));
 }
 
 #stage .card.actor--rest-1:not(.dim) > .in > .f {
@@ -239,7 +439,7 @@
   padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font: 700 clamp(9px, 0.56em, 11px) / 1.15 var(--sans);
+  font: 700 clamp(10px, 0.6em, 12px) / 1.15 var(--sans);
   letter-spacing: 0.055em;
   text-transform: uppercase;
   white-space: nowrap;

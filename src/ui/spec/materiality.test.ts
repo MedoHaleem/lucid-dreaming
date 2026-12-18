@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEAR_CARD_ID, type DreamSnapshot } from "../../game/types";
 import { createHarness, takeFirst, type Harness } from "../../test/helpers";
 import { Board } from "../board";
+import { stageOrnamentsMarkup } from "../ornaments";
 import materialityLayer from "./layers/materiality.layer";
 import type { SpecLayerContext } from "./types";
 
 const CSS_PATH = resolve(process.cwd(), "src/styles/spec-materiality.css");
+const ATMOSPHERE_CSS_PATH = resolve(process.cwd(), "src/styles/spec-atmosphere.css");
+const ORIGINAL_ORIENTATION_EVENT = window.DeviceOrientationEvent;
 
 function mountDom(): void {
   document.body.innerHTML =
@@ -108,6 +111,107 @@ function pointerLeave(target: EventTarget): void {
   target.dispatchEvent(new MouseEvent("pointerleave", { bubbles: false, cancelable: true }));
 }
 
+function pointerMoveTyped(
+  target: EventTarget,
+  clientX: number,
+  clientY: number,
+  pointerType: string,
+): void {
+  const event = new MouseEvent("pointermove", { bubbles: true, cancelable: true, clientX, clientY });
+  Object.defineProperty(event, "pointerType", { value: pointerType });
+  target.dispatchEvent(event);
+}
+
+interface MediaControls {
+  setReduced(value: boolean): void;
+}
+
+/** Query-aware matchMedia stub so gyro tests can separate coarse/reduced. */
+function stubMedia(options: { reduced?: boolean; coarse?: boolean } = {}): MediaControls {
+  let reduced = options.reduced ?? false;
+  const coarse = options.coarse ?? false;
+  const changeListeners = new Set<(event: MediaQueryListEvent) => void>();
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string): MediaQueryList => {
+    const isReduced = query.includes("prefers-reduced-motion");
+    const isCoarse = query.includes("pointer: coarse");
+    return {
+      matches: isReduced ? reduced : isCoarse ? coarse : false,
+      media: query,
+      onchange: null,
+      addEventListener: (type: string, listener: EventListenerOrEventListenerObject): void => {
+        if (isReduced && type === "change" && typeof listener === "function") {
+          changeListeners.add(listener as (event: MediaQueryListEvent) => void);
+        }
+      },
+      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject): void => {
+        if (isReduced && type === "change" && typeof listener === "function") {
+          changeListeners.delete(listener as (event: MediaQueryListEvent) => void);
+        }
+      },
+      addListener: (): void => {},
+      removeListener: (): void => {},
+      dispatchEvent: (): boolean => false,
+    } as unknown as MediaQueryList;
+  });
+  return {
+    setReduced(value: boolean): void {
+      reduced = value;
+      for (const listener of Array.from(changeListeners)) {
+        listener({ matches: value, media: "(prefers-reduced-motion: reduce)" } as MediaQueryListEvent);
+      }
+    },
+  };
+}
+
+/** Install a fake DeviceOrientationEvent (happy-dom has no permission API). */
+function stubOrientation(
+  requestPermission?: () => Promise<"granted" | "denied"> | "granted" | "denied",
+): void {
+  class FakeDeviceOrientationEvent extends Event {
+    static requestPermission = requestPermission;
+    beta: number | null = null;
+    gamma: number | null = null;
+    alpha: number | null = null;
+    absolute = false;
+  }
+  Object.defineProperty(window, "DeviceOrientationEvent", {
+    configurable: true,
+    writable: true,
+    value: FakeDeviceOrientationEvent,
+  });
+}
+
+function removeOrientationConstructor(): void {
+  Object.defineProperty(window, "DeviceOrientationEvent", {
+    configurable: true,
+    writable: true,
+    value: undefined,
+  });
+}
+
+function fireOrientation(beta: number | null, gamma: number | null): void {
+  const event = new Event("deviceorientation");
+  Object.defineProperty(event, "beta", { value: beta });
+  Object.defineProperty(event, "gamma", { value: gamma });
+  window.dispatchEvent(event);
+}
+
+function addSetupTrigger(action: "begin" | "done"): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.action = action;
+  document.getElementById("app")!.appendChild(button);
+  return button;
+}
+
+async function flushPromises(): Promise<void> {
+  for (let index = 0; index < 6; index += 1) await Promise.resolve();
+}
+
+function orientationCalls(spy: { mock: { calls: readonly unknown[][] } }): number {
+  return spy.mock.calls.filter((call) => call[0] === "deviceorientation").length;
+}
+
 function reducedMotionSpy(matches: boolean): void {
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
@@ -141,6 +245,11 @@ afterEach(() => {
   materialityLayer.destroy?.();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  Object.defineProperty(window, "DeviceOrientationEvent", {
+    configurable: true,
+    writable: true,
+    value: ORIGINAL_ORIENTATION_EVENT,
+  });
   document.body.innerHTML = "";
 });
 
@@ -169,6 +278,24 @@ describe("3.1 pointer-tracked tilt", () => {
     expect(card.style.getPropertyValue("--ry")).toBe("0.00deg");
     expect(card.classList.contains("is-tilting")).toBe(true);
 
+    // --px/--py/--rx/--ry are registered with inherits:false, so the layer
+    // mirrors them onto the real consumers: `.in` for tilt, the foil layers
+    // for light, and each layer's own blend pass.
+    const inner = card.querySelector<HTMLElement>(".in")!;
+    const spectral = card.querySelector<HTMLElement>(".material-foil__spectral")!;
+    const ridge = card.querySelector<HTMLElement>(".material-foil__ridge")!;
+    const glare = card.querySelector<HTMLElement>(".material-foil__glare")!;
+    expect(inner.style.getPropertyValue("--px")).toBe("50.0%");
+    expect(inner.style.getPropertyValue("--py")).toBe("0.0%");
+    expect(inner.style.getPropertyValue("--rx")).toBe("7.00deg");
+    expect(inner.style.getPropertyValue("--ry")).toBe("0.00deg");
+    expect(spectral.style.getPropertyValue("--px")).toBe("50.0%");
+    expect(spectral.style.getPropertyValue("--py")).toBe("0.0%");
+    expect(spectral.style.getPropertyValue("--rx")).toBe("7.00deg");
+    expect(spectral.style.getPropertyValue("--ry")).toBe("0.00deg");
+    expect(ridge.style.getPropertyValue("--ry")).toBe("0.00deg");
+    expect(glare.style.getPropertyValue("--px")).toBe("50.0%");
+
     // The Board's inline placement transform is untouched; CSS owns the .in tilt.
     expect(card.style.transform).toBe(boardTransform);
     expect(card.style.transform).toContain("translate(");
@@ -187,6 +314,11 @@ describe("3.1 pointer-tracked tilt", () => {
     expect(card.style.getPropertyValue("--py")).toBe("");
     expect(card.style.getPropertyValue("--rx")).toBe("");
     expect(card.style.getPropertyValue("--ry")).toBe("");
+    expect(inner.style.getPropertyValue("--px")).toBe("");
+    expect(inner.style.getPropertyValue("--rx")).toBe("");
+    expect(spectral.style.getPropertyValue("--px")).toBe("");
+    expect(ridge.style.getPropertyValue("--ry")).toBe("");
+    expect(glare.style.getPropertyValue("--px")).toBe("");
   });
 
   it("moves tilt between cards and clears when the pointer leaves the cards", async () => {
@@ -306,6 +438,270 @@ describe("3.1 pointer-tracked tilt", () => {
     sync();
     expect(fight.classList.contains("actor--upgraded")).toBe(false);
     expect(fight.querySelector(".material-foil")).toBeNull();
+  });
+
+  it("builds a three-pass collector foil (spectral ribbon, ridge diffraction, glare) inside .f", async () => {
+    const { dream, sync } = await mountBoard();
+    const foil = cardEl("ally:imag").querySelector<HTMLElement>(".material-foil")!;
+    expect(foil.getAttribute("aria-hidden")).toBe("true");
+    expect(foil.parentElement?.classList.contains("f")).toBe(true);
+    expect(foil.closest(".bd")).toBeNull();
+
+    const layers = Array.from(foil.querySelectorAll<HTMLElement>(".material-foil__layer"));
+    expect(layers).toHaveLength(3);
+    expect(layers.map((layer) => layer.className)).toEqual([
+      "material-foil__layer material-foil__spectral",
+      "material-foil__layer material-foil__ridge",
+      "material-foil__layer material-foil__glare",
+    ]);
+    for (const layer of layers) {
+      expect(layer.getAttribute("aria-hidden")).toBe("true");
+      expect(layer.getAttribute("style") ?? "").toBe("");
+    }
+
+    // Re-syncing reconciles in place; upgraded abilities get the same layers.
+    sync();
+    sync();
+    expect(foil.querySelectorAll(".material-foil__layer")).toHaveLength(3);
+    dream.state.abilities.fight.upgraded = true;
+    sync();
+    const fightFoil = cardEl("ability:fight").querySelector<HTMLElement>(".material-foil")!;
+    expect(fightFoil.querySelectorAll(".material-foil__layer")).toHaveLength(3);
+    expect(fightFoil.querySelector(".material-foil__ridge")).not.toBeNull();
+    expect(cardEl("dmem:2").querySelector(".material-foil__layer")).toBeNull();
+  });
+
+  it("ignores touch pointer moves for tilt while mouse/pen still drive the foil", async () => {
+    await mountBoard();
+    const ally = cardEl("ally:imag");
+    stubRect(ally, { left: 100, top: 200, width: 200, height: 300 });
+    const frames = stubFrames();
+    const inner = ally.querySelector<HTMLElement>(".in")!;
+
+    pointerMoveTyped(ally, 250, 275, "touch");
+    expect(frames.requestAnimationFrame).not.toHaveBeenCalled();
+    expect(ally.classList.contains("is-tilting")).toBe(false);
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+    expect(inner.style.getPropertyValue("--px")).toBe("");
+
+    pointerMoveTyped(ally, 250, 275, "mouse");
+    expect(frames.requestAnimationFrame).toHaveBeenCalledTimes(1);
+    frames.flush();
+    expect(ally.classList.contains("is-tilting")).toBe(true);
+    expect(ally.style.getPropertyValue("--px")).toBe("75.0%");
+    expect(inner.style.getPropertyValue("--px")).toBe("75.0%");
+  });
+});
+
+describe("mobile gyroscope shimmer", () => {
+  it("never requests permission or registers a sensor listener on desktop setup clicks", async () => {
+    stubMedia({ coarse: false });
+    const requestPermission = vi.fn(() => "granted" as const);
+    stubOrientation(requestPermission);
+    const addSpy = vi.spyOn(window, "addEventListener");
+    await mountBoard();
+    const frames = stubFrames();
+
+    addSetupTrigger("begin").click();
+    addSetupTrigger("done").click();
+    await flushPromises();
+
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(orientationCalls(addSpy)).toBe(0);
+    expect(document.getElementById("stage")!.classList.contains("is-gyro")).toBe(false);
+
+    fireOrientation(30, -30);
+    frames.flush();
+    expect(frames.requestAnimationFrame).not.toHaveBeenCalled();
+    const ally = cardEl("ally:imag");
+    expect(ally.classList.contains("is-tilting")).toBe(false);
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+  });
+
+  it("opts in on touch from a setup gesture, clamps/lerps into foil tilt, and tears down on reset/destroy", async () => {
+    stubMedia({ coarse: true });
+    const requestPermission = vi.fn(async () => "granted" as const);
+    stubOrientation(requestPermission);
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    const { ctx } = await mountBoard();
+    const stage = document.getElementById("stage")!;
+    const frames = stubFrames();
+    const ally = cardEl("ally:imag");
+    const allyInner = ally.querySelector<HTMLElement>(".in")!;
+    const spectral = ally.querySelector<HTMLElement>(".material-foil__spectral")!;
+    const ridge = ally.querySelector<HTMLElement>(".material-foil__ridge")!;
+    const glare = ally.querySelector<HTMLElement>(".material-foil__glare")!;
+
+    addSetupTrigger("begin").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(1);
+    expect(stage.classList.contains("is-gyro")).toBe(true);
+    // No sample yet: nothing has moved and no frame is spinning.
+    expect(ally.classList.contains("is-tilting")).toBe(false);
+    expect(frames.requestAnimationFrame).not.toHaveBeenCalled();
+
+    // Over-range beta/gamma must clamp to ±45° (normalized ±1).
+    fireOrientation(90, -90);
+    expect(frames.requestAnimationFrame).toHaveBeenCalledTimes(1);
+    expect(frames.pending()).toBe(1);
+
+    // First frame eases toward the target instead of snapping to it.
+    frames.flush();
+    const firstPx = parseFloat(ally.style.getPropertyValue("--px"));
+    expect(firstPx).toBeLessThan(50);
+    expect(firstPx).toBeGreaterThan(10);
+    expect(ally.classList.contains("is-tilting")).toBe(true);
+    expect(ally.classList.contains("is-gyro")).toBe(true);
+    expect(allyInner.style.getPropertyValue("--px")).toBe(ally.style.getPropertyValue("--px"));
+    expect(allyInner.style.getPropertyValue("--rx")).toBe(ally.style.getPropertyValue("--rx"));
+    expect(spectral.style.getPropertyValue("--px")).toBe(ally.style.getPropertyValue("--px"));
+    expect(ridge.style.getPropertyValue("--ry")).toBe(ally.style.getPropertyValue("--ry"));
+
+    // Let the lerp settle: pan reaches 10%/90% and tilt -11.2° (clamped, 0.8×).
+    for (let index = 0; index < 80; index += 1) frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("10.0%");
+    expect(ally.style.getPropertyValue("--py")).toBe("90.0%");
+    expect(ally.style.getPropertyValue("--rx")).toBe("-11.20deg");
+    expect(ally.style.getPropertyValue("--ry")).toBe("-11.20deg");
+    expect(spectral.style.getPropertyValue("--py")).toBe("90.0%");
+    expect(glare.style.getPropertyValue("--px")).toBe("10.0%");
+    expect(frames.pending()).toBe(0);
+    // Non-foil cards never receive gyro tilt (still pointer-only).
+    expect(cardEl("dmem:2").classList.contains("is-tilting")).toBe(false);
+    expect(cardEl("dmem:2").style.getPropertyValue("--px")).toBe("");
+
+    // Reset tears down the sensor listener, loop, classes and values.
+    materialityLayer.onReset?.(ctx);
+    expect(orientationCalls(removeSpy)).toBe(1);
+    expect(stage.classList.contains("is-gyro")).toBe(false);
+    expect(ally.classList.contains("is-tilting")).toBe(false);
+    expect(ally.classList.contains("is-gyro")).toBe(false);
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+    expect(allyInner.style.getPropertyValue("--rx")).toBe("");
+    expect(spectral.style.getPropertyValue("--px")).toBe("");
+    expect(frames.pending()).toBe(0);
+
+    // A later orientation event is ignored once the listener is gone.
+    fireOrientation(45, 45);
+    frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+
+    // A fresh setup gesture re-arms the sensor without prompting again.
+    addSetupTrigger("done").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(2);
+    expect(stage.classList.contains("is-gyro")).toBe(true);
+
+    // Destroy removes the sensor listener and the document gesture hook.
+    materialityLayer.destroy?.();
+    expect(orientationCalls(removeSpy)).toBe(2);
+    expect(stage.classList.contains("is-gyro")).toBe(false);
+    addSetupTrigger("begin").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(2);
+    fireOrientation(30, 30);
+    frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+  });
+
+  it("respects prefers-reduced-motion at opt-in and when it toggles at runtime", async () => {
+    const media = stubMedia({ coarse: true, reduced: true });
+    const requestPermission = vi.fn(async () => "granted" as const);
+    stubOrientation(requestPermission);
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    await mountBoard();
+    const frames = stubFrames();
+    addSetupTrigger("begin").click();
+    await flushPromises();
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(orientationCalls(addSpy)).toBe(0);
+    expect(document.getElementById("stage")!.classList.contains("is-gyro")).toBe(false);
+
+    // Motion becomes welcome: the still-unprompted visitor must click again.
+    media.setReduced(false);
+    addSetupTrigger("done").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(1);
+
+    fireOrientation(45, 45);
+    for (let index = 0; index < 80; index += 1) frames.flush();
+    const ally = cardEl("ally:imag");
+    expect(ally.classList.contains("is-tilting")).toBe(true);
+    expect(ally.style.getPropertyValue("--px")).toBe("90.0%");
+    expect(ally.style.getPropertyValue("--py")).toBe("90.0%");
+    expect(ally.style.getPropertyValue("--ry")).toBe("11.20deg");
+
+    // Reducing motion at runtime tears the sensor down and clears the foil.
+    media.setReduced(true);
+    expect(orientationCalls(removeSpy)).toBe(1);
+    expect(ally.classList.contains("is-tilting")).toBe(false);
+    expect(ally.classList.contains("is-gyro")).toBe(false);
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+    expect(frames.pending()).toBe(0);
+    fireOrientation(45, 45);
+    frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("");
+
+    // Motion returns: the granted permission resumes without another prompt.
+    media.setReduced(false);
+    expect(orientationCalls(addSpy)).toBe(2);
+    fireOrientation(45, 45);
+    for (let index = 0; index < 80; index += 1) frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("90.0%");
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles declined permission and a missing/rejecting sensor API without listening or throwing", async () => {
+    stubMedia({ coarse: true });
+    const requestPermission = vi.fn(async () => "denied" as const);
+    stubOrientation(requestPermission);
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const { ctx } = await mountBoard();
+    const frames = stubFrames();
+    const stage = document.getElementById("stage")!;
+
+    addSetupTrigger("begin").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(0);
+    expect(stage.classList.contains("is-gyro")).toBe(false);
+    // Declining is remembered for the session: no nagging re-prompt.
+    addSetupTrigger("done").click();
+    await flushPromises();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(0);
+
+    // A rejecting prompt behaves like a decline.
+    materialityLayer.destroy?.();
+    const rejecting = vi.fn(async () => {
+      throw new Error("blocked by policy");
+    });
+    stubOrientation(rejecting);
+    materialityLayer.init?.(ctx);
+    addSetupTrigger("begin").click();
+    await flushPromises();
+    expect(rejecting).toHaveBeenCalledTimes(1);
+    expect(orientationCalls(addSpy)).toBe(0);
+    expect(stage.classList.contains("is-gyro")).toBe(false);
+
+    // Missing DeviceOrientationEvent → unavailable, no listener, no frame.
+    materialityLayer.destroy?.();
+    removeOrientationConstructor();
+    materialityLayer.init?.(ctx);
+    addSetupTrigger("done").click();
+    await flushPromises();
+    expect(orientationCalls(addSpy)).toBe(0);
+    expect(stage.classList.contains("is-gyro")).toBe(false);
+    fireOrientation(45, 45);
+    frames.flush();
+    expect(frames.requestAnimationFrame).not.toHaveBeenCalled();
+    expect(cardEl("ally:imag").style.getPropertyValue("--px")).toBe("");
   });
 });
 
@@ -641,6 +1037,8 @@ describe("3.1 YOUR WORST FEAR escalation", () => {
 
 describe("spec-materiality.css contract", () => {
   const css = readFileSync(CSS_PATH, "utf8");
+  const atmosphereCss = readFileSync(ATMOSPHERE_CSS_PATH, "utf8");
+  const ornaments = stageOrnamentsMarkup();
 
   it("tilts .in only, guards .down, and keeps the Board placement transform free", () => {
     expect(css).toContain(
@@ -658,16 +1056,97 @@ describe("spec-materiality.css contract", () => {
     expect(css).not.toMatch(/:\s*black\b/i);
   });
 
-  it("overrides the base rest opacity with more specific rules and respects reduced motion", () => {
-    expect(css).toContain("#stage .card.actor--rest-2:not(.dim)");
-    expect(css).toContain("opacity: 0.48");
-    expect(css).toContain("saturate(0.35)");
-    expect(css).toContain("#stage .card.actor--rest-1:not(.dim)");
-    expect(css).toContain("opacity: 0.74");
-    expect(css).toContain("saturate(0.75)");
-    expect(css).toContain("rgba(250, 204, 21, 0.45)");
+  it("dims rest-2/rest-1 on leaf faces only (3D-safe) and respects reduced motion", () => {
+    // Rest dimming lives on `.f`/`.k` leaves: the card itself stays neutral so
+    // preserve-3d is not flattened and the eye/pill overlay keeps full ink.
+    const cardReset = css.match(
+      /#stage \.card\.actor--rest-2:not\(\.dim\),\s*#stage \.card\.actor--rest-1:not\(\.dim\)\s*\{([^}]*)\}/,
+    );
+    expect(cardReset).not.toBeNull();
+    expect(cardReset![1]).toMatch(/opacity:\s*1\s*;/);
+    expect(cardReset![1]).toMatch(/filter:\s*none\s*;/);
+    // No card-level rest rule may carry the old dimming again.
+    expect(css).not.toMatch(
+      /#stage \.card\.actor--rest-[12]:not\(\.dim\)\s*\{\s*(?:opacity:\s*0\.|filter:\s*saturate)/,
+    );
+
+    for (const tier of ["rest-2", "rest-1"]) {
+      expect(css).toContain(`#stage .card.actor--${tier}:not(.dim) > .in > .f,`);
+      expect(css).toContain(`#stage .card.actor--${tier}:not(.dim) > .in > .k {`);
+    }
+    expect(css).toContain("#stage .card.actor--rest-2:not(.dim) > .in > .f,\n#stage .card.actor--rest-2:not(.dim) > .in > .k {\n  opacity: 0.48;\n  filter: saturate(0.35) drop-shadow(0 6px 8px rgba(5, 7, 25, 0.5));");
+    expect(css).toContain("#stage .card.actor--rest-1:not(.dim) > .in > .f,\n#stage .card.actor--rest-1:not(.dim) > .in > .k {\n  opacity: 0.74;\n  filter: saturate(0.75) drop-shadow(0 6px 8px rgba(5, 7, 25, 0.5));");
+    expect(css).toContain("#stage .card.actor--rest-1:not(.dim) > .in > .f {\n  border-color: rgba(250, 204, 21, 0.45);");
+    expect(css).not.toContain("actor--rest-1:not(.dim) > .in > .f,\n#stage .card.actor--rest-1:not(.dim) > .in > .k {\n  border-color");
     expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(css).toContain("material-fear-breathe 4s");
     expect(css).toContain("material-rest-wake 2.2s");
+  });
+
+  it("registers typed non-inheriting tilt, pan and idle-sweep custom properties", () => {
+    const registrations: [string, string, string][] = [
+      ["--rx", "<angle>", "0deg"],
+      ["--ry", "<angle>", "0deg"],
+      ["--px", "<percentage>", "50%"],
+      ["--py", "<percentage>", "50%"],
+      ["--spin", "<angle>", "0deg"],
+    ];
+    for (const [name, syntax, initial] of registrations) {
+      const rule = css.match(new RegExp(`@property\\s+${name}\\s*\\{([^}]*)\\}`));
+      expect(rule, `${name} @property`).not.toBeNull();
+      const body = rule![1]!;
+      expect(body).toContain(`syntax: "${syntax}"`);
+      expect(body).toMatch(/inherits:\s*false/);
+      expect(body).toContain(`initial-value: ${initial}`);
+    }
+  });
+
+  it("layers a color-dodge spectral ribbon, counter-rotated overlay ridge and screen glare under the reading plates", () => {
+    expect(css).toContain("mix-blend-mode: color-dodge");
+    expect(css).toContain("mix-blend-mode: overlay");
+    expect(css).toContain("mix-blend-mode: screen");
+    expect(css).toContain("repeating-linear-gradient");
+    expect(css).toContain("var(--spin, 0deg)");
+    expect(css).toContain("mask-image: radial-gradient(");
+    expect(css).toContain("transform: rotate(calc(var(--ry, 0deg) * -1.5)) scale(1.1);");
+    // Foil passes live at z-index 3, beneath `.hd`/`.bd` (z-index 4).
+    expect(css).toMatch(/\.material-foil__layer\s*\{[^}]*z-index:\s*3\s*;/);
+    expect(css).not.toMatch(/\.material-foil__layer\s*\{[^}]*z-index:\s*(?:[4-9]|\d{2,})\s*;/);
+    expect(css).toMatch(/\.material-foil\s*\{[^}]*\}/);
+    const wrapperRule = css.match(/\.material-foil\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(wrapperRule).not.toContain("z-index");
+    expect(wrapperRule).not.toContain("opacity");
+    expect(wrapperRule).not.toContain("transform");
+  });
+
+  it("runs the foil idle sweep only under reduced-motion:no-preference and pauses it while tilting", () => {
+    const motionStart = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(motionStart).toBeGreaterThan(-1);
+    expect(css.indexOf("animation: material-foil-sweep 9s ease-in-out infinite alternate;")).toBeGreaterThan(
+      motionStart,
+    );
+    expect(css.indexOf("animation: material-foil-ridge-drift 11s ease-in-out infinite alternate;")).toBeGreaterThan(
+      motionStart,
+    );
+    expect(css.indexOf("animation: material-foil-glare 7.5s ease-in-out infinite alternate;")).toBeGreaterThan(
+      motionStart,
+    );
+    expect(css).toContain("animation-play-state: paused");
+    expect(css).toMatch(/@keyframes material-foil-sweep\s*\{\s*from\s*\{\s*--spin:/);
+    expect(css).toContain(".card.is-tilting .material-foil__spectral");
+    expect(css).toContain(".card.is-tilting .material-foil__ridge");
+    expect(css).toContain(".card.is-tilting .material-foil__glare");
+  });
+
+  it("mounts atmospheric film grain and an astrolabe behind the card plane", () => {
+    expect(ornaments).toContain('class="film-grain"');
+    expect(ornaments).toContain('class="astrolabe"');
+    expect(ornaments).toContain("astrolabe__moon");
+    expect(atmosphereCss).toContain("feTurbulence");
+    expect(atmosphereCss).toContain("%23grain");
+    expect(atmosphereCss).toContain("astrolabe-spin 360s linear infinite");
+    expect(atmosphereCss).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(atmosphereCss).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(atmosphereCss).toContain("var(--atmo-c");
   });
 });

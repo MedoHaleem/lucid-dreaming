@@ -43,3 +43,56 @@ export function hideVeil(): void {
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+export function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
+interface ViewTransitionLike {
+  finished?: Promise<void>;
+  ready?: Promise<void>;
+  updateCallbackDone?: Promise<void>;
+}
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void | Promise<void>) => ViewTransitionLike;
+};
+
+/**
+ * Progressive same-document View Transition for the setup → ranking → dark
+ * ranking → board hand-offs. Modern browsers cross-fade the whole page while
+ * older engines (and tests) simply run the update synchronously. Cue-level
+ * motion is never wrapped here: card animations remain interruptible.
+ */
+export function runViewTransition(update: () => void): void {
+  try {
+    // The deterministic e2e / audit mode expects synchronous hand-offs.
+    if (new URLSearchParams(window.location.search).has("fast")) {
+      update();
+      return;
+    }
+  } catch {
+    // No window/location (DOM-less tests fall through to a direct update).
+  }
+  if (prefersReducedMotion() || typeof document === "undefined") {
+    update();
+    return;
+  }
+  const doc = document as ViewTransitionDocument;
+  if (typeof doc.startViewTransition !== "function") {
+    update();
+    return;
+  }
+  try {
+    const transition = doc.startViewTransition(update);
+    // Rapid repeat clicks can reject an interrupted transition; that is benign.
+    transition.finished?.catch(() => {});
+    transition.ready?.catch(() => {});
+  } catch {
+    update();
+  }
+}

@@ -9,7 +9,8 @@ import { cardRibbonTone } from "./particles-config";
 import { mountParticleStage, type ParticleStage } from "./particles-stage";
 
 export interface BoardCallbacks {
-  onCardClick(cardId: string): void;
+  /** `touch` is true when the click came from a touch pointer (two-step UX). */
+  onCardClick(cardId: string, touch?: boolean): void;
   onOpenRoom(): void;
   onAbilityRefresh?(): void;
 }
@@ -22,7 +23,7 @@ interface Rect {
 }
 
 interface Layout {
-  mode: "classic" | "wide";
+  mode: "classic" | "wide" | "mobile";
   cw: number;
   ch: number;
   lw: number;
@@ -49,6 +50,9 @@ interface Layout {
   zRoom: Rect;
   zBan: Rect;
   zMem: Rect;
+  /** Mobile actor grid: columns and row gap (unused on desktop). */
+  cols?: number;
+  gridGap?: number;
 }
 
 interface Target extends Rect {
@@ -87,6 +91,7 @@ export class Board {
   spotId: string | null = null;
   spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
+  private lastPointerType: string | null = null;
   private lastLayout: Layout | null = null;
   private ambient: AmbientField | null = null;
   private particles: ParticleStage | null = null;
@@ -383,7 +388,16 @@ export class Board {
 
   private computeLayout(snapshot: DreamSnapshot): Layout {
     const stage = this.stage;
-    const parentW = stage.parentElement?.clientWidth ?? 760;
+    const measuredW = stage.parentElement?.clientWidth ?? 0;
+    const parentW = measuredW > 0 ? measuredW : 760;
+    if (parentW < 760) {
+      const ctl = document.getElementById("ctl");
+      if (ctl) ctl.style.maxWidth = `${parentW}px`;
+      const mobile = this.buildMobileLayout(snapshot, parentW);
+      stage.style.width = `${mobile.W}px`;
+      this.applyLayoutGeometry(mobile);
+      return mobile;
+    }
     const availW = Math.max(760, parentW);
     const ctl = document.getElementById("ctl");
     const ctlH = ctl?.offsetHeight ?? 0;
@@ -520,8 +534,95 @@ export class Board {
     const wideMaxCw = Math.floor((W - pad * 2) / 9.2);
     const wide = W >= 1120 && wideMaxCw >= 86 ? solve(wideMaxCw, buildWide) : null;
     const layout = wide && wide.cw >= classic.cw + 8 ? wide : classic;
-    const { cw, ch, top, H } = layout;
+    this.applyLayoutGeometry(layout);
+    return layout;
+  }
+
+  /**
+   * Phones get a true single-column board rather than a 760px canvas hidden in
+   * a horizontal scroller. Locations stay on the left; visions, locked room,
+   * banished and memory form a compact 2×2 pile rail; the scene gets the full
+   * lane; and abilities + allies become a 3-column action grid so every card
+   * and status pill stays reachable without sideways scrolling or clipping.
+   */
+  private buildMobileLayout(snapshot: DreamSnapshot, parentW: number): Layout {
+    const W = Math.max(320, Math.round(parentW));
+    const pad = Math.max(10, Math.min(14, Math.round(W * 0.032)));
+    const laneW = W - pad * 2;
+    const top = 12;
+
+    // Compact pile rail at the right of the location stack.
+    const pileW = Math.max(70, Math.min(82, Math.round(laneW * 0.23)));
+    const pileH = Math.round(pileW * 1.46);
+    const pileGap = 10;
+    const railX = W - pad - pileW * 2 - pileGap;
+    const railY2 = top + pileH + 30;
+    const locW = Math.max(140, railX - pad - 12);
+    const locH = Math.round(locW * 0.6);
+    const locLabelY = top + locH + 17;
+    const railBottom = railY2 + pileH + 24;
+    const topBlockBottom = Math.max(locLabelY + 16, railBottom) + 8;
+
+    // Scene lane: a true 3-column grid (wrapping to extra rows for crowded
+    // scenes) so nine cards never pile on top of each other on a phone.
+    const sy = topBlockBottom + 8;
+    const gap = 8;
+    const cw = Math.max(78, Math.min(108, Math.floor((laneW - gap * 2) / 3)));
+    const ch = Math.round(cw * 1.5);
+    const sceneRows = Math.max(1, Math.ceil(snapshot.zones.scene.length / 3));
+    const ly = sy + sceneRows * ch + (sceneRows - 1) * gap + 18;
+    const lw = Math.round(laneW * 0.78);
+    const lh = Math.round(lw * 0.52);
+    const stripY = ly + lh + 12;
+    const actsY = stripY + 34;
+    const by = actsY + 40;
+    const cols = 3;
+    const gridGap = 8;
+    const aw = Math.floor((laneW - gridGap * (cols - 1)) / cols);
+    const ah = Math.round(aw * 1.45);
+    const actors = 6 + snapshot.slots;
+    const rows = Math.ceil(actors / cols);
+    const H = by + rows * ah + (rows - 1) * gridGap + 26;
+
+    return {
+      mode: "mobile",
+      cw,
+      ch,
+      lw,
+      lh,
+      gap,
+      top,
+      sy,
+      ly,
+      stripY,
+      slot: aw + gridGap,
+      aw,
+      ah,
+      actsY,
+      by,
+      H,
+      W,
+      pad,
+      actorStartX: pad,
+      laneLeft: pad,
+      laneRight: W - pad,
+      off: 0,
+      cols,
+      gridGap,
+      zLoc: { x: pad, y: top, w: locW, h: locH },
+      zVis: { x: railX, y: top, w: pileW, h: pileH },
+      zRoom: { x: railX + pileW + pileGap, y: top, w: pileW, h: pileH },
+      zBan: { x: railX, y: railY2, w: pileW, h: pileH },
+      zMem: { x: railX + pileW + pileGap, y: railY2, w: pileW, h: pileH },
+    };
+  }
+
+  private applyLayoutGeometry(layout: Layout): void {
+    const stage = this.stage;
+    const { cw, ch, top, H, W } = layout;
     const rx = Math.round(cw * 0.34);
+    const mobile = layout.mode === "mobile";
+    stage.dataset.layout = layout.mode;
 
     stage.style.height = `${H}px`;
     const halo = this.stage.querySelector<HTMLElement>(".halo-memory");
@@ -551,8 +652,16 @@ export class Board {
       element.style.width = `${zone.w}px`;
       element.style.height = `${zone.h}px`;
       const label = byId<HTMLDivElement>(`${id}L`);
-      label.style.left = `${zone.x}px`;
-      const labelGap = key === "zLoc" && layout.mode === "wide" ? 16 : 26;
+      if (mobile && (key === "zRoom" || key === "zMem")) {
+        // Right-column pills are wider than their 76px pile; right-align them
+        // to the stage edge so "LOCKED ROOM" / "YOUR MEMORY" are never clipped.
+        label.style.left = "auto";
+        label.style.right = `${W - (zone.x + zone.w)}px`;
+      } else {
+        label.style.left = `${zone.x}px`;
+        label.style.right = "auto";
+      }
+      const labelGap = mobile ? 15 : key === "zLoc" && layout.mode === "wide" ? 16 : 26;
       label.style.top = `${zone.y + zone.h + labelGap}px`;
     }
 
@@ -568,9 +677,9 @@ export class Board {
 
     const strip = byId("strip");
     strip.style.top = `${layout.stripY}px`;
-    const stripInset = layout.mode === "wide" ? 0 : Math.round(W * 0.08);
+    const stripInset = mobile ? 0 : layout.mode === "wide" ? 0 : Math.round(W * 0.08);
     strip.style.left = `${layout.laneLeft + stripInset}px`;
-    strip.style.width = `${Math.max(320, layout.laneRight - layout.laneLeft - stripInset * 2)}px`;
+    strip.style.width = `${Math.max(mobile ? 100 : 320, layout.laneRight - layout.laneLeft - stripInset * 2)}px`;
     strip.style.right = "auto";
 
     const acts = byId("acts");
@@ -581,7 +690,6 @@ export class Board {
     roomButton.style.left = `${layout.zRoom.x}px`;
     roomButton.style.top = `${top + ch + 46}px`;
     roomButton.style.width = `${cw + rx}px`;
-    return layout;
   }
 
   private ensureElement(cardId: string, snapshot: DreamSnapshot): CardElement {
@@ -597,7 +705,17 @@ export class Board {
       back.className = `k ${isLoc ? "bl" : "bv"}`;
       back.innerHTML = cardBackMarkup(isLoc ? "location" : "vision");
     }
-    element.addEventListener("click", () => this.callbacks.onCardClick(cardId));
+    element.addEventListener("pointerdown", (event) => {
+      this.lastPointerType = (event as PointerEvent).pointerType ?? null;
+    });
+    element.addEventListener("click", () => {
+      const touch = this.lastPointerType === "touch";
+      this.lastPointerType = null;
+      // Mouse/keyboard callers keep the original single-argument callback shape;
+      // touch is the only path that needs to distinguish a first inspection tap.
+      if (touch) this.callbacks.onCardClick(cardId, true);
+      else this.callbacks.onCardClick(cardId);
+    });
     element.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
         event.preventDefault();
@@ -652,7 +770,9 @@ export class Board {
       delete element.dataset.playable;
     }
     const isLocation = card?.kind === "loc";
-    const fontUnit = isLocation ? 16 : 9.4;
+    // At the narrow mobile grid a 108px ability card needs a ~12px base so its
+    // rules stay legible; desktop keeps its existing compact scale.
+    const fontUnit = isLocation ? 16 : layout.mode === "mobile" ? 8.8 : 9.4;
     element.style.width = `${target.w}px`;
     element.style.height = `${target.h}px`;
     element.style.fontSize = `${target.w / fontUnit}px`;
@@ -797,6 +917,30 @@ export class Board {
   private targetFor(snapshot: DreamSnapshot, cardId: string, L: Layout): Target | null {
     const actor = snapshot.actors.find((item) => item.id === cardId);
     if (actor) {
+      if (L.mode === "mobile") {
+        const cols = L.cols ?? 3;
+        const gridGap = L.gridGap ?? 8;
+        const index =
+          actor.kind === "ability"
+            ? snapshot.actors
+                .filter((item) => item.kind === "ability")
+                .findIndex((item) => item.id === cardId)
+            : 6 + snapshot.zones.allies.findIndex((slot) => slot.cardId === cardId);
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        return {
+          x: L.actorStartX + col * (L.aw + gridGap),
+          y: L.by + row * (L.ah + gridGap),
+          w: L.aw,
+          h: L.ah,
+          // A sideways card is wider than its grid cell on a phone and would
+          // cover its neighbours; the leaf faces dim and the eye/rest pill carry
+          // the state instead, keeping every tap target exposed.
+          rot: 0,
+          up: true,
+          z: actor.kind === "ability" ? 200 + index : 220 + index,
+        };
+      }
       if (actor.kind === "ability") {
         const index = snapshot.actors
           .filter((item) => item.kind === "ability")
@@ -827,16 +971,34 @@ export class Board {
     if (!card) return null;
     const z = snapshot.zones;
 
+    const compactPile = L.mode === "mobile";
     let index = z.visions.indexOf(cardId);
-    if (index >= 0) return pile(L.zVis, index, false, 60);
+    if (index >= 0) return pile(L.zVis, index, false, 60, compactPile);
     index = z.locations.indexOf(cardId);
-    if (index >= 0) return pile(L.zLoc, index, false, 60);
+    if (index >= 0) return pile(L.zLoc, index, false, 60, compactPile);
     const laneW = L.laneRight - L.laneLeft;
     const clampToLane = (desiredX: number, width: number) =>
       Math.max(L.laneLeft, Math.min(L.laneRight - width, desiredX));
     index = z.scene.indexOf(cardId);
     if (index >= 0) {
       const n = z.scene.length;
+      if (L.mode === "mobile") {
+        const cols = 3;
+        const sw = L.cw;
+        const sh = L.ch;
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        const total = cols * sw + (cols - 1) * 8;
+        const startX = L.laneLeft + Math.max(0, (laneW - total) / 2);
+        return {
+          x: startX + col * (sw + 8),
+          y: L.sy + row * (L.ch + 8) + Math.round((L.ch - sh) / 2),
+          w: sw,
+          h: sh,
+          up: true,
+          z: 100 + index,
+        };
+      }
       const sw = Math.min(L.cw, Math.floor((laneW - (n - 1) * L.gap) / n));
       const sh = Math.round(sw * 1.5);
       const total = n * sw + (n - 1) * L.gap;
@@ -851,6 +1013,57 @@ export class Board {
       };
     }
     const locX = clampToLane((L.W - L.lw) / 2, L.lw);
+    if (L.mode === "mobile") {
+      const hasHeld = z.held !== null && z.held !== z.activeLocation;
+      if (z.activeLocation === cardId || z.held === cardId) {
+        if (hasHeld && z.activeLocation !== null) {
+          const activeW = Math.round(laneW * 0.55);
+          const heldW = Math.round(laneW * 0.35);
+          const activeH = Math.round(activeW * 0.6);
+          const heldH = Math.round(heldW * 0.68);
+          const total = activeW + heldW + L.gap;
+          const startX = L.laneLeft + Math.max(0, (laneW - total) / 2);
+          if (z.activeLocation === cardId) {
+            return {
+              x: startX,
+              y: L.ly + Math.round((L.lh - activeH) / 2),
+              w: activeW,
+              h: activeH,
+              up: true,
+              z: 90,
+            };
+          }
+          return {
+            x: startX + activeW + L.gap,
+            y: L.ly + Math.round((L.lh - heldH) / 2),
+            w: heldW,
+            h: heldH,
+            up: true,
+            z: 91,
+          };
+        }
+        if (z.activeLocation === cardId) {
+          return {
+            x: L.laneLeft + Math.max(0, (laneW - L.lw) / 2),
+            y: L.ly,
+            w: L.lw,
+            h: L.lh,
+            up: true,
+            z: 90,
+          };
+        }
+        const heldW = Math.round(L.lw * 0.68);
+        const heldH = Math.round(heldW * 0.64);
+        return {
+          x: L.laneLeft + Math.max(0, (laneW - heldW) / 2),
+          y: L.ly + Math.round((L.lh - heldH) / 2),
+          w: heldW,
+          h: heldH,
+          up: true,
+          z: 91,
+        };
+      }
+    }
     if (z.activeLocation === cardId) {
       return { x: locX, y: L.ly, w: L.lw, h: L.lh, up: true, z: 90 };
     }
@@ -865,16 +1078,19 @@ export class Board {
       };
     }
     index = z.memory.indexOf(cardId);
-    if (index >= 0) return pile(L.zMem, z.memory.length - 1 - index, false, 60);
+    if (index >= 0) return pile(L.zMem, z.memory.length - 1 - index, false, 60, compactPile);
     index = z.banished.indexOf(cardId);
-    if (index >= 0) return pile(L.zBan, z.banished.length - 1 - index, true, 60);
+    if (index >= 0) return pile(L.zBan, z.banished.length - 1 - index, true, 60, compactPile);
     index = z.lockedRoom.indexOf(cardId);
     if (index >= 0) {
+      // Mobile pile rails are flush with the stage safe edge, so keep the
+      // stack aligned to its zone instead of stepping past the right margin.
+      const stackStep = L.mode === "mobile" ? 0 : Math.round(L.cw * 0.16);
       return {
-        x: L.zRoom.x + index * Math.round(L.cw * 0.16),
-        y: L.zRoom.y + index * 3,
-        w: L.cw,
-        h: L.ch,
+        x: L.zRoom.x + index * stackStep,
+        y: L.zRoom.y + index * (L.mode === "mobile" ? 2 : 3),
+        w: L.mode === "mobile" ? L.zRoom.w : L.cw,
+        h: L.mode === "mobile" ? L.zRoom.h : L.ch,
         up: card.seen,
         z: 60 + index,
       };
@@ -883,10 +1099,13 @@ export class Board {
   }
 }
 
-function pile(zone: Rect, depth: number, up: boolean, zIndex: number): Target {
+function pile(zone: Rect, depth: number, up: boolean, zIndex: number, compact = false): Target {
+  // On the narrow phone rail a pile must stay inside its zone frame; desktop
+  // stacks keep their tactile diagonal drift.
+  const shift = compact ? Math.min(depth, 6) * Math.min(1.2, zone.w * 0.015) : Math.min(depth, 40) * 0.55;
   return {
-    x: zone.x + Math.min(depth, 40) * 0.55,
-    y: zone.y + Math.min(depth, 40) * 0.55,
+    x: zone.x + shift,
+    y: zone.y + shift,
     w: zone.w,
     h: zone.h,
     up,

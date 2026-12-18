@@ -5,7 +5,8 @@ import { Board } from "./board";
 import { BrowserHost } from "./browser-host";
 import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
-import { byId, hideVeil } from "./dom";
+import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
+import { getPacingRate, initPacing, setPacingRate } from "./pacing";
 import { SetupScreen } from "./setup";
 import { mountSpecLayers } from "./spec/registry";
 import {
@@ -24,15 +25,20 @@ export class App {
   private readonly host: BrowserHost;
   private readonly setup: SetupScreen;
   private readonly fast: boolean;
+  /** Touch-only first-tap inspection before a consequential card commits. */
+  private armedCardId: string | null = null;
+  private armedTimer: number | null = null;
+  private touchPeek: HTMLElement | null = null;
 
   constructor() {
     this.fast = new URLSearchParams(window.location.search).has("fast");
+    initPacing();
     const backdrop = stageBackgroundUrls().neutral;
     const pagePaint = document.getElementById("page-paint");
     if (backdrop && pagePaint) pagePaint.style.backgroundImage = `url("${backdrop}")`;
     this.audio = new DreamAudio(this.fast);
     this.board = new Board({
-      onCardClick: (cardId) => this.handleCardClick(cardId),
+      onCardClick: (cardId, touch) => this.handleCardClick(cardId, Boolean(touch)),
       onOpenRoom: () => {
         void this.runGame(async () => {
           await this.dream?.openLockedRoom();
@@ -78,47 +84,96 @@ export class App {
       audioBtn.setAttribute("aria-pressed", String(muted));
       if (!muted) this.audio.playSfx("ui_click");
     });
+    const speedBtn = document.getElementById("bSpeed") as HTMLButtonElement | null;
+    const syncSpeedButton = () => {
+      if (!speedBtn) return;
+      const rate = getPacingRate();
+      speedBtn.textContent = `Speed: ${rate}×`;
+      speedBtn.setAttribute("aria-pressed", String(rate === 2));
+      speedBtn.title =
+        rate === 2
+          ? "2× presentation pace — rules and random draws are unchanged"
+          : "Shorten presentation beats (rules are unchanged)";
+    };
+    syncSpeedButton();
+    speedBtn?.addEventListener("click", () => {
+      const next = getPacingRate() === 1 ? 2 : 1;
+      setPacingRate(next);
+      syncSpeedButton();
+      this.audio.playSfx("ui_click");
+      this.board.flashCaption(
+        next === 2 ? "2× pace · presentation beats shortened" : "1× pace · the dream breathes again",
+        1600,
+      );
+    });
     window.addEventListener("resize", () => {
       if (this.dream && !byId("wrap").hidden) this.syncBoard();
+    });
+    // A first-touch inspection is provisional: tapping anywhere outside that
+    // card (or pressing Escape) dismisses the dock without committing anything.
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!this.armedCardId) return;
+        const target = event.target;
+        if (target instanceof Element && target.closest(".card.is-touch-armed")) return;
+        this.clearTouchArm();
+      },
+      { passive: true },
+    );
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this.armedCardId) this.clearTouchArm();
     });
     this.showSetup();
   }
 
-  private showSetup(): void {
-    this.endingRun += 1;
-    clearWakingCeremony();
-    this.dream = null;
-    this.busy = false;
-    this.board.stopAmbient();
-    this.board.busy = false;
-    this.audio.resetMood();
-    this.audio.resetSubconscious();
-    byId("app").hidden = false;
-    byId("wrap").hidden = true;
-    hideVeil();
-    this.setup.showIntro();
+  private showSetup(transition = false): void {
+    const apply = () => {
+      this.clearTouchArm();
+      this.endingRun += 1;
+      clearWakingCeremony();
+      this.dream = null;
+      this.busy = false;
+      this.board.stopAmbient();
+      this.board.busy = false;
+      this.audio.resetMood();
+      this.audio.resetSubconscious();
+      byId("app").hidden = false;
+      byId("wrap").hidden = true;
+      hideVeil();
+      this.setup.showIntro();
+    };
+    if (transition) runViewTransition(apply);
+    else apply();
   }
 
   private startDream(ranks: MemoryRanks): void {
-    this.endingRun += 1;
-    clearWakingCeremony();
-    this.busy = false;
-    this.board.busy = false;
-    const dream = new Dream({ ranks, host: this.host });
-    this.dream = dream;
-    byId("app").hidden = true;
-    byId("wrap").hidden = false;
-    hideVeil();
-    this.board.resetView();
-    this.board.sync(dream.snapshot);
-    void this.runGame(async () => {
-      await dream.start();
+    runViewTransition(() => {
+      this.clearTouchArm();
+      this.endingRun += 1;
+      clearWakingCeremony();
+      this.busy = false;
+      this.board.busy = false;
+      const dream = new Dream({ ranks, host: this.host });
+      this.dream = dream;
+      byId("app").hidden = true;
+      byId("wrap").hidden = false;
+      hideVeil();
+      this.board.resetView();
+      this.board.sync(dream.snapshot);
+      void this.runGame(async () => {
+        await dream.start();
+      });
     });
   }
 
   private syncBoard(): void {
     if (this.dream) {
       const snapshot = this.dream.snapshot;
+      if (this.armedCardId) {
+        const armed = this.board.elementFor(this.armedCardId);
+        if (!armed || !armed.isConnected) this.clearTouchArm();
+      }
       this.board.sync(snapshot);
       this.audio.updateMood(snapshot.score, activeLocationContentId(snapshot));
     }
@@ -141,13 +196,96 @@ export class App {
     }
   }
 
-  private handleCardClick(cardId: string): void {
+  private clearTouchArm(): void {
+    if (this.armedTimer !== null) {
+      window.clearTimeout(this.armedTimer);
+      this.armedTimer = null;
+    }
+    if (this.armedCardId) {
+      this.board.elementFor(this.armedCardId)?.classList.remove("is-touch-armed");
+    }
+    this.armedCardId = null;
+    this.touchPeek?.remove();
+    this.touchPeek = null;
+  }
+
+  /**
+   * First touch lifts the card and floats its full text above the thumb. The
+   * second touch (or the card's normal keyboard/pointer path) commits. Mouse
+   * and keyboard keep their single-action behaviour.
+   */
+  private armTouchCard(cardId: string, eyebrow: string, title: string, text: string, hint: string): void {
+    this.clearTouchArm();
+    const element = this.board.elementFor(cardId);
+    if (!element) return;
+    element.classList.add("is-touch-armed");
+    this.armedCardId = cardId;
+
+    const peek = document.createElement("div");
+    peek.id = "touch-peek";
+    peek.className = "touch-peek";
+    peek.setAttribute("role", "status");
+    peek.setAttribute("aria-live", "polite");
+    peek.innerHTML =
+      `<span class="touch-peek__eyebrow">${escapeHtml(eyebrow)}</span>` +
+      `<strong class="touch-peek__title">${escapeHtml(title)}</strong>` +
+      `<p class="touch-peek__text">${escapeHtml(text)}</p>` +
+      `<p class="touch-peek__hint">${escapeHtml(hint)}</p>`;
+    byId("wrap").appendChild(peek);
+    this.touchPeek = peek;
+    this.armedTimer = window.setTimeout(() => this.clearTouchArm(), 7000);
+  }
+
+  private armTouchFor(cardId: string, snapshot: DreamSnapshot): void {
+    const selection = this.board.selectionIds;
+    if (selection && selection.has(cardId)) {
+      const card = snapshot.cards[cardId];
+      this.armTouchCard(
+        cardId,
+        "Tap again to choose",
+        card?.name ?? "Memory",
+        card?.text ?? "",
+        "Tap an empty space to cancel this choice.",
+      );
+      return;
+    }
+    const actor = snapshot.actors.find((item) => item.id === cardId);
+    if (actor) {
+      this.armTouchCard(
+        cardId,
+        "Tap again to play",
+        actor.name,
+        actor.text,
+        "Tap another card to inspect it instead. Resting abilities turn sideways.",
+      );
+    }
+  }
+
+  private handleCardClick(cardId: string, touch = false): void {
     if (!this.dream) return;
+    const snapshot = this.dream.snapshot;
+    const selection = this.board.selectionIds;
+    const candidate = selection?.has(cardId) ?? false;
+    const actor = snapshot.actors.find((item) => item.id === cardId);
+    const canArm =
+      touch &&
+      !this.busy &&
+      (selection !== null
+        ? candidate
+        : Boolean(actor && actor.rest === 0 && actor.playable));
+    if (canArm) {
+      if (this.armedCardId === cardId) {
+        this.clearTouchArm();
+      } else {
+        this.armTouchFor(cardId, snapshot);
+        return;
+      }
+    } else if (this.armedCardId !== null) {
+      this.clearTouchArm();
+    }
     if (this.host.handleCardClick(cardId)) return;
     if (this.busy) return;
 
-    const snapshot = this.dream.snapshot;
-    const actor = snapshot.actors.find((item) => item.id === cardId);
     if (actor) {
       if (actor.rest > 0) {
         this.board.flashCaption("It is resting.", 1800);
@@ -223,7 +361,7 @@ export class App {
       {
         onDreamAgain: () => {
           this.audio.playSfx("ui_click");
-          this.showSetup();
+          this.showSetup(true);
         },
         onJournal: () => {
           this.audio.playSfx("ui_click");

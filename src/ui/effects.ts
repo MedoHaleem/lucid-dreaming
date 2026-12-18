@@ -1,5 +1,6 @@
 import type { DreamCue, DreamSnapshot } from "../game/types";
 import { sleep } from "./dom";
+import { scaledDuration } from "./pacing";
 import { cardRibbonTone } from "./particles-config";
 import type { ParticleStage } from "./particles-stage";
 
@@ -191,6 +192,381 @@ function cloneCardFace(element: HTMLElement, box: Box, extraClass: string): HTML
   return clone;
 }
 
+/* ── Local hit-stop + magnitude-scaled stage impact ─────────────────────────── */
+
+export type ImpactTier = 1 | 2 | 3;
+
+export interface ImpactProfile {
+  tier: ImpactTier;
+  /** Peak horizontal/vertical displacement, in CSS pixels. */
+  amplitudePx: number;
+  rotationDeg: number;
+  durationMs: number;
+  easing: "ease-out";
+}
+
+/** How long the acting/struck card(s) freeze before the stage answers. */
+export const IMPACT_HITSTOP_MS = 60;
+/** Duration of the tier-3 crimson edge vignette. */
+export const IMPACT_VIGNETTE_MS = 120;
+
+const IMPACT_TIER_CLASSES = ["fx-impact--1", "fx-impact--2", "fx-impact--3"];
+const IMPACT_SHAKE_CLASSES = ["fx-shake-1", "fx-shake-2", "fx-shake-3"];
+const IMPACT_CSS_PROPS = [
+  "--fx-impact-x",
+  "--fx-impact-y",
+  "--fx-impact-rot",
+  "--fx-impact-duration",
+  "--fx-impact-delay",
+] as const;
+
+/** Magnitude table for the three impact tiers (pure, exported for tests). */
+export function impactProfile(tier: ImpactTier): ImpactProfile {
+  switch (tier) {
+    case 1:
+      return { tier: 1, amplitudePx: 2, rotationDeg: 0, durationMs: 200, easing: "ease-out" };
+    case 2:
+      return { tier: 2, amplitudePx: 4, rotationDeg: 0, durationMs: 300, easing: "ease-out" };
+    default:
+      return { tier: 3, amplitudePx: 8, rotationDeg: 1, durationMs: 500, easing: "ease-out" };
+  }
+}
+
+interface HitStopRecord {
+  timer: number;
+  animations: Animation[];
+}
+
+/** One live hit-stop per card, so a retrigger extends the freeze without leaks. */
+const hitStops = new Map<HTMLElement, HitStopRecord>();
+
+interface ActiveImpact {
+  host: HTMLElement;
+  timer: number;
+}
+
+let activeImpact: ActiveImpact | null = null;
+let impactVignette: { node: HTMLElement; timer: number } | null = null;
+const activeDissolves = new Set<() => void>();
+
+function clearHitStop(element: HTMLElement): void {
+  const record = hitStops.get(element);
+  if (!record) return;
+  hitStops.delete(element);
+  window.clearTimeout(record.timer);
+  element.classList.remove("fx-hitstop");
+  for (const animation of record.animations) {
+    try {
+      if (animation.playState === "paused") animation.play();
+    } catch {
+      /* an animation may have been cancelled by its own cue cleanup */
+    }
+  }
+}
+
+/**
+ * Freezes one card's in-flight motion for `ms` without touching the Dream
+ * timeline, other cards, input or particles. The CSS class pauses every CSS
+ * animation on the card subtree; running WAAPI animations are paused as well.
+ */
+function hitStopElement(element: HTMLElement, ms: number): void {
+  const previous = hitStops.get(element);
+  const carried = previous?.animations ?? [];
+  if (previous) window.clearTimeout(previous.timer);
+  element.classList.add("fx-hitstop");
+  const animations = [...carried];
+  try {
+    if (typeof element.getAnimations === "function") {
+      for (const animation of element.getAnimations({ subtree: true })) {
+        if (animations.includes(animation)) continue;
+        try {
+          if (animation.playState === "running") {
+            animation.pause();
+            animations.push(animation);
+          }
+        } catch {
+          /* pause() can throw on a cancelled animation; the CSS class still holds */
+        }
+      }
+    }
+  } catch {
+    /* getAnimations is an enhancement; the CSS pause class is the fallback */
+  }
+  const record: HitStopRecord = {
+    animations,
+    timer: window.setTimeout(() => {
+      if (hitStops.get(element) !== record) return;
+      hitStops.delete(element);
+      element.classList.remove("fx-hitstop");
+      for (const animation of record.animations) {
+        try {
+          if (animation.playState === "paused") animation.play();
+        } catch {
+          /* ignore animations torn down with their card */
+        }
+      }
+    }, ms),
+  };
+  hitStops.set(element, record);
+}
+
+function clearImpact(): void {
+  if (!activeImpact) return;
+  const { host, timer } = activeImpact;
+  activeImpact = null;
+  window.clearTimeout(timer);
+  host.classList.remove("fx-impact", ...IMPACT_TIER_CLASSES, ...IMPACT_SHAKE_CLASSES);
+  delete host.dataset.impactTier;
+  for (const prop of IMPACT_CSS_PROPS) host.style.removeProperty(prop);
+}
+
+function clearImpactVignette(): void {
+  if (!impactVignette) return;
+  window.clearTimeout(impactVignette.timer);
+  impactVignette.node.remove();
+  impactVignette = null;
+}
+
+function spawnImpactVignette(layer: HTMLElement, delayMs: number): void {
+  clearImpactVignette();
+  const node = document.createElement("div");
+  node.className = "fx-impact-vignette";
+  node.setAttribute("aria-hidden", "true");
+  node.style.setProperty("--fx-impact-delay", `${delayMs}ms`);
+  layer.appendChild(node);
+  const timer = window.setTimeout(() => {
+    if (impactVignette?.node !== node) return;
+    impactVignette = null;
+    node.remove();
+  }, delayMs + IMPACT_VIGNETTE_MS + 40);
+  impactVignette = { node, timer };
+}
+
+function applyStageImpact(stage: HTMLElement, profile: ImpactProfile): void {
+  clearImpact();
+  stage.style.setProperty("--fx-impact-x", `${profile.amplitudePx}px`);
+  stage.style.setProperty("--fx-impact-y", `${profile.amplitudePx}px`);
+  stage.style.setProperty("--fx-impact-rot", `${profile.rotationDeg}deg`);
+  stage.style.setProperty("--fx-impact-duration", `${profile.durationMs}ms`);
+  stage.style.setProperty("--fx-impact-delay", `${IMPACT_HITSTOP_MS}ms`);
+  stage.dataset.impactTier = String(profile.tier);
+  // Restart the variable-driven keyframes even when the same tier retriggers.
+  stage.classList.remove("fx-impact", ...IMPACT_TIER_CLASSES, ...IMPACT_SHAKE_CLASSES);
+  void stage.offsetWidth;
+  stage.classList.add("fx-impact", `fx-impact--${profile.tier}`, `fx-shake-${profile.tier}`);
+  const timer = window.setTimeout(() => {
+    if (activeImpact?.timer !== timer) return;
+    clearImpact();
+  }, IMPACT_HITSTOP_MS + profile.durationMs + 40);
+  activeImpact = { host: stage, timer };
+}
+
+export interface ImpactOptions {
+  /** Adds the 120ms crimson edge vignette (fearEnter 2/3, nightmareJolt). */
+  vignette?: boolean;
+}
+
+/**
+ * Plays the local hit-stop + CSS-variable-driven stage shake for an impact
+ * cue. Only the supplied acting/struck cards freeze; the Dream, the input
+ * layer and particles keep running. Fast mode and reduced motion skip
+ * everything (no classes, nodes or timers).
+ */
+export function triggerImpactFx(
+  ctx: Pick<EffectsContext, "stage" | "fxLayer" | "fast">,
+  tier: ImpactTier,
+  targets: Array<HTMLElement | null | undefined> = [],
+  options: ImpactOptions = {},
+): boolean {
+  if (ctx.fast || prefersReducedMotion()) return false;
+  const profile = impactProfile(tier);
+  const seen = new Set<HTMLElement>();
+  for (const target of targets) {
+    if (!target || seen.has(target)) continue;
+    seen.add(target);
+    hitStopElement(target, IMPACT_HITSTOP_MS);
+  }
+  applyStageImpact(ctx.stage, profile);
+  if (options.vignette && ctx.fxLayer) spawnImpactVignette(ctx.fxLayer, IMPACT_HITSTOP_MS);
+  return true;
+}
+
+/* ── Dream-dissolve: per-clone SVG displacement filter ──────────────────────── */
+
+/** Default displacement ramp duration. */
+export const DREAM_DISSOLVE_MS = 800;
+/** Displacement reaches 460px (> 400) before the clone is removed. */
+export const DREAM_DISSOLVE_MAX_SCALE = 460;
+const DISSOLVE_MAX_FRAMES = 240;
+let dissolveSequence = 0;
+
+export interface DreamDissolveOptions {
+  durationMs?: number;
+  /** Deterministic turbulence seed; omitted → randomized per clone. */
+  seed?: number;
+  /** `css` forces the no-SVG-filter fallback (also used by tests). */
+  driver?: "auto" | "raf" | "css";
+}
+
+interface DissolveFilter {
+  svg: SVGSVGElement;
+  id: string;
+  displacement: SVGElement;
+}
+
+function createDissolveFilterSvg(doc: Document, id: string, seed: number): DissolveFilter | null {
+  try {
+    if (typeof doc.createElementNS !== "function") return null;
+    // Take the namespace from a parsed/created SVG node so the single-file
+    // release never embeds an http(s) URL literal.
+    const namespace = doc.createElement("svg").namespaceURI;
+    if (!namespace) return null;
+    const svg = doc.createElementNS(namespace, "svg") as SVGSVGElement;
+    svg.setAttribute("class", "dream-dissolve-defs");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    const defs = doc.createElementNS(namespace, "defs");
+    const filter = doc.createElementNS(namespace, "filter");
+    filter.setAttribute("id", id);
+    filter.setAttribute("x", "-30%");
+    filter.setAttribute("y", "-30%");
+    filter.setAttribute("width", "160%");
+    filter.setAttribute("height", "160%");
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+    const turbulence = doc.createElementNS(namespace, "feTurbulence");
+    turbulence.setAttribute("type", "fractalNoise");
+    turbulence.setAttribute("baseFrequency", "0.03");
+    turbulence.setAttribute("numOctaves", "3");
+    turbulence.setAttribute("seed", String(seed));
+    turbulence.setAttribute("result", "dissolve-noise");
+    const displacement = doc.createElementNS(namespace, "feDisplacementMap") as SVGElement;
+    displacement.setAttribute("in", "SourceGraphic");
+    displacement.setAttribute("in2", "dissolve-noise");
+    displacement.setAttribute("scale", "0");
+    displacement.setAttribute("xChannelSelector", "R");
+    displacement.setAttribute("yChannelSelector", "G");
+    displacement.setAttribute("result", "dissolve");
+    filter.append(turbulence, displacement);
+    defs.appendChild(filter);
+    svg.appendChild(defs);
+    return { svg, id, displacement };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Clones a card face into a `data-being-destroyed="true"` ghost, attaches its
+ * own `feTurbulence` + `feDisplacementMap` filter and ramps displacement from
+ * 0 to 460 while fading the clone over ~800ms. Cleans up the clone (and the
+ * filter embedded inside it) on the final frame, with a timer fallback if rAF
+ * stalls. When SVG filters or rAF are unavailable it falls back to a CSS blur
+ * dissolve, still marked as being destroyed and still removed by a timer.
+ */
+export function playDreamDissolve(
+  ctx: Pick<EffectsContext, "stage" | "fxLayer" | "fast">,
+  element: HTMLElement | undefined,
+  options: DreamDissolveOptions = {},
+): HTMLDivElement | null {
+  if (!element || ctx.fast || prefersReducedMotion()) return null;
+  const box = elementBox(ctx.stage, element) ?? cardBox(ctx.stage, element);
+  if (!box) return null;
+  const durationMs = Math.max(200, options.durationMs ?? DREAM_DISSOLVE_MS);
+  const seed = options.seed ?? Math.floor(Math.random() * 900) + 1;
+  const clone = cloneCardFace(element, box, "ghost-clone--dissolve dream-dissolve-clone");
+  clone.setAttribute("data-being-destroyed", "true");
+  clone.dataset.beingDestroyed = "true";
+  const doc = clone.ownerDocument ?? document;
+  const filterId = `dream-dissolve-${++dissolveSequence}`;
+  const filter = createDissolveFilterSvg(doc, filterId, seed);
+  // Embed the filter definition inside the clone so removing the clone also
+  // removes its `feTurbulence` / `feDisplacementMap` graph.
+  if (filter) clone.appendChild(filter.svg);
+  ctx.fxLayer.appendChild(clone);
+
+  let finished = false;
+  let rafId: number | null = null;
+  let fallbackTimer: number | null = null;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (rafId !== null) {
+      try {
+        window.cancelAnimationFrame(rafId);
+      } catch {
+        /* ignore engines without cancelAnimationFrame */
+      }
+      rafId = null;
+    }
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    activeDissolves.delete(finish);
+    clone.remove();
+  };
+  activeDissolves.add(finish);
+
+  const canRaf =
+    options.driver !== "css" &&
+    Boolean(filter) &&
+    typeof window.requestAnimationFrame === "function";
+  if (!canRaf) {
+    // CSS fallback: blur/scale/fade keyframes, plus a timer so happy-dom and
+    // engines without rAF never leak the ghost.
+    clone.classList.add("ghost-clone--dissolve-fallback");
+    fallbackTimer = window.setTimeout(finish, durationMs + 140);
+    return clone;
+  }
+
+  clone.style.filter = `url(#${filterId})`;
+  const displacement = filter!.displacement;
+  const apply = (progress: number) => {
+    const p = Math.min(1, Math.max(0, progress));
+    const scale = DREAM_DISSOLVE_MAX_SCALE * p;
+    displacement.setAttribute("scale", scale.toFixed(1));
+    clone.style.opacity = String(Math.max(0, 1 - p));
+  };
+  apply(0);
+  let startTime: number | null = null;
+  let frameCount = 0;
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const step = (timestamp: number) => {
+    if (finished) return;
+    rafId = null;
+    frameCount += 1;
+    const time = typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : now();
+    if (startTime === null) startTime = time;
+    const progress = durationMs > 0 ? (time - startTime) / durationMs : 1;
+    if (progress >= 1 || frameCount >= DISSOLVE_MAX_FRAMES) {
+      apply(1);
+      finish();
+      return;
+    }
+    apply(progress);
+    try {
+      rafId = window.requestAnimationFrame(step);
+    } catch {
+      rafId = null;
+      fallbackTimer = window.setTimeout(finish, 120);
+    }
+  };
+  try {
+    rafId = window.requestAnimationFrame(step);
+    // If rAF is throttled/stopped (hidden tab, hostile test clock), the clone
+    // still leaves on a bounded timer.
+    fallbackTimer = window.setTimeout(finish, durationMs + 160);
+  } catch {
+    rafId = null;
+    clone.style.removeProperty("filter");
+    clone.classList.add("ghost-clone--dissolve-fallback");
+    fallbackTimer = window.setTimeout(finish, durationMs + 140);
+  }
+  return clone;
+}
+
 /** Builds a stage-sized tether SVG through the HTML parser (keeps the bundle URL-free). */
 function createTetherSvg(
   svgClass: string,
@@ -230,6 +606,11 @@ function clearHellTimers(): void {
 /** Clears cross-cue ambient state (pending hell decay) when the board resets. */
 export function resetCueVfx(): void {
   clearHellTimers();
+  for (const element of [...hitStops.keys()]) clearHitStop(element);
+  clearImpact();
+  clearImpactVignette();
+  for (const cancel of [...activeDissolves]) cancel();
+  activeDissolves.clear();
   if (hellHost) {
     hellHost.style.removeProperty("--hell-vignette");
     hellHost.classList.remove("hell-vignette-host");
@@ -320,7 +701,7 @@ export async function playBoardCue(
   snapshot: DreamSnapshot,
 ): Promise<void> {
   const wait = async (ms: number) => {
-    if (!ctx.fast) await sleep(ms);
+    if (!ctx.fast) await sleep(scaledDuration(ms));
   };
   const reducedMotion = prefersReducedMotion();
   /** New resolver cue animations collapse to a brief beat when reduced motion is requested. */
@@ -370,11 +751,16 @@ export async function playBoardCue(
     }
 
     case "collapseCrumble": {
+      const struck: HTMLElement[] = [];
       for (const id of cue.cardIds) {
         const el = ctx.cardElement(id);
+        if (el) struck.push(el);
         addTransientClass(el, "fx-crumble", 560);
         const box = cardBox(ctx.stage, el);
         if (box) {
+          // Dream-dissolve ghost clone: displacement ramp + fade, cleaned up
+          // by the clone itself. Fast / reduced motion return null instantly.
+          playDreamDissolve(ctx, el);
           const cracks = spawnElement(ctx.fxLayer, "fx-fracture", 520);
           cracks.style.left = `${Math.round(box.x)}px`;
           cracks.style.top = `${Math.round(box.y)}px`;
@@ -395,6 +781,7 @@ export async function playBoardCue(
           );
         }
       }
+      triggerImpactFx(ctx, 2, struck);
       await wait(460);
       break;
     }
@@ -536,7 +923,11 @@ export async function playBoardCue(
       const level = Math.min(3, Math.max(1, cue.appearances));
       const vig = spawnElement(ctx.fxLayer, `fx-fear-vignette fx-vig-${level}`, 900);
       vig.dataset.level = String(level);
-      addTransientClass(ctx.stage, `fx-shake-${level}`, 620);
+      // Appearance 1 is a mild impact; a returning fear (2/3) lands at tier 3
+      // with the extra 120ms crimson edge vignette.
+      triggerImpactFx(ctx, level >= 2 ? 3 : 1, [ctx.cardElement(cue.cardId)], {
+        vignette: level >= 2,
+      });
       await wait(380);
       break;
     }
@@ -546,6 +937,7 @@ export async function playBoardCue(
       addTransientClass(el, "fx-fear-crumble", 1050);
       const box = cardBox(ctx.stage, el);
       if (box) {
+        playDreamDissolve(ctx, el);
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
         const cracks = spawnElement(ctx.fxLayer, "fx-fracture fx-fracture-crimson", 960);
@@ -577,7 +969,7 @@ export async function playBoardCue(
 
     case "nightmareJolt": {
       spawnElement(ctx.fxLayer, "fx-nightmare-jolt", 680);
-      addTransientClass(ctx.stage, "fx-shake-3", 580);
+      triggerImpactFx(ctx, 3, [], { vignette: true });
       await wait(540);
       break;
     }
@@ -600,8 +992,10 @@ export async function playBoardCue(
     }
 
     case "partnerDrain": {
+      const struck: HTMLElement[] = [];
       for (const id of cue.cardIds) {
         const el = ctx.cardElement(id);
+        if (el) struck.push(el);
         addTransientClass(el, "fx-drain-flash", 560);
         const pt = valCenter(ctx.stage, el);
         if (pt) {
@@ -611,32 +1005,39 @@ export async function playBoardCue(
           badge.style.top = `${Math.round(pt.y)}px`;
         }
       }
+      triggerImpactFx(ctx, 1, struck);
       await wait(420);
       break;
     }
 
     case "bossSlam": {
+      const struck: HTMLElement[] = [];
       for (const id of cue.actorIds) {
         const el = ctx.cardElement(id);
+        if (el) struck.push(el);
         addTransientClass(el, "fx-boss-slam", 520);
         const box = cardBox(ctx.stage, el);
         if (box) {
           spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-threat", 520);
         }
       }
+      triggerImpactFx(ctx, 2, struck);
       await wait(320);
       break;
     }
 
     case "exLock": {
+      const struck: HTMLElement[] = [];
       for (const id of cue.cardIds) {
         const el = ctx.cardElement(id);
+        if (el) struck.push(el);
         addTransientClass(el, "fx-ex-lock", 540);
         const box = cardBox(ctx.stage, el);
         if (box) {
           spawnRing(ctx.fxLayer, box.x + box.w / 2, box.y + box.h / 2, "fx-ring fx-ring-violet", 540);
         }
       }
+      triggerImpactFx(ctx, 2, struck);
       await wait(360);
       break;
     }
@@ -661,6 +1062,7 @@ export async function playBoardCue(
           -20,
         );
       }
+      triggerImpactFx(ctx, 1, [el]);
       await wait(360);
       break;
     }
@@ -1121,6 +1523,7 @@ export async function playBoardCue(
         ctx.fxLayer.appendChild(badge);
         removeOnAnimationEnd(badge, dur(600));
       }
+      triggerImpactFx(ctx, 1, [el]);
       await wait(dur(260));
       break;
     }

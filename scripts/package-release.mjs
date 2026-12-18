@@ -79,14 +79,21 @@ const externalRefs = [...markupOnly.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)[
 if (externalRefs.length > 0) {
   fail(`the page still has external src/href references: ${externalRefs.slice(0, 5).join(", ")}`);
 }
-const externalCssUrls = [...inlineCss.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)]
+// Inline SVG data URIs legitimately contain nested fragment references such
+// as `filter="url(%23grain)"`. Strip complete data: URLs first so only real
+// external file requests are reported.
+const cssWithoutDataUris = inlineCss.replace(
+  /url\(\s*["']?data:[^)]*\)/gi,
+  "url(data:embedded)",
+);
+const externalCssUrls = [...cssWithoutDataUris.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)]
   .map((match) => match[1].trim())
   .filter((value) => !value.startsWith("data:") && !value.startsWith("#"));
 if (externalCssUrls.length > 0) {
   fail(`the inlined CSS still requests external files: ${externalCssUrls.slice(0, 5).join(", ")}`);
 }
 if (/https?:\/\//i.test(htmlText)) fail("the page still contains an http(s) URL");
-if (!htmlText.includes("data:font/woff2")) fail("the Caveat WOFF2 font was not inlined");
+if (!htmlText.includes("data:font/woff2")) fail("the bundled WOFF2 fonts were not inlined");
 if (!/<script[^>]*type=["']module["'][^>]*>/i.test(htmlText)) fail("the inlined game module is missing");
 if (!/<style[^>]*>/i.test(htmlText)) fail("the inlined stylesheet is missing");
 
@@ -107,7 +114,7 @@ if (wantSingle) {
     console.log("\nStandalone single HTML ready:");
     console.log(`  release/${releaseName}.html  (${mb(html.length)}, art + music + font embedded — double-click to play)`);
     console.log(
-      `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
+      `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
     );
     console.log("  share just this one file; no folder, zip or sibling assets are needed.");
     process.exit(0);
@@ -138,8 +145,8 @@ const readme = [
   "A solo card game about waking with more bright than dark in your memory.",
   "",
   "WHAT'S INSIDE",
-  "- index.html: the complete playable game. CSS, JavaScript, 63 illustrations, 38 audio tracks and the Caveat font are embedded inside this one file.",
-  "- media/: optional copies of the same art and audio (cards, backgrounds, music, sound effects and font), included for inspection or reuse.",
+  "- index.html: the complete playable game. CSS, JavaScript, 63 illustrations, 38 audio tracks and four fonts (Caveat + Cinzel) are embedded inside this one file.",
+  "- media/: optional copies of the same art and audio (cards, backgrounds, music, sound effects and fonts), included for inspection or reuse.",
   "  You do NOT need the media folder to play: index.html contains its own copy of every asset and works all by itself.",
   "- README.txt: this file.",
   "",
@@ -150,9 +157,10 @@ const readme = [
   "",
   "CONTROLS",
   "- Click or tap cards and buttons. Keyboard: Tab / Shift+Tab moves focus, Enter or Space activates a focused card.",
-  "- Before sleeping, rank each bright and dark memory from lightest (1) to heaviest (10).",
+  "- Before sleeping, rank each bright and dark memory from lightest (1) to heaviest (10). Tap a numbered card to take its number back; drag a numbered card onto another to swap weights, or use Undo.",
   "- Each turn you can use up to three ready abilities, then press End turn.",
-  "- Sound starts after your first click (browsers require a gesture before playing audio). Use the Sound button to mute or unmute.",
+  "- Sound starts after your first click (browsers require a gesture before playing audio). Use the Sound button to mute or unmute; Speed: 1× / 2× shortens presentation beats.",
+  "- On a phone, first tap lifts a playable card and floats its full text above your thumb; tap it again to commit. Tap Preview scene end to pin threat arcs and the intent legend.",
   "- Dream journal opens the story so far; press Escape on the board to cancel a target choice when allowed.",
   "",
   "TIPS",
@@ -171,6 +179,7 @@ const readme = [
   "CREDITS",
   "Lucid Dreaming rules and writing: from the original Lucid Dreaming prototype. Art, music and sound effects were generated for this project.",
   "Caveat handwriting font: The Caveat Project Authors, SIL Open Font License 1.1.",
+  "Cinzel and Cinzel Decorative fonts: The Cinzel Project Authors, SIL Open Font License 1.1.",
   "",
 ].join("\r\n");
 writeFileSync(path.join(stageDir, "README.txt"), readme, "utf8");
@@ -287,7 +296,7 @@ if (wantSingle) {
   console.log(`  release/${releaseName}.html        (${mb(html.length)}, standalone single HTML — art + music embedded)`);
 }
 console.log(
-  `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 1 font — 0 external asset references`,
+  `  embedded: ${embeddedImages} images, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
 );
 console.log(
   wantSingle

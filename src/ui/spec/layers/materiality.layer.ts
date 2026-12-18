@@ -14,6 +14,10 @@ import type { SpecLayer, SpecLayerContext } from "../types";
  *  - narrates value changes with an original-value ghost and cause pills,
  *  - escalates the worst fear's void across appearances 1 → 2 → 3,
  *  - adds reading-friendly rest eyes / pills and an awake pip.
+ *  - layers a collector foil (spectral ribbon, ridge diffraction, specular
+ *    glare) behind the reading plates and lets an idle sweep keep it alive,
+ *  - opts coarse-pointer / touch devices into a user-gesture-gated
+ *    DeviceOrientation shimmer (desktop never touches the sensor).
  *
  * Everything here is read-only with respect to the snapshot: overlays are
  * decorative, aria-hidden, pointer-transparent DOM appended after Board.sync.
@@ -22,6 +26,31 @@ import type { SpecLayer, SpecLayerContext } from "../types";
 const TILT_MAX_DEGREES = 14; // ±7deg around the card centre
 const DARK_TILT_AMPLITUDE = 0.65;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const TOUCH_MEDIA_QUERY = "(pointer: coarse)";
+
+// Gyroscope shimmer tuning. beta/gamma are clamped to ±45°, then normalized to
+// -1..1, and the normalized pair drives pan (--px/--py) and tilt (--rx/--ry).
+const GYRO_RANGE_DEGREES = 45;
+const GYRO_PAN_SPAN = 0.4; // pan spans 10%..90% at full deflection
+const GYRO_TILT_SCALE = 0.8; // up to 80% of the pointer tilt range
+const GYRO_LERP = 0.16;
+const GYRO_SETTLE_EPSILON = 0.0015;
+const GYRO_ACTIVE_THRESHOLD = 0.012;
+
+interface TiltValues {
+  px: string;
+  py: string;
+  rx: string;
+  ry: string;
+}
+
+type OrientationPermission = "granted" | "denied";
+
+type DeviceOrientationConstructor = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<OrientationPermission> | OrientationPermission;
+};
+
+type GyroPermission = "unknown" | "requesting" | "granted" | "denied" | "unavailable";
 
 interface PendingMove {
   target: EventTarget | null;
@@ -55,6 +84,20 @@ let reducedMotion = false;
 let motionQuery: MediaQueryList | null = null;
 let motionHandler: ((event: MediaQueryListEvent) => void) | null = null;
 
+// ── Gyroscope state (module-scoped: the layer is a singleton) ────────────────
+
+let gyroPermission: GyroPermission = "unknown";
+let gyroListening = false;
+let gyroGestureBound = false;
+let gyroGeneration = 0;
+let gyroFrameHandle: number | null = null;
+let gyroFrameUsesRaf = false;
+let gyroFrameToken = 0;
+let gyroTargetX = 0;
+let gyroTargetY = 0;
+let gyroCurrentX = 0;
+let gyroCurrentY = 0;
+
 // ── Small DOM helpers ────────────────────────────────────────────────────────
 
 function findStage(ctx: SpecLayerContext): HTMLElement | null {
@@ -70,6 +113,58 @@ function directChildWithClass(parent: HTMLElement, className: string): HTMLEleme
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
+}
+
+// ── Tilt value plumbing ──────────────────────────────────────────────────────
+//
+// --px/--py/--rx/--ry are registered with `inherits: false` (see
+// spec-materiality.css), so descendants do NOT see the values written on the
+// card. Each consumer gets them copied directly: `.in` for the 3D tilt and the
+// foil layers for their pointer-driven light. The card itself keeps a copy so
+// other presentation code (and tests) can observe the active tilt.
+
+function applyTiltVars(element: HTMLElement, values: TiltValues): void {
+  element.style.setProperty("--px", values.px);
+  element.style.setProperty("--py", values.py);
+  element.style.setProperty("--rx", values.rx);
+  element.style.setProperty("--ry", values.ry);
+}
+
+function clearTiltVarsOn(element: HTMLElement): void {
+  element.style.removeProperty("--px");
+  element.style.removeProperty("--py");
+  element.style.removeProperty("--rx");
+  element.style.removeProperty("--ry");
+}
+
+function writeTiltVars(card: HTMLElement, values: TiltValues): void {
+  applyTiltVars(card, values);
+  const inner = card.querySelector<HTMLElement>(".in");
+  if (inner) applyTiltVars(inner, values);
+  card.querySelectorAll<HTMLElement>(".material-foil__layer").forEach((layer) => {
+    applyTiltVars(layer, values);
+  });
+}
+
+function clearTiltVars(card: HTMLElement): void {
+  clearTiltVarsOn(card);
+  const inner = card.querySelector<HTMLElement>(".in");
+  if (inner) clearTiltVarsOn(inner);
+  card.querySelectorAll<HTMLElement>(".material-foil__layer").forEach(clearTiltVarsOn);
+}
+
+function tiltValues(
+  panX: number,
+  panY: number,
+  rotX: number,
+  rotY: number,
+): TiltValues {
+  return {
+    px: `${(clamp01(panX) * 100).toFixed(1)}%`,
+    py: `${(clamp01(panY) * 100).toFixed(1)}%`,
+    rx: `${rotX.toFixed(2)}deg`,
+    ry: `${rotY.toFixed(2)}deg`,
+  };
 }
 
 // ── Reduced motion ───────────────────────────────────────────────────────────
@@ -104,7 +199,14 @@ function watchReducedMotion(): void {
     motionQuery = query;
     motionHandler = (event: MediaQueryListEvent): void => {
       reducedMotion = event.matches;
-      if (reducedMotion) resetPointerState();
+      if (reducedMotion) {
+        resetPointerState();
+        stopGyro();
+      } else if (gyroPermission === "granted" && isTouchEnvironment() && !gyroListening) {
+        // Permission was already granted from an earlier user gesture; light
+        // the sensor back up when the visitor welcomes motion again.
+        startGyro();
+      }
     };
     if (typeof query.addEventListener === "function") {
       query.addEventListener("change", motionHandler);
@@ -163,15 +265,13 @@ function clearActiveTilt(): void {
   activeCard = null;
   if (!card) return;
   card.classList.remove("is-tilting");
-  card.style.removeProperty("--px");
-  card.style.removeProperty("--py");
-  card.style.removeProperty("--rx");
-  card.style.removeProperty("--ry");
+  clearTiltVars(card);
 }
 
 function resetPointerState(): void {
   cancelScheduledFrame();
   clearActiveTilt();
+  resumeGyroAfterPointer();
 }
 
 function applyPointerMove(move: PendingMove): void {
@@ -198,6 +298,7 @@ function applyPointerMove(move: PendingMove): void {
   if (next !== activeCard) {
     clearActiveTilt();
     activeCard = next;
+    resumeGyroAfterPointer();
   }
   const card = activeCard;
   if (!card) return;
@@ -216,19 +317,19 @@ function applyPointerMove(move: PendingMove): void {
   const rotX = (0.5 - py) * TILT_MAX_DEGREES * amplitude;
   const rotY = (px - 0.5) * TILT_MAX_DEGREES * amplitude;
 
-  card.style.setProperty("--px", `${(px * 100).toFixed(1)}%`);
-  card.style.setProperty("--py", `${(py * 100).toFixed(1)}%`);
-  card.style.setProperty("--rx", `${rotX.toFixed(2)}deg`);
-  card.style.setProperty("--ry", `${rotY.toFixed(2)}deg`);
+  writeTiltVars(card, tiltValues(px, py, rotX, rotY));
   card.classList.add("is-tilting");
 }
 
 function handlePointerMove(event: Event): void {
+  const pointer = event as PointerEvent;
+  // Touch drags are for tapping/scrolling. On coarse pointers the foil is
+  // driven by the gyroscope (or idles), never by a finger's pointer position.
+  if (pointer.pointerType === "touch") return;
   if (reducedMotion || readReducedMotion()) {
     resetPointerState();
     return;
   }
-  const pointer = event as PointerEvent;
   pendingMove = {
     target: pointer.target,
     clientX: pointer.clientX,
@@ -249,6 +350,7 @@ function attachStage(stage: HTMLElement): void {
   stageElement = stage;
   stage.addEventListener("pointermove", handlePointerMove);
   stage.addEventListener("pointerleave", handlePointerLeave);
+  if (gyroListening) stage.classList.add("is-gyro");
 }
 
 function detachStage(): void {
@@ -387,16 +489,33 @@ function clearDecorativeOverlays(element: HTMLElement): void {
     .forEach((node) => node.remove());
 }
 
+// Three blending passes inside one wrapper: color-dodge spectral ribbon,
+// overlay ridge diffraction, screen specular glare. Their values are written
+// directly onto each layer (registered properties do not inherit).
+const FOIL_LAYER_MARKUP =
+  '<span class="material-foil__layer material-foil__spectral" aria-hidden="true"></span>' +
+  '<span class="material-foil__layer material-foil__ridge" aria-hidden="true"></span>' +
+  '<span class="material-foil__layer material-foil__glare" aria-hidden="true"></span>';
+
 function ensureFoil(front: HTMLElement, desired: boolean): void {
   const existing = front.querySelector<HTMLElement>(".material-foil");
   if (!desired) {
-    existing?.remove();
+    if (!existing) return;
+    existing.remove();
+    const card = front.closest<HTMLElement>(".card");
+    if (card && card.classList.contains("is-gyro")) clearGyroFromCard(card);
     return;
   }
-  if (existing) return;
+  if (existing) {
+    if (!existing.querySelector(".material-foil__spectral")) {
+      existing.innerHTML = FOIL_LAYER_MARKUP;
+    }
+    return;
+  }
   const foil = document.createElement("div");
   foil.className = "material-foil";
   foil.setAttribute("aria-hidden", "true");
+  foil.innerHTML = FOIL_LAYER_MARKUP;
   front.appendChild(foil);
 }
 
@@ -516,6 +635,7 @@ function reconcileCard(element: HTMLElement, snapshot: DreamSnapshot, fearLive: 
   // Face-down cards never carry readable overlays (and never leak a value ghost).
   if (down) {
     clearDecorativeOverlays(element);
+    if (element.classList.contains("is-gyro")) clearGyroFromCard(element);
     return;
   }
 
@@ -538,19 +658,283 @@ function syncMateriality(snapshot: DreamSnapshot, stage: HTMLElement): void {
   }
 }
 
+// ── Mobile gyroscope shimmer ────────────────────────────────────────────────
+//
+// Strictly opt-in and touch-only: the visitor must first click a setup action
+// ([data-action="begin"] / [data-action="done"]), which is a user gesture
+// suitable for DeviceOrientationEvent.requestPermission() on iOS. Desktop
+// never asks for permission and never registers a sensor listener. Failures
+// are swallowed; reset/destroy/reduced-motion tear the listener, rAF loop and
+// tilt classes down again.
+
+function isTouchEnvironment(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (typeof window.matchMedia === "function" && window.matchMedia(TOUCH_MEDIA_QUERY).matches) {
+      return true;
+    }
+  } catch {
+    // fall through to the other touch hints
+  }
+  try {
+    const nav = typeof navigator !== "undefined" ? navigator : null;
+    if (nav && typeof nav.maxTouchPoints === "number" && nav.maxTouchPoints > 0) return true;
+    if ("ontouchstart" in window) return true;
+  } catch {
+    // ignore feature-detection failures
+  }
+  return false;
+}
+
+function orientationConstructor(): DeviceOrientationConstructor | null {
+  if (typeof window === "undefined") return null;
+  const ctor = (window as unknown as { DeviceOrientationEvent?: unknown }).DeviceOrientationEvent;
+  return typeof ctor === "function" ? (ctor as DeviceOrientationConstructor) : null;
+}
+
+/** Clamp raw beta/gamma to ±45°. */
+function clampGyroDegrees(value: number): number {
+  return Math.min(GYRO_RANGE_DEGREES, Math.max(-GYRO_RANGE_DEGREES, value));
+}
+
+/** Clamp raw degrees to ±45° and normalize to -1..1. */
+function normaliseGyro(value: number): number {
+  return clampGyroDegrees(value) / GYRO_RANGE_DEGREES;
+}
+
+function clearGyroFromCard(card: HTMLElement): void {
+  card.classList.remove("is-gyro");
+  if (card === activeCard) return;
+  card.classList.remove("is-tilting");
+  clearTiltVars(card);
+}
+
+function clearGyroTilts(): void {
+  const stage =
+    stageElement ?? (typeof document !== "undefined" ? document.getElementById("stage") : null);
+  if (!stage) return;
+  stage.classList.remove("is-gyro");
+  for (const card of Array.from(stage.querySelectorAll<HTMLElement>(".card.is-gyro"))) {
+    clearGyroFromCard(card);
+  }
+}
+
+function applyGyroTilt(): void {
+  if (!gyroListening || reducedMotion) return;
+  const stage = stageElement;
+  if (!stage) return;
+  const deflection = Math.max(Math.abs(gyroCurrentX), Math.abs(gyroCurrentY));
+  const active = deflection >= GYRO_ACTIVE_THRESHOLD;
+  const values = tiltValues(
+    0.5 + gyroCurrentX * GYRO_PAN_SPAN,
+    0.5 + gyroCurrentY * GYRO_PAN_SPAN,
+    -gyroCurrentY * TILT_MAX_DEGREES * GYRO_TILT_SCALE,
+    gyroCurrentX * TILT_MAX_DEGREES * GYRO_TILT_SCALE,
+  );
+  for (const foil of Array.from(stage.querySelectorAll<HTMLElement>(".material-foil"))) {
+    const card = foil.closest<HTMLElement>(".card");
+    // Pointer tilt stays primary if a mouse/pen is hovering a card.
+    if (!card || card === activeCard) continue;
+    if (card.classList.contains("down") || card.classList.contains("static")) continue;
+    if (!active) {
+      if (card.classList.contains("is-gyro")) clearGyroFromCard(card);
+      continue;
+    }
+    writeTiltVars(card, values);
+    card.classList.add("is-gyro", "is-tilting");
+  }
+}
+
+function resumeGyroAfterPointer(): void {
+  if (!gyroListening || reducedMotion) return;
+  if (
+    Math.abs(gyroTargetX) > 0.001 ||
+    Math.abs(gyroTargetY) > 0.001 ||
+    Math.abs(gyroCurrentX) > 0.001 ||
+    Math.abs(gyroCurrentY) > 0.001
+  ) {
+    ensureGyroLoop();
+  }
+}
+
+function ensureGyroLoop(): void {
+  if (gyroFrameHandle !== null || !gyroListening || reducedMotion) return;
+  const token = gyroFrameToken + 1;
+  gyroFrameToken = token;
+  const run = (): void => {
+    // Stale callbacks (cancelled in a real browser, but still queued by simple
+    // test schedulers) must not clear a newer frame's handle.
+    if (token !== gyroFrameToken) return;
+    gyroFrameHandle = null;
+    gyroTick();
+  };
+  try {
+    if (typeof requestAnimationFrame === "function") {
+      gyroFrameUsesRaf = true;
+      gyroFrameHandle = requestAnimationFrame(run);
+    } else {
+      gyroFrameUsesRaf = false;
+      gyroFrameHandle = setTimeout(run, 16) as unknown as number;
+    }
+  } catch {
+    gyroFrameHandle = null;
+    gyroTick();
+  }
+}
+
+function gyroTick(): void {
+  if (!gyroListening || reducedMotion) return;
+  gyroCurrentX += (gyroTargetX - gyroCurrentX) * GYRO_LERP;
+  gyroCurrentY += (gyroTargetY - gyroCurrentY) * GYRO_LERP;
+  const dx = gyroTargetX - gyroCurrentX;
+  const dy = gyroTargetY - gyroCurrentY;
+  if (Math.abs(dx) < GYRO_SETTLE_EPSILON && Math.abs(dy) < GYRO_SETTLE_EPSILON) {
+    gyroCurrentX = gyroTargetX;
+    gyroCurrentY = gyroTargetY;
+    applyGyroTilt();
+    return;
+  }
+  applyGyroTilt();
+  ensureGyroLoop();
+}
+
+function handleDeviceOrientation(event: Event): void {
+  if (!gyroListening) return;
+  if (reducedMotion || readReducedMotion()) {
+    stopGyro();
+    return;
+  }
+  const orientation = event as DeviceOrientationEvent;
+  const beta =
+    typeof orientation.beta === "number" && Number.isFinite(orientation.beta) ? orientation.beta : 0;
+  const gamma =
+    typeof orientation.gamma === "number" && Number.isFinite(orientation.gamma)
+      ? orientation.gamma
+      : 0;
+  gyroTargetX = normaliseGyro(gamma);
+  gyroTargetY = normaliseGyro(beta);
+  ensureGyroLoop();
+}
+
+function startGyro(): void {
+  if (gyroListening || reducedMotion || readReducedMotion()) return;
+  if (gyroPermission !== "granted" || !isTouchEnvironment()) return;
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") {
+    gyroPermission = "unavailable";
+    return;
+  }
+  window.addEventListener("deviceorientation", handleDeviceOrientation);
+  gyroListening = true;
+  gyroTargetX = 0;
+  gyroTargetY = 0;
+  gyroCurrentX = 0;
+  gyroCurrentY = 0;
+  if (stageElement) stageElement.classList.add("is-gyro");
+}
+
+function stopGyro(forgetPermission = false): void {
+  gyroFrameToken += 1;
+  if (gyroListening) {
+    gyroListening = false;
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("deviceorientation", handleDeviceOrientation);
+    }
+  }
+  if (gyroFrameHandle !== null) {
+    if (gyroFrameUsesRaf) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(gyroFrameHandle);
+    } else {
+      clearTimeout(gyroFrameHandle);
+    }
+    gyroFrameHandle = null;
+  }
+  gyroTargetX = 0;
+  gyroTargetY = 0;
+  gyroCurrentX = 0;
+  gyroCurrentY = 0;
+  clearGyroTilts();
+  if (forgetPermission || gyroPermission === "requesting") gyroPermission = "unknown";
+}
+
+async function optInGyro(): Promise<void> {
+  if (reducedMotion || readReducedMotion()) return;
+  if (!isTouchEnvironment()) return;
+  if (gyroListening || gyroPermission === "requesting") return;
+  if (gyroPermission === "denied" || gyroPermission === "unavailable") return;
+  if (gyroPermission === "granted") {
+    // Permission survives a reset; the next setup gesture only has to
+    // re-attach the listener.
+    startGyro();
+    return;
+  }
+
+  const generation = gyroGeneration;
+  const ctor = orientationConstructor();
+  if (!ctor) {
+    gyroPermission = "unavailable";
+    return;
+  }
+  const request = ctor.requestPermission;
+  if (typeof request === "function") {
+    gyroPermission = "requesting";
+    let result: OrientationPermission | string | undefined;
+    try {
+      // Must be called synchronously inside the setup click's call stack.
+      result = await request.call(ctor);
+    } catch {
+      result = "denied";
+    }
+    if (generation !== gyroGeneration) return;
+    if (result !== "granted") {
+      gyroPermission = "denied";
+      return;
+    }
+  }
+  if (generation !== gyroGeneration) return;
+  gyroPermission = "granted";
+  startGyro();
+}
+
+function handleGyroGesture(event: Event): void {
+  const target = event.target;
+  if (!target || typeof (target as Element).closest !== "function") return;
+  const trigger = (target as Element).closest<HTMLElement>(
+    '[data-action="begin"], [data-action="done"]',
+  );
+  if (!trigger || trigger.hasAttribute("disabled")) return;
+  void optInGyro();
+}
+
+function attachGyroGesture(): void {
+  if (gyroGestureBound || typeof document === "undefined") return;
+  document.addEventListener("click", handleGyroGesture);
+  gyroGestureBound = true;
+}
+
+function detachGyroGesture(): void {
+  if (!gyroGestureBound || typeof document === "undefined") return;
+  document.removeEventListener("click", handleGyroGesture);
+  gyroGestureBound = false;
+}
+
 // ── Layer lifecycle ─────────────────────────────────────────────────────────
 
 const materialityLayer = {
   name: "materiality",
 
   init(ctx: SpecLayerContext): void {
+    gyroGeneration += 1;
+    stopGyro(true);
     resetPointerState();
     unwatchReducedMotion();
     attachStageIfPresent(ctx);
+    attachGyroGesture();
     watchReducedMotion();
   },
 
   onReset(ctx: SpecLayerContext): void {
+    gyroGeneration += 1;
+    stopGyro();
     resetPointerState();
     attachStageIfPresent(ctx);
   },
@@ -567,11 +951,15 @@ const materialityLayer = {
         activeCard.classList.contains("static"))
     ) {
       clearActiveTilt();
+      resumeGyroAfterPointer();
     }
     syncMateriality(snapshot, stage);
   },
 
   destroy(): void {
+    gyroGeneration += 1;
+    stopGyro(true);
+    detachGyroGesture();
     resetPointerState();
     unwatchReducedMotion();
     detachStage();
