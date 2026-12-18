@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "npm run build && node scripts/e2e-smoke.mjs",
+    "test:tutorial": "npm run build && node scripts/tutorial-smoke.mjs",
     "test:media": "npm run build && node scripts/media-smoke.mjs",
     "test:visual": "npm run build && node scripts/visual-audit.mjs",
     "test:watch": "vitest",
