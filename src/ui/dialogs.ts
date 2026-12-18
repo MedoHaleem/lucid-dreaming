@@ -88,6 +88,129 @@ let pendingDialog: PendingDialog | null = null;
 let activePileCleanup: (() => void) | null = null;
 let activeDismissibleClose: (() => void) | null = null;
 let escapeDismissBound = false;
+let journalTooltipCleanup: (() => void) | null = null;
+let journalTooltipEl: HTMLDivElement | null = null;
+
+function ensureJournalTooltip(): HTMLDivElement {
+  if (!journalTooltipEl) {
+    journalTooltipEl = document.createElement("div");
+    journalTooltipEl.id = "journal-tooltip";
+    journalTooltipEl.className = "journal-tooltip";
+    journalTooltipEl.setAttribute("role", "tooltip");
+    journalTooltipEl.hidden = true;
+    journalTooltipEl.innerHTML =
+      '<img class="journal-tooltip__img" alt="" width="192" height="192" />' +
+      '<div class="journal-tooltip__name"></div>';
+  }
+  if (!journalTooltipEl.isConnected && typeof document !== "undefined" && document.body) {
+    document.body.appendChild(journalTooltipEl);
+  }
+  return journalTooltipEl;
+}
+
+function hideJournalTooltip(): void {
+  if (!journalTooltipEl) return;
+  journalTooltipEl.hidden = true;
+  journalTooltipEl.classList.remove("is-open");
+}
+
+function detachJournalTooltip(): void {
+  const cleanup = journalTooltipCleanup;
+  journalTooltipCleanup = null;
+  cleanup?.();
+  hideJournalTooltip();
+}
+
+function positionJournalTooltip(anchor: HTMLElement, tip: HTMLDivElement): void {
+  const rect = anchor.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 768;
+  const tipW = tipRect.width || 224;
+  const tipH = tipRect.height || 260;
+  const margin = 12;
+  const gap = 10;
+
+  let left = rect.left + rect.width / 2 - tipW / 2;
+  left = Math.max(margin, Math.min(vw - tipW - margin, left));
+
+  let top = rect.top - tipH - gap;
+  let placement: "above" | "below" = "above";
+  if (top < margin) {
+    top = rect.bottom + gap;
+    placement = "below";
+  }
+  top = Math.max(margin, Math.min(vh - tipH - margin, top));
+
+  tip.dataset.placement = placement;
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function attachJournalTooltip(dialog: HTMLDivElement): void {
+  detachJournalTooltip();
+  let activeStamp: HTMLImageElement | null = null;
+
+  const stampFrom = (target: EventTarget | null): HTMLImageElement | null => {
+    if (!(target instanceof Element)) return null;
+    const stamp = target.closest<HTMLImageElement>("img.j-stamp");
+    return stamp && dialog.contains(stamp) ? stamp : null;
+  };
+
+  const showFor = (stamp: HTMLImageElement): void => {
+    const label = stamp.closest("li.j-entry")?.querySelector("span")?.textContent?.trim() ?? "";
+    const src = stamp.getAttribute("src") ?? stamp.src;
+    if (!src) return;
+    const tip = ensureJournalTooltip();
+    const img = tip.querySelector<HTMLImageElement>(".journal-tooltip__img");
+    const nameEl = tip.querySelector<HTMLElement>(".journal-tooltip__name");
+    if (img) img.setAttribute("src", src);
+    if (nameEl) nameEl.textContent = label;
+    activeStamp = stamp;
+    tip.hidden = false;
+    positionJournalTooltip(stamp, tip);
+    tip.classList.add("is-open");
+  };
+
+  const dismiss = (): void => {
+    activeStamp = null;
+    hideJournalTooltip();
+  };
+
+  const onPointerOver = (event: Event): void => {
+    if ((event as PointerEvent).pointerType === "touch") return;
+    const stamp = stampFrom(event.target);
+    if (!stamp) return;
+    showFor(stamp);
+  };
+
+  const onPointerOut = (event: Event): void => {
+    if (!activeStamp) return;
+    const next = (event as PointerEvent).relatedTarget;
+    if (next instanceof Node && activeStamp.contains(next)) return;
+    if (stampFrom(next) === activeStamp) return;
+    dismiss();
+  };
+
+  dialog.addEventListener("pointerover", onPointerOver);
+  dialog.addEventListener("pointerout", onPointerOut);
+  dialog.addEventListener("pointerleave", dismiss);
+  dialog.addEventListener("pointerdown", dismiss, { passive: true });
+  window.addEventListener("scroll", dismiss, { passive: true, capture: true });
+  window.addEventListener("resize", dismiss, { passive: true });
+  window.addEventListener("blur", dismiss);
+
+  journalTooltipCleanup = () => {
+    activeStamp = null;
+    dialog.removeEventListener("pointerover", onPointerOver);
+    dialog.removeEventListener("pointerout", onPointerOut);
+    dialog.removeEventListener("pointerleave", dismiss);
+    dialog.removeEventListener("pointerdown", dismiss);
+    window.removeEventListener("scroll", dismiss, { capture: true });
+    window.removeEventListener("resize", dismiss);
+    window.removeEventListener("blur", dismiss);
+  };
+}
 
 function onDismissibleKeyDown(event: KeyboardEvent): void {
   if (event.key !== "Escape" || !activeDismissibleClose) return;
@@ -145,6 +268,7 @@ function prepareNewDialog(): HTMLDivElement {
  */
 export function abortOpenDialog(): void {
   clearDismissibleClose();
+  detachJournalTooltip();
   const modal = pendingDialog;
   pendingDialog = null;
   const pileCleanup = activePileCleanup;
@@ -404,6 +528,7 @@ export function showSummary(
         clearTimeout(timer);
         timer = null;
       }
+      detachJournalTooltip();
       untrack();
       hideVeil();
       resolve();
@@ -416,6 +541,7 @@ export function showSummary(
       return;
     }
     untrack = trackDialog({ abort: finish });
+    attachJournalTooltip(dialog);
     showVeil();
     button?.focus();
     if (auto !== undefined) timer = setTimeout(finish, auto);
@@ -533,8 +659,10 @@ export function showJournal(snapshot: DreamSnapshot, onClose: () => void): void 
         .join("");
   dialog.innerHTML =
     `<h2>Dream journal</h2><ul>${listHtml}</ul><div class="row"><button type="button" data-action="close">Close</button></div>`;
+  attachJournalTooltip(dialog);
   const dismiss = () => {
     clearDismissibleClose();
+    detachJournalTooltip();
     hideVeil();
     onClose();
   };

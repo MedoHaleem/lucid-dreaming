@@ -252,6 +252,66 @@ describe("browser dialogs", () => {
     await pending;
   });
 
+  it("shows full stamp image and entry name in a floating tooltip on hover in journal and summary", async () => {
+    const { dream } = createHarness();
+    const entries = [
+      { kind: "loc_enter" as const, text: "your Dream House." },
+      { kind: "enemy_devil_call" as const, text: "The Devil calls YOUR WORST FEAR." },
+    ];
+    const snapshot = {
+      ...dream.snapshot,
+      log: entries.map((e) => e.text),
+      journal: entries,
+      marks: [],
+    };
+    dialogs.showJournal(snapshot, () => {});
+    const jStamp = document.querySelector<HTMLImageElement>("#dlg li.j-entry img.j-stamp")!;
+
+    // Touch hover is ignored.
+    const touchOver = new Event("pointerover", { bubbles: true });
+    Object.defineProperty(touchOver, "pointerType", { value: "touch" });
+    jStamp.dispatchEvent(touchOver);
+    expect(document.getElementById("journal-tooltip")?.hidden ?? true).toBe(true);
+
+    // Mouse hover reveals full image and entry name underneath.
+    const mouseOver = new Event("pointerover", { bubbles: true });
+    Object.defineProperty(mouseOver, "pointerType", { value: "mouse" });
+    jStamp.dispatchEvent(mouseOver);
+    const tip = document.getElementById("journal-tooltip")!;
+    expect(tip).not.toBeNull();
+    expect(tip.hidden).toBe(false);
+    expect(tip.classList.contains("is-open")).toBe(true);
+    expect(tip.querySelector<HTMLImageElement>(".journal-tooltip__img")?.getAttribute("src")).toBe(
+      jStamp.getAttribute("src"),
+    );
+    expect(tip.querySelector(".journal-tooltip__name")?.textContent).toBe("your Dream House.");
+
+    // Leaving the stamp hides the tooltip.
+    jStamp.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    expect(tip.hidden).toBe(true);
+
+    // Re-hovering then closing hides and cleans up.
+    jStamp.dispatchEvent(mouseOver);
+    expect(tip.hidden).toBe(false);
+    button("Close").click();
+    expect(tip.hidden).toBe(true);
+
+    // Round summary supports the same hover preview.
+    const pending = dialogs.showSummary(
+      entries.map((e) => e.text),
+      { entries },
+    );
+    const sStamp = document.querySelectorAll<HTMLImageElement>("#dlg li.j-entry img.j-stamp")[1]!;
+    sStamp.dispatchEvent(mouseOver);
+    expect(tip.hidden).toBe(false);
+    expect(tip.querySelector(".journal-tooltip__name")?.textContent).toBe(
+      "The Devil calls YOUR WORST FEAR.",
+    );
+    button("Go on").click();
+    await pending;
+    expect(tip.hidden).toBe(true);
+  });
+
   it("showEnd renders score, memory and callbacks, and works with pick helpers on the same DOM", async () => {
     const { dream } = createHarness();
     dream.zones.moveToMemory("bmem:0");
