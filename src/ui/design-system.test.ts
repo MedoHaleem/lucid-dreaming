@@ -84,4 +84,25 @@ describe("Starry Night design tokens", () => {
     expect(scriptUses.length).toBeGreaterThan(0);
     expect(styles).not.toMatch(/#stage[^{]*\{[^}]*var\(--script\)/);
   });
+
+  it("self-hosts the Cinzel display faces and keeps 3D shading on leaf faces", () => {
+    const typography = readFileSync(
+      fileURLToPath(new URL("../styles/spec-typography.css", import.meta.url)),
+      "utf8",
+    );
+    expect(typography).toContain('font-family: "Cinzel Decorative"');
+    expect(typography).toContain("cinzel-latin-600.woff2");
+    expect(typography).toContain("cinzel-latin-700.woff2");
+    expect(typography).toContain("cinzel-decorative-latin-700.woff2");
+    expect(typography).toContain("--serif-reading: Georgia");
+    expect(typography).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+
+    // preserve-3d: no opacity/filter/font-size transitions on the card shell;
+    // filters and dimming live on the faces, overlays stay at full ink.
+    expect(styles).toContain("#stage .card > .in > .f,\n#stage .card > .in > .k {");
+    expect(styles).toContain("#stage .card.actor--rest-2:not(.dim) > .in > .f");
+    expect(styles).toContain("@keyframes cand-pulse-gpu");
+    expect(styles).not.toMatch(/\.card\s*\{[^}]*font-size 0\.4s/s);
+    expect(styles).not.toMatch(/\.card\s*\{[^}]*filter:\s*drop-shadow/s);
+  });
 });

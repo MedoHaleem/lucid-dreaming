@@ -1,0 +1,181 @@
+/* Touch, drag and safe-area ergonomics for the tactical preview slice.
+   Imported after the other spec sheets. Target-size changes are scoped to
+   touch / coarse-pointer media queries so the desktop layout is untouched. */
+
+/* ── Setup ranking: drag-to-swap feedback ─────────────────────────────────── */
+
+.rk {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rk--dragging {
+  z-index: 4;
+  opacity: 0.84;
+  border-color: var(--focus);
+  translate: 0 -4px;
+  box-shadow: 0 18px 38px rgba(5, 7, 24, 0.56), 0 0 0 2px rgba(255, 211, 106, 0.32);
+}
+
+.rk.d.rk--dragging {
+  box-shadow: 0 18px 38px rgba(5, 7, 24, 0.56), 0 0 0 2px rgba(183, 160, 239, 0.42);
+}
+
+.rk--drop-target {
+  border-color: var(--focus);
+  outline: 2px dashed var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 211, 106, 0.22), 0 12px 28px rgba(5, 7, 24, 0.46);
+}
+
+.rk.d.rk--drop-target {
+  box-shadow: 0 0 0 3px rgba(183, 160, 239, 0.28), 0 12px 28px rgba(5, 7, 24, 0.46);
+}
+
+.setup-rank--dragging,
+.setup-rank--dragging .rk {
+  cursor: grabbing;
+}
+
+/* The setup screen fills the page; once a drag has started, stop the browser
+   from selecting card text or showing a drag ghost image. */
+.setup-rank--dragging {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rk--dragging {
+    transition: translate 0.12s ease, opacity 0.12s ease, box-shadow 0.18s ease;
+  }
+
+  .rk--drop-target {
+    transition: outline-color 0.12s ease, border-color 0.12s ease, box-shadow 0.18s ease;
+  }
+}
+
+/* ── Touch targets (pointer: coarse / hover: none) ────────────────────────── */
+
+@media (pointer: coarse), (hover: none), (any-pointer: coarse) {
+  /* Safe areas: notch sides and the home indicator below the control bar. */
+  body {
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  #wrap {
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Turn controls: End turn stays the full-width primary action on phones;
+     the preview toggle and secondary controls remain >= 44px and wrap. */
+  #ctl {
+    gap: 8px;
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+  }
+
+  #ctl button {
+    min-height: 48px;
+    padding: 12px 14px;
+    line-height: 1.2;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #ctl #bEnd {
+    min-height: 52px;
+  }
+
+  #ctl #bPreview {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+
+  #ctl #bJour,
+  #ctl #bAudio,
+  #ctl #bSpeed {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+
+  /* Open the locked room: floats inside the stage, so give it a real target. */
+  #bRoom {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 10px 12px;
+    touch-action: manipulation;
+  }
+
+  /* Setup ranking cards are already large; keep them that way, allow vertical
+     scrolling to win over drags, and let horizontal drags reach the handler. */
+  .rk {
+    min-height: 164px;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #app details.box summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  #app button:not(.rk),
+  #dlg button,
+  .waking-skip {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .setup-actions .go,
+  .setup-actions .ghost {
+    min-height: 48px;
+  }
+
+  .setup-actions .ghost {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
+  /* Contest pills: 44px minimum height (padding is visual, the whole pill is
+     the target; tapping/focus opens the same breakdown as hover). */
+  .contest-pill {
+    min-height: 44px;
+    padding-top: 7px;
+    padding-bottom: 8px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Card actions: playable abilities, allies, face-up scene cards and piles are
+     whole-card targets. Never shrink one below 44px; avoid 300ms click delay. */
+  #stage .card[role="button"],
+  #stage .card[data-lift="true"],
+  #stage .card[data-actor] {
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  #stage .card[role="button"] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The preview legend is informational and pointer-transparent; keep it clear
+     of the safe-area edges inside the stage. */
+  .tactical-intent-legend {
+    max-width: calc(100% - 16px);
+  }
+}
+
+@media (max-width: 600px) and (pointer: coarse), (max-width: 600px) and (hover: none) {
+  .tactical-intent-legend {
+    max-width: none;
+  }
+}

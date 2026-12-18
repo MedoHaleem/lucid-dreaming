@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dream } from "../../game/dream";
 import { computeEndTurnPreview } from "../../game/preview";
@@ -76,6 +79,26 @@ function locationPill(): HTMLElement | null {
 
 function srSummary(): HTMLElement | null {
   return document.querySelector<HTMLElement>(".tactical-preview-sr");
+}
+
+function previewToggle(): HTMLButtonElement | null {
+  return document.getElementById("bPreview") as HTMLButtonElement | null;
+}
+
+function intentLegend(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".tactical-intent-legend");
+}
+
+function legendRows(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(".tactical-intent-legend__row"));
+}
+
+function arcStepBadges(): SVGGElement[] {
+  return Array.from(document.querySelectorAll<SVGGElement>("#tactical-overlay-svg .threat-arc-step"));
+}
+
+function fearBanner(): HTMLElement | null {
+  return document.getElementById("tactical-fear-banner");
 }
 
 function cardElement(cardId: string): HTMLElement {
@@ -382,6 +405,8 @@ describe("tactical end-turn preview layer", () => {
     leave(button);
     expect(document.querySelector(".card.toystore-held-pin")).toBeNull();
     expect(srSummary()).toBeNull();
+    expect(intentLegend()).toBeNull();
+    expect(arcStepBadges()).toHaveLength(0);
   });
 
   it("marks a bright Toy Store as Banished by the Annoying Neighbor instead of held or drifting", () => {
@@ -531,6 +556,8 @@ describe("tactical end-turn preview layer", () => {
     expect(stepBadges()).toHaveLength(0);
     expect(document.getElementById("tactical-overlay-svg")).toBeNull();
     expect(document.querySelectorAll("#tactical-overlay-svg path")).toHaveLength(0);
+    expect(intentLegend()).toBeNull();
+    expect(arcStepBadges()).toHaveLength(0);
     // The preview did run: the location pill proves it was not simply skipped.
     expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
     expect(locationPill()?.parentElement).toBe(cardElement("loc:heaven"));
@@ -729,6 +756,8 @@ describe("tactical end-turn preview layer", () => {
     expect(document.querySelector(".card.toystore-held-pin")).not.toBeNull();
     expect(document.querySelector(".toystore-held-pin-badge")?.textContent).toBe("Held by Toy Store");
     expect(cardElement("bmem:0").dataset.projected).toBe("true");
+    const toggleBeforeDestroy = previewToggle();
+    expect(toggleBeforeDestroy?.parentElement).toBe(document.getElementById("ctl"));
 
     layer.destroy?.();
 
@@ -742,6 +771,9 @@ describe("tactical end-turn preview layer", () => {
     expect(srSummary()).toBeNull();
     expect(document.querySelectorAll("#stage .card")).toHaveLength(58);
     expect(button.textContent).toBe("End turn");
+    // The layer-owned toggle is removed with every other node it added.
+    expect(previewToggle()).toBeNull();
+    expect(toggleBeforeDestroy?.isConnected).toBe(false);
 
     // Listeners are detached: hovering no longer paints anything.
     hover(button);
@@ -854,5 +886,515 @@ describe("tactical end-turn preview layer", () => {
     expect(button.textContent).toBe("Jolt Awake");
     leave(button);
     expect(document.querySelector(".eyelid-vignette")).toBeNull();
+  });
+});
+
+describe("tactical preview — pinned touch / keyboard preview", () => {
+  it("mounts #bPreview next to #bEnd and pins the preview across pointerup, pointerleave and blur", () => {
+    const { dream } = createHarness();
+    arrangeHomeStandoff(dream);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(makeContext(board, dream));
+
+    const toggle = previewToggle();
+    expect(toggle).not.toBeNull();
+    expect(toggle?.type).toBe("button");
+    expect(toggle?.parentElement).toBe(document.getElementById("ctl"));
+    expect(toggle?.previousElementSibling).toBe(button);
+    expect(toggle?.textContent).toBe("Preview scene end");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle?.disabled).toBe(false);
+
+    toggle!.click();
+    expect(stepBadges()).toHaveLength(3);
+    expect(toggle?.textContent).toBe("Hide preview");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    expect(srSummary()?.textContent).toContain("4 threat arcs.");
+    expect(intentLegend()).not.toBeNull();
+
+    // A pinned preview survives every gesture that closes a transient hover one.
+    button.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    button.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    button.dispatchEvent(new Event("pointerleave", { bubbles: true }));
+    button.dispatchEvent(new Event("mouseleave"));
+    button.focus();
+    button.blur();
+    expect(stepBadges()).toHaveLength(3);
+    expect(locationPill()?.textContent).toBe("Round 1/2 — Stays");
+    expect(toggle?.textContent).toBe("Hide preview");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+
+    // Hover preview still works on top of a pinned one; leaving it does not close.
+    hover(button);
+    expect(stepBadges()).toHaveLength(3);
+    leave(button);
+    expect(stepBadges()).toHaveLength(3);
+
+    // Toggling again closes everything the preview added.
+    toggle!.click();
+    expect(stepBadges()).toHaveLength(0);
+    expect(document.getElementById("tactical-overlay-svg")).toBeNull();
+    expect(locationPill()).toBeNull();
+    expect(intentLegend()).toBeNull();
+    expect(arcStepBadges()).toHaveLength(0);
+    expect(srSummary()).toBeNull();
+    expect(toggle?.textContent).toBe("Preview scene end");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("closes a pinned preview on #bEnd, Escape, outside click/pointerdown, sync, cue and reset", () => {
+    const { dream } = createHarness();
+    arrangeHomeStandoff(dream);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+    const toggle = previewToggle()!;
+
+    const open = (): void => {
+      if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
+      expect(stepBadges()).toHaveLength(3);
+    };
+    const expectClosed = (): void => {
+      expect(stepBadges()).toHaveLength(0);
+      expect(document.getElementById("tactical-overlay-svg")).toBeNull();
+      expect(intentLegend()).toBeNull();
+      expect(srSummary()).toBeNull();
+      expect(toggle.textContent).toBe("Preview scene end");
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    };
+
+    // Clicking the real end-turn button dismisses the preview; the app's own
+    // listener still receives the click (the layer never stops propagation).
+    const appClicks = vi.fn();
+    button.addEventListener("click", appClicks);
+    open();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expectClosed();
+    expect(appClicks).toHaveBeenCalledTimes(1);
+
+    // Escape works even though focus is not on #bEnd.
+    open();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expectClosed();
+
+    // Clicking anywhere outside the preview pair closes it...
+    open();
+    document.getElementById("bJour")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expectClosed();
+
+    // ...and so does an outside pointerdown (e.g. tapping the stage or a card).
+    open();
+    document.getElementById("stage")!.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
+    expectClosed();
+
+    // A sync, cue or reset invalidates the pinned snapshot.
+    open();
+    board.sync(dream.snapshot);
+    layer.onSync?.(dream.snapshot, ctx);
+    expectClosed();
+
+    open();
+    layer.onCue?.({ kind: "deckShuffle" }, dream.snapshot, ctx);
+    expectClosed();
+
+    open();
+    layer.onReset?.(ctx);
+    expectClosed();
+
+    // The toggle still works after those cycles.
+    open();
+    toggle.click();
+    expectClosed();
+  });
+
+  it("mirrors #bEnd's disabled state on #bPreview and refuses to pin while the board is busy", () => {
+    const { dream } = createHarness();
+    arrangeHomeStandoff(dream);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+    const toggle = previewToggle()!;
+
+    board.busy = true;
+    board.sync(dream.snapshot);
+    layer.onSync?.(dream.snapshot, ctx);
+    expect(button.disabled).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    // Dispatch directly: happy-dom, like browsers, will not click a disabled
+    // button, but the handler must also refuse a synthetic activation.
+    toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(stepBadges()).toHaveLength(0);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.textContent).toBe("Preview scene end");
+    button.focus();
+    expect(stepBadges()).toHaveLength(0);
+    button.blur();
+
+    board.busy = false;
+    board.sync(dream.snapshot);
+    layer.onSync?.(dream.snapshot, ctx);
+    expect(toggle.disabled).toBe(false);
+    toggle.click();
+    expect(stepBadges()).toHaveLength(3);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.textContent).toBe("Hide preview");
+  });
+
+  it("re-mounts #bPreview lazily when #bEnd or #ctl is rebuilt", async () => {
+    mountDom({ button: false });
+    const { dream } = createHarness();
+    arrangeHomeStandoff(dream);
+    const board = makeBoard();
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+
+    // No #bEnd yet: the toggle still mounts, and moves beside #bEnd when it appears.
+    const firstToggle = previewToggle();
+    const ctl = document.getElementById("ctl")!;
+    expect(firstToggle?.parentElement).toBe(ctl);
+    const lateEnd = document.createElement("button");
+    lateEnd.id = "bEnd";
+    lateEnd.className = "go";
+    lateEnd.textContent = "End turn";
+    ctl.prepend(lateEnd);
+    board.sync(dream.snapshot);
+    layer.onSync?.(dream.snapshot, ctx);
+    expect(document.getElementById("bEnd")).toBe(lateEnd);
+    expect(previewToggle()).toBe(firstToggle);
+    expect(firstToggle?.previousElementSibling).toBe(lateEnd);
+    hover(lateEnd);
+    expect(stepBadges()).toHaveLength(3);
+    leave(lateEnd);
+    expect(stepBadges()).toHaveLength(0);
+
+    // Rebuilding the whole control bar: the old toggle leaves with it and the
+    // observer re-mounts a fresh one beside the fresh #bEnd without a hook call.
+    const wrap = document.getElementById("wrap")!;
+    ctl.remove();
+    const newCtl = document.createElement("div");
+    newCtl.className = "row";
+    newCtl.id = "ctl";
+    newCtl.innerHTML =
+      '<button class="go" id="bEnd">End turn</button><button id="bJour">Dream journal</button>';
+    wrap.appendChild(newCtl);
+    await new Promise<void>((done) => {
+      window.setTimeout(done, 0);
+    });
+
+    const freshEnd = document.getElementById("bEnd") as HTMLButtonElement;
+    const freshToggle = previewToggle();
+    expect(freshEnd).not.toBe(lateEnd);
+    expect(freshToggle).not.toBeNull();
+    expect(freshToggle).not.toBe(firstToggle);
+    expect(firstToggle?.isConnected).toBe(false);
+    expect(freshToggle?.parentElement).toBe(newCtl);
+    expect(freshToggle?.previousElementSibling).toBe(freshEnd);
+
+    freshToggle!.click();
+    expect(stepBadges()).toHaveLength(3);
+    expect(freshToggle?.textContent).toBe("Hide preview");
+    expect(freshToggle?.getAttribute("aria-pressed")).toBe("true");
+    freshToggle!.click();
+    expect(stepBadges()).toHaveLength(0);
+
+    // Hooks and the fresh #bEnd keep working after the rebuild.
+    layer.onSync?.(dream.snapshot, ctx);
+    freshEnd.focus();
+    expect(stepBadges()).toHaveLength(3);
+    freshEnd.blur();
+    expect(stepBadges()).toHaveLength(0);
+  });
+});
+
+describe("tactical preview — enemy causal intent legend", () => {
+  it("renders a numbered role=note legend from threatArcs, matches execution order and removes it on leave", () => {
+    const { dream } = createHarness();
+    arrangeHomeStandoff(dream);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+    const snapshot = dream.snapshot;
+    const expected = computeEndTurnPreview(snapshot);
+
+    hover(button);
+
+    const legend = intentLegend();
+    expect(legend).not.toBeNull();
+    expect(legend?.parentElement).toBe(document.getElementById("stage"));
+    expect(legend?.getAttribute("role")).toBe("note");
+    expect(legend?.getAttribute("aria-label")).toBe("Possible outcomes if you end the scene");
+    expect(legend?.getAttribute("aria-hidden")).toBeNull();
+    expect(legend?.hasAttribute("aria-live")).toBe(false);
+    expect(legend?.getAttribute("role")).not.toBe("status");
+
+    const rows = legendRows();
+    expect(rows).toHaveLength(3);
+    expect(rows.map((row) => row.dataset.fromUid)).toEqual([
+      enemyCardId("ex"),
+      enemyCardId("boss"),
+      "dmem:0",
+    ]);
+    expect(rows.map((row) => row.dataset.arcKind)).toEqual([
+      "shove-risk",
+      "shove-risk",
+      "corrupt-risk",
+    ]);
+    expect(
+      rows.map((row) => row.querySelector(".tactical-intent-legend__step")?.textContent),
+    ).toEqual(["1", "2", "3"]);
+    const rowTexts = rows.map((row) => row.querySelector(".tactical-intent-legend__text")?.textContent);
+    expect(rowTexts).toEqual([
+      `${snapshot.cards[enemyCardId("ex")]!.name} → 1 ally may be pushed back`,
+      `${snapshot.cards[enemyCardId("boss")]!.name} → 1 ally may be pushed back`,
+      `${snapshot.cards["dmem:0"]!.name} → 2 bright memories may be banished`,
+    ]);
+
+    // Arcs and their numbered roundels match the execution badges on the cards.
+    const paths = arcPaths();
+    const stepByUid = new Map(expected.executionOrder.map((entry) => [entry.uid, entry.step]));
+    expect(paths).toHaveLength(4);
+    paths.forEach((path) => {
+      const fromUid = path.getAttribute("data-from-uid")!;
+      expect(path.getAttribute("data-from-step")).toBe(String(stepByUid.get(fromUid)));
+      expect(path.querySelector("title")?.textContent).toContain(snapshot.cards[fromUid]!.name);
+    });
+    const markers = arcStepBadges();
+    expect(markers).toHaveLength(4);
+    expect(markers.map((marker) => marker.dataset.step)).toEqual(
+      paths.map((path) => path.getAttribute("data-from-step")),
+    );
+    markers.forEach((marker) => {
+      expect(marker.querySelector("text")?.textContent).toBe(marker.dataset.step);
+      expect(marker.getAttribute("aria-hidden")).toBeNull();
+      expect(marker.closest("#tactical-overlay-svg")?.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    // No second live region: the existing hidden summary carries the same rows.
+    const summary = srSummary();
+    expect(summary?.getAttribute("role")).toBe("status");
+    expect(summary?.textContent).toContain("Possible outcomes:");
+    rowTexts.forEach((text, index) => {
+      expect(summary?.textContent).toContain(`${index + 1}. ${text}`);
+    });
+
+    leave(button);
+    expect(intentLegend()).toBeNull();
+    expect(arcStepBadges()).toHaveLength(0);
+    expect(arcPaths()).toHaveLength(0);
+    expect(srSummary()).toBeNull();
+
+    // A second ally makes each enemy's row plural and adds one arc per victim.
+    dream.zones.addToScene(powerCardId("mom"));
+    syncWith(board, layer, dream, ctx);
+    hover(button);
+    const pluralRows = legendRows();
+    expect(pluralRows).toHaveLength(3);
+    expect(
+      pluralRows.map((row) => row.querySelector(".tactical-intent-legend__text")?.textContent),
+    ).toEqual([
+      `${snapshot.cards[enemyCardId("ex")]!.name} → 2 allies may be pushed back`,
+      `${snapshot.cards[enemyCardId("boss")]!.name} → 2 allies may be pushed back`,
+      `${snapshot.cards["dmem:0"]!.name} → 2 bright memories may be banished`,
+    ]);
+    expect(arcPaths()).toHaveLength(6);
+    expect(arcStepBadges()).toHaveLength(6);
+    expect(srSummary()?.textContent).toContain("6 threat arcs.");
+    leave(button);
+    expect(intentLegend()).toBeNull();
+  });
+});
+
+describe("tactical preview — persistent fear banner", () => {
+  function arrangeFear(dream: Dream): void {
+    const { zones } = dream;
+    const home = setActiveLocation(dream, "home");
+    zones.card(home).rounds = 1;
+    zones.card("dmem:0").v = 2;
+    for (const id of ["dmem:0", "bmem:0", enemyCardId("boss"), powerCardId("dad")]) zones.addToScene(id);
+    zones.addToScene(FEAR_CARD_ID);
+  }
+
+  it("shows a persistent status banner with a banish hint, links it from Jolt Awake and reuses one live region", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    const home = setActiveLocation(dream, "home");
+    zones.card(home).rounds = 1;
+    zones.card("dmem:0").v = 2;
+    for (const id of ["dmem:0", "bmem:0", enemyCardId("boss"), powerCardId("dad")]) zones.addToScene(id);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const button = endButton();
+    button.setAttribute("aria-describedby", "turn-help");
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+
+    expect(fearBanner()).toBeNull();
+    expect(button.getAttribute("aria-describedby")).toBe("turn-help");
+    expect(button.textContent).toBe("End turn");
+
+    zones.addToScene(FEAR_CARD_ID);
+    syncWith(board, layer, dream, ctx);
+
+    const banner = fearBanner();
+    expect(banner).not.toBeNull();
+    expect(banner?.parentElement).toBe(document.getElementById("ctl"));
+    expect(document.getElementById("ctl")?.firstElementChild).toBe(banner);
+    expect(banner?.getAttribute("role")).toBe("status");
+    expect(banner?.getAttribute("aria-live")).toBe("polite");
+    expect(banner?.getAttribute("aria-atomic")).toBe("true");
+    expect(banner?.textContent).toContain(
+      "YOUR WORST FEAR is in the scene — ending the scene wakes you now.",
+    );
+    expect(banner?.textContent?.toLowerCase()).toContain("banish");
+    expect(button.textContent).toBe("Jolt Awake");
+    expect(button.classList.contains("btn-fear-warning")).toBe(true);
+    // The pre-existing description survives; the banner id is appended.
+    expect(button.getAttribute("aria-describedby")).toBe("turn-help tactical-fear-banner");
+
+    // Exactly one persistent live announcement and one banner node.
+    expect(document.querySelectorAll("#tactical-fear-banner")).toHaveLength(1);
+    const fearStatuses = [...document.querySelectorAll<HTMLElement>('[role="status"]')].filter(
+      (node) => node.textContent?.includes("YOUR WORST FEAR is in the scene"),
+    );
+    expect(fearStatuses).toEqual([banner]);
+
+    // Repeated syncs and previews reuse the same node instead of re-announcing.
+    syncWith(board, layer, dream, ctx);
+    expect(fearBanner()).toBe(banner);
+    expect(button.getAttribute("aria-describedby")).toBe("turn-help tactical-fear-banner");
+    hover(button);
+    expect(fearBanner()).toBe(banner);
+    expect(document.querySelectorAll("#tactical-fear-banner")).toHaveLength(1);
+    const summary = srSummary();
+    expect(summary?.textContent).toContain("Jolt Awake: YOUR WORST FEAR is in the scene.");
+    expect(summary?.textContent).toContain("Possible outcomes:");
+    leave(button);
+    expect(fearBanner()).toBe(banner);
+    expect(button.textContent).toBe("Jolt Awake");
+    expect(button.classList.contains("btn-fear-warning")).toBe(true);
+
+    // Fear leaves: the banner, the description link and the crimson state go.
+    zones.moveToMemory(FEAR_CARD_ID);
+    syncWith(board, layer, dream, ctx);
+    expect(fearBanner()).toBeNull();
+    expect(button.getAttribute("aria-describedby")).toBe("turn-help");
+    expect(button.textContent).toBe("End turn");
+    expect(button.classList.contains("btn-fear-warning")).toBe(false);
+    expect(fearStatuses.every((node) => !node.isConnected)).toBe(true);
+
+    // Destroying while fear is back removes the banner and restores the button.
+    zones.addToScene(FEAR_CARD_ID);
+    syncWith(board, layer, dream, ctx);
+    expect(fearBanner()).not.toBeNull();
+    expect(button.textContent).toBe("Jolt Awake");
+    layer.destroy?.();
+    expect(fearBanner()).toBeNull();
+    expect(button.getAttribute("aria-describedby")).toBe("turn-help");
+    expect(button.textContent).toBe("End turn");
+    expect(button.classList.contains("btn-fear-warning")).toBe(false);
+    expect(document.querySelectorAll("#tactical-fear-banner")).toHaveLength(0);
+  });
+
+  it("mounts the banner on init when fear is already in the scene and re-applies it if #bEnd is rebuilt", async () => {
+    const { dream } = createHarness();
+    arrangeFear(dream);
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const oldEnd = endButton();
+    const ctx = makeContext(board, dream);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(ctx);
+
+    expect(fearBanner()).not.toBeNull();
+    expect(oldEnd.textContent).toBe("Jolt Awake");
+    expect(oldEnd.classList.contains("btn-fear-warning")).toBe(true);
+    expect(oldEnd.getAttribute("aria-describedby")).toBe("tactical-fear-banner");
+
+    const ctl = document.getElementById("ctl")!;
+    const newEnd = document.createElement("button");
+    newEnd.id = "bEnd";
+    newEnd.className = "go";
+    newEnd.textContent = "End turn";
+    oldEnd.replaceWith(newEnd);
+    await new Promise<void>((done) => {
+      window.setTimeout(done, 0);
+    });
+
+    // The observer re-attaches #bEnd and hands it the persistent warning state.
+    expect(endButton()).toBe(newEnd);
+    expect(newEnd.textContent).toBe("Jolt Awake");
+    expect(newEnd.classList.contains("btn-fear-warning")).toBe(true);
+    expect(newEnd.getAttribute("aria-describedby")).toBe("tactical-fear-banner");
+    expect(fearBanner()?.parentElement).toBe(ctl);
+    expect(previewToggle()?.previousElementSibling).toBe(newEnd);
+    // The warning still behaves: hover adds the eyelid, leave keeps the banner.
+    hover(newEnd);
+    expect(document.querySelector(".eyelid-vignette")).not.toBeNull();
+    expect(fearBanner()).not.toBeNull();
+    leave(newEnd);
+    expect(document.querySelector(".eyelid-vignette")).toBeNull();
+    expect(newEnd.textContent).toBe("Jolt Awake");
+  });
+});
+
+describe("tactical preview & touch CSS contract", () => {
+  const TACTICAL_CSS = readFileSync(resolve(process.cwd(), "src/styles/spec-tactical.css"), "utf8");
+  const TOUCH_CSS = readFileSync(resolve(process.cwd(), "src/styles/spec-touch.css"), "utf8");
+
+  it("styles the preview toggle, causal legend, numbered arcs and persistent fear banner", () => {
+    expect(TACTICAL_CSS).toContain("#ctl #bPreview");
+    expect(TACTICAL_CSS).toContain('#ctl #bPreview[aria-pressed="true"]');
+    expect(TACTICAL_CSS).toContain(".tactical-intent-legend");
+    expect(TACTICAL_CSS).toContain(".tactical-intent-legend__step");
+    expect(TACTICAL_CSS).toContain(".threat-arc-step");
+    expect(TACTICAL_CSS).toContain("#tactical-overlay-svg .threat-arc-step text");
+    expect(TACTICAL_CSS).toContain(".tactical-fear-banner");
+    expect(TACTICAL_CSS).toContain("#ctl #bEnd.btn-fear-warning");
+    // The legend sits inside the stage above arc z-index and is non-interactive.
+    expect(TACTICAL_CSS).toMatch(/\.tactical-intent-legend\s*\{[^}]*pointer-events:\s*none/s);
+    expect(TACTICAL_CSS).toMatch(/\.tactical-intent-legend\s*\{[^}]*z-index:\s*1600/s);
+    // Mobile legend rules keep it inside the stage rather than over #ctl.
+    expect(TACTICAL_CSS).toMatch(/@media \(max-width: 600px\)[\s\S]*\.tactical-intent-legend/);
+  });
+
+  it("provides >=44px touch targets, safe-area padding and non-hover essentials", () => {
+    expect(TOUCH_CSS).toContain("(pointer: coarse)");
+    expect(TOUCH_CSS).toContain("(hover: none)");
+    expect(TOUCH_CSS).toContain("(any-pointer: coarse)");
+    expect(TOUCH_CSS).toContain("env(safe-area-inset-bottom");
+    expect(TOUCH_CSS).toContain("env(safe-area-inset-left");
+    expect(TOUCH_CSS).toContain("env(safe-area-inset-right");
+    for (const selector of [
+      "#ctl #bPreview",
+      "#ctl button",
+      "#bRoom",
+      ".contest-pill",
+      ".rk",
+      '#stage .card[role="button"]',
+    ]) {
+      expect(TOUCH_CSS).toContain(selector);
+    }
+    expect(TOUCH_CSS).toMatch(/min-height:\s*(44|48|52)px/);
+    expect(TOUCH_CSS).toContain("min-width: 44px");
+    expect(TOUCH_CSS).toContain("touch-action: pan-y");
+    // Drag feedback and a suppressed-click state exist for pointer ranking.
+    expect(TOUCH_CSS).toContain(".rk--dragging");
+    expect(TOUCH_CSS).toContain(".rk--drop-target");
   });
 });

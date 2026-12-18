@@ -56,6 +56,85 @@ export function cardSigilMarkup(motif: CardMotif): string {
   return `<span class="sigil sigil-${motif}" aria-hidden="true">${SIGILS[motif]}</span>`;
 }
 
+/**
+ * Eight moon phases laid out on the astrolabe's lunar orbit. Each glyph is
+ * drawn around its own origin so the parent transform can point the lit limb
+ * outward. All shapes are fill-only (no background-coloured cut-outs), which
+ * keeps the phases legible over the painted sky.
+ */
+const ASTROLABE_MOON_PHASES: readonly string[] = [
+  // New moon: a thin ring and a spark of earthshine.
+  '<circle r="8.4" fill="none" stroke="currentColor" stroke-width="1.2"/><circle r="1.5" fill="currentColor" opacity=".55"/>',
+  // Waxing crescent (lit on the right).
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 1 0 8.4 A 6.4 8.4 0 0 1 0 -8.4 Z" fill="currentColor"/>',
+  // First quarter.
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 1 0 8.4 Z" fill="currentColor"/>',
+  // Waxing gibbous.
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 1 0 8.4 A 6.4 8.4 0 0 0 0 -8.4 Z" fill="currentColor"/>',
+  // Full moon.
+  '<circle r="8.4" fill="currentColor"/>',
+  // Waning gibbous.
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 0 0 8.4 A 6.4 8.4 0 0 1 0 -8.4 Z" fill="currentColor"/>',
+  // Last quarter.
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 0 0 8.4 Z" fill="currentColor"/>',
+  // Waning crescent (lit on the left).
+  '<path d="M 0 -8.4 A 8.4 8.4 0 0 0 0 8.4 A 6.4 8.4 0 0 0 0 -8.4 Z" fill="currentColor"/>',
+];
+
+/**
+ * Inline sacred-geometry astrolabe / armillary sphere. Concentric dotted
+ * rings, an orbit-tick ruler, inclined armillary bands and eight moon phases
+ * sit on the outer rim, leaving the central Dream Scene lane empty (CSS also
+ * masks a soft hole over the middle). The whole instrument turns imperceptibly
+ * in spec-atmosphere.css and is static under reduced motion.
+ */
+function astrolabeMarkup(): string {
+  const centre = 400;
+  const ticks: string[] = [];
+  for (let index = 0; index < 72; index += 1) {
+    const major = index % 6 === 0;
+    const inner = major ? 356 : 372;
+    const outer = major ? 388 : 382;
+    const angle = index * 5;
+    ticks.push(
+      `<line x1="${centre}" y1="${centre - outer}" x2="${centre}" y2="${centre - inner}" transform="rotate(${angle} ${centre} ${centre})"/>`,
+    );
+  }
+  const moons = ASTROLABE_MOON_PHASES.map((phase, index) => {
+    const angle = -90 + index * 45;
+    const radians = (angle * Math.PI) / 180;
+    const x = (centre + Math.cos(radians) * 314).toFixed(1);
+    const y = (centre + Math.sin(radians) * 314).toFixed(1);
+    return (
+      `<g class="astrolabe__moon astrolabe__moon--${index}" transform="translate(${x} ${y}) rotate(${angle})">` +
+      `${phase}</g>`
+    );
+  }).join("");
+
+  return (
+    '<svg class="astrolabe" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">' +
+    '<g class="astrolabe__rings" fill="none" stroke="currentColor" stroke-linecap="round">' +
+    '<circle class="astrolabe__ring astrolabe__ring--outer" cx="400" cy="400" r="390" stroke-width="1.5" stroke-dasharray="1 7.5"/>' +
+    '<circle class="astrolabe__ring" cx="400" cy="400" r="368" stroke="#9db4ff" stroke-width="1" opacity=".62"/>' +
+    '<circle class="astrolabe__ring astrolabe__ring--ecliptic" cx="400" cy="400" r="342" stroke-width="1.15" stroke-dasharray="10 6 2 6"/>' +
+    '<circle class="astrolabe__ring" cx="400" cy="400" r="326" stroke="#9db4ff" stroke-width="1.5" stroke-dasharray=".8 6.4"/>' +
+    '<circle class="astrolabe__ring astrolabe__ring--inner" cx="400" cy="400" r="252" stroke-width="1" stroke-dasharray="3 11" opacity=".66"/>' +
+    '<circle class="astrolabe__ring astrolabe__ring--inner" cx="400" cy="400" r="214" stroke="#9db4ff" stroke-width="1.25" stroke-dasharray=".8 8"/>' +
+    "</g>" +
+    '<g class="astrolabe__ticks" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round">' +
+    ticks.join("") +
+    "</g>" +
+    '<g class="astrolabe__bands" fill="none" stroke="#9db4ff" stroke-width="1" opacity=".5">' +
+    '<ellipse cx="400" cy="400" rx="354" ry="124" transform="rotate(-24 400 400)"/>' +
+    '<ellipse cx="400" cy="400" rx="232" ry="86" transform="rotate(32 400 400)" stroke="currentColor" stroke-dasharray="4 9"/>' +
+    "</g>" +
+    '<g class="astrolabe__moons">' +
+    moons +
+    "</g>" +
+    "</svg>"
+  );
+}
+
 /** Static ornament layer placed inside #stage behind zones and cards. */
 export function stageOrnamentsMarkup(): string {
   return (
@@ -124,6 +203,9 @@ export function stageOrnamentsMarkup(): string {
     '<path d="M112 322C134 290 132 266 160 242C186 220 182 196 206 184C200 212 216 228 192 252C172 272 184 288 170 322Z" fill="url(#cypress-left-body)" opacity=".9"/>' +
     '<path d="M82 132C74 170 94 188 80 225C70 252 94 265 80 290" fill="none" stroke="#d9a55d" stroke-opacity=".23" stroke-width="1.8" stroke-linecap="round"/>' +
     '<path d="M132 146C128 178 148 200 128 231C114 254 132 280 120 302" fill="none" stroke="#b6a8e0" stroke-opacity=".18" stroke-width="1.6" stroke-linecap="round"/>' +
-    "</svg>"
+    "</svg>" +
+    '<div class="atmo-bloom" aria-hidden="true"></div>' +
+    astrolabeMarkup() +
+    '<div class="film-grain" aria-hidden="true"></div>'
   );
 }

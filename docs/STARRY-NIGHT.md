@@ -73,7 +73,7 @@ Every face is built in three layers:
 - **Miniature scale**: board cards are scaled-down versions (about 12.5–14px base, ~10.2–11.5px rules, 15.9px names). They keep the same plate hierarchy and bold value discs so they separate by value even with texture stripped away.
 - **Four/eight-pixel rhythm**: card padding and gaps are set on an `s1 = 4px`/`s2 = 8px` scale; `.hd` has a fixed minimum height, `.bd` uses generous 0.46–0.52em inner padding (12–14px at reading scale).
 - **Nested radii**: `--card-radius: 1em` sets the outer corner; `.f::before` (inner painted border) is exactly `calc(var(--card-radius) / 2)`, and `.bd` is `0.56 ×` the outer radius.
-- **Typography roles**: headings and card names are italic Georgia (`--serif`); HUD, tags and rules are the system sans stack (`--sans`); Caveat (`--script`) is scoped to `#dlg.paper` — the Dream Journal and round summary — and is bundled locally as a latin WOFF2 subset (SIL OFL; license file in `src/assets/fonts/`).
+- **Typography roles**: the title, ranking headings, value medallions, zone labels, primary End turn and waking banners use self-hosted **Cinzel 600/700** and **Cinzel Decorative 700** (`--serif-display` / `--display`, four bundled WOFF2 files with SIL OFL licenses); card names and the lede keep the bookish italic Georgia voice (`--serif-reading`); HUD, tags and rules are the system sans stack (`--sans`); Caveat (`--script`) is scoped to `#dlg.paper` — the Dream Journal and round summary. No font is fetched from a third party.
 - **Concise rules**: every card rule is now under 100 characters. The only rule copy edit is Home, tightened from 108 to 68 characters with the same meaning: “With Mom, Dad, Favorite Toy or Fort here, all dark cards drift away.”
 
 ## 4. Flow-field motion and tactile states
@@ -84,7 +84,7 @@ Every face is built in three layers:
 - **Density as hierarchy**: 66 faint brushstroke dashes, 74% gold clustered around the four warm eddies and 26% smaller indigo strokes in the valley. The darker the score lean, the lower the share and alpha of gold strokes; the centre's movement is damped to 24% of the perimeter's.
 - **Pointer response**: `pointermove` sets a target strength (0.42 over the stage, 0.95 over a liftable card). Particles near the pointer gain at most ~1.95× alpha and ~1.35× width; the canvas interpolates toward the target at ~6/s and eases to zero on `pointerleave`. A separate radial `.pointer-aura` at 15% peak opacity fades over 0.7s. Baseline stroke alpha is roughly 0.15–0.32 (gold) and 0.08–0.12 (indigo).
 - **Reduced motion**: `prefers-reduced-motion: reduce` paints a single static frame and disables pointer motion; CSS animation/transition durations collapse. The canvas is a no-op when 2D context is unavailable (happy-dom).
-- **Actionable lift**: `.card[data-lift="true"]:hover` applies `translate: 0 -5px` plus a 16px tinted indigo drop shadow and 14px warm glow. Candidate cards always lift `-4px`. Two rest tiers now speak through the surface: a just-used ability (`rest: 2`, `.actor--rest-2`) sits at `opacity: .48`, `saturate(.35)` with a closed-eye glyph and a “Rests 2” pill; an ability waking next round (`rest: 1`, `.actor--rest-1`) sits at `opacity: .74`, `saturate(.75)` with a half-open eye, a “Wakes Next” pill and a slow warm border; a ready, usable ability gets an awake star pip. The base resting rule stays at `opacity: .62` for any other resting actor. Invalid ready abilities are `.off` at `opacity: .64`, `saturate(.42) brightness(.76)`; non-candidates during selection drop to `opacity: .34` and `translate: 0`.
+- **Actionable lift**: `.card[data-lift="true"]:hover` applies `translate: 0 -5px` plus a 16px tinted indigo drop shadow and 14px warm glow painted on the leaf faces. Candidate cards always lift `-4px`. Two rest tiers now speak through the leaf faces: a just-used ability (`rest: 2`, `.actor--rest-2`) sits at face `opacity: .48`, `saturate(.35)` with a closed-eye glyph and a “Rests 2” pill; an ability waking next round (`rest: 1`, `.actor--rest-1`) sits at face `opacity: .74`, `saturate(.75)` with a half-open eye, a “Wakes Next” pill and a slow warm border; a ready, usable ability gets an awake star pip. The `.card` shell itself stays at `opacity: 1` / `filter: none`, so `.in` keeps its preserve-3d context and the status pills stay at full ink. Invalid ready abilities dim to `.64`; non-candidates during selection drop to face `opacity: .34` and `translate: 0`.
 - **Keyboard and screen-reader parity**: face-up cards, ready/resting actors, lock/banish pile cards and candidate cards receive `role="button"`, `aria-label`, `tabindex="0"` and Enter/Space activation. Non-candidates drop out of the tab order during selection. Focus-visible draws a 3px `#fff3c8` outer ring plus a double indigo/gold inner ring. Buttons, ranking cards and fan wrappers all have visible focus states; the live caption uses `role="status"`.
 - **Grayscale + blur check**: `npm run test:visual` advances to a crowded second-round board and injects `filter: grayscale(1) blur(0.85px)` over `#stage` and `#ctl`. It saves `10-grayscale-blur.png` and checks that ready abilities still hold `rgb(255,211,106)` frames and that the primary End turn gradient is still the brightest plane.
 
@@ -92,24 +92,26 @@ Every face is built in three layers:
 
 The layers in `src/ui/spec/layers/` load their own `src/styles/spec-*.css` sheet after the base Starry Night CSS; they draw only from the snapshot and never touch the Dream core.
 
-- **Contest scale HUD**: `#contest-scale-bar` sits above the stage as three compact dual-tone pills (Companions, Memories, Places) with tallies and a `+5` gold mark on the winning side. Hover/focus opens a drawer with exact counts, base value sums and totals. A hovered target adds `.contest-pill--warning` / `--gain` and a delta note; recruit previews are labelled “if recruited”.
+- **Contest scale HUD**: `#contest-scale-bar` sits above the stage as three compact dual-tone pills (Companions, Memories, Places) with tallies and a `+5` gold mark on the winning side. Hover/focus, click/tap or Enter/Space opens a drawer with exact counts, base value sums and totals; clicking pins it, outside tap/Escape closes, and `aria-expanded`/`aria-controls` describe it. A hovered target adds `.contest-pill--warning` / `--gain` and a delta note; recruit previews are labelled “if recruited”. Counts and drawer totals use CSS slot-reels (400ms + 50ms stagger) while `textContent` stays the exact final number.
 - **Lucid Bookmarks**: up to eight 2px stack slices under the visions pile tint the top/bottom known cards (`#fbbf24` bright, `#a855f7` dark, pulsing `#e11d48` fear). Hovering the pile opens a glass popover that lists only known slots — unknown cards stay “Unknown Vision”. A real shuffle scatters the glints; Dad's reorder keeps them.
-- **Tactical preview**: hovering or focusing End turn adds numbered crimson `.preview-exec-badge` pills, dashed quadratic threat arcs in `#tactical-overlay-svg`, a location status pill, the Toy Store pin (dashed rim when projected), and a visually hidden live summary for screen readers. With YOUR WORST FEAR in the scene the button reads “Jolt Awake”, gains a crimson rim and, on hover, the `.eyelid-vignette` closes 12vh from the top and bottom over the stage.
-- **Materiality**: cards tilt ±7° under the pointer (`--rx/--ry/--px/--py`), with a radial `.material-foil` on bright/upgraded cards and a matte ink-bleed vignette on dark cards. YOUR WORST FEAR grows a breathing void core (stage 1), faint hairline fractures (stage 2) and amber-red fracture lines (stage 3). When a value is altered in the scene, a struck `.val-orig-ghost` shows the original weight beside the live value and a pill names the cause (Pacified, -2, New Light).
-- **Weight tiers and waking**: setup cards assigned 8–9 carry `data-weight-tier="heavy"` and 10 `"apex"` (starlight dust/gold numeral for bright, abyssal shadow/serif glow for dark), persisted onto board cards from `origV`. The skippable 2.9s ceremony weighs the three contests on a beam (700ms per weighing, then an 800ms held reveal) and ends on a golden dawn, a cold slate glitch, or drifting lavender fog. Motion in every layer is gated behind `prefers-reduced-motion: no-preference`, and all temporary nodes are removed when an effect ends.
+- **Tactical preview**: hovering or focusing End turn adds numbered crimson `.preview-exec-badge` pills, dashed quadratic threat arcs in `#tactical-overlay-svg`, a location status pill, the Toy Store pin (dashed rim when projected), and a visually hidden live summary for screen readers. The layer-owned `Preview scene end` button pins the same overlay for touch and keyboard, and a visible numbered intent legend names each source's possible victims (e.g. “your Ex → 2 allies may be pushed back”). With YOUR WORST FEAR in the scene the button reads “Jolt Awake”, gains a crimson rim, a persistent `role="status"` banner explains the waking consequence, and hover adds the `.eyelid-vignette`.
+- **Materiality**: typed `@property` registers `--rx/--ry` (`<angle>`) and `--px/--py` (`<percentage>`) with `inherits: false`, so tilt updates stop at the card/surface rather than cascading through every descendant; the layer mirrors values to `.in` and foil layers. Cards tilt ±7° under the pointer and wear a triple-layer collector foil on bright/upgraded cards — color-dodge spectral ribbon, overlay ridge diffraction and screen specular glare under the reading plates — with a reduced-motion-safe idle sweep. Coarse pointers opt into clamped DeviceOrientation shimmer on the first setup gesture; desktop never asks for permission. Dark cards keep their matte ink-bleed vignette. YOUR WORST FEAR grows a breathing void core (stage 1), faint hairline fractures (stage 2) and amber-red fracture lines (stage 3). When a value is altered in the scene, a struck `.val-orig-ghost` shows the original weight beside the live value and a pill names the cause (Pacified, -2, New Light).
+- **Weight tiers and waking**: setup cards assigned 8–9 carry `data-weight-tier="heavy"` and 10 `"apex"` (starlight dust/gold numeral for bright, abyssal shadow/serif glow for dark), persisted onto board cards from `origV`. The skippable 2.9s ceremony weighs the three contests on a beam (700ms per weighing, then an 800ms held reveal), rolling the tally and beam counts, and ends on a golden dawn, a cold slate glitch, or drifting lavender fog. Under `prefers-reduced-motion: reduce` the same causal sequence runs as three 120ms beats + a 360ms hold; `1×/2×` pacing scales the normal beats only. Motion in every layer is gated behind `prefers-reduced-motion: no-preference`, and all temporary nodes are removed when an effect ends.
+- **Juice stack and atmosphere**: consequential cues pass through a local 60ms card hit-stop and a magnitude-driven stage shake (tier 1 ±2px/200ms, tier 2 ±4px/300ms, tier 3 ±8px/500ms + ±1° + a 120ms crimson vignette). Collapse and fear crumble clone the card with `data-being-destroyed="true"` and a per-clone `feTurbulence → feDisplacementMap` filter whose displacement ramps to 460 over 800ms while fading, then removes itself. Behind the cards sit an inline `feTurbulence` film-grain veil, a slow sacred-geometry astrolabe and an `--atmo`-reactive bloom; setup → ranking → board hand-offs use guarded same-document View Transitions where available and run synchronously elsewhere.
+- **Phone layout and touch contract**: under 760px the board switches to a single-column geometry: locations at left, a 2×2 pile rail (visions, locked room, banished, memory), a 3-column scene grid, an active-location lane and a 3-column ability/ally grid. Scene and ability cards stay inside the stage; the page and board never scroll sideways. A first touch lifts a playable card, adds `.is-touch-armed` and floats a fixed `#touch-peek` dock with its full text and consequence hints; a second touch commits, while tapping elsewhere or Escape cancels. At coarse pointers, controls meet 44–52px targets, ranking cards support drag-to-swap and one-step Undo, and `Preview scene end` / `Speed: 1×–2×` are always-visible controls.
 
 ## Verification
 
 Run all three gates from the repository root:
 
 ```bash
-npm test             # 296 unit/DOM tests across 30 files
+npm test             # 363 unit/DOM tests across 35 files
 npm run test:e2e     # build + real-browser smoke and full autoplay
 npm run test:media   # embedded art + full music decode/start (offline)
-npm run test:visual  # build + 42 checks + screenshots/audit-report.json
+npm run test:visual  # build + 53 checks + screenshots/audit-report.json
 ```
 
-The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game with the seeded deterministic deck. Latest run: **42/42 checks passed**, including:
+The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game with the seeded deterministic deck. Latest run: **53/53 checks passed**, including:
 
 - 58 rendered cards, 0 clipped face-up cards, 11 keyboard-focusable cards all with accessible names;
 - all three backdrop layers loaded; flow-field canvas active (≈3.3k lit pixels in the capture);
@@ -117,16 +119,17 @@ The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game 
 - reading rules 15px/400, names 22px italic Georgia;
 - ready hover lift `0px -5px` and pointer aura eases to 0 on exit;
 - candidate ring `rgb(255,211,106)` / 3px, non-candidate opacity .34 and no lift;
-- resting ability after round two: opacity .48 / saturate(.35) at rest 2 (or .74 / .75 when it wakes next round), lift false, rotate 90° with its resting pill;
+- resting ability after round two: leaf face opacity .48 / saturate(.35) at rest 2 (or .74 / .75 when it wakes next round), lift false, rotate 90° with its resting pill; the `.card` shell stays `opacity: 1; filter: none` and the pill stays at full opacity;
 - weight-tier ranking cards on both the bright and the dark memory screens: all ten cards, 36px badges and name plates keep identical geometry while the 8–10 badges glow and stay `position: absolute`;
 - grayscale+blur ready frames and primary button still separate;
-- no console errors; mobile page has no page-level horizontal overflow (the 760px board scrolls inside `#wrap`).
+- self-hosted Cinzel / Cinzel Decorative loaded and applied to the title; no Georgia fallback;
+- no console errors; mobile page and board have no horizontal overflow — the dedicated single-column layout keeps all 58 cards inside the 366px stage, with a 2-row 3-column ability grid, first-touch inspection dock, pinned preview legend and 1×/2× speed toggle.
 
 ### Captures
 
 | File | What it shows |
 | --- | --- |
-| [`01-intro.png`](visual/01-intro.png) | title halo, painted backdrop, Caveat-free setup typography, How to play panel |
+| [`01-intro.png`](visual/01-intro.png) | title halo, painted backdrop, self-hosted Cinzel Decorative title, How to play panel |
 | [`02-memory-ranking.png`](visual/02-memory-ranking.png) | 10 ranked memory cards with sun/crescent sigils and parchment/twilight plates |
 | [`03-board-opening.png`](visual/03-board-opening.png) | opening board at 1440×1100 with ambient motion captured mid-frame |
 | [`backdrop-neutral.png`](visual/backdrop-neutral.png), [`backdrop-bright.png`](visual/backdrop-bright.png), [`backdrop-dark.png`](visual/backdrop-dark.png) | backdrop-only frames for the three score moods |
@@ -137,6 +140,9 @@ The visual audit (`scripts/visual-audit.mjs`) drives the built single-file game 
 | [`08-dream-journal.png`](visual/08-dream-journal.png) | handwritten Dream Journal on parchment |
 | [`09-board-round-two.png`](visual/09-board-round-two.png) | crowded mid-game board after end turn |
 | [`10-grayscale-blur.png`](visual/10-grayscale-blur.png) | grayscale + 0.85px blur hierarchy pass |
-| [`11-mobile-board.png`](visual/11-mobile-board.png) | 390×844 mobile board view |
+| [`11-mobile-board.png`](visual/11-mobile-board.png) | 390×844 single-column board: pile rail, 3-column scene grid |
+| [`12-mobile-action-grid.png`](visual/12-mobile-action-grid.png) | 3-column action grid and bottom control cluster on mobile |
+| [`13-mobile-touch-inspect.png`](visual/13-mobile-touch-inspect.png) | first-touch card lift with the thumb-safe inspect dock |
+| [`14-mobile-pinned-preview.png`](visual/14-mobile-pinned-preview.png) | pinned threat arcs, numbered badges and causal intent legend on mobile |
 
 Numeric details are in [`docs/visual/audit-report.json`](visual/audit-report.json).

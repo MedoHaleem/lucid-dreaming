@@ -272,18 +272,27 @@ try {
   });
   await cdp.send("Page.navigate", { url: `${pathToFileURL(builtFile).href}?fast=1` });
   await waitFor(cdp, 'document.readyState === "complete" && !!document.querySelector("#app h1")', "setup screen");
-  await cdp.evaluate("document.fonts.load('700 40px Caveat').then(() => true)");
+  await cdp.evaluate(
+    "Promise.all([document.fonts.load('700 40px Caveat'), document.fonts.load('700 40px \\\"Cinzel Decorative\\\"'), document.fonts.load('600 20px Cinzel'), document.fonts.load('700 20px Cinzel')]).then(() => true)",
+  );
   await waitFor(cdp, "document.fonts.status === 'loaded'", "local fonts");
   await sleep(250);
 
   const fontStatus = await cdp.evaluate(`(() => ({
     caveatLoaded: document.fonts.check('700 40px Caveat'),
+    cinzelLoaded: document.fonts.check('600 20px Cinzel'),
+    cinzelDecorativeLoaded: document.fonts.check('700 40px "Cinzel Decorative"'),
+    titleFamily: getComputedStyle(document.querySelector('#app h1')).fontFamily,
     georgiaItalic: getComputedStyle(document.querySelector('#app h1')).fontFamily,
     pagePaint: getComputedStyle(document.getElementById('page-paint')).backgroundImage.slice(0, 80),
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
   }))()`);
   check(fontStatus.caveatLoaded, "bundled Caveat lettering is loaded locally");
+  check(
+    fontStatus.cinzelLoaded && fontStatus.cinzelDecorativeLoaded && /Cinzel Decorative/i.test(fontStatus.titleFamily),
+    "self-hosted Cinzel 600/700 and Cinzel Decorative 700 carry the title (no Georgia fallback)",
+  );
   check(fontStatus.scrollWidth <= fontStatus.innerWidth, "intro page has no horizontal overflow");
 
   await cdp.screenshot("01-intro.png");
@@ -568,9 +577,12 @@ try {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
       const s = getComputedStyle(el);
+      const face = el.querySelector('.f');
+      const fs = face ? getComputedStyle(face) : null;
       return {
         translate: s.translate,
         filter: s.filter,
+        faceFilter: fs?.filter ?? '',
         pointerAura: getComputedStyle(document.querySelector('.pointer-aura')).opacity,
         pointing: document.getElementById('stage').classList.contains('is-pointing'),
         cursor: s.cursor,
@@ -581,8 +593,14 @@ try {
   const readySelector = `.card[data-card-id="${boardMetrics.ready[0]}"]`;
   const hover = await hoverCard(readySelector);
   check(Boolean(hover) && hover.pointing, "pointer reaction is active over a ready ability");
-  check(Boolean(hover) && hover.translate.startsWith("0px -5px"), `ready ability lifts on hover (${hover?.translate})`);
-  check(Boolean(hover) && /drop-shadow/.test(hover.filter), "ready ability gains a tinted elevation shadow on hover");
+  check(
+    Boolean(hover) && parseFloat(hover.translate.split(/\s+/)[1] ?? "0") <= -4.8,
+    `ready ability lifts on hover (${hover?.translate})`,
+  );
+  check(
+    Boolean(hover) && /drop-shadow/.test(hover.faceFilter) && hover.filter === "none",
+    "ready ability gains a tinted elevation shadow on its faces without flattening the 3D card",
+  );
   await cdp.screenshot("04-ability-hover.png");
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 8, y: 8 });
   await sleep(900);
@@ -607,10 +625,29 @@ try {
       document.querySelector('.card[data-actor="ability"][data-playable="false"]');
     if (!card) return null;
     const s = getComputedStyle(card);
-    return { id: card.dataset.cardId, opacity: s.opacity, filter: s.filter, lift: card.dataset.lift, rest: card.dataset.rest, playable: card.dataset.playable };
+    const face = getComputedStyle(card.querySelector('.f'));
+    const pill = card.querySelector('.actor-rest-pill');
+    return {
+      id: card.dataset.cardId,
+      opacity: s.opacity,
+      filter: s.filter,
+      faceOpacity: face.opacity,
+      faceFilter: face.filter,
+      pillOpacity: pill ? getComputedStyle(pill).opacity : null,
+      lift: card.dataset.lift,
+      rest: card.dataset.rest,
+      playable: card.dataset.playable,
+    };
   })()`);
   if (restingStyle) {
-    check(parseFloat(restingStyle.opacity) < 0.8 || /saturate/.test(restingStyle.filter), `resting or unavailable ability is dimmed and flattened (${restingStyle.id}, opacity ${restingStyle.opacity})`);
+    check(
+      parseFloat(restingStyle.faceOpacity) < 0.8 || /saturate/.test(restingStyle.faceFilter),
+      `resting or unavailable ability dims its faces, not its status pill (${restingStyle.id}, face opacity ${restingStyle.faceOpacity})`,
+    );
+    check(
+      restingStyle.opacity === "1" && restingStyle.filter === "none",
+      "3D card container stays unflattened (no opacity/filter on .card)",
+    );
   } else {
     check(true, "no resting ability on opening board; skip resting state check");
   }
@@ -642,7 +679,8 @@ try {
         candLift: first ? getComputedStyle(first).translate : null,
         candLiftAttr: first?.dataset.lift,
         nonCandidateLift: dimmed[0]?.dataset.lift,
-        nonCandidateOpacity: dimmed[0] ? getComputedStyle(dimmed[0]).opacity : null,
+        nonCandidateOpacity: dimmed[0] ? getComputedStyle(dimmed[0].querySelector('.f')).opacity : null,
+        nonCandidateCardOpacity: dimmed[0] ? getComputedStyle(dimmed[0]).opacity : null,
         stageText: document.getElementById('strip').textContent,
       };
     })()`);
@@ -650,7 +688,10 @@ try {
     check(selection.candidates > 0, `active target state presents ${selection.candidates} candidate(s)`);
     check(selection.ringColor === "rgb(255, 211, 106)", `candidate ring uses the single bright gold (${selection.ringColor})`);
     check(selection.candLiftAttr === "true" && selection.nonCandidateLift === "false", "candidates lift while non-candidates flatten");
-    check(parseFloat(selection.nonCandidateOpacity) < 0.6, `non-candidates are noticeably dimmed (opacity ${selection.nonCandidateOpacity})`);
+    check(
+      parseFloat(selection.nonCandidateOpacity) < 0.6 && selection.nonCandidateCardOpacity === "1",
+      `non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity ${selection.nonCandidateOpacity})`,
+    );
     await cdp.screenshot("06-target-selection.png");
     await cdp.evaluate(`(() => {
       const candidates = [...document.querySelectorAll('.card.cand')];
@@ -751,7 +792,18 @@ try {
         const card = abilities.find((c) => c.dataset.rest !== '0');
         if (!card) return null;
         const style = getComputedStyle(card);
-        return { id: card.dataset.cardId, opacity: style.opacity, filter: style.filter, lift: card.dataset.lift, transform: card.style.transform };
+        const face = getComputedStyle(card.querySelector('.f'));
+        const pill = card.querySelector('.actor-rest-pill');
+        return {
+          id: card.dataset.cardId,
+          opacity: style.opacity,
+          filter: style.filter,
+          faceOpacity: face.opacity,
+          faceFilter: face.filter,
+          pillOpacity: pill ? getComputedStyle(pill).opacity : null,
+          lift: card.dataset.lift,
+          transform: card.style.transform,
+        };
       })(),
       goldCount: [...document.querySelectorAll('#stage *')].filter((el) => {
         const s = getComputedStyle(el);
@@ -788,7 +840,19 @@ try {
   check(roundTwo.ready.length > 0, "a second round still exposes at least one bright-gold ready ability after use/rest states");
   check(roundTwo.lean === "neutral" || roundTwo.lean === "bright" || roundTwo.lean === "dark", `score-reactive backdrop lean is ${roundTwo.lean} and atmosphere is ${roundTwo.atmo}`);
   if (roundTwo.restingStyle) {
-    check(parseFloat(roundTwo.restingStyle.opacity) < 0.8 && roundTwo.restingStyle.lift === "false", `resting sideways ability is dimmed and flattened (${roundTwo.restingStyle.id}, opacity ${roundTwo.restingStyle.opacity})`);
+    check(
+      parseFloat(roundTwo.restingStyle.faceOpacity) < 0.8 &&
+        roundTwo.restingStyle.lift === "false" &&
+        roundTwo.restingStyle.opacity === "1" &&
+        roundTwo.restingStyle.filter === "none",
+      `resting sideways ability dims its leaf faces while the card stays in 3D (${roundTwo.restingStyle.id}, face opacity ${roundTwo.restingStyle.faceOpacity})`,
+    );
+    if (roundTwo.restingStyle.pillOpacity !== null) {
+      check(
+        roundTwo.restingStyle.pillOpacity === "1",
+        "the Rests / Wakes Next pill stays at full contrast above the dimmed face",
+      );
+    }
   }
   check(grayscale.ready.length > 0 && grayscale.ready.every((item) => item.border === "rgb(255, 211, 106)"), "in grayscale + blur, ready ability frames remain the brightest high-contrast border");
   check(
@@ -798,14 +862,170 @@ try {
 
   // Mobile width check and capture.
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await sleep(300);
-  const mobile = await cdp.evaluate(`(() => ({
-    page: [document.documentElement.scrollWidth, window.innerWidth],
-    wrap: [document.getElementById('wrap').clientWidth, document.getElementById('wrap').scrollWidth],
-    stage: Math.round(document.getElementById('stage').getBoundingClientRect().width),
-  }))()`);
-  check(mobile.page[0] <= mobile.page[1], "mobile page has no horizontal overflow; board scrolls inside #wrap");
+  // Let the desktop→phone card FLIP transitions settle before measuring bounds.
+  await sleep(1000);
+  const mobile = await cdp.evaluate(`(() => {
+    const stage = document.getElementById('stage');
+    const wrap = document.getElementById('wrap');
+    const stageRect = stage.getBoundingClientRect();
+    const cards = [...document.querySelectorAll('#stage .card')];
+    const outsideCards = cards.filter((card) => {
+      const r = card.getBoundingClientRect();
+      return r.left < stageRect.left - 1 || r.right > stageRect.right + 1;
+    });
+    const outside = outsideCards.length;
+    const abilities = [...document.querySelectorAll('.card[data-actor="ability"]')];
+    const rows = new Set(abilities.map((card) => Math.round(card.getBoundingClientRect().top))).size;
+    const smallest = Math.min(...abilities.map((card) => parseFloat(getComputedStyle(card).fontSize)));
+    return {
+      page: [document.documentElement.scrollWidth, window.innerWidth],
+      wrap: [wrap.clientWidth, wrap.scrollWidth],
+      stage: Math.round(stageRect.width),
+      layout: stage.dataset.layout,
+      outside,
+      cardCount: cards.length,
+      abilityRows: rows,
+      smallestAbilityPx: smallest,
+      height: Math.round(stageRect.height),
+      violations: outsideCards.map((card) => {
+        const r = card.getBoundingClientRect();
+        return {
+          id: card.dataset.cardId,
+          kind: card.dataset.kind || card.dataset.actor || 'pile',
+          down: card.classList.contains('down'),
+          left: Math.round(r.left - stageRect.left),
+          right: Math.round(r.right - stageRect.left),
+          transform: card.style.transform,
+        };
+      }),
+      labels: [...document.querySelectorAll('#stage .zl')].map((label) => {
+        const r = label.getBoundingClientRect();
+        return {
+          text: label.textContent,
+          left: Math.round(r.left - stageRect.left),
+          right: Math.round(r.right - stageRect.left),
+          top: Math.round(r.top - stageRect.top),
+          inlineLeft: label.style.left,
+          inlineRight: label.style.right,
+        };
+      }),
+      zones: Object.fromEntries(['zLoc', 'zVis', 'zRoom', 'zBan', 'zMem'].map((id) => {
+        const z = document.getElementById(id);
+        return [id, { left: z?.style.left, top: z?.style.top, width: z?.style.width, height: z?.style.height }];
+      })),
+    };
+  })()`);
+  console.log("  mobile state:", JSON.stringify(mobile, null, 2));
+  check(
+    mobile.page[0] <= mobile.page[1] && mobile.wrap[1] <= mobile.wrap[0] + 1,
+    "mobile page and board have no horizontal overflow",
+  );
+  check(
+    mobile.layout === "mobile" && mobile.stage <= 390,
+    `mobile uses the dedicated single-column layout (${mobile.stage}px stage, ${mobile.height}px tall)`,
+  );
+  check(
+    mobile.outside === 0 && mobile.cardCount > 20,
+    `every mobile card stays inside the stage bounds (${mobile.cardCount} cards, ${mobile.outside} outside)`,
+  );
+  check(
+    mobile.abilityRows >= 2 && mobile.smallestAbilityPx >= 10,
+    `abilities form a readable action grid (${mobile.abilityRows} rows, smallest base ${mobile.smallestAbilityPx}px)`,
+  );
   await cdp.screenshot("11-mobile-board.png");
+  await cdp.evaluate(`(() => {
+    const stage = document.getElementById('stage');
+    stage.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, Math.max(0, stage.getBoundingClientRect().height - window.innerHeight + 360));
+  })()`);
+  await sleep(240);
+  await cdp.screenshot("12-mobile-action-grid.png");
+  await cdp.evaluate("window.scrollTo(0, 0)");
+  await sleep(120);
+
+  // Touch contract: first tap floats an inspection dock; outside tap dismisses
+  // it without touching the Dream state.
+  const touchArm = await cdp.evaluate(`(() => {
+    const card = [...document.querySelectorAll('.card[data-actor="ability"]')]
+      .find((c) => c.dataset.playable === 'true' && c.dataset.rest === '0');
+    if (!card) return null;
+    const id = card.dataset.cardId;
+    const fire = (target, type) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 7 }));
+    fire(card, 'pointerdown');
+    card.click();
+    const armed = card.classList.contains('is-touch-armed');
+    const peek = document.getElementById('touch-peek');
+    const peekText = peek?.textContent ?? '';
+    return { id, armed, peekText };
+  })()`);
+  await cdp.evaluate(
+    "document.querySelector('.card.is-touch-armed')?.scrollIntoView({ block: 'center', inline: 'center' })",
+  );
+  await sleep(260);
+  await cdp.screenshot("13-mobile-touch-inspect.png");
+  const touchDismissed = await cdp.evaluate(`(() => {
+    const stage = document.getElementById('stage');
+    stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 7 }));
+    return {
+      armed: document.querySelectorAll('.card.is-touch-armed').length,
+      peek: Boolean(document.getElementById('touch-peek')),
+    };
+  })()`);
+  check(
+    Boolean(touchArm?.armed && touchArm.peekText.includes("Tap again to play")),
+    `first touch on a ready ability lifts it and floats its full text (${touchArm?.id ?? "none"})`,
+  );
+  check(
+    touchDismissed.armed === 0 && !touchDismissed.peek,
+    "tapping outside an inspected card dismisses it without playing",
+  );
+
+  // Pinned end-turn preview, scary-fear warning hooks and the 1×/2× speed HUD.
+  await cdp.evaluate("window.scrollTo(0, 0)");
+  await sleep(140);
+  const previewOpen = await cdp.evaluate(`(() => {
+    const btn = document.getElementById('bPreview');
+    if (!btn) return null;
+    btn.click();
+    return {
+      open: btn.getAttribute('aria-pressed') === 'true' &&
+      document.querySelectorAll('.preview-exec-badge, .tactical-intent-legend, #tactical-overlay-svg').length > 0,
+      label: btn.textContent,
+    };
+  })()`);
+  await sleep(180);
+  await cdp.screenshot("14-mobile-pinned-preview.png");
+  const previewClosed = await cdp.evaluate(`(() => {
+    const btn = document.getElementById('bPreview');
+    btn.click();
+    return {
+      closed: btn.getAttribute('aria-pressed') === 'false' &&
+      document.querySelectorAll('.preview-exec-badge, .tactical-intent-legend, #tactical-overlay-svg').length === 0,
+    };
+  })()`);
+  // Compatibility with the report metrics key used below.
+  const previewToggle = { open: previewOpen?.open, closed: previewClosed.closed };
+  check(Boolean(previewOpen?.open), "Preview scene end pins threat badges / intent legend without hover or long-press");
+  check(Boolean(previewClosed.closed), "the pinned preview closes cleanly on a second press");
+
+  const speedToggle = await cdp.evaluate(`(() => {
+    const btn = document.getElementById('bSpeed');
+    if (!btn) return null;
+    const before = { label: btn.textContent, pressed: btn.getAttribute('aria-pressed'), pace: document.documentElement.dataset.pace };
+    btn.click();
+    const fast = { label: btn.textContent, pressed: btn.getAttribute('aria-pressed'), pace: document.documentElement.dataset.pace };
+    btn.click();
+    const back = { label: btn.textContent, pressed: btn.getAttribute('aria-pressed'), pace: document.documentElement.dataset.pace };
+    return { before, fast, back };
+  })()`);
+  check(
+    Boolean(speedToggle?.fast.label.includes("2×") && speedToggle.fast.pressed === "true" && speedToggle.fast.pace === "2"),
+    "Speed HUD toggles to 2× (presentation only) and back",
+  );
+  check(
+    Boolean(speedToggle?.back.label.includes("1×") && speedToggle.back.pressed === "false" && speedToggle.back.pace === "1"),
+    "Speed HUD restores 1× after a second press",
+  );
 
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
   await sleep(120);
@@ -818,7 +1038,7 @@ try {
     viewport: { desktop: [1440, 1100], mobile: [390, 844] },
     checks,
     failures,
-    metrics: { fontStatus, introBox, ranking, darkRanking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile },
+    metrics: { fontStatus, introBox, ranking, darkRanking, board: boardMetrics, boardContrast, hover, pointerExit, focus, restingStyle, selection: selectionMetrics, reading: readingMetrics, journal, roundTwo, grayscale, mobile, touchArm, previewToggle, speedToggle },
   };
   writeFileSync(reportFile, JSON.stringify(report, null, 2));
   console.log(`\nAudit report written to ${path.relative(root, reportFile)}`);

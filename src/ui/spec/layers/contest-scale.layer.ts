@@ -6,14 +6,17 @@ import {
   type MemoryDeltaPreview,
 } from "../../../game/preview";
 import type { CardView, DreamSnapshot } from "../../../game/types";
+import { setReelText } from "../../reel";
 import type { SpecLayer, SpecLayerContext } from "../types";
 
 /**
  * Live +5 contest scale and target delta preview (spec §2.4).
  *
  * A compact top-HUD bar mirrors the three memory contests from
- * `snapshot.score.contests`; hovering/focusing a pill opens a breakdown built
- * from `snapshot.zones.memory` and the score totals. While an ability is
+ * `snapshot.score.contests`; hovering, focusing or tapping a pill opens a
+ * breakdown built from `snapshot.zones.memory` and the score totals. Tapping a
+ * pill (or the bar) toggles the breakdown; an outside tap or Escape closes it.
+ * While an ability is
  * choosing a board target, hovering a scene candidate asks the pure
  * `simulateMemoryDelta` selector what the memory would score afterwards and
  * paints the affected contest pill amber (bonus loss) or mint (bonus gain).
@@ -128,6 +131,8 @@ interface ContestState {
   views: ContestView[];
   snapshot: DreamSnapshot | null;
   open: boolean;
+  /** True while the drawer was explicitly opened by a tap/click/keyboard toggle. */
+  pinned: boolean;
   hoveredCardId: string | null;
   preview: MemoryDeltaPreview | null;
   barListeners: BoundListener[];
@@ -147,6 +152,7 @@ const state: ContestState = {
   views: [],
   snapshot: null,
   open: false,
+  pinned: false,
   hoveredCardId: null,
   preview: null,
   barListeners: [],
@@ -292,7 +298,7 @@ function contestTitle(view: ContestView, delta?: MemoryDeltaContest, suffix = ""
 
 function pillMarkup(view: ContestDefinition): string {
   return [
-    `<div class="contest-pill contest-pill--${view.id}" data-contest="${view.id}" data-lead="tie" tabindex="0" role="group" aria-label="">`,
+    `<div class="contest-pill contest-pill--${view.id}" data-contest="${view.id}" data-lead="tie" tabindex="0" role="group" aria-label="" aria-controls="contest-scale-drawer" aria-expanded="false">`,
     '<div class="contest-pill__head" aria-hidden="true">',
     `<span class="contest-pill__caption">${view.caption}</span>`,
     "</div>",
@@ -337,7 +343,7 @@ function buildBar(): HTMLElement {
     '<div class="contest-scale-bar__pills">',
     ...CONTEST_ORDER.map((definition) => pillMarkup(definition)),
     "</div>",
-    '<div class="contest-drawer" role="region" aria-label="Contest breakdown" aria-hidden="true">',
+    '<div class="contest-drawer" id="contest-scale-drawer" role="region" aria-label="Contest breakdown" aria-hidden="true">',
     '<div class="contest-drawer__head">',
     '<span class="contest-drawer__eyebrow">Contest scale</span>',
     '<span class="contest-drawer__score">Bright <b data-score="bright">0</b><span class="contest-drawer__score-sep">·</span>Dark <b data-score="dark">0</b></span>',
@@ -355,7 +361,7 @@ function buildBar(): HTMLElement {
     '<span class="contest-drawer__math">base <b data-base="dark">0</b> + contests <b data-bonus-total="dark">+0</b> = <b data-total="dark">0</b></span>',
     "</div>",
     "</div>",
-    '<p class="contest-drawer__hint">Base memory values + the three +5 contests. Hover a target while choosing one to preview the swing.</p>',
+    '<p class="contest-drawer__hint">Base memory values + the three +5 contests. Tap a contest to toggle this breakdown; hover a target while choosing one to preview the swing.</p>',
     "</div>",
     '<div class="contest-delta-note" role="status" aria-live="polite"></div>',
   ].join("");
@@ -371,7 +377,7 @@ function cacheBar(bar: HTMLElement): void {
   for (const definition of CONTEST_ORDER) {
     const root = bar.querySelector<HTMLElement>(`.contest-pill[data-contest="${definition.id}"]`);
     if (root) {
-      state.pills.set(definition.id, {
+      const refs: PillRefs = {
         root,
         countBright: root.querySelector<HTMLElement>(".contest-pill__count--bright")!,
         countDark: root.querySelector<HTMLElement>(".contest-pill__count--dark")!,
@@ -379,7 +385,10 @@ function cacheBar(bar: HTMLElement): void {
         fillDark: root.querySelector<HTMLElement>(".contest-pill__fill--dark")!,
         bonusBright: root.querySelector<HTMLElement>('.contest-pill__bonus[data-side="bright"]')!,
         bonusDark: root.querySelector<HTMLElement>('.contest-pill__bonus[data-side="dark"]')!,
-      });
+      };
+      root.setAttribute("aria-controls", "contest-scale-drawer");
+      root.setAttribute("aria-expanded", String(state.open));
+      state.pills.set(definition.id, refs);
     }
     const row = bar.querySelector<HTMLElement>(`.contest-drawer__row[data-contest="${definition.id}"]`);
     if (row) {
@@ -419,39 +428,116 @@ function ensureBarMounted(ctx: SpecLayerContext): void {
   bindBarListeners();
 }
 
-function setDrawerOpen(open: boolean): void {
+function setDrawerOpen(open: boolean, pin = false): void {
   state.open = open;
+  state.pinned = open ? pin : false;
   state.bar?.classList.toggle("is-open", open);
   state.drawer?.classList.toggle("is-open", open);
   state.drawer?.setAttribute("aria-hidden", String(!open));
+  for (const pill of state.pills.values()) {
+    pill.root.setAttribute("aria-expanded", String(open));
+  }
+}
+
+/** Opens (or keeps open) the breakdown; a previous click-pin survives hover/focus. */
+function openDrawer(pin = false): void {
+  setDrawerOpen(true, pin || state.pinned);
+}
+
+/** Tap/click/keyboard toggle: first press pins the drawer, the next closes it. */
+function toggleDrawer(): void {
+  if (state.open && state.pinned) setDrawerOpen(false);
+  else setDrawerOpen(true, true);
+}
+
+function pointerTypeOf(event: Event): string {
+  const type = (event as { pointerType?: unknown }).pointerType;
+  return typeof type === "string" ? type : "";
+}
+
+function isTouchPointer(event: Event): boolean {
+  return pointerTypeOf(event) === "touch";
 }
 
 function handleBarPointerOver(event: Event): void {
   if (!state.bar) return;
+  // Touch taps are handled by `click`; letting synthetic hover open the drawer
+  // first would make the very first tap toggle it straight back closed.
+  if (isTouchPointer(event)) return;
   const target = event.target;
-  if (target instanceof Node && state.bar.contains(target)) setDrawerOpen(true);
+  if (target instanceof Node && state.bar.contains(target)) openDrawer();
 }
 
 function handleBarPointerOut(event: Event): void {
   if (!state.bar) return;
+  if (isTouchPointer(event) || state.pinned) return;
   const related = relatedTargetOf(event);
   if (!(related instanceof Node) || !state.bar.contains(related)) setDrawerOpen(false);
 }
 
-function handleBarLeave(): void {
+function handleBarLeave(event?: Event): void {
+  if (event && isTouchPointer(event)) return;
+  if (state.pinned) return;
   setDrawerOpen(false);
 }
 
 function handleBarFocusIn(event: Event): void {
   if (!state.bar) return;
   const target = event.target;
-  if (target instanceof Node && state.bar.contains(target)) setDrawerOpen(true);
+  if (target instanceof Node && state.bar.contains(target)) openDrawer();
 }
 
 function handleBarFocusOut(event: Event): void {
   if (!state.bar) return;
   const related = relatedTargetOf(event);
-  if (!(related instanceof Node) || !state.bar.contains(related)) setDrawerOpen(false);
+  if (related instanceof Node && state.bar.contains(related)) return;
+  // A pinned drawer stays open while the pointer interacts with it (or while
+  // focus is momentarily lost to a non-focusable element); the outside
+  // pointer/click listeners close it. Keyboard Tab-away passes a real
+  // `relatedTarget` outside the bar and closes immediately.
+  if (state.pinned && related === null) return;
+  setDrawerOpen(false);
+}
+
+function handleBarClick(event: MouseEvent): void {
+  if (!state.bar) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  // Clicks inside the breakdown itself keep it pinned open.
+  if (target.closest(".contest-drawer, .contest-delta-note")) return;
+  // Pills, their labels/counts and the bar chrome all toggle the drawer.
+  event.preventDefault();
+  toggleDrawer();
+}
+
+function handleBarKeyDown(event: KeyboardEvent): void {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "Escape") {
+    if (!state.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDrawerOpen(false);
+    return;
+  }
+  if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target?.closest(".contest-pill") || !state.bar?.contains(target)) return;
+  event.preventDefault();
+  toggleDrawer();
+}
+
+function handleDocumentKeyDown(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || !state.open) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  setDrawerOpen(false);
+}
+
+function handleOutsidePointer(event: Event): void {
+  if (!state.open || !state.bar) return;
+  const target = event.target;
+  if (target instanceof Node && state.bar.contains(target)) return;
+  setDrawerOpen(false);
 }
 
 function bindBarListeners(): void {
@@ -467,6 +553,18 @@ function bindBarListeners(): void {
   add("pointerleave", handleBarLeave);
   add("focusin", handleBarFocusIn);
   add("focusout", handleBarFocusOut);
+  add("click", handleBarClick as EventListener);
+  add("keydown", handleBarKeyDown as EventListener);
+  // Outside taps and Escape close a pinned drawer even when focus has moved
+  // away from the HUD. These document listeners are detached on teardown.
+  const doc = bar.ownerDocument ?? document;
+  const addDocument = (type: string, handler: EventListener) => {
+    doc.addEventListener(type, handler);
+    state.barListeners.push({ target: doc, type, handler });
+  };
+  addDocument("keydown", handleDocumentKeyDown as EventListener);
+  addDocument("pointerdown", handleOutsidePointer);
+  addDocument("click", handleOutsidePointer);
 }
 
 function detachBarListeners(): void {
@@ -489,8 +587,9 @@ function renderBar(snapshot: DreamSnapshot | null): void {
       "--bright-pct",
       total === 0 ? "50%" : `${Math.round((view.bright / total) * 100)}%`,
     );
-    pill.countBright.textContent = String(view.bright);
-    pill.countDark.textContent = String(view.dark);
+    // Slot reels: textContent stays the exact count; only changes roll.
+    setReelText(pill.countBright, String(view.bright));
+    setReelText(pill.countDark, String(view.dark));
     pill.bonusBright.hidden = view.bonus <= 0;
     pill.bonusDark.hidden = view.bonus >= 0;
     pill.fillBright.style.flexGrow = String(total === 0 ? 1 : view.bright);
@@ -521,14 +620,14 @@ function renderBar(snapshot: DreamSnapshot | null): void {
   if (state.totals) {
     const brightTotal = snapshot?.score?.bright ?? 0;
     const darkTotal = snapshot?.score?.dark ?? 0;
-    state.totals.scoreBright.textContent = String(brightTotal);
-    state.totals.scoreDark.textContent = String(darkTotal);
-    state.totals.brightBase.textContent = String(metrics.brightBase);
-    state.totals.brightBonus.textContent = `+${metrics.brightBonus}`;
-    state.totals.brightTotal.textContent = String(brightTotal);
-    state.totals.darkBase.textContent = String(metrics.darkBase);
-    state.totals.darkBonus.textContent = `+${metrics.darkBonus}`;
-    state.totals.darkTotal.textContent = String(darkTotal);
+    setReelText(state.totals.scoreBright, String(brightTotal));
+    setReelText(state.totals.scoreDark, String(darkTotal));
+    setReelText(state.totals.brightBase, String(metrics.brightBase));
+    setReelText(state.totals.brightBonus, `+${metrics.brightBonus}`);
+    setReelText(state.totals.brightTotal, String(brightTotal));
+    setReelText(state.totals.darkBase, String(metrics.darkBase));
+    setReelText(state.totals.darkBonus, `+${metrics.darkBonus}`);
+    setReelText(state.totals.darkTotal, String(darkTotal));
   }
   applyPreview(state.preview);
 }
@@ -695,6 +794,7 @@ function teardown(): void {
   state.stage = null;
   state.snapshot = null;
   state.open = false;
+  state.pinned = false;
   state.hoveredCardId = null;
   state.preview = null;
 }

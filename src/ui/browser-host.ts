@@ -10,6 +10,7 @@ import { activeLocationContentId, type DreamAudio } from "./audio";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
+import { scaledDuration } from "./pacing";
 
 export interface BrowserHostDeps {
   board: Board;
@@ -71,7 +72,7 @@ export class BrowserHost implements DreamHost {
         this.render();
         break;
       case "wait":
-        if (!this.deps.fast) await sleep(event.ms);
+        if (!this.deps.fast) await sleep(scaledDuration(event.ms));
         break;
       case "spot":
         this.deps.board.spotId = event.cardId;

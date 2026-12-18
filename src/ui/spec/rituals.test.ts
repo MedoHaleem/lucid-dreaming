@@ -15,6 +15,7 @@ import { App } from "../app";
 import type { DreamAudio } from "../audio";
 import { Board } from "../board";
 import { showEnd } from "../dialogs";
+import { resetPacingForTests, setPacingRate } from "../pacing";
 import { SetupScreen } from "../setup";
 import ritualsLayer, { weightTierFor } from "./layers/rituals.layer";
 import type { SpecLayerContext } from "./types";
@@ -463,6 +464,10 @@ describe("waking ceremony", () => {
     vi.useFakeTimers();
   });
 
+  afterEach(() => {
+    resetPacingForTests();
+  });
+
   function overlayEl(): HTMLElement {
     const element = document.getElementById("waking-ceremony");
     if (!element) throw new Error("No waking ceremony overlay");
@@ -885,6 +890,117 @@ describe("waking ceremony", () => {
 
     await vi.advanceTimersByTimeAsync(12);
     await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("renders the running tally and beam values as CSS slot reels while keeping exact textContent", async () => {
+    const pending = playWakingCeremony(endingSnapshot()); // +5, -5, 0
+    const overlay = overlayEl();
+    const total = totalEl(overlay);
+    const bright = overlay.querySelector<HTMLElement>("[data-beam-bright]")!;
+    const dark = overlay.querySelector<HTMLElement>("[data-beam-dark]")!;
+
+    // Initial markup is untouched: plain "0" first render, no JS timers.
+    expect(total.textContent).toBe("0");
+    expect(total.querySelectorAll(".reel-digit")).toHaveLength(0);
+    // Beat 1 already activated Companions (2 : 1), rolling the beam from its
+    // initial "0" markup.
+    expect(bright.textContent).toBe("2");
+    expect(dark.textContent).toBe("1");
+    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
+    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 700: +5 resolved, step 2 active
+    expect(total.textContent).toBe("+5");
+    const totalDigit = total.querySelector<HTMLElement>(".reel-digit")!;
+    expect(totalDigit.textContent).toBe("5");
+    expect(totalDigit.dataset.from).toBe("0");
+    expect(totalDigit.dataset.to).toBe("5");
+    expect(totalDigit.classList.contains("reel-digit--roll")).toBe(true);
+    expect(totalDigit.style.getPropertyValue("--reel-index")).toBe("0");
+    expect(total.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(total.firstChild?.textContent).toBe("+");
+    // Beam now previews Memories (step 2): 1 bright / 2 dark, rolling 2→1 and 1→2.
+    expect(bright.textContent).toBe("1");
+    expect(dark.textContent).toBe("2");
+    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+    expect(bright.querySelector<HTMLElement>(".reel-digit--roll")).not.toBeNull();
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("1");
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
+
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1400: -5 resolved, step 3 active
+    expect(total.textContent).toBe("0");
+    expect(total.dataset.sign).toBe("zero");
+    const resetDigit = total.querySelector<HTMLElement>(".reel-digit")!;
+    expect(resetDigit.dataset.from).toBe("5");
+    expect(resetDigit.dataset.to).toBe("0");
+    expect(resetDigit.classList.contains("reel-digit--roll")).toBe(true);
+    // Beam previews Places (1 : 1): bright stays 1 (no re-render), dark rolls 2→1.
+    expect(bright.textContent).toBe("1");
+    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(dark.textContent).toBe("1");
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+
+    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 2100: 0 resolved, reveal
+    expect(total.textContent).toBe("0");
+    // Unchanged value → same reel nodes are kept (no restart / duplicate spans).
+    expect(total.querySelector<HTMLElement>(".reel-digit")).toBe(resetDigit);
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 14 · Dark 17");
+
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    // Reels schedule no JS timers of their own.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("scales normal beat timing by the 1×/2× pacing rate while ?fast mode stays ~48ms", async () => {
+    setPacingRate(2);
+    expect(wakingTiming(false)).toEqual({ stepMs: 350, holdMs: 400, totalMs: 1450, glitchMs: 90 });
+    expect(wakingTiming(true)).toEqual({ stepMs: 12, holdMs: 12, totalMs: 48, glitchMs: 12 });
+
+    let settled = false;
+    const pending = playWakingCeremony(endingSnapshot()).then(() => {
+      settled = true;
+    });
+    const overlay = overlayEl();
+    expect(totalEl(overlay).textContent).toBe("0");
+
+    await vi.advanceTimersByTimeAsync(349);
+    expect(stepEl(overlay, 0).dataset.state).toBe("active");
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1); // 350ms
+    expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
+    expect(totalEl(overlay).textContent).toBe("+5");
+    expect(stepEl(overlay, 1).dataset.state).toBe("active");
+
+    await vi.advanceTimersByTimeAsync(350); // 700ms
+    expect(stepEl(overlay, 1).dataset.state).toBe("resolved");
+    expect(totalEl(overlay).textContent).toBe("0");
+    expect(stepEl(overlay, 2).dataset.state).toBe("active");
+
+    await vi.advanceTimersByTimeAsync(350); // 1050ms
+    expect(stepEl(overlay, 2).dataset.state).toBe("resolved");
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(400); // 1450ms total
+    await pending;
+    expect(settled).toBe(true);
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // `?fast=1` is independent of the player pace.
+    setPacingRate(2);
+    const fastPending = playWakingCeremony(endingSnapshot(), { fast: true });
+    await vi.advanceTimersByTimeAsync(48);
+    await fastPending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });

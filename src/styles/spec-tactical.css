@@ -354,3 +354,225 @@ body:has(> .eyelid-vignette) #wrap {
     padding: 2px 8px;
   }
 }
+
+/* ── Preview toggle (#bPreview, created by the layer inside #ctl) ─────────── */
+
+#ctl #bPreview {
+  min-width: 132px;
+  padding-inline: 14px;
+  background: rgba(18, 21, 51, 0.76);
+  color: #e5dcc5;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#ctl #bPreview[aria-pressed="true"] {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: linear-gradient(180deg, rgba(88, 20, 36, 0.95), rgba(38, 10, 22, 0.97));
+  color: #ffe4e6;
+  box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.26), 0 0 16px rgba(244, 63, 94, 0.24),
+    inset 0 1px 0 rgba(255, 228, 230, 0.08);
+}
+
+#ctl #bPreview[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: #fda4af;
+  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.34), 0 6px 18px rgba(8, 11, 32, 0.45);
+}
+
+/* ── Causal intent legend (inside #stage, top-centre, never interactive) ──── */
+
+.tactical-intent-legend {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 1600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 10px;
+  width: max-content;
+  max-width: min(760px, calc(100% - 24px));
+  padding: 5px 10px;
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(38, 12, 28, 0.95), rgba(16, 10, 28, 0.95));
+  color: #ffe4e6;
+  box-shadow: 0 6px 18px rgba(4, 6, 22, 0.62), 0 0 18px rgba(244, 63, 94, 0.16);
+  font: 600 11px/1.35 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tactical-intent-legend__lead {
+  color: #fda4af;
+  font: 700 9px/1.2 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tactical-intent-legend__rows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tactical-intent-legend__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.tactical-intent-legend__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(255, 228, 230, 0.82);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 58%, #be123c 100%);
+  color: #fff7f8;
+  font: 700 9px/1 var(--sans);
+  text-shadow: 0 1px 2px rgba(76, 5, 25, 0.55);
+  box-shadow: 0 1px 5px rgba(8, 11, 32, 0.6);
+}
+
+.tactical-intent-legend__text {
+  color: #ffe4e6;
+  overflow-wrap: anywhere;
+}
+
+/* Numbered roundels on the arcs, matching each source's execution badge. */
+#tactical-overlay-svg .threat-arc-step {
+  pointer-events: none;
+}
+
+#tactical-overlay-svg .threat-arc-step circle {
+  fill: #be123c;
+  stroke: rgba(255, 228, 230, 0.9);
+  stroke-width: 1;
+  filter: drop-shadow(0 1px 4px rgba(8, 11, 32, 0.8));
+}
+
+#tactical-overlay-svg .threat-arc-step text {
+  fill: #fff7f8;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+/* ── Persistent YOUR WORST FEAR banner (inside #ctl, first row) ───────────── */
+
+.tactical-fear-banner {
+  display: flex;
+  flex: 1 1 100%;
+  order: -1;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 2px;
+  padding: 7px 11px;
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  border-left: 3px solid #fb7185;
+  border-radius: 11px;
+  background: linear-gradient(90deg, rgba(88, 20, 36, 0.9), rgba(38, 10, 22, 0.88));
+  color: #ffe4e6;
+  font: 600 12.5px/1.42 var(--sans);
+  box-shadow: 0 4px 16px rgba(8, 11, 32, 0.35), inset 0 1px 0 rgba(255, 228, 230, 0.08);
+}
+
+.tactical-fear-banner__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #e11d48;
+  color: #fff7f8;
+  font: 800 12px/1 var(--sans);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);
+}
+
+.tactical-fear-banner__body {
+  min-width: 0;
+}
+
+.tactical-fear-banner strong {
+  color: #fff7f8;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.tactical-fear-banner__hint {
+  color: #ffd9a3;
+  font-weight: 700;
+}
+
+/* ── Small screens: keep the legend inside the stage and above mobile bars ── */
+
+@media (max-width: 600px) {
+  .tactical-intent-legend {
+    top: 6px;
+    right: 6px;
+    left: 6px;
+    width: auto;
+    max-width: none;
+    justify-content: flex-start;
+    gap: 2px 8px;
+    padding: 4px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    line-height: 1.3;
+    text-align: left;
+    transform: none;
+  }
+
+  .tactical-intent-legend__rows {
+    justify-content: flex-start;
+    gap: 2px 8px;
+  }
+
+  .tactical-intent-legend__lead {
+    font-size: 8px;
+  }
+
+  .tactical-intent-legend__step {
+    width: 14px;
+    height: 14px;
+    font-size: 8px;
+  }
+
+  #ctl #bPreview {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .tactical-fear-banner {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+}

@@ -507,6 +507,8 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     expect(companions.getAttribute("title")).toContain("2 : 3");
     expect(companions.tabIndex).toBe(0);
     expect(companions.getAttribute("role")).toBe("group");
+    expect(companions.getAttribute("aria-controls")).toBe("contest-scale-drawer");
+    expect(companions.getAttribute("aria-expanded")).toBe("false");
 
     for (const id of ["memories", "places"]) {
       const pill = q(`.contest-pill[data-contest="${id}"]`);
@@ -517,12 +519,14 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
 
     // Hover expands the breakdown drawer with exact counts, bonuses and totals.
     const drawer = q(".contest-drawer");
+    expect(drawer.id).toBe("contest-scale-drawer");
     expect(drawer.classList.contains("is-open")).toBe(false);
     expect(drawer.getAttribute("aria-hidden")).toBe("true");
     fire("pointerover", bar);
     expect(bar.classList.contains("is-open")).toBe(true);
     expect(drawer.classList.contains("is-open")).toBe(true);
     expect(drawer.getAttribute("aria-hidden")).toBe("false");
+    expect(companions.getAttribute("aria-expanded")).toBe("true");
 
     expect(
       q('.contest-drawer__row[data-contest="companions"] .contest-drawer__counts').textContent,
@@ -557,12 +561,15 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     fire("pointerout", companions);
     expect(bar.classList.contains("is-open")).toBe(false);
     expect(drawer.classList.contains("is-open")).toBe(false);
+    expect(companions.getAttribute("aria-expanded")).toBe("false");
     const memoriesPill = q('.contest-pill[data-contest="memories"]');
     memoriesPill.dispatchEvent(new Event("focusin", { bubbles: true }));
     expect(bar.classList.contains("is-open")).toBe(true);
     expect(drawer.getAttribute("aria-hidden")).toBe("false");
+    expect(companions.getAttribute("aria-expanded")).toBe("true");
     fire("focusout", memoriesPill);
     expect(bar.classList.contains("is-open")).toBe(false);
+    expect(companions.getAttribute("aria-expanded")).toBe("false");
 
     // The tallies follow the next snapshot sync: another ally ties Companions
     // 3 : 3, removes the +5 dot and lifts both base values.
@@ -691,6 +698,197 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
       Object.defineProperty(window, "innerHeight", { value: originalHeight, configurable: true });
     }
   });
+
+  it("toggles the breakdown from a pill/bar click, keeps a pinned drawer through hover-out, and closes on outside tap or Escape", async () => {
+    const fx = await mountGame();
+    arrangeContest(fx.dream);
+    syncLayers(fx);
+    const bar = q("#contest-scale-bar");
+    const drawer = q(".contest-drawer");
+    const companions = q('.contest-pill[data-contest="companions"]');
+    const memories = q('.contest-pill[data-contest="memories"]');
+    const click = (target: EventTarget): void => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    };
+    const closed = (): void => {
+      expect(bar.classList.contains("is-open")).toBe(false);
+      expect(drawer.classList.contains("is-open")).toBe(false);
+      expect(drawer.getAttribute("aria-hidden")).toBe("true");
+      for (const pill of qa(".contest-pill", bar)) {
+        expect(pill.getAttribute("aria-expanded")).toBe("false");
+      }
+    };
+    const open = (): void => {
+      expect(bar.classList.contains("is-open")).toBe(true);
+      expect(drawer.classList.contains("is-open")).toBe(true);
+      expect(drawer.getAttribute("aria-hidden")).toBe("false");
+      for (const pill of qa(".contest-pill", bar)) {
+        expect(pill.getAttribute("aria-expanded")).toBe("true");
+      }
+    };
+
+    closed();
+    // First tap/click opens and pins the drawer.
+    click(companions);
+    open();
+    // Pointer hover-out (and pointer-leave) must not close a pinned drawer.
+    fire("pointerover", companions);
+    fire("pointerout", companions);
+    fire("pointerleave", bar);
+    open();
+    // Clicks inside the breakdown keep it open.
+    click(drawer);
+    open();
+    // A second click on the same pill toggles it closed.
+    click(companions);
+    closed();
+    // Bar background chrome toggles it open too.
+    click(bar);
+    open();
+    // Outside pointer tap closes.
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    closed();
+    // Outside click closes as well.
+    click(bar);
+    open();
+    click(document.body);
+    closed();
+    // Escape closes from anywhere while open.
+    click(companions);
+    open();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    closed();
+    // Enter / Space on a focused pill toggle too.
+    memories.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    open();
+    memories.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+    );
+    closed();
+  });
+
+  it("treats touch pointers as taps instead of hover so a first tap opens and a second tap closes", async () => {
+    const fx = await mountGame();
+    arrangeContest(fx.dream);
+    syncLayers(fx);
+    const bar = q("#contest-scale-bar");
+    const drawer = q(".contest-drawer");
+    const companions = q('.contest-pill[data-contest="companions"]');
+    const pointer = (type: string, target: EventTarget, pointerType = "touch"): void => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      target.dispatchEvent(event);
+    };
+    const click = (target: EventTarget): void => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    };
+
+    // Touch pointerover is hover noise and must not pre-open the drawer.
+    pointer("pointerover", bar);
+    pointer("pointerover", companions);
+    expect(bar.classList.contains("is-open")).toBe(false);
+    expect(drawer.getAttribute("aria-hidden")).toBe("true");
+
+    // Browsers may focus a tabindex="0" pill before dispatching click; the tap
+    // still pins the drawer open instead of toggling the focus preview shut.
+    companions.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect(bar.classList.contains("is-open")).toBe(true);
+    click(companions);
+    expect(bar.classList.contains("is-open")).toBe(true);
+    expect(drawer.getAttribute("aria-hidden")).toBe("false");
+    expect(companions.getAttribute("aria-expanded")).toBe("true");
+
+    // Touch pointerout/leave after the tap must not close the pinned drawer.
+    pointer("pointerout", companions);
+    pointer("pointerleave", bar);
+    expect(bar.classList.contains("is-open")).toBe(true);
+
+    // Second tap toggles closed.
+    click(companions);
+    expect(bar.classList.contains("is-open")).toBe(false);
+    expect(companions.getAttribute("aria-expanded")).toBe("false");
+
+    // Tapping the bar chrome opens; an outside touch pointerdown closes.
+    pointer("pointerover", bar);
+    expect(bar.classList.contains("is-open")).toBe(false);
+    click(bar);
+    expect(bar.classList.contains("is-open")).toBe(true);
+    pointer("pointerdown", document.body);
+    expect(bar.classList.contains("is-open")).toBe(false);
+    expect(drawer.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("rolls pill counts and drawer score/totals as slot reels while textContent stays exact", async () => {
+    const fx = await mountGame();
+    arrangeContest(fx.dream);
+    syncLayers(fx);
+    const companions = q('.contest-pill[data-contest="companions"]');
+    const countBright = companions.querySelector<HTMLElement>(".contest-pill__count--bright")!;
+    const countDark = companions.querySelector<HTMLElement>(".contest-pill__count--dark")!;
+    expect(countBright.textContent).toBe("2");
+    expect(countDark.textContent).toBe("3");
+    expect(companions.textContent).toContain("2 : 3");
+
+    const brightDigits = [...countBright.querySelectorAll<HTMLElement>(".reel-digit")];
+    expect(brightDigits).toHaveLength(1);
+    expect([brightDigits[0]!.dataset.from, brightDigits[0]!.dataset.to]).toEqual(["0", "2"]);
+    expect(brightDigits[0]!.classList.contains("reel-digit--roll")).toBe(true);
+    expect(brightDigits[0]!.style.getPropertyValue("--reel-index")).toBe("0");
+    const darkDigits = [...countDark.querySelectorAll<HTMLElement>(".reel-digit")];
+    expect([darkDigits[0]!.dataset.from, darkDigits[0]!.dataset.to]).toEqual(["0", "3"]);
+    expect(countDark.querySelector(".reel-digit--roll")).not.toBeNull();
+    // The colon separator is plain text between the two reels.
+    expect(companions.querySelector(".contest-pill__numbers")?.textContent).toBe("2 : 3");
+
+    // Drawer score: Bright 10 (from the "0" placeholder, growing to two digits).
+    const scoreBright = q('[data-score="bright"]');
+    expect(scoreBright.textContent).toBe("10");
+    expect(
+      [...scoreBright.querySelectorAll<HTMLElement>(".reel-digit")].map((digit) => [
+        digit.dataset.from,
+        digit.dataset.to,
+      ]),
+    ).toEqual([
+      ["", "1"],
+      ["0", "0"],
+    ]);
+    // Drawer totals keep the plus sign as plain text and roll only the digit.
+    const bonusDark = q('[data-bonus-total="dark"]');
+    expect(bonusDark.textContent).toBe("+5");
+    expect(bonusDark.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(bonusDark.firstChild?.textContent).toBe("+");
+    expect(
+      [...bonusDark.querySelectorAll<HTMLElement>(".reel-digit")].map((digit) => [
+        digit.dataset.from,
+        digit.dataset.to,
+      ]),
+    ).toEqual([["0", "5"]]);
+    expect(q('[data-total="dark"]').textContent).toBe("16");
+    expect(q('[data-score="dark"]').textContent).toBe("16");
+    expect(q('[data-base="dark"]').textContent).toBe("11");
+
+    // Re-syncing the same snapshot is a no-op for the reel nodes.
+    const firstDigitNode = countBright.querySelector(".reel-digit");
+    syncLayers(fx);
+    expect(countBright.querySelector(".reel-digit")).toBe(firstDigitNode);
+    expect(countBright.textContent).toBe("2");
+
+    // Next snapshot: 2 → 3 rolls from the previous value; unchanged "3" stays.
+    fx.dream.zones.moveToMemory("ally:angel");
+    syncLayers(fx);
+    expect(countBright.textContent).toBe("3");
+    expect(countBright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(countBright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("3");
+    expect(countDark.textContent).toBe("3");
+    expect(q('[data-score="bright"]').textContent).toBe("13");
+    expect(q('[data-score="dark"]').textContent).toBe("11");
+    expect(q('[data-total="dark"]').textContent).toBe("11");
+    expect(q('[data-bonus-total="dark"]').textContent).toBe("+0");
+    // Existing aria/title text still reads the numeric snapshot, never spans.
+    expect(companions.getAttribute("aria-label")).toContain("3 allies, 3 enemies");
+  });
 });
 
 describe("spec layer auto-discovery", () => {
@@ -765,6 +963,29 @@ describe("spec-readability.css", () => {
     expect(css).toContain(".contest-delta-note");
     expect(css).toContain(".contest-pill--warning");
     expect(css).toContain(".contest-pill--gain");
+    // Slot reels: exact CSS timing, stagger, fill mode and reduced-motion guard.
+    expect(css).toContain(".reel-digit");
+    expect(css).toContain(".reel-digit--roll");
+    expect(css).toContain("data-from");
+    expect(css).toContain("data-to");
+    expect(css).toContain("1.2em");
+    expect(css).toContain("400ms");
+    expect(css).toContain("cubic-bezier(0.34, 1.56, 0.64, 1)");
+    expect(css).toContain("calc(var(--reel-index, 0) * 50ms)");
+    expect(css).toContain("animation-fill-mode: both");
+    expect(css).toContain("tabular-nums");
+    expect(css).toContain("@keyframes reel-digit-roll-in");
+    expect(css).toContain("@keyframes reel-digit-roll-out");
+    // Touch/accessibility enhancements: hover-only styling is scoped, the
+    // drawer is opened by JS state, and anchor positioning is progressive.
+    expect(css).toContain("@media (hover: hover)");
+    expect(css).toContain(".contest-pill[aria-expanded=\"true\"]");
+    expect(css).toContain("@media (pointer: coarse)");
+    expect(css).toContain("@supports (anchor-name: --a)");
+    expect(css).toContain("position-anchor: --contest-scale-anchor");
+    expect(css).not.toContain("#contest-scale-bar:hover .contest-drawer");
+    expect(css).not.toContain("#contest-scale-bar:focus-within .contest-drawer");
+    expect(css).toContain("prefers-reduced-motion: reduce");
     // Fear pulse and warning pulse respect reduced motion.
     expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
     // Painted night only: never pure black.

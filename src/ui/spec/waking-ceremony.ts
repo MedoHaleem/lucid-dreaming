@@ -1,5 +1,7 @@
 import type { ContestResult, DreamSnapshot, ScoreView } from "../../game/types";
-import { escapeHtml } from "../dom";
+import { escapeHtml, prefersReducedMotion } from "../dom";
+import { getPacingRate } from "../pacing";
+import { setReelText } from "../reel";
 
 /**
  * Phase 4.2 B — the waking ceremony (spec §4.2 B).
@@ -74,11 +76,18 @@ export function wakingTiming(fast = false): WakingTiming {
       glitchMs: WAKING_FAST_STEP_MS,
     };
   }
+  // Player-controlled 1× / 2× pacing only shortens the normal ceremony; the
+  // e2e `?fast=1` path above stays untouched. Every beat timeout below is
+  // derived from these scaled values, so the whole sequence stays in sync.
+  const rate = getPacingRate();
+  const pace = (ms: number) => Math.max(1, Math.round(ms / rate));
+  const stepMs = pace(WAKING_STEP_MS);
+  const holdMs = pace(WAKING_HOLD_MS);
   return {
-    stepMs: WAKING_STEP_MS,
-    holdMs: WAKING_HOLD_MS,
-    totalMs: WAKING_CEREMONY_MS,
-    glitchMs: WAKING_GLITCH_MS,
+    stepMs,
+    holdMs,
+    totalMs: stepMs * STEP_LABELS.length + holdMs,
+    glitchMs: pace(WAKING_GLITCH_MS),
   };
 }
 
@@ -290,7 +299,12 @@ export function playWakingCeremony(
   const pose = wakingPoseFor(snapshot);
   const score = snapshot.score;
   const steps = buildSteps(score);
-  const timing = wakingTiming(Boolean(options.fast));
+  const motionReduced = !options.fast && prefersReducedMotion();
+  // Vestibular-safe ceremony: keep the causal tally, but replace the 2.9s
+  // weigh/glitch theatre with three quiet 120ms beats and a short held reveal.
+  const timing = motionReduced
+    ? { stepMs: 120, holdMs: 360, totalMs: 720, glitchMs: 0 }
+    : wakingTiming(Boolean(options.fast));
   const audio = options.audio ?? null;
 
   return new Promise<void>((resolve) => {
@@ -314,6 +328,7 @@ export function playWakingCeremony(
     overlay.dataset.pose = pose;
     overlay.dataset.state = "weighing";
     if (options.fast) overlay.dataset.fast = "true";
+    if (motionReduced) overlay.dataset.reducedMotion = "true";
     overlay.innerHTML = overlayMarkup(score, steps);
     document.body.appendChild(overlay);
     document.body.classList.add("waking-ceremony-open");
@@ -341,7 +356,9 @@ export function playWakingCeremony(
 
     function updateTotal(): void {
       if (!totalEl) return;
-      totalEl.textContent = formatSigned(running);
+      // The tally is a CSS-driven slot reel; textContent stays the exact
+      // signed value ("+5", "0", "-10") and no JS timer is scheduled.
+      setReelText(totalEl, formatSigned(running));
       totalEl.dataset.sign = running > 0 ? "pos" : running < 0 ? "neg" : "zero";
       totalEl.classList.remove("is-popping");
       // Restart the pop animation on every step (offsetWidth is 0 in happy-dom).
@@ -362,8 +379,8 @@ export function playWakingCeremony(
         beam.dataset.beamContest = step.label;
       }
       if (beamLabel) beamLabel.textContent = step.label;
-      if (beamBright) beamBright.textContent = String(score.contests[index]?.brightCount ?? 0);
-      if (beamDark) beamDark.textContent = String(score.contests[index]?.darkCount ?? 0);
+      if (beamBright) setReelText(beamBright, String(score.contests[index]?.brightCount ?? 0));
+      if (beamDark) setReelText(beamDark, String(score.contests[index]?.darkCount ?? 0));
       const winner =
         step.delta > 0 ? "Bright takes +5." : step.delta < 0 ? "Dark takes -5." : "Tie, no swing.";
       setStatus(`Weighing ${step.label}: ${step.counts}. ${winner}`);

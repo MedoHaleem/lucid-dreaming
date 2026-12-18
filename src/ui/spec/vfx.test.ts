@@ -56,6 +56,7 @@ const TEMP_NODE_SELECTOR = [
   ".tone-wash",
   ".devil-veins-overlay",
   ".tether-svg",
+  ".fx-impact-vignette",
 ].join(", ");
 
 const TRANSIENT_CLASSES = [
@@ -70,6 +71,7 @@ const TRANSIENT_CLASSES = [
   "fx-hell-flip",
   "fx-bully-yank",
   "fx-tone-flip",
+  "fx-hitstop",
 ];
 
 describe("spec-vfx.css recipes", () => {
@@ -112,6 +114,36 @@ describe("spec-vfx.css recipes", () => {
     );
     expect(css).toContain("animation: visions-fear-throb 2.4s ease-in-out infinite;");
     expect(css).toContain("rgba(190, 24, 45, 0.65)");
+
+    // Game-feel: local hit-stop, variable-driven impact shake tiers, tier-3
+    // vignette and the dream-dissolve ghost/fallback recipes.
+    for (const token of [
+      ".fx-hitstop",
+      "#stage.fx-impact",
+      "#stage.fx-impact.fx-shake-3",
+      "--fx-impact-x",
+      "--fx-impact-y",
+      "--fx-impact-rot",
+      "--fx-impact-duration",
+      "--fx-impact-delay",
+      "@keyframes fx-impact-shake",
+      "translate3d(",
+      ".fx-impact-vignette",
+      "@keyframes fx-impact-vignette-kf",
+      ".ghost-clone--dissolve",
+      ".ghost-clone--dissolve-fallback",
+      "@keyframes dream-dissolve-fallback-kf",
+      "data-being-destroyed",
+    ]) {
+      expect(css, `expected spec-vfx.css to contain ${token}`).toContain(token);
+    }
+    expect(css).toContain("animation-play-state: paused !important;");
+    expect(css).toContain("animation-play-state: running !important;");
+    expect(css).toContain(
+      "animation: fx-impact-shake var(--fx-impact-duration, 300ms) ease-out var(--fx-impact-delay, 0ms) both;",
+    );
+    expect(css).toContain("animation: fx-impact-vignette-kf 120ms ease-out var(--fx-impact-delay, 60ms) both;");
+    expect(css).toContain("animation: dream-dissolve-fallback-kf 800ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;");
 
     // Heavy tremor lives behind the no-preference media guard.
     const guardIndex = css.indexOf("@media (prefers-reduced-motion: no-preference)");
@@ -493,6 +525,76 @@ describe("resolver cue VFX cleanup", () => {
 
       vi.advanceTimersByTime(3000);
       expect(enemyEl.classList.contains("fx-bully-yank")).toBe(false);
+    } finally {
+      layers.destroy();
+      board.stopAmbient();
+    }
+  });
+
+  it("cleans up hit-stop, stage impact, the 120ms vignette and dissolve ghosts in normal motion", async () => {
+    const harness = createHarness();
+    harness.dream.zones.addToScene("bmem:0");
+    const { board, layers } = mountBoardLayers(harness);
+    try {
+      board.sync(harness.dream.snapshot);
+      const snapshot = harness.dream.snapshot;
+      const stage = document.getElementById("stage")!;
+      const fxLayer = document.getElementById("fx-layer")!;
+      const card = board.elementFor("bmem:0")!;
+      expect(card).toBeDefined();
+      const initialCards = stage.querySelectorAll(".card").length;
+
+      const pending = board.playCue(
+        { kind: "collapseCrumble", cardIds: ["bmem:0"] },
+        snapshot,
+        false,
+      );
+      // Synchronous impact: hit-stop on the struck card, tier-2 shake vars and
+      // a data-being-destroyed ghost with its own SVG filter.
+      expect(stage.classList.contains("fx-impact")).toBe(true);
+      expect(stage.classList.contains("fx-impact--2")).toBe(true);
+      expect(stage.dataset.impactTier).toBe("2");
+      expect(stage.style.getPropertyValue("--fx-impact-duration")).toBe("300ms");
+      expect(card.classList.contains("fx-hitstop")).toBe(true);
+      const ghost = fxLayer.querySelector<HTMLElement>('[data-being-destroyed="true"]');
+      expect(ghost).not.toBeNull();
+      expect(ghost!.querySelector("feTurbulence")).not.toBeNull();
+      expect(ghost!.querySelector("feDisplacementMap")?.getAttribute("xChannelSelector")).toBe("R");
+      expect(ghost!.querySelector("feDisplacementMap")?.getAttribute("yChannelSelector")).toBe("G");
+
+      await vi.advanceTimersByTimeAsync(1000);
+      await pending;
+      expect(stage.classList.contains("fx-impact")).toBe(false);
+      expect(stage.dataset.impactTier).toBeUndefined();
+      expect(card.classList.contains("fx-hitstop")).toBe(false);
+      expect(fxLayer.querySelector('[data-being-destroyed="true"]')).toBeNull();
+      expect(fxLayer.querySelectorAll("svg")).toHaveLength(0);
+      expect(fxLayer.querySelectorAll(TEMP_NODE_SELECTOR)).toHaveLength(0);
+      expect(stage.querySelectorAll(".fx-hitstop")).toHaveLength(0);
+      expect(stage.querySelectorAll(".card").length).toBe(initialCards);
+
+      // Tier-3 fearEnter carries the extra 120ms crimson edge vignette.
+      harness.dream.zones.addToScene(FEAR_CARD_ID);
+      board.sync(harness.dream.snapshot);
+      const fearSnapshot = harness.dream.snapshot;
+      const pendingFear = board.playCue(
+        { kind: "fearEnter", cardId: FEAR_CARD_ID, appearances: 2 },
+        fearSnapshot,
+        false,
+      );
+      expect(stage.classList.contains("fx-impact--3")).toBe(true);
+      expect(stage.style.getPropertyValue("--fx-impact-rot")).toBe("1deg");
+      const vignette = fxLayer.querySelector<HTMLElement>(".fx-impact-vignette");
+      expect(vignette).not.toBeNull();
+      expect(fxLayer.querySelector(".fx-fear-vignette.fx-vig-2")).not.toBeNull();
+      // 60ms hit-stop lead-in + 120ms vignette + 40ms cleanup pad.
+      await vi.advanceTimersByTimeAsync(230);
+      expect(fxLayer.querySelector(".fx-impact-vignette")).toBeNull();
+      await vi.advanceTimersByTimeAsync(620);
+      await pendingFear;
+      expect(stage.classList.contains("fx-impact")).toBe(false);
+      expect(stage.classList.contains("fx-impact--3")).toBe(false);
+      expect(fxLayer.querySelectorAll(TEMP_NODE_SELECTOR)).toHaveLength(0);
     } finally {
       layers.destroy();
       board.stopAmbient();

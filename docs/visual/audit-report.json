@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T23:08:22.729Z",
+  "generatedAt": "2026-12-18T10:53:29.764Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -15,6 +15,10 @@
     {
       "ok": true,
       "message": "bundled Caveat lettering is loaded locally"
+    },
+    {
+      "ok": true,
+      "message": "self-hosted Cinzel 600/700 and Cinzel Decorative 700 carry the title (no Georgia fallback)"
     },
     {
       "ok": true,
@@ -58,7 +62,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3252 lit pixels)"
+      "message": "flow-field canvas is drawing (3293 lit pixels)"
     },
     {
       "ok": true,
@@ -90,15 +94,15 @@
     },
     {
       "ok": true,
-      "message": "ready ability lifts on hover (0px -5px)"
+      "message": "ready ability lifts on hover (0px -5.18093px)"
     },
     {
       "ok": true,
-      "message": "ready ability gains a tinted elevation shadow on hover"
+      "message": "ready ability gains a tinted elevation shadow on its faces without flattening the 3D card"
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0.000306779)"
+      "message": "pointer glow eases back after exit (aura 0.00514322)"
     },
     {
       "ok": true,
@@ -122,7 +126,7 @@
     },
     {
       "ok": true,
-      "message": "non-candidates are noticeably dimmed (opacity 0.34)"
+      "message": "non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity 0.34)"
     },
     {
       "ok": true,
@@ -162,7 +166,11 @@
     },
     {
       "ok": true,
-      "message": "resting sideways ability is dimmed and flattened (ability:fight, opacity 0.74)"
+      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.48)"
+    },
+    {
+      "ok": true,
+      "message": "the Rests / Wakes Next pill stays at full contrast above the dimmed face"
     },
     {
       "ok": true,
@@ -174,7 +182,43 @@
     },
     {
       "ok": true,
-      "message": "mobile page has no horizontal overflow; board scrolls inside #wrap"
+      "message": "mobile page and board have no horizontal overflow"
+    },
+    {
+      "ok": true,
+      "message": "mobile uses the dedicated single-column layout (366px stage, 1570px tall)"
+    },
+    {
+      "ok": true,
+      "message": "every mobile card stays inside the stage bounds (58 cards, 0 outside)"
+    },
+    {
+      "ok": true,
+      "message": "abilities form a readable action grid (2 rows, smallest base 12.2727px)"
+    },
+    {
+      "ok": true,
+      "message": "first touch on a ready ability lifts it and floats its full text (ability:embrace)"
+    },
+    {
+      "ok": true,
+      "message": "tapping outside an inspected card dismisses it without playing"
+    },
+    {
+      "ok": true,
+      "message": "Preview scene end pins threat badges / intent legend without hover or long-press"
+    },
+    {
+      "ok": true,
+      "message": "the pinned preview closes cleanly on a second press"
+    },
+    {
+      "ok": true,
+      "message": "Speed HUD toggles to 2× (presentation only) and back"
+    },
+    {
+      "ok": true,
+      "message": "Speed HUD restores 1× after a second press"
     },
     {
       "ok": true,
@@ -185,15 +229,18 @@
   "metrics": {
     "fontStatus": {
       "caveatLoaded": true,
-      "georgiaItalic": "Georgia, \"Times New Roman\", serif",
+      "cinzelLoaded": true,
+      "cinzelDecorativeLoaded": true,
+      "titleFamily": "\"Cinzel Decorative\", Cinzel, Georgia, \"Times New Roman\", serif",
+      "georgiaItalic": "\"Cinzel Decorative\", Cinzel, Georgia, \"Times New Roman\", serif",
       "pagePaint": "url(\"data:image/webp;base64,UklGRgrCAgBXRUJQVlA4IP7BAgAQ1gidASoABdACPj0ci0OiIaEV",
       "scrollWidth": 1440,
       "innerWidth": 1440
     },
     "introBox": {
-      "top": 481,
-      "height": 79,
-      "fontSize": "82px"
+      "top": 462,
+      "height": 143,
+      "fontSize": "70px"
     },
     "ranking": {
       "count": 10,
@@ -275,8 +322,8 @@
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3252,
-        "alphaSum": 104612
+        "ink": 3293,
+        "alphaSum": 104877
       },
       "bgLayers": [
         {
@@ -399,15 +446,16 @@
       }
     ],
     "hover": {
-      "translate": "0px -5px",
-      "filter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.750644",
+      "translate": "0px -5.18093px",
+      "filter": "none",
+      "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.67) 0px 13.6689px 12.6013px) drop-shadow(rgba(247, 203, 126, 0.184) 0px 0px 10.7364px)",
+      "pointerAura": "0.220492",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0.000306779"
+      "auraOpacity": "0.00514322"
     },
     "focus": {
       "active": true,
@@ -421,11 +469,12 @@
       "dimmed": 55,
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
-      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.714) 0px 0px 18.7357px 0px, rgba(250, 177, 72, 0.306) 0px 0px 40.5656px 0px",
+      "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.95) 0px 0px 26px 0px, rgba(250, 177, 72, 0.46) 0px 0px 58px 0px",
       "candLift": "0px -4px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
       "nonCandidateOpacity": "0.34",
+      "nonCandidateCardOpacity": "1",
       "stageText": "Push which card farthest from you?   (click an empty space to cancel)"
     },
     "reading": {
@@ -455,7 +504,6 @@
       "lean": "dark",
       "sceneCards": 9,
       "ready": [
-        "ability:help",
         "ability:embrace",
         "ability:challenge",
         "ability:run",
@@ -467,21 +515,19 @@
       "endTurnBg": "rgba(0, 0, 0, 0)",
       "restingStyle": {
         "id": "ability:fight",
-        "opacity": "0.74",
-        "filter": "saturate(0.75)",
+        "opacity": "1",
+        "filter": "none",
+        "faceOpacity": "0.48",
+        "faceFilter": "saturate(0.35) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
+        "pillOpacity": "1",
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
       },
-      "goldCount": 57
+      "goldCount": 50
     },
     "grayscale": {
       "filter": "grayscale(1) blur(0.85px)",
       "ready": [
-        {
-          "id": "ability:help",
-          "border": "rgb(255, 211, 106)",
-          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
-        },
         {
           "id": "ability:embrace",
           "border": "rgb(255, 211, 106)",
@@ -516,9 +562,116 @@
       ],
       "wrap": [
         366,
-        760
+        366
       ],
-      "stage": 760
+      "stage": 366,
+      "layout": "mobile",
+      "outside": 0,
+      "cardCount": 58,
+      "abilityRows": 2,
+      "smallestAbilityPx": 12.2727,
+      "height": 1570,
+      "violations": [],
+      "labels": [
+        {
+          "text": "Locations",
+          "left": 13,
+          "right": 96,
+          "top": 125,
+          "inlineLeft": "12px",
+          "inlineRight": "auto"
+        },
+        {
+          "text": "Visions",
+          "left": 187,
+          "right": 250,
+          "top": 143,
+          "inlineLeft": "186px",
+          "inlineRight": "auto"
+        },
+        {
+          "text": "Locked room",
+          "left": 251,
+          "right": 353,
+          "top": 143,
+          "inlineLeft": "auto",
+          "inlineRight": "12px"
+        },
+        {
+          "text": "Banished",
+          "left": 187,
+          "right": 262,
+          "top": 288,
+          "inlineLeft": "186px",
+          "inlineRight": "auto"
+        },
+        {
+          "text": "Your memory",
+          "left": 251,
+          "right": 353,
+          "top": 288,
+          "inlineLeft": "auto",
+          "inlineRight": "12px"
+        }
+      ],
+      "zones": {
+        "zLoc": {
+          "left": "12px",
+          "top": "12px",
+          "width": "162px",
+          "height": "97px"
+        },
+        "zVis": {
+          "left": "186px",
+          "top": "12px",
+          "width": "79px",
+          "height": "115px"
+        },
+        "zRoom": {
+          "left": "275px",
+          "top": "12px",
+          "width": "79px",
+          "height": "115px"
+        },
+        "zBan": {
+          "left": "186px",
+          "top": "157px",
+          "width": "79px",
+          "height": "115px"
+        },
+        "zMem": {
+          "left": "275px",
+          "top": "157px",
+          "width": "79px",
+          "height": "115px"
+        }
+      }
+    },
+    "touchArm": {
+      "id": "ability:embrace",
+      "armed": true,
+      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory.Tap another card to inspect it instead. Resting abilities turn sideways."
+    },
+    "previewToggle": {
+      "open": true,
+      "closed": true
+    },
+    "speedToggle": {
+      "before": {
+        "label": "Speed: 1×",
+        "pressed": "false",
+        "pace": "1"
+      },
+      "fast": {
+        "label": "Speed: 2×",
+        "pressed": "true",
+        "pace": "2"
+      },
+      "back": {
+        "label": "Speed: 1×",
+        "pressed": "false",
+        "pace": "1"
+      }
     }
   }
 }

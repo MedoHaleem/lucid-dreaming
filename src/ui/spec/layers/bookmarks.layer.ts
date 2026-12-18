@@ -471,7 +471,8 @@ function positionPopover(view: BookmarkView, zone: Box | null): void {
 function positionLabel(view: BookmarkView, zone: Box | null): void {
   const label = document.getElementById("zVisL");
   if (!label || !zone) return;
-  if (view.slices.length > 0) {
+  const mobile = state.stage?.dataset.layout === "mobile";
+  if (view.slices.length > 0 && !mobile) {
     // The slice rail takes the gap below the pile, so the caption slides to
     // the pile's lower-right shoulder where the next lane cannot reach it.
     label.style.left = `${zone.x + zone.w + 10}px`;
@@ -479,7 +480,7 @@ function positionLabel(view: BookmarkView, zone: Box | null): void {
     state.labelShifted = true;
   } else {
     label.style.left = `${zone.x}px`;
-    label.style.top = `${zone.y + zone.h + 26}px`;
+    label.style.top = `${zone.y + zone.h + (mobile ? 15 : 26)}px`;
     state.labelShifted = false;
   }
 }
@@ -496,8 +497,13 @@ function renderBookmarks(view: BookmarkView, zone: Box | null): void {
   rail.dataset.threat = String(view.threat);
   rail.setAttribute("aria-label", view.summary);
   if (zone) {
+    const mobile = state.stage?.dataset.layout === "mobile";
     rail.style.left = `${zone.x}px`;
-    rail.style.top = `${zone.y + zone.h + SLICE_TOP_GAP}px`;
+    // On the phone rail the slice glints sit on the lower lip of the small
+    // pile (instead of pushing the VISIONS label into the locked-room column).
+    rail.style.top = mobile
+      ? `${Math.max(zone.y + 4, zone.y + zone.h - view.slices.length * SLICE_PITCH - 2)}px`
+      : `${zone.y + zone.h + SLICE_TOP_GAP}px`;
     rail.style.width = `${zone.w}px`;
   }
   const fragment = document.createDocumentFragment();
@@ -582,7 +588,8 @@ function teardown(): void {
     const label = document.getElementById("zVisL");
     if (label) {
       label.style.left = `${state.zone.x}px`;
-      label.style.top = `${state.zone.y + state.zone.h + 26}px`;
+      const mobile = state.stage?.dataset.layout === "mobile";
+      label.style.top = `${state.zone.y + state.zone.h + (mobile ? 15 : 26)}px`;
     }
   }
   state.overlay?.remove();

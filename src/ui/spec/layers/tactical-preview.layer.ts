@@ -6,21 +6,30 @@ import type { SpecLayer, SpecLayerContext } from "../types";
 /**
  * Phase 2.1 — end-turn consequence preview and worst-fear ("Jolt Awake") warning.
  *
- * Presentation-only spec layer: hovering, focusing or long-pressing #bEnd asks
- * the pure `computeEndTurnPreview(snapshot)` selector what the current board is
- * about to do and paints the answer inside #stage. Nothing here touches the
- * Dream, its zones or the snapshot; every node and class this layer adds is
- * removed on leave / blur / click / sync / reset / cue / destroy.
+ * Presentation-only spec layer: hovering, focusing or long-pressing #bEnd, or
+ * toggling the layer-owned #bPreview button, asks the pure
+ * `computeEndTurnPreview(snapshot)` selector what the current board is about to
+ * do and paints the answer inside #stage. A pinned preview survives pointerup,
+ * pointerleave and blur so touch and keyboard users never depend on a fragile
+ * long-press. Nothing here touches the Dream, its zones or the snapshot; every
+ * node and class this layer adds is removed on close / sync / reset / cue /
+ * destroy.
  */
 
 const LONG_PRESS_MS = 450;
 const HEARTBEAT_THROTTLE_MS = 500;
 const END_LABEL = "End turn";
 const FEAR_LABEL = "Jolt Awake";
+const PREVIEW_LABEL = "Preview scene end";
+const HIDE_PREVIEW_LABEL = "Hide preview";
+const PREVIEW_BUTTON_ID = "bPreview";
+const FEAR_BANNER_ID = "tactical-fear-banner";
+const FEAR_HINT_TEXT = "Banish it with an ability before you end the scene.";
 const TOY_STORE_PROJECTED_NOTE = "Projected — dark cards resolve first";
 const PREVIEW_NODE_SELECTOR = [
   ".preview-exec-badge",
   "#tactical-overlay-svg",
+  ".tactical-intent-legend",
   ".preview-location-pill",
   ".toystore-held-pin-badge",
   ".eyelid-vignette",
@@ -32,6 +41,29 @@ interface Box {
   y: number;
   w: number;
   h: number;
+}
+
+interface ArcGeometry {
+  startX: number;
+  startY: number;
+  controlX: number;
+  controlY: number;
+  endX: number;
+  endY: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** One "source → possible targets" row of the visible causal legend. */
+interface IntentRow {
+  uid: string;
+  step: number | null;
+  kind: "shove-risk" | "corrupt-risk";
+  count: number;
+  text: string;
 }
 
 /** T3 (audio) exposes this optionally; the layer stays decoupled from that ticket. */
@@ -79,17 +111,101 @@ function boxOf(element: HTMLElement, originX: number, originY: number): Box | nu
  * Quadratic threat arc from the source card's centre-bottom to the target
  * card's centre-top, bowing above the scene lane so opposing pairs stay legible.
  */
-function quadraticArc(from: Box, to: Box): string {
+function arcGeometry(from: Box, to: Box): ArcGeometry {
   const startX = from.x + from.w / 2;
   const startY = from.y + from.h;
   const endX = to.x + to.w / 2;
   const endY = to.y;
   const dx = endX - startX;
   const lift = Math.max(18, Math.min(64, Math.abs(dx) * 0.18));
-  const controlX = startX + dx / 2;
-  const controlY = Math.min(startY, endY) - lift;
+  return {
+    startX,
+    startY,
+    controlX: startX + dx / 2,
+    controlY: Math.min(startY, endY) - lift,
+    endX,
+    endY,
+  };
+}
+
+function quadraticArc(geometry: ArcGeometry): string {
   const coord = (value: number): string => value.toFixed(1);
+  const { startX, startY, controlX, controlY, endX, endY } = geometry;
   return `M ${coord(startX)} ${coord(startY)} Q ${coord(controlX)} ${coord(controlY)} ${coord(endX)} ${coord(endY)}`;
+}
+
+/** Point on the quadratic Bézier at `t` (0 = source card, 1 = target card). */
+function pointOnArc(geometry: ArcGeometry, t: number): Point {
+  const inverse = 1 - t;
+  const a = inverse * inverse;
+  const b = 2 * inverse * t;
+  const c = t * t;
+  return {
+    x: a * geometry.startX + b * geometry.controlX + c * geometry.endX,
+    y: a * geometry.startY + b * geometry.controlY + c * geometry.endY,
+  };
+}
+
+function executionSteps(preview: EndTurnPreview): Map<string, number> {
+  const steps = new Map<string, number>();
+  for (const entry of preview.executionOrder) steps.set(entry.uid, entry.step);
+  return steps;
+}
+
+/**
+ * Turns `preview.threatArcs` into compact causal sentences, grouped by the
+ * dark resolver that causes them and ordered by execution step. A dark memory
+ * banishes one random bright memory; an enemy pushes one random ally back into
+ * the visions. Both are probabilistic, hence "may".
+ */
+function intentRows(preview: EndTurnPreview, snapshot: DreamSnapshot): IntentRow[] {
+  interface Group {
+    shove: Set<string>;
+    corrupt: Set<string>;
+  }
+  const steps = executionSteps(preview);
+  const groups = new Map<string, Group>();
+  for (const arc of preview.threatArcs) {
+    let group = groups.get(arc.fromUid);
+    if (!group) {
+      group = { shove: new Set(), corrupt: new Set() };
+      groups.set(arc.fromUid, group);
+    }
+    if (arc.kind === "shove-risk") group.shove.add(arc.toUid);
+    else group.corrupt.add(arc.toUid);
+  }
+  const orderedUids = [
+    ...preview.executionOrder.map((entry) => entry.uid).filter((uid) => groups.has(uid)),
+    ...[...groups.keys()].filter((uid) => !steps.has(uid)),
+  ];
+  const rows: IntentRow[] = [];
+  for (const uid of orderedUids) {
+    const group = groups.get(uid);
+    if (!group) continue;
+    const name = snapshot.cards[uid]?.name ?? uid;
+    const step = steps.get(uid) ?? null;
+    if (group.shove.size > 0) {
+      const count = group.shove.size;
+      rows.push({
+        uid,
+        step,
+        kind: "shove-risk",
+        count,
+        text: `${name} → ${count} ${count === 1 ? "ally" : "allies"} may be pushed back`,
+      });
+    }
+    if (group.corrupt.size > 0) {
+      const count = group.corrupt.size;
+      rows.push({
+        uid,
+        step,
+        kind: "corrupt-risk",
+        count,
+        text: `${name} → ${count} bright ${count === 1 ? "memory" : "memories"} may be banished`,
+      });
+    }
+  }
+  return rows;
 }
 
 /**
@@ -104,7 +220,7 @@ function locationPillLabel(preview: EndTurnPreview): string | null {
   return `Round ${round}/2 → Banished`;
 }
 
-/** Visually-hidden live-region text: the overlays above are all aria-hidden. */
+/** Visually-hidden live-region text: the visual overlays above are all aria-hidden. */
 function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): string {
   const parts: string[] = [];
   if (preview.executionOrder.length === 0) {
@@ -118,6 +234,13 @@ function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): s
   parts.push(
     `${preview.threatArcs.length} threat ${preview.threatArcs.length === 1 ? "arc" : "arcs"}.`,
   );
+  const rows = intentRows(preview, snapshot);
+  if (rows.length > 0) {
+    const outcomes = rows
+      .map((row) => (row.step === null ? row.text : `${row.step}. ${row.text}`))
+      .join("; ");
+    parts.push(`Possible outcomes: ${outcomes}.`);
+  }
   const pillLabel = locationPillLabel(preview);
   parts.push(pillLabel ? `Location: ${pillLabel}.` : "No active location.");
   if (preview.heldByToyStoreUid !== null) {
@@ -133,9 +256,112 @@ function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): s
   return parts.join(" ");
 }
 
+/** The visible `role="note"` legend that names every source's possible victims. */
+function buildIntentLegend(preview: EndTurnPreview, snapshot: DreamSnapshot): HTMLElement | null {
+  const rows = intentRows(preview, snapshot);
+  if (rows.length === 0) return null;
+  const legend = document.createElement("div");
+  legend.className = "tactical-intent-legend";
+  legend.setAttribute("role", "note");
+  legend.setAttribute("aria-label", "Possible outcomes if you end the scene");
+  const lead = document.createElement("span");
+  lead.className = "tactical-intent-legend__lead";
+  lead.textContent = "If the scene ends";
+  const list = document.createElement("ul");
+  list.className = "tactical-intent-legend__rows";
+  for (const row of rows) {
+    const item = document.createElement("li");
+    item.className = "tactical-intent-legend__row";
+    item.dataset.fromUid = row.uid;
+    item.dataset.arcKind = row.kind;
+    if (row.step !== null) {
+      const step = document.createElement("span");
+      step.className = "tactical-intent-legend__step";
+      step.setAttribute("aria-hidden", "true");
+      step.textContent = String(row.step);
+      item.appendChild(step);
+    }
+    const text = document.createElement("span");
+    text.className = "tactical-intent-legend__text";
+    text.textContent = row.text;
+    item.appendChild(text);
+    list.appendChild(item);
+  }
+  legend.append(lead, list);
+  return legend;
+}
+
+/** Small SVG roundel on an arc, numbered with the source's execution step. */
+function arcStepMarker(
+  namespace: string,
+  step: number,
+  point: Point,
+  fromUid: string,
+): SVGGElement {
+  const group = document.createElementNS(namespace, "g") as SVGGElement;
+  group.setAttribute("class", "threat-arc-step");
+  group.setAttribute("data-from-uid", fromUid);
+  group.setAttribute("data-step", String(step));
+  const circle = document.createElementNS(namespace, "circle");
+  circle.setAttribute("cx", point.x.toFixed(1));
+  circle.setAttribute("cy", point.y.toFixed(1));
+  circle.setAttribute("r", "8");
+  const label = document.createElementNS(namespace, "text");
+  label.setAttribute("x", point.x.toFixed(1));
+  label.setAttribute("y", point.y.toFixed(1));
+  label.setAttribute("text-anchor", "middle");
+  label.setAttribute("dominant-baseline", "central");
+  label.textContent = String(step);
+  group.append(circle, label);
+  return group;
+}
+
+function addDescribedBy(target: HTMLElement, id: string): void {
+  const tokens = (target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+  if (tokens.includes(id)) return;
+  tokens.push(id);
+  target.setAttribute("aria-describedby", tokens.join(" "));
+}
+
+function removeDescribedBy(target: HTMLElement, id: string): void {
+  const current = target.getAttribute("aria-describedby");
+  if (current === null) return;
+  const tokens = current.split(/\s+/).filter((token) => token && token !== id);
+  if (tokens.length > 0) target.setAttribute("aria-describedby", tokens.join(" "));
+  else target.removeAttribute("aria-describedby");
+}
+
+function buildFearBanner(): HTMLElement {
+  const banner = document.createElement("p");
+  banner.id = FEAR_BANNER_ID;
+  banner.className = "tactical-fear-banner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+  banner.setAttribute("aria-atomic", "true");
+  const mark = document.createElement("span");
+  mark.className = "tactical-fear-banner__mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = "!";
+  const body = document.createElement("span");
+  body.className = "tactical-fear-banner__body";
+  const lead = document.createElement("strong");
+  lead.textContent = "YOUR WORST FEAR";
+  body.append(lead, document.createTextNode(` is in the scene — ending the scene wakes you now. `));
+  const hint = document.createElement("span");
+  hint.className = "tactical-fear-banner__hint";
+  hint.textContent = FEAR_HINT_TEXT;
+  body.appendChild(hint);
+  banner.append(mark, body);
+  return banner;
+}
+
 export function createTacticalPreviewLayer(): SpecLayer {
   let ctx: SpecLayerContext | null = null;
   let button: HTMLButtonElement | null = null;
+  let previewButton: HTMLButtonElement | null = null;
+  let previewButtonOwned = false;
+  let observer: MutationObserver | null = null;
+  let pinned = false;
   let previewing = false;
   let longPressTimer: number | null = null;
   let warningActive = false;
@@ -144,9 +370,11 @@ export function createTacticalPreviewLayer(): SpecLayer {
   let pills: HTMLElement[] = [];
   let pinBadges: HTMLElement[] = [];
   let pinnedCards: HTMLElement[] = [];
+  let legends: HTMLElement[] = [];
   let svg: SVGSVGElement | null = null;
   let eyelid: HTMLElement | null = null;
   let srSummary: HTMLElement | null = null;
+  let fearBanner: HTMLElement | null = null;
 
   // ── DOM cleanup ────────────────────────────────────────────────────────────
 
@@ -164,6 +392,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
       svg.remove();
       svg = null;
     }
+    for (const legend of legends) legend.remove();
+    legends = [];
     for (const pill of pills) pill.remove();
     pills = [];
     for (const pin of pinBadges) pin.remove();
@@ -193,39 +423,166 @@ export function createTacticalPreviewLayer(): SpecLayer {
       });
   }
 
+  // ── Preview toggle (#bPreview) ──────────────────────────────────────────────
+
+  /**
+   * Keep the layer-owned toggle beside #bEnd. If #ctl or #bEnd was rebuilt the
+   * stale button is dropped and a fresh one is mounted. It can be created
+   * before #bEnd exists and is moved next to it once #bEnd appears.
+   */
+  function syncPreviewButton(): HTMLButtonElement | null {
+    const ctl = document.getElementById("ctl");
+    if (!ctl) {
+      if (previewButton) {
+        previewButton.removeEventListener("click", onPreviewToggle);
+        if (previewButtonOwned) previewButton.remove();
+        previewButton = null;
+        previewButtonOwned = false;
+      }
+      return null;
+    }
+    let current = previewButton;
+    if (current && !current.isConnected) {
+      current.removeEventListener("click", onPreviewToggle);
+      if (previewButtonOwned) current.remove();
+      current = null;
+      previewButton = null;
+      previewButtonOwned = false;
+    }
+    if (!current) {
+      const existing = ctl.querySelector<HTMLButtonElement>(`#${PREVIEW_BUTTON_ID}`);
+      if (existing) {
+        current = existing;
+        previewButtonOwned = false;
+      } else {
+        current = document.createElement("button");
+        current.type = "button";
+        current.id = PREVIEW_BUTTON_ID;
+        current.className = "preview-toggle";
+        previewButtonOwned = true;
+      }
+      previewButton = current;
+      current.addEventListener("click", onPreviewToggle);
+    }
+    // Prefer #bEnd → #bPreview → rest of the bar, without fighting a pre-existing
+    // toggle that the page already positioned itself.
+    if (button && button.parentElement === ctl && current.parentElement === ctl) {
+      if (current.previousElementSibling !== button) {
+        button.insertAdjacentElement("afterend", current);
+      }
+    } else if (current.parentElement !== ctl) {
+      ctl.appendChild(current);
+    }
+    const label = pinned ? HIDE_PREVIEW_LABEL : PREVIEW_LABEL;
+    if (current.textContent !== label) current.textContent = label;
+    const pressed = String(pinned);
+    if (current.getAttribute("aria-pressed") !== pressed) {
+      current.setAttribute("aria-pressed", pressed);
+    }
+    const disabled = button?.disabled ?? false;
+    if (current.disabled !== disabled) current.disabled = disabled;
+    return current;
+  }
+
+  /** Resolve #bEnd and keep the preview toggle in step with it. */
+  function ensureChrome(): HTMLButtonElement | null {
+    const target = ensureButton();
+    syncPreviewButton();
+    return target;
+  }
+
   function hidePreview(): void {
     cancelLongPress();
     previewing = false;
+    pinned = false;
     clearPreviewDom();
+    syncPreviewButton();
   }
 
-  // ── Fear warning (persists without hover) ───────────────────────────────────
+  function onPreviewToggle(event: Event): void {
+    event.preventDefault();
+    if (pinned) {
+      hidePreview();
+      return;
+    }
+    pinned = true;
+    showPreview();
+    if (!previewing && pinned) {
+      pinned = false;
+      syncPreviewButton();
+    }
+  }
 
-  function clearWarningOn(target: HTMLButtonElement | null): void {
-    if (
-      target &&
-      (warningActive ||
+  // ── Persistent fear warning ─────────────────────────────────────────────────
+
+  function ensureFearBanner(): HTMLElement | null {
+    if (!ctx) return null;
+    let banner = fearBanner;
+    if (banner && !banner.isConnected) {
+      // A rebuilt #ctl/#wrap detached the live region; the next mount is a new
+      // state change and should be announced afresh rather than duplicated.
+      banner.remove();
+      banner = null;
+      fearBanner = null;
+    }
+    if (!banner) {
+      const existing = document.getElementById(FEAR_BANNER_ID);
+      banner = existing ?? buildFearBanner();
+      fearBanner = banner;
+    }
+    const ctl = document.getElementById("ctl");
+    if (ctl) {
+      if (banner.parentElement !== ctl || ctl.firstElementChild !== banner) {
+        ctl.insertBefore(banner, ctl.firstChild);
+      }
+    } else if (!banner.isConnected) {
+      const root = ctx.root?.isConnected ? ctx.root : document.body;
+      root.appendChild(banner);
+    }
+    return banner;
+  }
+
+  function removeFearBanner(): void {
+    if (fearBanner) {
+      fearBanner.remove();
+      fearBanner = null;
+    }
+    document.querySelectorAll(`#${FEAR_BANNER_ID}`).forEach((node) => node.remove());
+  }
+
+  function restoreEndButton(target: HTMLButtonElement | null): void {
+    if (target) {
+      removeDescribedBy(target, FEAR_BANNER_ID);
+      if (
+        warningActive ||
         target.classList.contains("btn-fear-warning") ||
-        target.textContent?.trim() === FEAR_LABEL)
-    ) {
-      target.textContent = END_LABEL;
-      target.classList.remove("btn-fear-warning");
+        target.textContent?.trim() === FEAR_LABEL
+      ) {
+        target.textContent = END_LABEL;
+        target.classList.remove("btn-fear-warning");
+      }
     }
     warningActive = false;
   }
 
   function applyFearWarning(fear: boolean): void {
-    const target = ensureButton();
+    const target = ensureChrome();
     if (!target) {
-      warningActive = false;
+      restoreEndButton(button);
+      removeFearBanner();
       return;
     }
     if (fear) {
       if (target.textContent !== FEAR_LABEL) target.textContent = FEAR_LABEL;
       target.classList.add("btn-fear-warning");
       warningActive = true;
+      // The banner is the single persistent live announcement for the fear
+      // state; repeated previews reuse it and never rebuild/re-announce it.
+      const banner = ensureFearBanner();
+      if (banner) addDescribedBy(target, FEAR_BANNER_ID);
     } else {
-      clearWarningOn(target);
+      restoreEndButton(target);
+      removeFearBanner();
     }
   }
 
@@ -269,8 +626,9 @@ export function createTacticalPreviewLayer(): SpecLayer {
   function renderPreview(preview: EndTurnPreview, snapshot: DreamSnapshot): void {
     const stage = document.getElementById("stage");
     if (!stage) return;
+    const steps = executionSteps(preview);
 
-    // 1. Execution order badges on the dark resolvers that will act.
+    // 1. Execution-order badges on the dark resolvers that will act.
     for (const entry of preview.executionOrder) {
       const card = findCard(entry.uid);
       if (!card) continue;
@@ -284,7 +642,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
       badges.push(badge);
     }
 
-    // 2. SVG threat layer: one quadratic arc for every possible victim pair.
+    // 2. SVG threat layer: one quadratic arc for every possible victim pair,
+    //    with a numbered roundel matching the source's execution step.
     if (preview.threatArcs.length > 0) {
       const stageRect = stage.getBoundingClientRect();
       const originX = stageRect.left + (stage.clientLeft || 0);
@@ -313,6 +672,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
         overlay.setAttribute("focusable", "false");
         stage.appendChild(overlay);
         const namespace = overlay.namespaceURI ?? "";
+        const labelsPerSource = new Map<string, number>();
         for (const arc of preview.threatArcs) {
           const fromElement = findCard(arc.fromUid);
           const toElement = findCard(arc.toUid);
@@ -320,13 +680,17 @@ export function createTacticalPreviewLayer(): SpecLayer {
           const fromBox = boxOf(fromElement, originX, originY);
           const toBox = boxOf(toElement, originX, originY);
           if (!fromBox || !toBox) continue;
+          const geometry = arcGeometry(fromBox, toBox);
           const kind = arc.kind === "corrupt-risk" ? "corrupt" : "shove";
+          const step = steps.get(arc.fromUid);
+          const fromName = snapshot.cards[arc.fromUid]?.name ?? arc.fromUid;
+          const toName = snapshot.cards[arc.toUid]?.name ?? arc.toUid;
           const path = document.createElementNS(namespace, "path") as SVGPathElement;
           path.setAttribute(
             "class",
             `threat-arc threat-arc--${kind}${arc.probabilistic ? " threat-arc--probabilistic" : ""}`,
           );
-          path.setAttribute("d", quadraticArc(fromBox, toBox));
+          path.setAttribute("d", quadraticArc(geometry));
           path.setAttribute("fill", "none");
           path.setAttribute("stroke", "rgba(244, 63, 94, 0.65)");
           path.setAttribute("stroke-width", "2");
@@ -335,10 +699,33 @@ export function createTacticalPreviewLayer(): SpecLayer {
           path.setAttribute("data-from-uid", arc.fromUid);
           path.setAttribute("data-to-uid", arc.toUid);
           path.setAttribute("data-arc-kind", arc.kind);
+          if (step !== undefined) path.setAttribute("data-from-step", String(step));
+          // The overlay itself is aria-hidden; this title only enriches the SVG
+          // (and any exported markup) without adding a second announcement.
+          const arcTitle = document.createElementNS(namespace, "title");
+          arcTitle.textContent =
+            `${fromName} → ${toName}: ` +
+            (arc.kind === "shove-risk" ? "may be pushed back" : "may be banished");
+          path.appendChild(arcTitle);
           overlay.appendChild(path);
+          if (step !== undefined) {
+            const ordinal = labelsPerSource.get(arc.fromUid) ?? 0;
+            labelsPerSource.set(arc.fromUid, ordinal + 1);
+            // Fan repeated labels from the same source along its arcs so they
+            // do not stack on the same point of the curve.
+            const t = Math.min(0.64, 0.24 + ordinal * 0.13);
+            overlay.appendChild(arcStepMarker(namespace, step, pointOnArc(geometry, t), arc.fromUid));
+          }
         }
         svg = overlay;
       }
+    }
+
+    // 2b. Compact causal legend: which dark source can touch how many targets.
+    const legend = buildIntentLegend(preview, snapshot);
+    if (legend) {
+      stage.appendChild(legend);
+      legends.push(legend);
     }
 
     // 3. Location round status pill, anchored to the active location card.
@@ -396,13 +783,14 @@ export function createTacticalPreviewLayer(): SpecLayer {
   }
 
   function showPreview(): void {
-    const target = ensureButton();
+    const target = ensureChrome();
     if (!ctx || !target || target.disabled) {
-      if (previewing) hidePreview();
+      if (previewing || pinned) hidePreview();
+      else syncPreviewButton();
       return;
     }
     const snapshot = ctx.getSnapshot();
-    if (!snapshot) {
+    if (!snapshot || !document.getElementById("stage")) {
       hidePreview();
       return;
     }
@@ -426,6 +814,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
   }
 
   function onMouseLeave(): void {
+    cancelLongPress();
+    if (pinned) return;
     hidePreview();
   }
 
@@ -434,6 +824,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
   }
 
   function onBlur(): void {
+    cancelLongPress();
+    if (pinned) return;
     hidePreview();
   }
 
@@ -448,10 +840,14 @@ export function createTacticalPreviewLayer(): SpecLayer {
   }
 
   function onPointerEnd(): void {
+    cancelLongPress();
+    if (pinned) return;
     hidePreview();
   }
 
   function onClick(): void {
+    // Clicking the end-turn button always dismisses any preview (pinned or not)
+    // and leaves the actual turn resolution to the app's own listener.
     hidePreview();
   }
 
@@ -461,6 +857,20 @@ export function createTacticalPreviewLayer(): SpecLayer {
 
   function onContextMenu(event: Event): void {
     if (previewing || longPressTimer !== null) event.preventDefault();
+  }
+
+  /** Escape and clicks outside the end-turn / preview pair close a pinned preview. */
+  function onDocumentKeyDown(event: Event): void {
+    if ((event as KeyboardEvent).key === "Escape" && previewing) hidePreview();
+  }
+
+  function onDocumentPointer(event: Event): void {
+    if (!pinned || !previewing) return;
+    const target = event.target;
+    if (target instanceof Node) {
+      if (previewButton?.contains(target) || button?.contains(target)) return;
+    }
+    hidePreview();
   }
 
   function attach(target: HTMLButtonElement): void {
@@ -497,19 +907,67 @@ export function createTacticalPreviewLayer(): SpecLayer {
     if (current === button) return button;
     if (button) detach(button);
     button = current;
-    if (button) attach(button);
+    if (button) {
+      attach(button);
+      if (warningActive) {
+        // A rebuilt #bEnd has to inherit the persistent warning state.
+        button.textContent = FEAR_LABEL;
+        button.classList.add("btn-fear-warning");
+        if (fearBanner?.isConnected) addDescribedBy(button, FEAR_BANNER_ID);
+      }
+    }
     return button;
+  }
+
+  /**
+   * #ctl and #bEnd are outside the stage, so `Board.resetView()` does not
+   * normally touch them — but if another layer or host rebuilds them, re-mount
+   * the toggle and re-attach the warning rather than waiting for the next
+   * pointer gesture on a dead node.
+   */
+  function observeChrome(): void {
+    if (observer || !ctx || typeof MutationObserver === "undefined") return;
+    const root = ctx.root?.isConnected ? ctx.root : document.getElementById("wrap");
+    if (!root) return;
+    observer = new MutationObserver(() => {
+      if (!ctx) return;
+      ensureChrome();
+      if (warningActive) ensureFearBanner();
+    });
+    observer.observe(root, { childList: true, subtree: true });
   }
 
   function teardown(): void {
     cancelLongPress();
     previewing = false;
+    pinned = false;
     clearPreviewDom();
-    clearWarningOn(button);
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    document.removeEventListener("keydown", onDocumentKeyDown, true);
+    document.removeEventListener("click", onDocumentPointer, true);
+    document.removeEventListener("pointerdown", onDocumentPointer, true);
+    restoreEndButton(button);
+    const liveEnd = document.getElementById("bEnd") as HTMLButtonElement | null;
+    if (liveEnd && liveEnd !== button) restoreEndButton(liveEnd);
+    removeFearBanner();
     if (button) detach(button);
     button = null;
-    ctx = null;
+    if (previewButton) {
+      previewButton.removeEventListener("click", onPreviewToggle);
+      if (previewButtonOwned) previewButton.remove();
+      else {
+        previewButton.textContent = PREVIEW_LABEL;
+        previewButton.setAttribute("aria-pressed", "false");
+      }
+      previewButton = null;
+      previewButtonOwned = false;
+    }
+    fearBanner = null;
     warningActive = false;
+    ctx = null;
     lastHeartbeatAt = Number.NEGATIVE_INFINITY;
   }
 
@@ -519,21 +977,25 @@ export function createTacticalPreviewLayer(): SpecLayer {
     init(nextCtx: SpecLayerContext): void {
       teardown();
       ctx = nextCtx;
-      ensureButton();
+      ensureChrome();
+      observeChrome();
+      document.addEventListener("keydown", onDocumentKeyDown, true);
+      document.addEventListener("click", onDocumentPointer, true);
+      document.addEventListener("pointerdown", onDocumentPointer, true);
       const snapshot = ctx.getSnapshot();
-      if (snapshot) applyFearWarning(computeEndTurnPreview(snapshot).fearInScene);
+      applyFearWarning(snapshot ? computeEndTurnPreview(snapshot).fearInScene : false);
     },
 
     onReset(nextCtx: SpecLayerContext): void {
       ctx = nextCtx;
-      ensureButton();
+      ensureChrome();
       hidePreview();
       applyFearWarning(false);
     },
 
     onSync(snapshot: DreamSnapshot, nextCtx: SpecLayerContext): void {
       ctx = nextCtx;
-      ensureButton();
+      ensureChrome();
       // A sync means the board (selection, flow, round) changed under any open
       // preview: clear it, then re-derive the persistent fear warning.
       hidePreview();
@@ -542,7 +1004,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
 
     onCue(_cue: DreamCue, snapshot: DreamSnapshot, nextCtx: SpecLayerContext): void {
       ctx = nextCtx;
-      ensureButton();
+      ensureChrome();
       // A cue means the board is animating a resolution: drop any open preview
       // and rebuild the persistent warning from the snapshot handed with the cue.
       hidePreview();
