@@ -11,6 +11,7 @@ import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
 import { scaledDuration } from "./pacing";
+import type { TutorialDirector } from "./tutorial/director";
 
 export interface BrowserHostDeps {
   board: Board;
@@ -18,11 +19,22 @@ export interface BrowserHostDeps {
   onFinished(snapshot: DreamSnapshot): void;
   audio?: DreamAudio;
   fast?: boolean;
+  /**
+   * Present only for Guided Tutorial runs. When supplied the host enforces the
+   * director's strict gates, auto-answers the scripted Step 6 refresh prompt,
+   * emits tutorial triggers at the right moments, and auto-dismisses summaries.
+   * Omit for standard runs (behaviour is unchanged).
+   */
+  director?: TutorialDirector;
+  /** Tutorial summary beat; defaults to 0ms in fast mode and 220ms otherwise. */
+  summaryAutoDismissMs?: number;
 }
 
 interface ActiveSelection {
   ids: Set<string>;
   cancelable: boolean;
+  /** Tutorial strict picker: off-target/outside/Escape nudge and stay open. */
+  strict: boolean;
   resolve(cardId: string | null): void;
 }
 
@@ -30,25 +42,92 @@ interface ActiveSelection {
  * Browser adapter for DreamHost: turns choice requests into stage highlights
  * and dialogs, turns presentation events into animations and overlays, and
  * returns the player's answer. No game rule lives here.
+ *
+ * Ticket 04 adds a per-run lifecycle: a tutorial run's host is disposed when
+ * the run ends or is exited (`dispose()`), after which every late event,
+ * choice or card click from the abandoned engine flow is ignored. `dispose()`
+ * resolves any pending picker/dialog with the cancelled answer so the old
+ * `Dream` promise unwinds instead of dangling.
  */
 export class BrowserHost implements DreamHost {
   private activeSelection: ActiveSelection | null = null;
   private readonly stage = document.getElementById("stage");
+  private disposed = false;
+  /** True while a chooseOption dialog is awaiting input (Escape nudges in strict runs). */
+  private optionOpen = false;
+
+  private readonly onStageClick = (event: Event): void => {
+    if (this.disposed) return;
+    const active = this.activeSelection;
+    if (!active) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".card") || target.closest("button")) return;
+    if (active.strict) {
+      // Strict scripted picker: clicking empty space/backdrop must not cancel
+      // or resolve it. Nudge the coach and leave the picker open.
+      this.deps.director?.nudge("off-script");
+      return;
+    }
+    if (!active.cancelable) return;
+    this.finishSelection(null);
+  };
+
+  private readonly onKeyDown = (event: Event): void => {
+    if (this.disposed) return;
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key !== "Escape") return;
+    const active = this.activeSelection;
+    if (active) {
+      if (active.strict) {
+        this.deps.director?.nudge("off-script");
+        return;
+      }
+      if (active.cancelable) this.finishSelection(null);
+      return;
+    }
+    if (this.optionOpen && this.deps.director?.shouldForceNonCancelable()) {
+      // Escape is not a Back button: a strict option dialog nudges and stays open.
+      this.deps.director.nudge("off-script");
+    }
+  };
 
   constructor(private readonly deps: BrowserHostDeps) {
     if (!this.stage) throw new Error("Stage element is missing");
-    this.stage.addEventListener("click", (event) => {
-      if (!this.activeSelection?.cancelable) return;
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest(".card") || target.closest("button")) return;
-      this.finishSelection(null);
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.activeSelection?.cancelable) {
-        this.finishSelection(null);
-      }
-    });
+    this.stage.addEventListener("click", this.onStageClick);
+    document.addEventListener("keydown", this.onKeyDown);
+  }
+
+  /** True once the app has left this run. */
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** The director this host reports to, if this is a tutorial host. */
+  get director(): TutorialDirector | undefined {
+    return this.deps.director;
+  }
+
+  /**
+   * Abort this host's run: ignore all later engine events, resolve any pending
+   * picker with `null`, dismiss any pending dialog/summary (and its timer),
+   * and clear selection UI. Idempotent. The app calls this before starting a
+   * new run or returning to the title screen.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stage?.removeEventListener("click", this.onStageClick);
+    document.removeEventListener("keydown", this.onKeyDown);
+    this.optionOpen = false;
+    const active = this.activeSelection;
+    this.activeSelection = null;
+    this.clearSelectionUi();
+    // Resolve the engine's pending pick first, then abort any dialog/summary.
+    // Both continuations run as microtasks after the caller finishes exiting;
+    // `disposed` makes every subsequent engine event a no-op.
+    active?.resolve(null);
+    dialogs.abortOpenDialog();
   }
 
   private snapshot(): DreamSnapshot {
@@ -58,15 +137,19 @@ export class BrowserHost implements DreamHost {
   }
 
   private async render(): Promise<void> {
+    if (this.disposed) return;
     const dream = this.deps.getDream();
-    if (dream) {
-      const snapshot = dream.snapshot;
-      await this.deps.board.syncWithTransitions(snapshot);
-      this.deps.audio?.updateMood(snapshot.score, activeLocationContentId(snapshot));
-    }
+    if (!dream) return;
+    const snapshot = dream.snapshot;
+    await this.deps.board.syncWithTransitions(snapshot);
+    // The run may have been exited/replaced while the board transition was in
+    // flight; never touch the mood (or a new run's board) from a stale host.
+    if (this.disposed) return;
+    this.deps.audio?.updateMood(snapshot.score, activeLocationContentId(snapshot));
   }
 
   async present(event: DreamEvent): Promise<void> {
+    if (this.disposed) return;
     switch (event.type) {
       case "render":
         await this.render();
@@ -88,7 +171,12 @@ export class BrowserHost implements DreamHost {
         break;
       case "cue": {
         await this.render();
+        if (this.disposed) return;
         const snapshot = this.snapshot();
+        // UPGRADE_CHOSEN is emitted by the engine's `upgradeChosen` cue: after
+        // the whole upgrade flow succeeded (ability / act / ally), never for
+        // Back. It may advance Step 13 → 14 before home exists (allowed).
+        if (event.cue.kind === "upgradeChosen") this.deps.director?.upgradeChosen();
         this.deps.audio?.playCue(event.cue, snapshot);
         await this.deps.board.playCue(event.cue, snapshot, Boolean(this.deps.fast));
         break;
@@ -107,44 +195,110 @@ export class BrowserHost implements DreamHost {
             event.note,
           );
         } finally {
-          this.deps.audio?.resyncSubconscious();
+          if (!this.disposed) this.deps.audio?.resyncSubconscious();
         }
+        if (this.disposed) return;
         await this.render();
         break;
       }
-      case "summary":
+      case "summary": {
         // The dark turn is over: let the low-pass surface for the summary.
         this.deps.audio?.setDarkTurn(false);
-        await dialogs.showSummary(event.lines);
+        // All four tutorial summaries auto-dismiss (H2): the engine awaits
+        // this promise, so a click must never be required to reach the next
+        // round / finished / waking screen. Standard runs keep "Go on".
+        const autoDismissMs = this.deps.director
+          ? (this.deps.summaryAutoDismissMs ?? (this.deps.fast ? 0 : 220))
+          : undefined;
+        await dialogs.showSummary(event.lines, { autoDismissMs });
+        // Exiting mid-summary resolves the dialog as aborted; stop the stale
+        // flow before it re-renders into whatever run is now active.
+        if (this.disposed) return;
         await this.render();
         break;
-      case "finished":
+      }
+      case "finished": {
+        const snapshot = this.snapshot();
         // A finished dream settles fully lucid before the waking presentation.
         this.deps.audio?.resetSubconscious();
-        this.deps.onFinished(this.snapshot());
+        // GAME_OVER is idempotent in the director; App also checks the snapshot
+        // after play()/endTurn() resolves. Firing here guarantees completion on
+        // any ending (including a Step 14 nightmare defeat).
+        this.deps.director?.gameOver();
+        this.deps.onFinished(snapshot);
         break;
+      }
     }
   }
 
   async choose(request: DreamChoice): Promise<DreamAnswer> {
+    if (this.disposed) return this.abortedAnswer(request);
+    const director = this.deps.director;
     switch (request.kind) {
       case "pickOnBoard": {
+        // H1: "A bright vision. Refresh 1 ability." opens inside
+        // play("ability:challenge") at Step 6. Auto-answer it with the
+        // scripted resting ability, with no picker UI, no promptOpened,
+        // no cardPicked and no gating against Step 6's allowedInput.
+        // In Step 14 free play it is a normal user prompt.
+        if (
+          director &&
+          director.currentStep?.id === "challenge-the-unknown" &&
+          request.title === "A bright vision. Refresh 1 ability."
+        ) {
+          const cardId = request.candidateIds.includes("ability:embrace")
+            ? "ability:embrace"
+            : (request.candidateIds[0] ?? null);
+          return { kind: "pickOnBoard", cardId };
+        }
+        // Prompt kind first: Steps 2/4 advance to the pick step before the
+        // picker opens, so the gate below is the step that owns the pick.
+        director?.promptOpened("board");
+        if (this.disposed) return this.abortedAnswer(request);
+        const strict = director ? director.shouldForceNonCancelable() : false;
         const cardId = await this.pickOnBoard(
           request.title,
           request.candidateIds,
           request.cancelable,
+          strict,
         );
         return { kind: "pickOnBoard", cardId };
       }
       case "chooseOption": {
-        const optionId = await dialogs.chooseOption(request.title, request.options, {
-          cancelable: request.cancelable,
-          cancelLabel: request.cancelLabel,
-          note: request.note,
-        });
+        const isUpgrade =
+          request.title === "You grow stronger" || request.title === "Upgrade which ability?";
+        // Step 12 → 13 happens when "You grow stronger" opens. A re-opened
+        // first dialog / the ability list is stale on Step 13 and ignored.
+        director?.promptOpened(isUpgrade ? "upgrade" : "choice");
+        if (this.disposed) return this.abortedAnswer(request);
+        const strict = director ? director.shouldForceNonCancelable() : false;
+        // Back is offered only when the engine allows cancelling AND the
+        // director allows Back (Step 13). The engine's non-cancelable
+        // "You grow stronger" ask never grows a Cancel button, even on Step 13.
+        const cancelable = request.cancelable && (!strict || director?.canGoBack() === true);
+        this.optionOpen = true;
+        let optionId: string | null;
+        try {
+          optionId = await dialogs.chooseOption(request.title, request.options, {
+            cancelable,
+            cancelLabel: request.cancelLabel,
+            note: request.note,
+            // Guard every answer (including Back) through the director; a
+            // rejected click nudges the coach and leaves the dialog open.
+            guard: director ? (id) => director.canChooseOption(id) : undefined,
+          });
+        } finally {
+          this.optionOpen = false;
+        }
+        if (this.disposed) return this.abortedAnswer(request);
+        if (optionId !== null) director?.choicePicked(optionId);
         return { kind: "chooseOption", optionId };
       }
       case "pickFromFan": {
+        director?.promptOpened("fan");
+        if (this.disposed) return this.abortedAnswer(request);
+        const strict = director ? director.shouldForceNonCancelable() : false;
+        const cancelable = strict ? false : request.cancelable;
         this.deps.audio?.setSubconsciousMode("submerged");
         let cardId: string | null = null;
         try {
@@ -152,19 +306,31 @@ export class BrowserHost implements DreamHost {
             this.snapshot(),
             request.title,
             request.cardIds,
-            request.cancelable,
+            cancelable,
+            { guard: director ? (id) => director.canPickCard(id) : undefined },
           );
         } finally {
-          this.deps.audio?.resyncSubconscious();
+          if (!this.disposed) this.deps.audio?.resyncSubconscious();
         }
+        if (this.disposed) return this.abortedAnswer(request);
+        if (cardId !== null) director?.cardPicked(cardId);
         return { kind: "pickFromFan", cardId };
       }
       case "orderCards": {
+        // Not used by the 14-step script. A strict tutorial step forces the
+        // ordering sheet non-cancelable and gates card toggles through
+        // canPickCard; free play/non-tutorial keeps the normal dialog.
+        const strict = director ? director.shouldForceNonCancelable() : false;
         const cardIds = await dialogs.orderCards(
           this.snapshot(),
           request.title,
           request.cardIds,
+          {
+            cancelable: strict ? false : request.cancelable,
+            guard: director ? (id) => director.canPickCard(id) : undefined,
+          },
         );
+        if (this.disposed) return this.abortedAnswer(request);
         return { kind: "orderCards", cardIds };
       }
     }
@@ -172,8 +338,19 @@ export class BrowserHost implements DreamHost {
 
   /** Let the app route a card click to the active board choice before normal play. */
   handleCardClick(cardId: string): boolean {
-    if (!this.activeSelection) return false;
-    if (this.activeSelection.ids.has(cardId)) this.finishSelection(cardId);
+    if (this.disposed) return false;
+    const active = this.activeSelection;
+    if (!active) return false;
+    const director = this.deps.director;
+    if (!active.ids.has(cardId)) {
+      // Off-target card in a strict picker: nudge, keep the picker open.
+      if (active.strict) director?.nudge(`card:${cardId}`);
+      return true;
+    }
+    // Only cards allowed by the active step may resolve a strict picker.
+    // `canPickCard` also permits free play/inactive input without nudging.
+    if (director && !director.canPickCard(cardId)) return true;
+    this.finishSelection(cardId);
     return true;
   }
 
@@ -181,27 +358,50 @@ export class BrowserHost implements DreamHost {
     title: string,
     candidateIds: readonly string[],
     cancelable: boolean,
+    strict: boolean,
   ): Promise<string | null> {
     return new Promise((resolve) => {
       const ids = new Set(candidateIds);
-      this.activeSelection = { ids, cancelable, resolve };
+      // Strict scripted pickers never cancel; only allowed candidates resolve.
+      const effectiveCancelable = strict ? false : cancelable;
+      this.activeSelection = { ids, cancelable: effectiveCancelable, strict, resolve };
       this.deps.board.selectionIds = ids;
       this.deps.board.selectionTitle = title;
       this.deps.board.setCaption(
-        title + (cancelable ? "   (click an empty space to cancel)" : ""),
+        title + (effectiveCancelable ? "   (click an empty space to cancel)" : ""),
       );
       void this.render();
     });
+  }
+
+  private clearSelectionUi(): void {
+    const board = this.deps.board;
+    board.selectionIds = null;
+    board.selectionTitle = null;
+    if (document.getElementById("strip")) board.setCaption("");
   }
 
   private finishSelection(cardId: string | null): void {
     const active = this.activeSelection;
     if (!active) return;
     this.activeSelection = null;
-    this.deps.board.selectionIds = null;
-    this.deps.board.selectionTitle = null;
-    this.deps.board.setCaption("");
+    this.clearSelectionUi();
+    // Schema-complete trigger: a real picker answer was chosen (never on cancel).
+    if (cardId !== null) this.deps.director?.cardPicked(cardId);
     void this.render();
     active.resolve(cardId);
+  }
+
+  private abortedAnswer(request: DreamChoice): DreamAnswer {
+    switch (request.kind) {
+      case "pickOnBoard":
+        return { kind: "pickOnBoard", cardId: null };
+      case "chooseOption":
+        return { kind: "chooseOption", optionId: null };
+      case "pickFromFan":
+        return { kind: "pickFromFan", cardId: null };
+      case "orderCards":
+        return { kind: "orderCards", cardIds: null };
+    }
   }
 }

@@ -10,24 +10,35 @@ import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
 import { triggerImpactFx } from "./effects";
 import { getFeelFx } from "./feel-canvas";
 import { getPacingRate, initPacing, setPacingRate } from "./pacing";
-import { SetupScreen } from "./setup";
+import { SetupScreen, TUTORIAL_COMPLETED_KEY } from "./setup";
 import { mountSpecLayers } from "./spec/registry";
 import {
   clearWakingCeremony,
   playWakingCeremony,
   wakingPoseFor,
 } from "./spec/waking-ceremony";
+import { TutorialDirector } from "./tutorial/director";
+import { TutorialOverlay } from "./tutorial/overlay";
+import { TUTORIAL_PRESET } from "./tutorial/preset";
 
 export class App {
   private dream: Dream | null = null;
   private busy = false;
   /** Bumped whenever an ending starts or the app leaves it; stale wakes bail. */
   private endingRun = 0;
+  /** Bumped for every run/teardown; stale async flows compare it and bail. */
+  private runToken = 0;
+  /** True while the current run is the Guided Tutorial (ending sheet included). */
+  private tutorialRun = false;
   private readonly audio: DreamAudio;
   private readonly board: Board;
-  private readonly host: BrowserHost;
   private readonly setup: SetupScreen;
   private readonly fast: boolean;
+  /** Per-run tutorial artifacts; null for standard runs and after teardown. */
+  private host: BrowserHost | null = null;
+  private director: TutorialDirector | null = null;
+  private overlay: TutorialOverlay | null = null;
+  private offDirector: (() => void) | null = null;
   /** Touch-only first-tap inspection before a consequential card commits. */
   private armedCardId: string | null = null;
   private armedTimer: number | null = null;
@@ -49,30 +60,17 @@ export class App {
     this.audio = new DreamAudio(this.fast);
     this.board = new Board({
       onCardClick: (cardId, touch) => this.handleCardClick(cardId, Boolean(touch)),
-      onOpenRoom: () => {
-        void this.runGame(async () => {
-          await this.dream?.openLockedRoom();
-        });
-      },
+      onOpenRoom: () => this.handleOpenRoom(),
       onAbilityRefresh: () => this.audio.playSfx("ability_refresh"),
       onCardFlip: (_cardId, isLocation) => {
         this.audio.playWhoosh?.(isLocation ? 0.82 : 1);
       },
     });
-    this.host = new BrowserHost({
-      board: this.board,
-      getDream: () => this.dream,
-      onFinished: (snapshot) => {
-        void this.showEnd(snapshot);
-      },
-      audio: this.audio,
-      fast: this.fast,
-    });
     this.setup = new SetupScreen(
       byId("app"),
       (ranks) => this.startDream(ranks),
       () => this.audio.playSfx("ui_click"),
-      undefined,
+      () => this.startTutorial(),
       (rank, side) => this.audio.playRankChime?.(rank, side),
     );
     mountSpecLayers({
@@ -84,9 +82,7 @@ export class App {
     });
 
     byId("bEnd").addEventListener("click", () => {
-      void this.runGame(async () => {
-        await this.dream?.endTurn();
-      });
+      this.handleEndTurn();
     });
     byId("bJour").addEventListener("click", () => {
       this.audio.playSfx("ui_click");
@@ -175,34 +171,195 @@ export class App {
     this.showSetup();
   }
 
+  /** One fresh BrowserHost per run; only tutorial hosts receive a director. */
+  private createHost(director: TutorialDirector | null): BrowserHost {
+    return new BrowserHost({
+      board: this.board,
+      getDream: () => this.dream,
+      onFinished: (snapshot) => {
+        void this.showEnd(snapshot);
+      },
+      audio: this.audio,
+      fast: this.fast,
+      director: director ?? undefined,
+    });
+  }
+
+  /**
+   * Tear down any active run (tutorial or standard): bump the run token so
+   * stale async flows bail, stop the director, destroy the overlay, abort the
+   * host's pending picker/dialog, and clear selection/targeting artifacts.
+   * Safe when nothing is running.
+   */
+  private disposeRun(): void {
+    this.runToken += 1;
+    const director = this.director;
+    const overlay = this.overlay;
+    const host = this.host;
+    this.director = null;
+    this.overlay = null;
+    this.host = null;
+    this.offDirector?.();
+    this.offDirector = null;
+    this.tutorialRun = false;
+    if (director?.active) director.stop();
+    overlay?.destroy();
+    host?.dispose();
+    const board = this.board;
+    board.selectionIds = null;
+    board.selectionTitle = null;
+    board.setTargetingActor(null);
+    if (document.getElementById("strip")) board.setCaption("");
+    // Clear picker highlights right away; the next run rebuilds the view.
+    document.querySelectorAll("#stage .cand, #stage .dim").forEach((element) => {
+      element.classList.remove("cand", "dim");
+    });
+    // Defensive sweep: no tutorial DOM/classes may outlive a tutorial run.
+    this.clearTutorialDom();
+  }
+
+  /** Remove any leftover tutorial artifacts/classes (also called after finish). */
+  private clearTutorialDom(): void {
+    const doc = document;
+    doc
+      .querySelectorAll(
+        ".tutorial-focus, .tutorial-coach-nudge, .is-over-veil",
+      )
+      .forEach((element) => {
+        element.classList.remove("tutorial-focus", "tutorial-coach-nudge", "is-over-veil");
+      });
+    doc
+      .querySelectorAll(
+        ".tutorial-coach-panel, .tutorial-backdrop, .tutorial-score-hud, " +
+          ".tutorial-zone-anchor, .tutorial-contest-anchor, " +
+          "#score-hud, #memory-zone, #locked-room-zone, #contest-hud",
+      )
+      .forEach((element) => element.remove());
+    // Restore Board's exact #acts markup if a HUD wrapper is still around.
+    const apCounter = doc.getElementById("ap-counter");
+    if (apCounter) {
+      const acts = apCounter.parentElement;
+      if (acts && acts.id === "acts") {
+        while (apCounter.firstChild) acts.insertBefore(apCounter.firstChild, apCounter);
+      }
+      apCounter.remove();
+    }
+    doc
+      .querySelectorAll(".tutorial-active")
+      .forEach((element) => element.classList.remove("tutorial-active"));
+    const dlg = doc.getElementById("dlg");
+    if (dlg) {
+      dlg.className = "box";
+      dlg.style.maxWidth = "";
+      delete dlg.dataset.wakingPose;
+      if (!doc.getElementById("veil")?.hidden || dlg.childElementCount > 0) {
+        // Only wipe content the tutorial teardown aborted. The ending sheet
+        // and journal are re-rendered by showEnd/openJournal right after.
+        dlg.replaceChildren();
+      }
+    }
+  }
+
+  private resetToTitleState(): void {
+    this.disposeRun();
+    this.clearTouchArm();
+    this.endingRun += 1;
+    clearWakingCeremony();
+    this.dream = null;
+    this.busy = false;
+    this.board.stopAmbient();
+    this.board.busy = false;
+    this.audio.resetMood();
+    this.audio.resetSubconscious();
+    byId("app").hidden = false;
+    byId("wrap").hidden = true;
+    hideVeil();
+  }
+
   private showSetup(transition = false): void {
     const apply = () => {
-      this.clearTouchArm();
-      this.endingRun += 1;
-      clearWakingCeremony();
-      this.dream = null;
-      this.busy = false;
-      this.board.stopAmbient();
-      this.board.busy = false;
-      this.audio.resetMood();
-      this.audio.resetSubconscious();
-      byId("app").hidden = false;
-      byId("wrap").hidden = true;
-      hideVeil();
+      this.resetToTitleState();
       this.setup.showIntro();
     };
     if (transition) runViewTransition(apply);
     else apply();
   }
 
-  private startDream(ranks: MemoryRanks): void {
+  /** Guided Tutorial launch (title CTA / Replay): no setup, ranking or chime. */
+  private startTutorial(): void {
     runViewTransition(() => {
+      this.disposeRun();
       this.clearTouchArm();
       this.endingRun += 1;
       clearWakingCeremony();
       this.busy = false;
       this.board.busy = false;
-      const dream = new Dream({ ranks, host: this.host });
+      this.audio.resetMood();
+      this.audio.resetSubconscious();
+      hideVeil();
+      byId("app").hidden = true;
+      byId("wrap").hidden = false;
+
+      // Fresh director + host + Dream + overlay for every run, so Replay
+      // Tutorial (or replay after a nightmare ending) is fully deterministic.
+      const director = new TutorialDirector();
+      const host = this.createHost(director);
+      const dream = new Dream({
+        ranks: TUTORIAL_PRESET.ranks,
+        host,
+        tutorialPreset: TUTORIAL_PRESET,
+      });
+      this.director = director;
+      this.host = host;
+      this.dream = dream;
+      this.tutorialRun = true;
+      const overlay = new TutorialOverlay({
+        director,
+        board: this.board,
+        root: byId("wrap"),
+        onExit: () => this.exitTutorial(),
+        getSnapshot: () => this.dream?.snapshot ?? null,
+      });
+      this.overlay = overlay;
+      // Step changes clear a provisional touch inspection. Strict steps never
+      // arm in the first place; free play keeps the normal touch UX.
+      this.offDirector = director.onChange((event) => {
+        if (
+          event.type === "start" ||
+          event.type === "advance" ||
+          event.type === "stop" ||
+          event.type === "finish"
+        ) {
+          this.clearTouchArm();
+        }
+      });
+
+      // Order: clean board view + first snapshot, director.start(), overlay.show().
+      this.board.resetView();
+      this.board.sync(dream.snapshot);
+      director.start();
+      overlay.show();
+
+      void this.runGame(async () => {
+        await dream.start();
+      });
+    });
+  }
+
+  /** Standard Start Dream: setup → ranking → Dream, with no preset or gating. */
+  private startDream(ranks: MemoryRanks): void {
+    runViewTransition(() => {
+      this.disposeRun();
+      this.clearTouchArm();
+      this.endingRun += 1;
+      clearWakingCeremony();
+      this.busy = false;
+      this.board.busy = false;
+      this.audio.resetMood();
+      this.audio.resetSubconscious();
+      const host = this.createHost(null);
+      this.host = host;
+      const dream = new Dream({ ranks, host });
       this.dream = dream;
       byId("app").hidden = true;
       byId("wrap").hidden = false;
@@ -212,6 +369,59 @@ export class App {
       void this.runGame(async () => {
         await dream.start();
       });
+    });
+  }
+
+  /**
+   * Coach panel "Exit Tutorial": available on every step (including over a
+   * board picker, option/upgrade dialog, summary or dark turn). Aborts the run
+   * and returns to the Title screen with normal Start Dream left ungated.
+   */
+  private exitTutorial(): void {
+    if (!this.tutorialRun && !this.director && !this.overlay && !this.host && !this.dream) return;
+    // Abort synchronously so no engine/timer continuation can slip through
+    // while a view transition is being set up; showSetup's reset is idempotent.
+    this.resetToTitleState();
+    this.showSetup(true);
+  }
+
+  /** "Start Your First Real Dream": from the tutorial ending to standard setup+ranking. */
+  private startRealFromTutorial(): void {
+    this.resetToTitleState();
+    this.setup.showIntro();
+    this.setup.startStandardFlow();
+  }
+
+  private handleEndTurn(): void {
+    const dream = this.dream;
+    if (!dream) return;
+    // Preserve the busy guard/double-click absorption; the engine `_busy`
+    // guard backs this up. A click that reaches an enabled button while the
+    // tutorial forbids End Turn nudges via the director and does nothing.
+    if (this.busy) return;
+    const director = this.director;
+    if (director && !director.canClickEndTurn()) return;
+    const run = this.runToken;
+    void this.runGame(async () => {
+      await dream.endTurn();
+      if (run !== this.runToken) return;
+      director?.endTurnResolved();
+      if (dream.snapshot.outcome) director?.gameOver();
+    });
+  }
+
+  private handleOpenRoom(): void {
+    const dream = this.dream;
+    if (!dream) return;
+    if (this.busy) return;
+    const director = this.director;
+    if (director && !director.canClickLockedRoom()) return;
+    const run = this.runToken;
+    void this.runGame(async () => {
+      await dream.openLockedRoom();
+      if (run !== this.runToken) return;
+      director?.roomOpened();
+      if (dream.snapshot.outcome) director?.gameOver();
     });
   }
 
@@ -229,18 +439,26 @@ export class App {
 
   private async runGame(work: () => Promise<void>): Promise<void> {
     if (this.busy) return;
+    const run = this.runToken;
     this.busy = true;
     this.board.busy = true;
     this.syncBoard();
     try {
       await work();
     } catch (error) {
+      // A run that was left/aborted can reject (e.g. the engine refuses a
+      // non-cancelable choice that dispose() answered null). That is expected
+      // teardown, not a failure worth logging or flashing into a new run.
+      if (run !== this.runToken) return;
       console.error("Lucid Dreaming flow failed", error);
       this.board.flashCaption("The dream flickered. Check the console for details.", 5000);
     } finally {
-      this.busy = false;
-      this.board.busy = false;
-      this.syncBoard();
+      // Never clear/re-sync a newer run's busy state or board.
+      if (run === this.runToken) {
+        this.busy = false;
+        this.board.busy = false;
+        this.syncBoard();
+      }
     }
   }
 
@@ -351,15 +569,24 @@ export class App {
   }
 
   private handleCardClick(cardId: string, touch = false): void {
-    if (!this.dream) return;
+    const dream = this.dream;
+    if (!dream) return;
     if (touch && performance.now() < this.suppressTouchClickUntil) return;
-    const snapshot = this.dream.snapshot;
+    const run = this.runToken;
+    const host = this.host;
+    const director = this.director;
+    const snapshot = dream.snapshot;
     const selection = this.board.selectionIds;
     const candidate = selection?.has(cardId) ?? false;
     const actor = snapshot.actors.find((item) => item.id === cardId);
+    // Strict tutorial steps skip the first-touch inspection so a single
+    // click/tap acts immediately on allowed targets. Free play and standard
+    // games keep the normal touch-drag/peek UX untouched.
+    const strictTutorial = Boolean(director?.active && director.currentStep?.strictGate);
     const canArm =
       touch &&
       !this.busy &&
+      !strictTutorial &&
       (selection !== null
         ? candidate
         : Boolean(actor && actor.rest === 0 && actor.playable));
@@ -373,10 +600,15 @@ export class App {
     } else if (this.armedCardId !== null) {
       this.clearTouchArm();
     }
-    if (this.host.handleCardClick(cardId)) return;
+    // An open board picker consumes every card click: the host decides whether
+    // it is an allowed pick, an off-target nudge, or a normal click.
+    if (host?.handleCardClick(cardId)) return;
     if (this.busy) return;
 
     if (actor) {
+      // Strict tutorial gating: a disallowed actor nudges the coach and never
+      // starts a play (so no cost, rest, prompt or trigger happens).
+      if (director && !director.canClickActor(actor.id)) return;
       if (actor.rest > 0) {
         this.board.flashCaption("It is resting.", 1800);
         return;
@@ -385,13 +617,29 @@ export class App {
         this.board.flashCaption(`Not now: ${actor.whyNot ?? "nothing to do right now"}`, 2600);
         return;
       }
-      const dream = this.dream;
       this.board.setTargetingActor(actor.id);
       void this.runGame(async () => {
-        await dream.play(actor.id);
+        try {
+          await dream.play(actor.id);
+        } finally {
+          // The targeting arc belongs to the play flow; clear it when the
+          // flow settles (or fails), unless a newer run has taken over.
+          if (run === this.runToken) this.board.setTargetingActor(null);
+        }
+        // ACTOR_PLAYED fires only after play() resolved successfully: if the
+        // await above rejects, this trigger is never reached. Steps 3/5/6/8/9
+        // therefore stay active while their pickers are open.
+        if (run !== this.runToken) return;
+        director?.actorPlayed(actor.id);
+        if (dream.snapshot.outcome) director?.gameOver();
       });
       return;
     }
+
+    // Non-actor cards (scene/location preview, piles, locked room) are gated
+    // only in strict tutorial steps; disallowed clicks nudge and open nothing.
+    // Free play/inactive allow everything and never nudge.
+    if (director && !director.canPickCard(cardId)) return;
 
     const card = snapshot.cards[cardId];
     if (!card) return;
@@ -432,11 +680,45 @@ export class App {
     });
   }
 
+  /**
+   * Tutorial completion (any game over, including a nightmare defeat): persist
+   * the completion flag, finish the director if the host has not already done
+   * so, and strip every tutorial artifact before the waking screen. Idempotent:
+   * returning from the journal re-enters showEnd with the tutorial variant.
+   */
+  private completeTutorial(): void {
+    try {
+      localStorage.setItem(TUTORIAL_COMPLETED_KEY, "1");
+    } catch {
+      // Private mode / disabled storage: the run still completes normally.
+    }
+    const director = this.director;
+    if (director && director.active) {
+      // Any ending completes the tutorial; GAME_OVER is the scripted trigger,
+      // complete() is the out-of-band fallback (e.g. a non-Step-14 outcome).
+      if (!director.gameOver()) director.complete();
+    }
+    const overlay = this.overlay;
+    const host = this.host;
+    this.overlay = null;
+    this.host = null;
+    this.director = null;
+    this.offDirector?.();
+    this.offDirector = null;
+    overlay?.destroy();
+    host?.dispose();
+    this.clearTouchArm();
+    this.board.setTargetingActor(null);
+    this.clearTutorialDom();
+  }
+
   private async showEnd(
     snapshot: DreamSnapshot,
     options: { ceremony?: boolean } = {},
   ): Promise<void> {
     const run = ++this.endingRun;
+    const tutorial = this.tutorialRun;
+    if (tutorial) this.completeTutorial();
     const withCeremony = options.ceremony !== false;
     if (withCeremony) {
       this.audio.playWaking(snapshot.score);
@@ -473,6 +755,34 @@ export class App {
         // The waking ritual is presentation only: always open the ending.
       }
       if (run !== this.endingRun) return;
+    }
+    if (tutorial) {
+      // Standard Waking Score & Contest Breakdown with tutorial-tailored CTAs.
+      // The dream/snapshot stays available so "Read the dream journal" can
+      // reopen this exact tutorial ending without re-running the ceremony.
+      dialogs.showEnd(
+        snapshot,
+        {
+          onJournal: () => {
+            this.audio.playSfx("ui_click");
+            this.openJournal();
+          },
+          onStartReal: () => {
+            this.audio.playSfx("ui_click");
+            this.startRealFromTutorial();
+          },
+          onReplayTutorial: () => {
+            this.audio.playSfx("ui_click");
+            this.startTutorial();
+          },
+          onMainMenu: () => {
+            this.audio.playSfx("ui_click");
+            this.showSetup(true);
+          },
+        },
+        { wakingPose: wakingPoseFor(snapshot), variant: "tutorial" },
+      );
+      return;
     }
     dialogs.showEnd(
       snapshot,

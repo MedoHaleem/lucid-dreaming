@@ -7,16 +7,83 @@ export interface OptionDialogSettings {
   cancelable: boolean;
   cancelLabel?: string;
   note?: string;
+  /**
+   * Tutorial / host gate consulted before an option (or the cancel button) can
+   * resolve the dialog. Return false to keep the dialog open; the caller owns
+   * any coach nudge. Omitted in non-tutorial flows.
+   */
+  guard?: (optionId: string | null) => boolean;
 }
 
 export interface EndDialogCallbacks {
-  onDreamAgain(): void;
+  onDreamAgain?: () => void;
   onJournal(): void;
+  /** Tutorial-tailored footer CTAs (ticket 04). Ignored unless variant === "tutorial". */
+  onStartReal?: () => void;
+  onReplayTutorial?: () => void;
+  onMainMenu?: () => void;
 }
 
 /** Optional presentation context for the ending sheet (T7 waking pose). */
 export interface EndDialogOptions {
   wakingPose?: WakingPose;
+  /** "tutorial" swaps the footer for the guided-tutorial CTAs. */
+  variant?: "standard" | "tutorial";
+}
+
+export interface SummaryDialogSettings {
+  /**
+   * Auto-dismiss after this many milliseconds (tutorial runs; 0 = immediately).
+   * Omitted keeps the original "wait for Go on" behaviour.
+   */
+  autoDismissMs?: number;
+}
+
+export interface FanPickSettings {
+  /** Tutorial gate for pick-mode fans: false keeps the fan open (and nudges). */
+  guard?: (cardId: string) => boolean;
+  note?: string;
+}
+
+export interface OrderDialogSettings {
+  /** Defaults to true (the standard order sheet offers Cancel). */
+  cancelable?: boolean;
+  /** Tutorial gate for order clicks: false keeps the card untoggled (and nudges). */
+  guard?: (cardId: string) => boolean;
+}
+
+interface PendingDialog {
+  abort(): void;
+}
+
+/**
+ * The single promise-based dialog currently awaiting an answer. Non-promise
+ * sheets (pile, preview, journal, ending) are not tracked: aborting simply
+ * hides the veil, which removes them as well.
+ */
+let pendingDialog: PendingDialog | null = null;
+
+function trackDialog(modal: PendingDialog): () => void {
+  pendingDialog = modal;
+  return () => {
+    if (pendingDialog === modal) pendingDialog = null;
+  };
+}
+
+/**
+ * Abort whichever promise-based dialog is open (`chooseOption`, a fan/order/
+ * showCards sheet, or a summary). Resolves its promise with the cancelled
+ * value, clears any auto-dismiss timer and hides the veil. Safe when none is
+ * open. Used by BrowserHost.dispose() so an exited tutorial unwinds cleanly.
+ */
+export function abortOpenDialog(): void {
+  const modal = pendingDialog;
+  pendingDialog = null;
+  try {
+    modal?.abort();
+  } finally {
+    hideVeil();
+  }
 }
 
 export function chooseOption(
@@ -26,32 +93,48 @@ export function chooseOption(
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const dialog = prepareDialog();
+    // Step 13's `.upgrade-modal` spotlight. prepareDialog() resets the class
+    // before the next dialog, so tagging both upgrade titles always is safe.
+    if (title === "You grow stronger" || title === "Upgrade which ability?") {
+      dialog.classList.add("upgrade-modal");
+    }
     dialog.innerHTML = `<h2>${escapeHtml(title)}</h2>${settings.note ? `<p class="mute">${escapeHtml(settings.note)}</p>` : ""}`;
+
+    let settled = false;
+    let untrack: () => void = () => {};
+    const finish = (optionId: string | null): void => {
+      if (settled) return;
+      settled = true;
+      untrack();
+      hideVeil();
+      resolve(optionId);
+    };
+    const attempt = (optionId: string | null): void => {
+      if (settled) return;
+      if (settings.guard && !settings.guard(optionId)) return;
+      finish(optionId);
+    };
 
     for (const option of options) {
       const button = document.createElement("button");
+      button.dataset.optionId = option.id;
       if (option.detail) {
         button.innerHTML = `<b>${escapeHtml(option.label)}</b><br><small>${escapeHtml(option.detail)}</small>`;
       } else {
         button.textContent = option.label;
       }
-      button.addEventListener("click", () => {
-        hideVeil();
-        resolve(option.id);
-      });
+      button.addEventListener("click", () => attempt(option.id));
       dialog.appendChild(button);
     }
 
     if (settings.cancelable) {
       const cancel = document.createElement("button");
       cancel.textContent = settings.cancelLabel ?? "Cancel";
-      cancel.addEventListener("click", () => {
-        hideVeil();
-        resolve(null);
-      });
+      cancel.addEventListener("click", () => attempt(null));
       dialog.appendChild(cancel);
     }
 
+    untrack = trackDialog({ abort: () => finish(null) });
     showVeil();
     dialog.querySelector<HTMLButtonElement>("button")?.focus();
   });
@@ -68,6 +151,7 @@ function openFan(
   cancelable: boolean,
   buttonLabel = "Done",
   note?: string,
+  guard?: (cardId: string) => boolean,
 ): Promise<FanResult> {
   return new Promise((resolve) => {
     const dialog = prepareDialog();
@@ -81,6 +165,15 @@ function openFan(
 
     const chosen: string[] = [];
     let done: HTMLButtonElement | null = null;
+    let settled = false;
+    let untrack: () => void = () => {};
+    const finish = (result: FanResult): void => {
+      if (settled) return;
+      settled = true;
+      untrack();
+      hideVeil();
+      resolve(result);
+    };
 
     for (const cardId of cardIds) {
       const wrapper = document.createElement("div");
@@ -101,10 +194,13 @@ function openFan(
       });
       wrapper.addEventListener("click", () => {
         if (mode === "pick") {
-          hideVeil();
-          resolve(cardId);
+          if (guard && !guard(cardId)) return;
+          finish(cardId);
           return;
         }
+        // Order mode: a disallowed card click nudges (via guard) and leaves the
+        // ordering unchanged; allowed cards toggle exactly as before.
+        if (guard && !guard(cardId)) return;
 
         const existing = chosen.indexOf(cardId);
         if (existing >= 0) chosen.splice(existing, 1);
@@ -130,8 +226,7 @@ function openFan(
       done.textContent = "Done";
       done.disabled = true;
       done.addEventListener("click", () => {
-        hideVeil();
-        resolve([...chosen]);
+        finish([...chosen]);
       });
       bar.appendChild(done);
     }
@@ -141,20 +236,19 @@ function openFan(
       confirm.className = "go";
       confirm.textContent = buttonLabel;
       confirm.addEventListener("click", () => {
-        hideVeil();
-        resolve(true);
+        finish(true);
       });
       bar.appendChild(confirm);
     } else if (cancelable) {
       const cancel = document.createElement("button");
       cancel.textContent = "Cancel";
       cancel.addEventListener("click", () => {
-        hideVeil();
-        resolve(null);
+        finish(null);
       });
       bar.appendChild(cancel);
     }
 
+    untrack = trackDialog({ abort: () => finish(null) });
     showVeil();
     const focusable = dialog.querySelector<HTMLButtonElement>("button:not(:disabled)");
     focusable?.focus();
@@ -166,8 +260,18 @@ export async function pickFromFan(
   title: string,
   cardIds: readonly string[],
   cancelable: boolean,
+  settings: FanPickSettings = {},
 ): Promise<string | null> {
-  const result = await openFan(snapshot, title, cardIds, "pick", cancelable);
+  const result = await openFan(
+    snapshot,
+    title,
+    cardIds,
+    "pick",
+    cancelable,
+    "Done",
+    settings.note,
+    settings.guard,
+  );
   return typeof result === "string" ? result : null;
 }
 
@@ -175,8 +279,18 @@ export async function orderCards(
   snapshot: DreamSnapshot,
   title: string,
   cardIds: readonly string[],
+  settings: OrderDialogSettings = {},
 ): Promise<string[] | null> {
-  const result = await openFan(snapshot, title, cardIds, "order", true);
+  const result = await openFan(
+    snapshot,
+    title,
+    cardIds,
+    "order",
+    settings.cancelable ?? true,
+    "Done",
+    undefined,
+    settings.guard,
+  );
   return Array.isArray(result) ? result : null;
 }
 
@@ -190,7 +304,10 @@ export async function showCards(
   await openFan(snapshot, title, cardIds, "acknowledge", false, buttonLabel, note);
 }
 
-export function showSummary(lines: readonly string[]): Promise<void> {
+export function showSummary(
+  lines: readonly string[],
+  settings: SummaryDialogSettings = {},
+): Promise<void> {
   return new Promise((resolve) => {
     const dialog = prepareDialog();
     dialog.classList.add("paper");
@@ -199,12 +316,31 @@ export function showSummary(lines: readonly string[]): Promise<void> {
       `<ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` +
       '<div class="row"><button type="button" class="go" data-action="continue">Go on</button></div>';
     const button = dialog.querySelector<HTMLButtonElement>('[data-action="continue"]');
-    button?.addEventListener("click", () => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let untrack: () => void = () => {};
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      untrack();
       hideVeil();
       resolve();
-    });
+    };
+    button?.addEventListener("click", finish);
+    const auto = settings.autoDismissMs;
+    if (auto !== undefined && auto <= 0) {
+      // Tutorial fast path: settle immediately, no user click and no timer.
+      finish();
+      return;
+    }
+    untrack = trackDialog({ abort: finish });
     showVeil();
     button?.focus();
+    if (auto !== undefined) timer = setTimeout(finish, auto);
   });
 }
 
@@ -283,6 +419,7 @@ export function showEnd(
   callbacks: EndDialogCallbacks,
   options: EndDialogOptions = {},
 ): void {
+  const tutorial = options.variant === "tutorial";
   const dialog = prepareDialog();
   if (options.wakingPose) dialog.dataset.wakingPose = options.wakingPose;
   else delete dialog.dataset.wakingPose;
@@ -298,18 +435,47 @@ export function showEnd(
     `<details><summary>What you carried back</summary><ul>${memory
       .map((card) => `<li>${escapeHtml(card.name)} · ${card.v}</li>`)
       .join("")}</ul></details>` +
-    '<div class="row"><button type="button" class="go" data-action="again">Dream again</button>' +
-    '<button type="button" data-action="journal">Read the dream journal</button></div>';
+    (tutorial
+      ? '<div class="row">' +
+        '<button type="button" class="go" data-action="start-real">Start Your First Real Dream</button>' +
+        '<button type="button" data-action="replay-tutorial">Replay Tutorial</button>' +
+        '<button type="button" data-action="main-menu">Main Menu</button>' +
+        '<button type="button" data-action="journal">Read the dream journal</button></div>'
+      : '<div class="row"><button type="button" class="go" data-action="again">Dream again</button>' +
+        '<button type="button" data-action="journal">Read the dream journal</button></div>');
 
-  dialog.querySelector<HTMLButtonElement>('[data-action="again"]')?.addEventListener("click", () => {
-    hideVeil();
-    callbacks.onDreamAgain();
-  });
+  if (tutorial) {
+    dialog
+      .querySelector<HTMLButtonElement>('[data-action="start-real"]')
+      ?.addEventListener("click", () => {
+        hideVeil();
+        callbacks.onStartReal?.();
+      });
+    dialog
+      .querySelector<HTMLButtonElement>('[data-action="replay-tutorial"]')
+      ?.addEventListener("click", () => {
+        hideVeil();
+        callbacks.onReplayTutorial?.();
+      });
+    dialog
+      .querySelector<HTMLButtonElement>('[data-action="main-menu"]')
+      ?.addEventListener("click", () => {
+        hideVeil();
+        callbacks.onMainMenu?.();
+      });
+  } else {
+    dialog.querySelector<HTMLButtonElement>('[data-action="again"]')?.addEventListener("click", () => {
+      hideVeil();
+      callbacks.onDreamAgain?.();
+    });
+  }
   dialog.querySelector<HTMLButtonElement>('[data-action="journal"]')?.addEventListener("click", () => {
     callbacks.onJournal();
   });
   showVeil();
-  dialog.querySelector<HTMLButtonElement>('[data-action="again"]')?.focus();
+  dialog
+    .querySelector<HTMLButtonElement>(tutorial ? '[data-action="start-real"]' : '[data-action="again"]')
+    ?.focus();
 }
 
 export function isDialogOpen(): boolean {
