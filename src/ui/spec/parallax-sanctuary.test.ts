@@ -112,8 +112,10 @@ describe("parallax-sanctuary layer", () => {
     );
 
     stage.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 1000, clientY: 600 }));
-    expect(host.style.getPropertyValue("--parallax-x")).toBe("-18.00px");
-    expect(host.style.getPropertyValue("--parallax-y")).toBe("-12.00px");
+    const planes = Array.from(host.querySelectorAll<HTMLElement>(".parallax-plane"));
+    expect(planes[0]!.style.transform).toBe("translate3d(-6.30px, -4.20px, 0)");
+    expect(planes[1]!.style.transform).toBe("translate3d(-12.60px, -8.40px, 0)");
+    expect(planes[2]!.style.transform).toBe("translate3d(-20.70px, -13.80px, 0)");
 
     // Non-parallax location clears active state
     setActiveLocation(dream, "school");

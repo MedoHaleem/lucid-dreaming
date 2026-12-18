@@ -1043,12 +1043,11 @@ describe("spec-materiality.css contract", () => {
   const atmosphereCss = readFileSync(ATMOSPHERE_CSS_PATH, "utf8");
   const ornaments = stageOrnamentsMarkup();
 
-  it("tilts .in only, guards .down, and keeps the Board placement transform free", () => {
+  it("tilts .in only while actively tilting, guards .down, and keeps the Board placement transform free", () => {
     expect(css).toContain(
       "transform: perspective(750px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));",
     );
-    expect(css).toContain("#stage .card:not(.static):not(.down) > .in");
-    expect(css).toContain("#stage .card.is-tilting:not(.down) > .in");
+    expect(css).toContain("#stage .card.is-tilting:not(.static):not(.down) > .in");
     expect(css).not.toMatch(/\.card\s*\{[^}]*transform\s*:/);
     expect(css).toContain("mix-blend-mode: screen");
     expect(css).toContain("rgba(255, 251, 235, 0.32)");
@@ -1105,13 +1104,11 @@ describe("spec-materiality.css contract", () => {
     expect(wakeFrames).not.toContain("border-color");
   });
 
-  it("animates the transmuted prism conic cut with typed --spin, and holds it still under reduced motion", () => {
-    const prismRule =
-      css.match(/\.card--transmuted:not\(\.down\) > \.in::before\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(prismRule).toContain("from calc(210deg + var(--spin, 0deg))");
-    expect(prismRule).toContain("background: conic-gradient(");
+  it("animates the transmuted prism conic border on the GPU compositor and holds it still under reduced motion", () => {
+    const prismBefore = css.match(/\.material-prism::before\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(prismBefore).toContain("background: conic-gradient(");
     expect(css).toMatch(
-      /@keyframes prism-spin\s*\{\s*from\s*\{\s*--spin:\s*0deg;\s*\}\s*to\s*\{\s*--spin:\s*360deg;\s*\}\s*\}/,
+      /@keyframes prism-spin\s*\{\s*from\s*\{\s*transform:\s*rotate\(0deg\);\s*\}\s*to\s*\{\s*transform:\s*rotate\(360deg\);\s*\}\s*\}/,
     );
 
     const prismMotion = css.indexOf("animation: prism-spin 5s linear infinite;");
@@ -1119,22 +1116,21 @@ describe("spec-materiality.css contract", () => {
     const prismMotionMedia = css.lastIndexOf("@media (prefers-reduced-motion: no-preference)", prismMotion);
     expect(prismMotionMedia).toBeGreaterThan(-1);
     expect(css.slice(prismMotionMedia, prismMotion)).toContain(
-      ".card--transmuted:not(.down) > .in::before",
+      ".card--transmuted:not(.down) .material-prism::before",
     );
 
     const prismReduce = css.match(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.card--transmuted:not\(\.down\) > \.in::before\s*\{([^}]*)\}/,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.card--transmuted:not\(\.down\) \.material-prism::before\s*\{([^}]*)\}/,
     )?.[1];
     expect(prismReduce).toContain("animation: none;");
   });
 
-  it("registers typed non-inheriting tilt, pan and idle-sweep custom properties", () => {
+  it("registers typed non-inheriting tilt and pan custom properties without CPU-painted --spin", () => {
     const registrations: [string, string, string][] = [
       ["--rx", "<angle>", "0deg"],
       ["--ry", "<angle>", "0deg"],
       ["--px", "<percentage>", "50%"],
       ["--py", "<percentage>", "50%"],
-      ["--spin", "<angle>", "0deg"],
     ];
     for (const [name, syntax, initial] of registrations) {
       const rule = css.match(new RegExp(`@property\\s+${name}\\s*\\{([^}]*)\\}`));
@@ -1144,6 +1140,7 @@ describe("spec-materiality.css contract", () => {
       expect(body).toMatch(/inherits:\s*false/);
       expect(body).toContain(`initial-value: ${initial}`);
     }
+    expect(css).not.toContain("@property --spin");
   });
 
   it("layers a color-dodge spectral ribbon, counter-rotated overlay ridge and screen glare under the reading plates", () => {
@@ -1151,7 +1148,6 @@ describe("spec-materiality.css contract", () => {
     expect(css).toContain("mix-blend-mode: overlay");
     expect(css).toContain("mix-blend-mode: screen");
     expect(css).toContain("repeating-linear-gradient");
-    expect(css).toContain("var(--spin, 0deg)");
     expect(css).toContain("mask-image: radial-gradient(");
     expect(css).toContain("transform: rotate(calc(var(--ry, 0deg) * -1.5)) scale(1.1);");
     // Foil passes live at z-index 3, beneath `.hd`/`.bd` (z-index 4).
@@ -1164,7 +1160,7 @@ describe("spec-materiality.css contract", () => {
     expect(wrapperRule).not.toContain("transform");
   });
 
-  it("runs the foil idle sweep only under reduced-motion:no-preference and pauses it while tilting", () => {
+  it("runs the foil idle sweep via GPU-only keyframes under reduced-motion:no-preference and pauses it while tilting", () => {
     const motionStart = css.indexOf("@media (prefers-reduced-motion: no-preference)");
     expect(motionStart).toBeGreaterThan(-1);
     expect(css.indexOf("animation: material-foil-sweep 9s ease-in-out infinite alternate;")).toBeGreaterThan(
@@ -1177,7 +1173,10 @@ describe("spec-materiality.css contract", () => {
       motionStart,
     );
     expect(css).toContain("animation-play-state: paused");
-    expect(css).toMatch(/@keyframes material-foil-sweep\s*\{\s*from\s*\{\s*--spin:/);
+    const sweepFrames = css.match(/@keyframes material-foil-sweep\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(sweepFrames).toContain("translate:");
+    expect(sweepFrames).toContain("rotate:");
+    expect(sweepFrames).not.toContain("--spin");
     expect(css).toContain(".card.is-tilting .material-foil__spectral");
     expect(css).toContain(".card.is-tilting .material-foil__ridge");
     expect(css).toContain(".card.is-tilting .material-foil__glare");

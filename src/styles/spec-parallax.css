@@ -44,11 +44,7 @@
   pointer-events: none;
   user-select: none;
   will-change: transform;
-  transform: translate3d(
-    calc(var(--parallax-x, 0px) * var(--plane-depth, 0)),
-    calc(var(--parallax-y, 0px) * var(--plane-depth, 0)),
-    0
-  );
+  transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {

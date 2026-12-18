@@ -32,6 +32,8 @@ export class CardTooltip {
   private root: HTMLElement | null = null;
   private activeEl: HTMLElement | null = null;
   private lastSig = "";
+  private readonly sizeCache = new Map<string, { w: number; h: number }>();
+  private cardRectCache = new WeakMap<HTMLElement, DOMRect>();
 
   private readonly onPointerOver = (event: Event): void => {
     const pointer = event as PointerEvent;
@@ -67,6 +69,17 @@ export class CardTooltip {
     this.hide();
   };
 
+  private readonly onScroll = (): void => {
+    this.cardRectCache = new WeakMap<HTMLElement, DOMRect>();
+    this.hide();
+  };
+
+  private readonly onResize = (): void => {
+    this.sizeCache.clear();
+    this.cardRectCache = new WeakMap<HTMLElement, DOMRect>();
+    this.hide();
+  };
+
   constructor() {
     this.el = document.createElement("div");
     this.el.id = "card-tooltip";
@@ -95,8 +108,8 @@ export class CardTooltip {
     root.addEventListener("focusin", this.onFocusIn);
     root.addEventListener("focusout", this.onFocusOut);
     root.addEventListener("pointerdown", this.onDismiss, { passive: true });
-    window.addEventListener("scroll", this.onDismiss, { passive: true, capture: true });
-    window.addEventListener("resize", this.onDismiss, { passive: true });
+    window.addEventListener("scroll", this.onScroll, { passive: true, capture: true });
+    window.addEventListener("resize", this.onResize, { passive: true });
     window.addEventListener("blur", this.onDismiss);
   }
 
@@ -111,26 +124,31 @@ export class CardTooltip {
       root.removeEventListener("pointerdown", this.onDismiss);
     }
     if (typeof window !== "undefined") {
-      window.removeEventListener("scroll", this.onDismiss, { capture: true });
-      window.removeEventListener("resize", this.onDismiss);
+      window.removeEventListener("scroll", this.onScroll, { capture: true });
+      window.removeEventListener("resize", this.onResize);
       window.removeEventListener("blur", this.onDismiss);
     }
+    this.cardRectCache = new WeakMap<HTMLElement, DOMRect>();
     this.hide();
   }
 
   destroy(): void {
     this.detach();
+    this.sizeCache.clear();
     this.el.remove();
   }
 
   setTarget(cardEl: HTMLElement, payload: CardTooltipData | null): void {
     this.payloads.set(cardEl, payload);
+    this.cardRectCache.delete(cardEl);
     if (this.activeEl === cardEl) {
       if (!payload || !payload.text.trim() || cardEl.classList.contains("down")) {
         this.hide();
       } else {
+        const cardRect = cardEl.getBoundingClientRect();
+        if (cardRect.width > 0 && cardRect.height > 0) this.cardRectCache.set(cardEl, cardRect);
         this.renderPayload(payload);
-        this.positionFor(cardEl);
+        this.positionFor(cardRect);
       }
     }
   }
@@ -149,6 +167,7 @@ export class CardTooltip {
   }
 
   private showFor(cardEl: HTMLElement): void {
+    if (cardEl === this.activeEl && !this.el.hidden) return;
     if (cardEl.classList.contains("down")) {
       this.hide();
       return;
@@ -158,13 +177,20 @@ export class CardTooltip {
       this.hide();
       return;
     }
+    // Read anchor geometry before mutating tooltip DOM so cached hovers trigger
+    // zero forced synchronous layouts.
+    let cardRect = this.cardRectCache.get(cardEl);
+    if (!cardRect) {
+      cardRect = cardEl.getBoundingClientRect();
+      if (cardRect.width > 0 && cardRect.height > 0) this.cardRectCache.set(cardEl, cardRect);
+    }
     if (typeof document !== "undefined" && !this.el.isConnected) {
       document.body.appendChild(this.el);
     }
     this.activeEl = cardEl;
     this.renderPayload(payload);
     this.el.hidden = false;
-    this.positionFor(cardEl);
+    this.positionFor(cardRect);
     this.el.classList.add("is-open");
   }
 
@@ -198,13 +224,21 @@ export class CardTooltip {
       statusMarkup;
   }
 
-  private positionFor(cardEl: HTMLElement): void {
-    const rect = cardEl.getBoundingClientRect();
-    const tipRect = this.el.getBoundingClientRect();
+  private positionFor(rect: DOMRect): void {
+    let cached = this.lastSig ? this.sizeCache.get(this.lastSig) : undefined;
+    if (!cached) {
+      const tipRect = this.el.getBoundingClientRect();
+      if (tipRect.width > 0 && tipRect.height > 0 && this.lastSig) {
+        cached = { w: tipRect.width, h: tipRect.height };
+        this.sizeCache.set(this.lastSig, cached);
+      } else {
+        cached = { w: tipRect.width || 240, h: tipRect.height || 100 };
+      }
+    }
     const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
     const vh = typeof window !== "undefined" ? window.innerHeight : 768;
-    const tipW = tipRect.width || 240;
-    const tipH = tipRect.height || 100;
+    const tipW = cached.w;
+    const tipH = cached.h;
 
     let left = rect.left + rect.width / 2 - tipW / 2;
     left = Math.max(VIEWPORT_MARGIN, Math.min(vw - tipW - VIEWPORT_MARGIN, left));

@@ -1358,24 +1358,24 @@ body.waking-ceremony-open {
     animation: rk-core-trauma 3.4s ease-in-out infinite;
   }
 
-  #stage .card[data-kind="bmem"][data-weight-tier]::before,
-  #stage .card[data-kind="bmem"][data-weight-tier] > .in > .f::before {
+  #stage .card:not(.down)[data-kind="bmem"][data-weight-tier]::before,
+  #stage .card:not(.down)[data-kind="bmem"][data-weight-tier] > .in > .f::before {
     animation: ritual-starlight-dust 4.8s ease-in-out infinite;
   }
 
-  #stage .card[data-kind="bmem"][data-weight-tier="apex"]::before {
+  #stage .card:not(.down)[data-kind="bmem"][data-weight-tier="apex"]::before {
     animation: ritual-crown-sheen 4.6s ease-in-out infinite;
   }
 
-  #stage .card[data-kind="bmem"][data-weight-tier="apex"] .val {
+  #stage .card:not(.down)[data-kind="bmem"][data-weight-tier="apex"] .val {
     animation: ritual-apex-badge 3.6s ease-in-out infinite;
   }
 
-  #stage .card[data-kind="dmem"][data-weight-tier]::before {
+  #stage .card:not(.down)[data-kind="dmem"][data-weight-tier]::before {
     animation: ritual-abyss-breathe 5.6s ease-in-out infinite;
   }
 
-  #stage .card[data-kind="dmem"][data-weight-tier="apex"] .val {
+  #stage .card:not(.down)[data-kind="dmem"][data-weight-tier="apex"] .val {
     animation: ritual-core-trauma 3.2s ease-in-out infinite;
   }
 

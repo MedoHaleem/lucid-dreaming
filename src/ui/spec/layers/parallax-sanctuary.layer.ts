@@ -16,8 +16,17 @@ let manifest: StudioManifest | null = null;
 let lastCtx: SpecLayerContext | null = null;
 let activeLocation: string | null = null;
 let reducedMotion = false;
+interface CachedPlane {
+  el: HTMLImageElement;
+  depth: number;
+}
+
 let boundStage: HTMLElement | null = null;
 let boundStageRect: DOMRect | null = null;
+let cachedHost: HTMLElement | null = null;
+let cachedPlanes: CachedPlane[] = [];
+let lastAppliedX = Number.NaN;
+let lastAppliedY = Number.NaN;
 let resizeBound = false;
 let rafId: number | null = null;
 let targetX = 0;
@@ -55,16 +64,22 @@ function ensureHost(stage: HTMLElement): HTMLElement | null {
 function applyOffset(): void {
   rafId = null;
   if (!lastCtx) return;
-  const stage = findStage(lastCtx);
-  const host = stage?.querySelector<HTMLElement>("#parallax-sanctuary");
-  if (!host) return;
-  if (isReducedMotion() || lastCtx.getFast()) {
-    host.style.setProperty("--parallax-x", "0px");
-    host.style.setProperty("--parallax-y", "0px");
-    return;
+  const host =
+    cachedHost && cachedHost.isConnected
+      ? cachedHost
+      : findStage(lastCtx)?.querySelector<HTMLElement>("#parallax-sanctuary") ?? null;
+  if (!host || cachedPlanes.length === 0) return;
+  const zero = isReducedMotion() || lastCtx.getFast();
+  const x = zero ? 0 : targetX;
+  const y = zero ? 0 : targetY;
+  if (x === lastAppliedX && y === lastAppliedY) return;
+  lastAppliedX = x;
+  lastAppliedY = y;
+  for (const plane of cachedPlanes) {
+    const px = (x * plane.depth).toFixed(2);
+    const py = (y * plane.depth).toFixed(2);
+    plane.el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
   }
-  host.style.setProperty("--parallax-x", `${targetX.toFixed(2)}px`);
-  host.style.setProperty("--parallax-y", `${targetY.toFixed(2)}px`);
 }
 
 function scheduleOffset(): void {
@@ -132,10 +147,14 @@ function syncSanctuary(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
     return;
   }
 
+  cachedHost = host;
   const locId = activeLocationContentId(snapshot);
   const stack = parallaxForLocation(manifest, locId);
   if (!stack || stack.planes.length === 0) {
     activeLocation = null;
+    cachedPlanes = [];
+    lastAppliedX = Number.NaN;
+    lastAppliedY = Number.NaN;
     host.classList.remove("is-active");
     host.innerHTML = "";
     return;
@@ -144,6 +163,9 @@ function syncSanctuary(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
   if (activeLocation !== locId || host.children.length !== stack.planes.length) {
     activeLocation = locId;
     host.innerHTML = "";
+    cachedPlanes = [];
+    lastAppliedX = Number.NaN;
+    lastAppliedY = Number.NaN;
     for (const plane of stack.planes) {
       const img = document.createElement("img");
       img.className = "parallax-plane";
@@ -152,6 +174,7 @@ function syncSanctuary(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
       img.draggable = false;
       img.style.setProperty("--plane-depth", String(plane.depth));
       host.appendChild(img);
+      cachedPlanes.push({ el: img, depth: plane.depth });
     }
   }
   host.dataset.location = locId ?? "";
@@ -188,6 +211,10 @@ const parallaxSanctuaryLayer: SpecLayer = {
   onReset(ctx: SpecLayerContext): void {
     lastCtx = ctx;
     activeLocation = null;
+    cachedHost = null;
+    cachedPlanes = [];
+    lastAppliedX = Number.NaN;
+    lastAppliedY = Number.NaN;
     targetX = 0;
     targetY = 0;
     invalidateStageRect();
@@ -212,6 +239,10 @@ const parallaxSanctuaryLayer: SpecLayer = {
     motionQuery = null;
     motionHandler = null;
     activeLocation = null;
+    cachedHost = null;
+    cachedPlanes = [];
+    lastAppliedX = Number.NaN;
+    lastAppliedY = Number.NaN;
     lastCtx = null;
   },
 };

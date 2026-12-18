@@ -249,18 +249,33 @@ function markCardTransition(active: boolean): void {
  * and reduced-motion all update synchronously. Interrupted transitions from
  * rapid clicks are swallowed by design; the newest snapshot always wins.
  */
-export function runCardViewTransition(update: () => void): Promise<void> {
+export function runCardViewTransition(
+  update: () => void,
+  onCleanup?: () => void,
+): Promise<void> {
   if (isFastMode()) {
-    update();
+    try {
+      update();
+    } finally {
+      onCleanup?.();
+    }
     return Promise.resolve();
   }
   if (prefersReducedMotion() || typeof document === "undefined") {
-    update();
+    try {
+      update();
+    } finally {
+      onCleanup?.();
+    }
     return Promise.resolve();
   }
   const doc = document as ViewTransitionDocument;
   if (typeof doc.startViewTransition !== "function") {
-    update();
+    try {
+      update();
+    } finally {
+      onCleanup?.();
+    }
     return Promise.resolve();
   }
   let released = false;
@@ -268,6 +283,7 @@ export function runCardViewTransition(update: () => void): Promise<void> {
     if (released) return;
     released = true;
     markCardTransition(false);
+    onCleanup?.();
   };
   markCardTransition(true);
   let transition: ViewTransitionLike;

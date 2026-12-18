@@ -135,6 +135,8 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(markup.indexOf('class="sky-wash"')).toBeGreaterThan(-1);
     expect(markup.indexOf('class="sky-wash"')).toBeLessThan(markup.indexOf('class="atmo-bloom"'));
 
+    // Non-inheriting @property rules scoped onto .sky-wash prevent a 900ms
+    // location transition from recalculating styles across #stage's descendants.
     for (const [name, initial] of [
       ["--sky-top", "#1b1e46"],
       ["--sky-glow", "#d9b56a"],
@@ -142,13 +144,10 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     ] as const) {
       expect(css).toMatch(
         new RegExp(
-          `@property\\s+${name}\\s*\\{[^}]*syntax:\\s*"<color>"[^}]*inherits:\\s*true[^}]*initial-value:\\s*${initial}`,
+          `@property\\s+${name}\\s*\\{[^}]*syntax:\\s*"<color>"[^}]*inherits:\\s*false[^}]*initial-value:\\s*${initial}`,
         ),
       );
     }
-    expect(css).toContain(
-      "transition: --sky-top 900ms ease, --sky-glow 900ms ease, --sky-edge 900ms ease;",
-    );
 
     const washRule = css.match(/\.sky-wash\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(washRule).toContain("var(--sky-top");
@@ -156,12 +155,15 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(washRule).toContain("var(--sky-edge");
     expect(washRule).toContain("pointer-events: none");
     expect(washRule).toContain("z-index: 0");
-    expect(washRule).toContain("transition: opacity 900ms ease");
+    expect(washRule).toContain("--sky-top 900ms ease");
+    expect(washRule).toContain("--sky-glow 900ms ease");
+    expect(washRule).toContain("--sky-edge 900ms ease");
+    expect(washRule).toContain("opacity 900ms ease");
 
     // Heaven / Childhood Home: warm gold-indigo (#2b2254 with the cadmium-gold token).
     const warmRule =
       css.match(
-        /#stage\[data-location="heaven"\],\s*#stage\[data-location="home"\]\s*\{([^}]*)\}/,
+        /#stage\[data-location="heaven"\] \.sky-wash,\s*#stage\[data-location="home"\] \.sky-wash\s*\{([^}]*)\}/,
       )?.[1] ?? "";
     expect(warmRule).toContain("--sky-top: #2b2254;");
     expect(warmRule).toContain("--sky-glow: var(--gold);");
@@ -170,20 +172,22 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     // Hell / Prison / Grave: crimson-plum (#2a1026 with #f43f5e).
     const crimsonRule =
       css.match(
-        /#stage\[data-location="hell"\],\s*#stage\[data-location="prison"\],\s*#stage\[data-location="grave"\]\s*\{([^}]*)\}/,
+        /#stage\[data-location="hell"\] \.sky-wash,\s*#stage\[data-location="prison"\] \.sky-wash,\s*#stage\[data-location="grave"\] \.sky-wash\s*\{([^}]*)\}/,
       )?.[1] ?? "";
     expect(crimsonRule).toContain("--sky-top: #2a1026;");
     expect(crimsonRule).toContain("--sky-glow: #f43f5e;");
     expect(crimsonRule).toContain("--sky-edge: #180a16;");
 
     // Dormitory follows the active alignment lean; generic tone buckets cover
-    // every other contentId, plus a base fallback on #stage itself.
+    // every other contentId, scoped directly to .sky-wash.
     for (const lean of ["bright", "dark", "neutral"]) {
-      expect(css).toContain(`#stage[data-location="dorm"][data-lean="${lean}"] {`);
+      expect(css).toContain(`#stage[data-location="dorm"][data-lean="${lean}"] .sky-wash {`);
     }
-    expect(css).toContain('#stage[data-location="dorm"] {');
+    expect(css).toContain('#stage[data-location="dorm"] .sky-wash {');
     for (const atmo of ["bright", "dark", "uncertain", "hell", "heaven", "none"]) {
-      expect(css).toMatch(new RegExp(`#stage\\[data-atmo="${atmo}"\\]\\s*\\{[^}]*--sky-top:`));
+      expect(css).toMatch(
+        new RegExp(`#stage\\[data-atmo="${atmo}"\\] \\.sky-wash\\s*\\{[^}]*--sky-top:`),
+      );
     }
     // Feature sheets must consume the shared cadmium-gold token, never a raw
     // #ffd36a literal (the design-system purity test enforces this).

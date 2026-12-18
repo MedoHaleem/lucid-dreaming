@@ -81,6 +81,7 @@
   --tt-muted: #d6cfe8;
   position: fixed;
   z-index: 6500;
+  contain: layout style;
   width: max-content;
   max-width: min(320px, calc(100vw - 24px));
   padding: 10px 13px 11px;

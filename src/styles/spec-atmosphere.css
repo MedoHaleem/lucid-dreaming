@@ -10,23 +10,24 @@
 
 /* ── Location-reactive upper sky wash ──────────────────────────────────────
    #stage carries the active location's contentId in data-location and the
-   alignment lean in data-lean. Registered <color> properties let the wash
-   cross-fade over 900ms; values may also be overridden inline on #stage. */
+   alignment lean in data-lean. Registered non-inheriting <color> properties
+   live directly on .sky-wash so the 900ms cross-fade never invalidates styles
+   across #stage's card and ornament descendants. */
 @property --sky-top {
   syntax: "<color>";
-  inherits: true;
+  inherits: false;
   initial-value: #1b1e46;
 }
 
 @property --sky-glow {
   syntax: "<color>";
-  inherits: true;
+  inherits: false;
   initial-value: #d9b56a;
 }
 
 @property --sky-edge {
   syntax: "<color>";
-  inherits: true;
+  inherits: false;
   initial-value: #0d1230;
 }
 
@@ -36,92 +37,10 @@
   initial-value: 0deg;
 }
 
-#stage {
-  --sky-top: #1b1e46;
-  --sky-glow: #d9b56a;
-  --sky-edge: #0d1230;
-  transition: --sky-top 900ms ease, --sky-glow 900ms ease, --sky-edge 900ms ease;
-}
-
-/* Sensible fallbacks for locations without a dedicated wash. */
-#stage[data-atmo="bright"] {
-  --sky-top: #30274f;
-  --sky-glow: var(--gold);
-  --sky-edge: #121638;
-}
-
-#stage[data-atmo="dark"] {
-  --sky-top: #1b1845;
-  --sky-glow: #a78bfa;
-  --sky-edge: #0a0e28;
-}
-
-#stage[data-atmo="uncertain"] {
-  --sky-top: #252650;
-  --sky-glow: #c7d3ff;
-  --sky-edge: #0d1230;
-}
-
-#stage[data-atmo="hell"] {
-  --sky-top: #2a1026;
-  --sky-glow: #f43f5e;
-  --sky-edge: #180a16;
-}
-
-#stage[data-atmo="heaven"] {
-  --sky-top: #2b2254;
-  --sky-glow: var(--gold);
-  --sky-edge: #141633;
-}
-
-#stage[data-atmo="none"] {
-  --sky-top: #1b1e46;
-  --sky-glow: #d9b56a;
-  --sky-edge: #0d1230;
-}
-
-/* Location-specific washes keyed by activeLocation contentId (not tone alone). */
-#stage[data-location="heaven"],
-#stage[data-location="home"] {
-  --sky-top: #2b2254;
-  --sky-glow: var(--gold);
-  --sky-edge: #141633;
-}
-
-#stage[data-location="hell"],
-#stage[data-location="prison"],
-#stage[data-location="grave"] {
-  --sky-top: #2a1026;
-  --sky-glow: #f43f5e;
-  --sky-edge: #180a16;
-}
-
-/* Dormitory borrows the active alignment's temper. */
-#stage[data-location="dorm"] {
-  --sky-top: #242449;
-  --sky-glow: #d3c8ec;
-  --sky-edge: #0d1230;
-}
-
-#stage[data-location="dorm"][data-lean="bright"] {
-  --sky-top: #2b2254;
-  --sky-glow: var(--gold);
-  --sky-edge: #141633;
-}
-
-#stage[data-location="dorm"][data-lean="dark"] {
-  --sky-top: #171640;
-  --sky-glow: #9b7bf2;
-  --sky-edge: #090c27;
-}
-
-#stage[data-location="dorm"][data-lean="neutral"] {
-  --sky-top: #242449;
-  --sky-glow: #d3c8ec;
-  --sky-edge: #0d1230;
-}
-
 .sky-wash {
+  --sky-top: #1b1e46;
+  --sky-glow: #d9b56a;
+  --sky-edge: #0d1230;
   position: absolute;
   inset: -6% -6% auto;
   height: 68%;
@@ -136,7 +55,89 @@
       transparent 100%
     );
   opacity: 0.42;
-  transition: opacity 900ms ease;
+  transition:
+    --sky-top 900ms ease,
+    --sky-glow 900ms ease,
+    --sky-edge 900ms ease,
+    opacity 900ms ease;
+}
+
+/* Sensible fallbacks for locations without a dedicated wash. */
+#stage[data-atmo="bright"] .sky-wash {
+  --sky-top: #30274f;
+  --sky-glow: var(--gold);
+  --sky-edge: #121638;
+}
+
+#stage[data-atmo="dark"] .sky-wash {
+  --sky-top: #1b1845;
+  --sky-glow: #a78bfa;
+  --sky-edge: #0a0e28;
+}
+
+#stage[data-atmo="uncertain"] .sky-wash {
+  --sky-top: #252650;
+  --sky-glow: #c7d3ff;
+  --sky-edge: #0d1230;
+}
+
+#stage[data-atmo="hell"] .sky-wash {
+  --sky-top: #2a1026;
+  --sky-glow: #f43f5e;
+  --sky-edge: #180a16;
+}
+
+#stage[data-atmo="heaven"] .sky-wash {
+  --sky-top: #2b2254;
+  --sky-glow: var(--gold);
+  --sky-edge: #141633;
+}
+
+#stage[data-atmo="none"] .sky-wash {
+  --sky-top: #1b1e46;
+  --sky-glow: #d9b56a;
+  --sky-edge: #0d1230;
+}
+
+/* Location-specific washes keyed by activeLocation contentId (not tone alone). */
+#stage[data-location="heaven"] .sky-wash,
+#stage[data-location="home"] .sky-wash {
+  --sky-top: #2b2254;
+  --sky-glow: var(--gold);
+  --sky-edge: #141633;
+}
+
+#stage[data-location="hell"] .sky-wash,
+#stage[data-location="prison"] .sky-wash,
+#stage[data-location="grave"] .sky-wash {
+  --sky-top: #2a1026;
+  --sky-glow: #f43f5e;
+  --sky-edge: #180a16;
+}
+
+/* Dormitory borrows the active alignment's temper. */
+#stage[data-location="dorm"] .sky-wash {
+  --sky-top: #242449;
+  --sky-glow: #d3c8ec;
+  --sky-edge: #0d1230;
+}
+
+#stage[data-location="dorm"][data-lean="bright"] .sky-wash {
+  --sky-top: #2b2254;
+  --sky-glow: var(--gold);
+  --sky-edge: #141633;
+}
+
+#stage[data-location="dorm"][data-lean="dark"] .sky-wash {
+  --sky-top: #171640;
+  --sky-glow: #9b7bf2;
+  --sky-edge: #090c27;
+}
+
+#stage[data-location="dorm"][data-lean="neutral"] .sky-wash {
+  --sky-top: #242449;
+  --sky-glow: #d3c8ec;
+  --sky-edge: #0d1230;
 }
 
 /* ── Location-reactive bloom ─────────────────────────────────────────────────
@@ -333,8 +334,12 @@
     will-change: auto;
   }
 
-  #stage {
-    transition: --sky-top 150ms ease, --sky-glow 150ms ease, --sky-edge 150ms ease;
+  .sky-wash {
+    transition:
+      --sky-top 150ms ease,
+      --sky-glow 150ms ease,
+      --sky-edge 150ms ease,
+      opacity 150ms ease;
   }
 
   .astrolabe {

@@ -36,26 +36,14 @@
   initial-value: 50%;
 }
 
-/* Idle sweep phase for the collector foil (registered so a gradient angle can
-   be animated without JavaScript). */
-@property --spin {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
 /* ── 3.1 Pointer-tracked tilt ─────────────────────────────────────────────── */
 
 /* The Board owns `.card`'s inline transform (translate/rotate/scale), so the
-   hover tilt lives on the inner plate. Face-down cards keep the base
-   `rotateY(180deg)` flip: the selector deliberately excludes `.down`. */
-#stage .card:not(.static):not(.down) > .in {
+   hover tilt lives on the inner plate only while `.is-tilting` is active;
+   stationary cards keep `transform: none` so they never allocate idle 3D
+   compositor surfaces. Face-down cards are deliberately excluded. */
+#stage .card.is-tilting:not(.static):not(.down) > .in {
   transform: perspective(750px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-}
-
-/* Fast, linear tracking while the pointer is over the card; when `.is-tilting`
-   clears, the base 0.55s `.card .in` transition eases back to rest. */
-#stage .card.is-tilting:not(.down) > .in {
   transition: transform 0.09s linear;
   will-change: transform;
 }
@@ -65,6 +53,10 @@
    `.f`, above the art (z-index 3) and beneath the `.hd`/`.bd` reading plates
    (z-index 4), so text contrast stays intact and the base `.f::after`
    fx-sheen is untouched.
+
+   All gradients and masks stay completely static; both idle shimmer (via
+   compositor-driven `translate`/`rotate`/`opacity`) and pointer/gyro pan
+   (via `transform`) run purely on the GPU with zero per-frame CPU paint.
 
    The `.material-foil` wrapper deliberately has no z-index / opacity /
    transform / filter of its own: it must NOT create a stacking context, or
@@ -87,13 +79,13 @@
   pointer-events: none;
 }
 
-/* 1. Color-dodge spectral ribbon: repeating diffraction colours panned by the
-      pointer and masked into a soft pool that hugs --px/--py. */
+/* 1. Color-dodge spectral ribbon: static repeating diffraction texture masked
+      into a soft pool and translated/rotated on the GPU via --px/--py/--ry. */
 .material-foil__spectral {
-  inset: -26%;
+  inset: -52%;
   background-image:
     repeating-linear-gradient(
-      calc(118deg + var(--spin, 0deg) + var(--ry, 0deg) * 1.35),
+      118deg,
       rgba(125, 211, 252, 0) 0%,
       rgba(125, 211, 252, 0.34) 2.6%,
       rgba(196, 181, 253, 0.42) 5.2%,
@@ -103,40 +95,43 @@
       rgba(125, 211, 252, 0) 15.6%
     ),
     repeating-linear-gradient(
-      calc(62deg - var(--spin, 0deg) * 0.6 - var(--rx, 0deg) * 1.1),
+      62deg,
       rgba(255, 255, 255, 0.14) 0%,
       rgba(255, 255, 255, 0) 3%,
       rgba(186, 230, 253, 0.12) 6%,
       rgba(255, 255, 255, 0) 9%
     );
-  background-size: 210% 210%, 180% 180%;
-  background-position:
-    calc(var(--px, 50%) * 1.25 - 12.5%) calc(var(--py, 50%) * 1.25 - 12.5%),
-    calc(var(--px, 50%) * 0.7 + 15%) calc(var(--py, 50%) * 0.7 + 15%);
+  background-size: 160% 160%, 140% 140%;
   mix-blend-mode: color-dodge;
   opacity: 0.52;
   -webkit-mask-image: radial-gradient(
-    circle at var(--px, 50%) var(--py, 50%),
+    circle at 50% 50%,
     rgba(9, 11, 32, 0.96) 0%,
-    rgba(9, 11, 32, 0.72) 32%,
-    rgba(9, 11, 32, 0) 72%
+    rgba(9, 11, 32, 0.72) 34%,
+    rgba(9, 11, 32, 0) 74%
   );
   mask-image: radial-gradient(
-    circle at var(--px, 50%) var(--py, 50%),
+    circle at 50% 50%,
     rgba(9, 11, 32, 0.96) 0%,
-    rgba(9, 11, 32, 0.72) 32%,
-    rgba(9, 11, 32, 0) 72%
+    rgba(9, 11, 32, 0.72) 34%,
+    rgba(9, 11, 32, 0) 74%
   );
+  transform: translate3d(
+      calc((var(--px, 50%) - 50%) * 0.42),
+      calc((var(--py, 50%) - 50%) * 0.42),
+      0
+    )
+    rotate(calc(var(--ry, 0deg) * 1.35));
   transition: opacity 0.25s ease;
 }
 
 /* 2. Counter-rotated overlay ridge diffraction: fine diagonal impasto ridges
-      and a slower cross-hatch that twist against --ry / --rx. */
+      and a slower cross-hatch rotated on the GPU against --ry. */
 .material-foil__ridge {
-  inset: -42%;
+  inset: -48%;
   background-image:
     repeating-linear-gradient(
-      calc(46deg - var(--spin, 0deg) * 0.8 - var(--ry, 0deg) * 1.7),
+      46deg,
       rgba(255, 255, 255, 0) 0px,
       rgba(255, 248, 228, 0.5) 1px,
       rgba(173, 216, 255, 0.28) 2px,
@@ -145,24 +140,23 @@
       rgba(255, 255, 255, 0) 7px
     ),
     repeating-linear-gradient(
-      calc(136deg + var(--rx, 0deg) * 1.5 + var(--spin, 0deg) * 0.5),
+      136deg,
       rgba(255, 255, 255, 0) 0 11px,
       rgba(214, 226, 255, 0.24) 11px 12px,
       rgba(255, 255, 255, 0) 12px 21px
     );
-  background-position:
-    calc(var(--px, 50%) * 1.3 - 15%) calc(var(--py, 50%) * 1.3 - 15%),
-    calc(var(--px, 50%) * 0.8 + 10%) calc(var(--py, 50%) * 0.8 + 10%);
   mix-blend-mode: overlay;
   opacity: 0.62;
+  translate: calc((var(--px, 50%) - 50%) * 0.28) calc((var(--py, 50%) - 50%) * 0.28);
   transform: rotate(calc(var(--ry, 0deg) * -1.5)) scale(1.1);
   transition: opacity 0.25s ease;
 }
 
-/* 3. Soft white specular glare pooled around the pointer. */
+/* 3. Soft white specular glare pooled around the pointer via GPU translate. */
 .material-foil__glare {
+  inset: -38%;
   background-image: radial-gradient(
-    circle at var(--px, 50%) var(--py, 50%),
+    circle at 50% 50%,
     rgba(255, 251, 235, 0.32) 0%,
     rgba(255, 250, 236, 0.18) 18%,
     rgba(186, 230, 253, 0.08) 42%,
@@ -170,6 +164,7 @@
   );
   mix-blend-mode: screen;
   opacity: 0.88;
+  translate: calc((var(--px, 50%) - 50%) * 0.56) calc((var(--py, 50%) - 50%) * 0.56);
   transition: opacity 0.25s ease;
 }
 
@@ -181,9 +176,9 @@
   opacity: 0.72;
 }
 
-/* Idle collector shimmer: an unhurried spectral sweep whenever the card is not
-   being tilted by pointer or gyroscope. No animation at all under reduced
-   motion, and pointer/gyro tilt pauses the idle loop so light stays coherent. */
+/* Idle collector shimmer: compositor-only translate/rotate/opacity loops so
+   idle cards never trigger main-thread Paint/Raster. Pauses while tilting so
+   pointer/gyro transform takes coherent control. */
 @media (prefers-reduced-motion: no-preference) {
   .material-foil__spectral {
     animation: material-foil-sweep 9s ease-in-out infinite alternate;
@@ -206,20 +201,24 @@
 
 @keyframes material-foil-sweep {
   from {
-    --spin: -34deg;
+    translate: -9% -5%;
+    rotate: -14deg;
+    opacity: 0.44;
   }
   to {
-    --spin: 34deg;
+    translate: 9% 5%;
+    rotate: 14deg;
+    opacity: 0.62;
   }
 }
 
 @keyframes material-foil-ridge-drift {
   from {
-    --spin: 22deg;
+    rotate: 12deg;
     opacity: 0.48;
   }
   to {
-    --spin: -22deg;
+    rotate: -12deg;
     opacity: 0.68;
   }
 }
@@ -242,25 +241,15 @@
 }
 
 /* Imaginary Friend's transmutation: an iridescent prism rim around the card.
-   The typed --spin angle is animated on the pseudo-element itself (it cannot
-   inherit from the card), so the conic cut turns while the gradient stays
-   masked to the 2px border reserve. */
-.card--transmuted:not(.down) > .in::before {
-  content: "";
+   The outer `.material-prism` masks to a 2px border ring while its oversized
+   `::before` spins a static conic-gradient purely on the GPU compositor. */
+.material-prism {
   position: absolute;
   inset: -2px;
   z-index: 7;
   padding: 2px;
   border-radius: calc(var(--card-radius) + 2px);
-  background: conic-gradient(
-    from calc(210deg + var(--spin, 0deg)),
-    #7dd3fc,
-    #c4b5fd,
-    #f9a8d4,
-    #fde68a,
-    #86efac,
-    #7dd3fc
-  );
+  overflow: hidden;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -269,23 +258,39 @@
   pointer-events: none;
 }
 
+.material-prism::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background: conic-gradient(
+    from 210deg,
+    #7dd3fc,
+    #c4b5fd,
+    #f9a8d4,
+    #fde68a,
+    #86efac,
+    #7dd3fc
+  );
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .card--transmuted:not(.down) > .in::before {
+  .card--transmuted:not(.down) .material-prism::before {
     animation: prism-spin 5s linear infinite;
   }
 }
 
 @keyframes prism-spin {
   from {
-    --spin: 0deg;
+    transform: rotate(0deg);
   }
   to {
-    --spin: 360deg;
+    transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card--transmuted:not(.down) > .in::before {
+  .card--transmuted:not(.down) .material-prism::before {
     animation: none;
   }
 }

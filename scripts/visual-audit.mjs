@@ -557,9 +557,8 @@ try {
     `contest scale touch wrapper is at least 44px tall (${boardMetrics.feel.contestHitHeight}px)`,
   );
   check(
-    boardMetrics.feel.namedCards === boardMetrics.cards &&
-      boardMetrics.feel.classedCards === boardMetrics.cards,
-    `all ${boardMetrics.cards} cards carry stable View Transition names and the dream-card class`,
+    boardMetrics.feel.namedCards === 0 && boardMetrics.feel.classedCards === 0,
+    `stationary board cards carry no permanent View Transition names (${boardMetrics.feel.namedCards} named)`,
   );
   check(
     boardMetrics.feel.astroRot === "30deg" && boardMetrics.feel.sceneRots.some((angle) => angle !== 0),

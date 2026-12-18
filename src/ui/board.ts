@@ -63,6 +63,14 @@ interface Target extends Rect {
   up: boolean;
   z: number;
   rot?: number;
+  buried?: boolean;
+}
+
+interface PendingDescriptionFit {
+  element: CardElement;
+  cardWidth: number;
+  isLocation: boolean;
+  mobile: boolean;
 }
 
 interface CardElement extends HTMLDivElement {
@@ -70,6 +78,8 @@ interface CardElement extends HTMLDivElement {
   _y?: number;
   _sig?: string;
   _zt?: number;
+  _flipTimer?: number;
+  _buried?: boolean;
   _prevRest?: number;
   _wasDown?: boolean;
   _w?: number;
@@ -151,8 +161,10 @@ export class Board {
   private readonly syncListeners = new Set<(snapshot: DreamSnapshot) => void>();
   private readonly resetListeners = new Set<() => void>();
   private readonly cueListeners = new Set<(cue: DreamCue, snapshot: DreamSnapshot) => void>();
-  /** Last snapshot's zone membership, used to decide whether a sync moved cards. */
-  private lastZoneSignature = "";
+  /** Last snapshot's per-card zone bucket, used to name only moved cards in View Transitions. */
+  private lastCardZones = new Map<string, string>();
+  private vtGeneration = 0;
+  private readonly vtNamed = new Map<CardElement, number>();
   private lastGeometryKey = "";
   private lastActsKey = "";
   private lastStageWidth = "";
@@ -202,7 +214,12 @@ export class Board {
         clearTimeout(element._zt);
         element._zt = undefined;
       }
+      if (element._flipTimer !== undefined) {
+        clearTimeout(element._flipTimer);
+        element._flipTimer = undefined;
+      }
     }
+    this.clearAllViewTransitionNames();
   }
 
   destroyTooltip(): void {
@@ -237,7 +254,9 @@ export class Board {
     this.targetingActorId = null;
     this.baseCaption = "";
     this.lastLayout = null;
-    this.lastZoneSignature = "";
+    this.lastCardZones.clear();
+    this.vtGeneration += 1;
+    this.vtNamed.clear();
     this.lastGeometryKey = "";
     this.lastActsKey = "";
     this.lastStageWidth = "";
@@ -393,15 +412,21 @@ export class Board {
   }
 
   sync(snapshot: DreamSnapshot): void {
-    this.lastZoneSignature = this.zoneSignature(snapshot);
+    this.lastCardZones = this.cardZones(snapshot);
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
     const index = this.buildSyncIndex(snapshot);
     const previousBoxes = new Map(this.cardBoxes);
+    const pendingFits: PendingDescriptionFit[] = [];
     this.updateBackdrop(snapshot);
     this.emitMemorySweepRibbons(snapshot, layout);
-    for (const id of Object.keys(snapshot.cards)) this.renderCard(snapshot, id, layout, index);
-    for (const id of index.abilityIndex.keys()) this.renderCard(snapshot, id, layout, index);
+    for (const id of Object.keys(snapshot.cards)) {
+      this.renderCard(snapshot, id, layout, index, pendingFits);
+    }
+    for (const id of index.abilityIndex.keys()) {
+      this.renderCard(snapshot, id, layout, index, pendingFits);
+    }
+    if (pendingFits.length > 0) this.fitPendingDescriptions(pendingFits);
     this.previousCardBoxes = previousBoxes;
     this.syncFearAura(snapshot, layout, index);
     this.renderMarkers(snapshot);
@@ -505,35 +530,77 @@ export class Board {
     }
   }
 
-  /** Zone membership text used to spot scene→memory / locked-room moves. */
-  private zoneSignature(snapshot: DreamSnapshot): string {
+  /** Per-card zone bucket map used to identify only cards changing zones. */
+  private cardZones(snapshot: DreamSnapshot): Map<string, string> {
+    const map = new Map<string, string>();
     const z = snapshot.zones;
-    return [
-      z.visions.join(","),
-      z.locations.join(","),
-      z.scene.join(","),
-      z.memory.join(","),
-      z.banished.join(","),
-      z.lockedRoom.join(","),
-      z.held ?? "",
-      z.activeLocation ?? "",
-    ].join("|");
+    for (const id of z.visions) map.set(id, "visions");
+    for (const id of z.locations) map.set(id, "locations");
+    for (const id of z.scene) map.set(id, "scene");
+    for (const id of z.memory) map.set(id, "memory");
+    for (const id of z.banished) map.set(id, "banished");
+    for (const id of z.lockedRoom) map.set(id, "lockedRoom");
+    for (const ally of z.allies) map.set(ally.cardId, "allies");
+    if (z.held) map.set(z.held, "held");
+    if (z.activeLocation) map.set(z.activeLocation, "activeLocation");
+    return map;
+  }
+
+  private clearAllViewTransitionNames(): void {
+    for (const element of this.vtNamed.keys()) {
+      element.style.removeProperty("view-transition-name");
+      element.style.removeProperty("view-transition-class");
+    }
+    this.vtNamed.clear();
   }
 
   /**
-   * Sync that notices cross-zone card movement and wraps it in a native View
-   * Transition. Presentation-only: without support, in fast mode or reduced
-   * motion it runs the ordinary synchronous sync. Resolves once the DOM update
-   * has committed so cues never wait for the visual flight to finish.
+   * Sync that notices cross-zone card movement and wraps only the moved cards
+   * in a native View Transition (leaving stationary deck/board cards unnamed so
+   * Chromium never snapshots all 58 cards). Presentation-only: without support,
+   * in fast mode, reduced motion, or bulk shuffles (>8 cards) it runs the
+   * ordinary synchronous sync where CSS transforms handle the glide.
    */
   syncWithTransitions(snapshot: DreamSnapshot): Promise<void> {
-    const next = this.zoneSignature(snapshot);
-    const moved = this.lastZoneSignature !== "" && this.lastZoneSignature !== next;
-    if (!moved) {
+    if (this.lastCardZones.size === 0) {
       this.sync(snapshot);
       return Promise.resolve();
     }
-    return runCardViewTransition(() => this.sync(snapshot));
+    const nextZones = this.cardZones(snapshot);
+    const movedIds: string[] = [];
+    for (const [id, zone] of nextZones) {
+      if (this.lastCardZones.get(id) !== zone) movedIds.push(id);
+    }
+    if (movedIds.length === 0 || movedIds.length > 8) {
+      this.sync(snapshot);
+      return Promise.resolve();
+    }
+
+    const gen = ++this.vtGeneration;
+    const namedElements: CardElement[] = [];
+    for (const cardId of movedIds) {
+      const element = this.elements.get(cardId);
+      if (!element) continue;
+      const safeId = cardId.replace(/[^a-zA-Z0-9_-]/g, "-");
+      element.style.setProperty("view-transition-name", `card-${this.viewTransitionPrefix}-${safeId}`);
+      element.style.setProperty("view-transition-class", "dream-card");
+      this.vtNamed.set(element, gen);
+      namedElements.push(element);
+    }
+    if (namedElements.length === 0) {
+      this.sync(snapshot);
+      return Promise.resolve();
+    }
+
+    const cleanup = (): void => {
+      for (const element of namedElements) {
+        if (this.vtNamed.get(element) !== gen) continue;
+        element.style.removeProperty("view-transition-name");
+        element.style.removeProperty("view-transition-class");
+        this.vtNamed.delete(element);
+      }
+    };
+    return runCardViewTransition(() => this.sync(snapshot), cleanup);
   }
 
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
@@ -1078,14 +1145,6 @@ export class Board {
     element.className = "card down";
     element._down = true;
     element.dataset.cardId = cardId;
-    // Stable per-card names let native View Transitions animate individual
-    // cards across zones instead of cross-fading the whole stage.
-    const safeId = cardId.replace(/[^a-zA-Z0-9_-]/g, "-");
-    element.style.setProperty(
-      "view-transition-name",
-      `card-${this.viewTransitionPrefix}-${safeId}`,
-    );
-    element.style.setProperty("view-transition-class", "dream-card");
     element.innerHTML = '<div class="in"><div class="f"></div><div class="k"></div></div>';
     const back = element.querySelector<HTMLDivElement>(".k");
     if (back) {
@@ -1129,6 +1188,7 @@ export class Board {
     cardId: string,
     layout: Layout,
     index: SyncIndex,
+    pendingFits: PendingDescriptionFit[],
   ): void {
     const target = this.targetFor(snapshot, cardId, layout, index);
     if (!target) return;
@@ -1231,7 +1291,12 @@ export class Board {
     const txFitKey = `${signature}|${target.w}|${target.h}|${layout.mode}`;
     if (target.up && element._txFitKey !== txFitKey) {
       element._txFitKey = txFitKey;
-      this.fitCardDescription(element, target.w, isLocation, layout.mode === "mobile");
+      pendingFits.push({
+        element,
+        cardWidth: target.w,
+        isLocation,
+        mobile: layout.mode === "mobile",
+      });
     } else if (!target.up) {
       element._txFitKey = undefined;
     }
@@ -1275,6 +1340,14 @@ export class Board {
     if (element._down !== isDown) {
       element._down = isDown;
       element.classList.toggle("down", isDown);
+    }
+    if (wasDown !== undefined && wasDown !== isDown) {
+      this.triggerCardFlip(element, !isDown);
+    }
+    const buried = Boolean(target.buried) && !spotted && !(this.selectionIds?.has(cardId) ?? false);
+    if (element._buried !== buried) {
+      element._buried = buried;
+      element.classList.toggle("is-buried", buried);
     }
     const tipPayload = this.tooltipDataFor(cardId, actor, card, isDown, index.recruitedIds.has(cardId));
     if (tipPayload) element.dataset.longDesc = "true";
@@ -1521,44 +1594,122 @@ export class Board {
     });
   }
 
-  private fitCardDescription(
-    element: CardElement,
-    cardWidth: number,
-    isLocation: boolean,
-    mobile: boolean,
-  ): void {
-    const bd = element.querySelector<HTMLElement>(".bd");
-    const tx = bd?.querySelector<HTMLElement>(".tx");
-    if (!bd || !tx) return;
-    const text = tx.textContent?.trim() ?? "";
-    if (!text) {
-      delete bd.dataset.truncated;
-      return;
+  /** Enable preserve-3d and flip animation only for the 690ms flip duration. */
+  private triggerCardFlip(element: CardElement, toFaceUp: boolean): void {
+    if (element._flipTimer !== undefined) {
+      clearTimeout(element._flipTimer);
+      element._flipTimer = undefined;
     }
-    const { minPx, maxPx } = descriptionFitBounds(cardWidth, isLocation, mobile);
-    tx.style.setProperty("--tx-size", `${maxPx}px`);
-    // When real layout metrics exist, shrink in 0.5px steps until lines fit or hit minPx.
-    if (tx.clientHeight > 0 && tx.scrollHeight > 0) {
-      let chosen = maxPx;
-      let truncated = false;
-      for (let size = maxPx; size >= minPx; size = Math.round((size - 0.5) * 2) / 2) {
-        tx.style.setProperty("--tx-size", `${size}px`);
-        chosen = size;
-        if (tx.scrollHeight <= tx.clientHeight + 1) {
-          truncated = false;
-          break;
-        }
-        truncated = true;
+    element.classList.remove("is-flipping-up", "is-flipping-down");
+    element.classList.add("is-flipping", toFaceUp ? "is-flipping-up" : "is-flipping-down");
+    element._flipTimer = window.setTimeout(() => {
+      element.classList.remove("is-flipping", "is-flipping-up", "is-flipping-down");
+      element._flipTimer = undefined;
+    }, 720);
+  }
+
+  /**
+   * Batched FastDOM description fitter: writes maxPx across all newly rendered
+   * cards first, measures once in a single layout pass, and binary-searches the
+   * 0.5px grid only for the few cards that overflow at maxPx.
+   */
+  private fitPendingDescriptions(pending: readonly PendingDescriptionFit[]): void {
+    interface FitJob {
+      bd: HTMLElement;
+      tx: HTMLElement;
+      text: string;
+      cardWidth: number;
+      isLocation: boolean;
+      mobile: boolean;
+      minPx: number;
+      maxPx: number;
+      lo: number;
+      hi: number;
+      best: number;
+    }
+
+    const jobs: FitJob[] = [];
+    for (const item of pending) {
+      const bd = item.element.querySelector<HTMLElement>(".bd");
+      const tx = bd?.querySelector<HTMLElement>(".tx");
+      if (!bd || !tx) continue;
+      const text = tx.textContent?.trim() ?? "";
+      if (!text) {
+        delete bd.dataset.truncated;
+        continue;
       }
-      tx.style.setProperty("--tx-size", `${chosen}px`);
-      if (truncated) bd.dataset.truncated = "true";
-      else delete bd.dataset.truncated;
-      return;
+      const { minPx, maxPx } = descriptionFitBounds(item.cardWidth, item.isLocation, item.mobile);
+      tx.style.setProperty("--tx-size", `${maxPx}px`);
+      jobs.push({
+        bd,
+        tx,
+        text,
+        cardWidth: item.cardWidth,
+        isLocation: item.isLocation,
+        mobile: item.mobile,
+        minPx,
+        maxPx,
+        lo: Math.round(minPx * 2),
+        hi: Math.round(maxPx * 2) - 1,
+        best: -1,
+      });
     }
-    const estimate = estimateDescriptionFit(text, cardWidth, isLocation, mobile);
-    tx.style.setProperty("--tx-size", `${estimate.sizePx}px`);
-    if (estimate.truncated) bd.dataset.truncated = "true";
-    else delete bd.dataset.truncated;
+    if (jobs.length === 0) return;
+
+    // Single batched read pass after all maxPx writes.
+    const shrinking: FitJob[] = [];
+    const fallback: FitJob[] = [];
+    for (const job of jobs) {
+      const clientH = job.tx.clientHeight;
+      const scrollH = job.tx.scrollHeight;
+      if (clientH <= 0 || scrollH <= 0) {
+        fallback.push(job);
+      } else if (scrollH <= clientH + 1) {
+        delete job.bd.dataset.truncated;
+      } else {
+        shrinking.push(job);
+      }
+    }
+
+    for (const job of fallback) {
+      const estimate = estimateDescriptionFit(job.text, job.cardWidth, job.isLocation, job.mobile);
+      job.tx.style.setProperty("--tx-size", `${estimate.sizePx}px`);
+      if (estimate.truncated) job.bd.dataset.truncated = "true";
+      else delete job.bd.dataset.truncated;
+    }
+
+    // Batched binary search across overflowing cards (≤4 layout passes total).
+    while (shrinking.length > 0) {
+      let anyActive = false;
+      for (const job of shrinking) {
+        if (job.lo > job.hi) continue;
+        anyActive = true;
+        const mid = (job.lo + job.hi) >> 1;
+        job.tx.style.setProperty("--tx-size", `${mid / 2}px`);
+      }
+      if (!anyActive) break;
+      for (const job of shrinking) {
+        if (job.lo > job.hi) continue;
+        const mid = (job.lo + job.hi) >> 1;
+        if (job.tx.scrollHeight <= job.tx.clientHeight + 1) {
+          job.best = mid;
+          job.lo = mid + 1;
+        } else {
+          job.hi = mid - 1;
+        }
+      }
+    }
+
+    for (const job of shrinking) {
+      const minSteps = Math.round(job.minPx * 2);
+      if (job.best >= minSteps) {
+        job.tx.style.setProperty("--tx-size", `${job.best / 2}px`);
+        delete job.bd.dataset.truncated;
+      } else {
+        job.tx.style.setProperty("--tx-size", `${job.minPx}px`);
+        job.bd.dataset.truncated = "true";
+      }
+    }
   }
 
   private targetFor(
@@ -1621,9 +1772,9 @@ export class Board {
 
     const compactPile = L.mode === "mobile";
     let index = syncIndex.visionsIndex.get(cardId);
-    if (index !== undefined) return pile(L.zVis, index, false, 60, compactPile);
+    if (index !== undefined) return pile(L.zVis, index, false, 60, compactPile, z.visions.length);
     index = syncIndex.locationsIndex.get(cardId);
-    if (index !== undefined) return pile(L.zLoc, index, false, 60, compactPile);
+    if (index !== undefined) return pile(L.zLoc, index, false, 60, compactPile, z.locations.length);
     const laneW = L.laneRight - L.laneLeft;
     const clampToLane = (desiredX: number, width: number) =>
       Math.max(L.laneLeft, Math.min(L.laneRight - width, desiredX));
@@ -1726,9 +1877,13 @@ export class Board {
       };
     }
     index = syncIndex.memoryIndex.get(cardId);
-    if (index !== undefined) return pile(L.zMem, z.memory.length - 1 - index, false, 60, compactPile);
+    if (index !== undefined) {
+      return pile(L.zMem, z.memory.length - 1 - index, false, 60, compactPile, z.memory.length);
+    }
     index = syncIndex.banishedIndex.get(cardId);
-    if (index !== undefined) return pile(L.zBan, z.banished.length - 1 - index, true, 60, compactPile);
+    if (index !== undefined) {
+      return pile(L.zBan, z.banished.length - 1 - index, true, 60, compactPile, z.banished.length);
+    }
     index = syncIndex.lockedRoomIndex.get(cardId);
     if (index !== undefined) {
       // Mobile pile rails are flush with the stage safe edge, so keep the
@@ -1753,10 +1908,19 @@ function indexList(ids: readonly string[]): Map<string, number> {
   return map;
 }
 
-function pile(zone: Rect, depth: number, up: boolean, zIndex: number, compact = false): Target {
+function pile(
+  zone: Rect,
+  depth: number,
+  up: boolean,
+  zIndex: number,
+  compact = false,
+  count = 1,
+): Target {
   // On the narrow phone rail a pile must stay inside its zone frame; desktop
-  // stacks keep their tactile diagonal drift.
+  // stacks keep their tactile diagonal drift. Only top 2, every 5th step, and
+  // the bottom edge card stay rendered — occluded interior cards are culled.
   const shift = compact ? Math.min(depth, 6) * Math.min(1.2, zone.w * 0.015) : Math.min(depth, 40) * 0.55;
+  const keepVisible = depth <= 1 || depth % 5 === 0 || depth >= count - 1;
   return {
     x: zone.x + shift,
     y: zone.y + shift,
@@ -1764,6 +1928,7 @@ function pile(zone: Rect, depth: number, up: boolean, zIndex: number, compact = 
     h: zone.h,
     up,
     z: zIndex - depth,
+    buried: !keepVisible,
   };
 }
 

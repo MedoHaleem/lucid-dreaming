@@ -1171,11 +1171,18 @@ button.title-halo:focus-visible {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  transform-style: preserve-3d;
   transition: transform 690ms var(--spring-flip);
 }
 
-.card.down .in {
+.card.static .in,
+.card.is-flipping > .in,
+.card.fx-transmute-spin > .in,
+.card.fx-hell-flip > .in,
+.card.fx-hell-flip--css > .in {
+  transform-style: preserve-3d;
+}
+
+.card.static.down .in {
   transform: rotateY(180deg);
 }
 
@@ -1185,13 +1192,69 @@ button.title-halo:focus-visible {
   inset: 0;
   overflow: hidden;
   border-radius: var(--card-radius);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   isolation: isolate;
 }
 
-.k {
+.card.static .f,
+.card.static .k,
+.card.is-flipping > .in > .f,
+.card.is-flipping > .in > .k,
+.card.fx-transmute-spin > .in > .f,
+.card.fx-transmute-spin > .in > .k,
+.card.fx-hell-flip > .in > .f,
+.card.fx-hell-flip > .in > .k,
+.card.fx-hell-flip--css > .in > .f,
+.card.fx-hell-flip--css > .in > .k {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card.static .k,
+.card.is-flipping > .in > .k,
+.card.fx-transmute-spin > .in > .k,
+.card.fx-hell-flip > .in > .k,
+.card.fx-hell-flip--css > .in > .k {
   transform: rotateY(180deg);
+}
+
+/* Stationary stage cards only render their visible face and cull occluded deck
+   interior cards, preventing 116 idle 3D compositor backing layers. */
+#stage .card.is-buried:not(.fx-riffle-l):not(.fx-riffle-r):not(.cand):not(.spot) {
+  display: none;
+}
+
+#stage .card:not(.static):not(.down):not(.is-flipping):not(.fx-transmute-spin):not(.fx-hell-flip):not(.fx-hell-flip--css) > .in > .k {
+  display: none;
+}
+
+#stage .card.down:not(.static):not(.is-flipping):not(.fx-transmute-spin):not(.fx-hell-flip):not(.fx-hell-flip--css) > .in > .f {
+  display: none;
+}
+
+#stage .card.is-flipping-up > .in {
+  animation: card-flip-up 690ms var(--spring-flip) both;
+}
+
+#stage .card.is-flipping-down > .in {
+  animation: card-flip-down 690ms var(--spring-flip) both;
+}
+
+@keyframes card-flip-up {
+  from {
+    transform: perspective(750px) rotateY(180deg);
+  }
+  to {
+    transform: perspective(750px) rotateY(0deg);
+  }
+}
+
+@keyframes card-flip-down {
+  from {
+    transform: perspective(750px) rotateY(0deg);
+  }
+  to {
+    transform: perspective(750px) rotateY(180deg);
+  }
 }
 
 .f {
@@ -2335,20 +2398,20 @@ button.title-halo:focus-visible {
 @keyframes fx-riffle-l-kf {
   0%,
   100% {
-    transform: rotateY(180deg) translate(0, 0) rotate(0deg);
+    transform: translate(0, 0) rotate(0deg);
   }
   45% {
-    transform: rotateY(180deg) translate(16px, -5px) rotate(5deg);
+    transform: translate(16px, -5px) rotate(5deg);
   }
 }
 
 @keyframes fx-riffle-r-kf {
   0%,
   100% {
-    transform: rotateY(180deg) translate(0, 0) rotate(0deg);
+    transform: translate(0, 0) rotate(0deg);
   }
   45% {
-    transform: rotateY(180deg) translate(-16px, 4px) rotate(-5deg);
+    transform: translate(-16px, 4px) rotate(-5deg);
   }
 }
 
@@ -2425,7 +2488,7 @@ button.title-halo:focus-visible {
 #stage .card > .in > .f,
 #stage .card > .in > .k {
   contain: layout style paint;
-  transition: filter 0.25s ease, opacity 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  transition: opacity 0.25s ease, border-color 0.25s ease;
 }
 
 #stage .card > .in > .f {
@@ -2531,14 +2594,39 @@ button.title-halo:focus-visible {
 }
 
 @media (hover: hover) {
+  /* Pre-paint the hover lift glow on ::after and animate only opacity on the
+     GPU compositor instead of multi-pass filter: drop-shadow repaints. */
+  #stage .card[data-lift="true"]:not(.dim):not(.off):not(.down):not(.cand):not(.actor--rest-1):not(:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: 0 16px 24px rgba(5, 7, 25, 0.72), 0 0 18px rgba(247, 203, 126, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
   #stage .card[data-lift="true"]:not(.dim):not(.off):not(.down):not(.cand):hover {
     filter: none;
     translate: 0 -5px;
   }
 
-  #stage .card[data-lift="true"]:not(.dim):not(.off):not(.down):not(.cand):hover > .in > .f,
-  #stage .card[data-lift="true"]:not(.dim):not(.off):not(.down):not(.cand):hover > .in > .k {
-    filter: drop-shadow(0 16px 14px rgba(5, 7, 25, 0.72)) drop-shadow(0 0 14px rgba(247, 203, 126, 0.24));
+  #stage .card[data-lift="true"]:not(.dim):not(.off):not(.down):not(.cand):not(.actor--rest-1):not(:focus-visible):hover::after {
+    opacity: 1;
+  }
+
+  #stage .card[data-lift="true"]:not(.dim):not(.off).down:not(.cand):not(:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: 0 13px 20px rgba(5, 7, 25, 0.66), 0 0 16px rgba(176, 152, 232, 0.3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
   }
 
   #stage .card[data-lift="true"]:not(.dim):not(.off).down:hover {
@@ -2546,9 +2634,8 @@ button.title-halo:focus-visible {
     translate: 0 -3px;
   }
 
-  #stage .card[data-lift="true"]:not(.dim):not(.off).down:hover > .in > .f,
-  #stage .card[data-lift="true"]:not(.dim):not(.off).down:hover > .in > .k {
-    filter: drop-shadow(0 13px 12px rgba(5, 7, 25, 0.66)) drop-shadow(0 0 14px rgba(176, 152, 232, 0.26));
+  #stage .card[data-lift="true"]:not(.dim):not(.off).down:not(.cand):not(:focus-visible):hover::after {
+    opacity: 1;
   }
 }
 

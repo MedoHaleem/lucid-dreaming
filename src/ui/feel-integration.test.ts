@@ -57,22 +57,43 @@ describe("card View Transitions and organic resting angles", () => {
     document.documentElement.removeAttribute("data-vt");
   });
 
-  it("gives every board card a stable unique transition name and class", async () => {
+  it("assigns transition names transiently only to moved cards and clears them on finish", async () => {
     const { board, dream } = await mountBoard();
     const cards = [...document.querySelectorAll<HTMLElement>("#stage .card")];
     expect(cards.length).toBeGreaterThan(20);
-    const names = cards.map((card) => card.style.getPropertyValue("view-transition-name"));
-    expect(names.every((name) => name.startsWith("card-"))).toBe(true);
-    expect(new Set(names).size).toBe(names.length);
-    expect(cards.every((card) => card.style.getPropertyValue("view-transition-class") === "dream-card")).toBe(true);
+    // Stationary cards carry no permanent view-transition-name so Chromium
+    // never snapshots all 58 cards on a single move.
+    expect(cards.every((card) => card.style.getPropertyValue("view-transition-name") === "")).toBe(true);
 
-    // Stable across ordinary syncs, so old/new snapshots pair up.
-    board.sync(dream.snapshot);
-    expect(
-      document.querySelector<HTMLElement>(".card[data-card-id='bmem:0']")!.style.getPropertyValue(
-        "view-transition-name",
-      ),
-    ).toBe(names[0]);
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve;
+    });
+    let activeNamed: string[] = [];
+    let activeClassed = 0;
+    const start = vi.fn((update: () => void | Promise<void>) => {
+      activeNamed = cards
+        .map((card) => card.style.getPropertyValue("view-transition-name"))
+        .filter(Boolean);
+      activeClassed = cards.filter(
+        (card) => card.style.getPropertyValue("view-transition-class") === "dream-card",
+      ).length;
+      const done = Promise.resolve(update());
+      return { ready: Promise.resolve(), finished, updateCallbackDone: done };
+    });
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+
+    dream.zones.addToScene("bmem:0");
+    await board.syncWithTransitions(dream.snapshot);
+    expect(activeNamed).toHaveLength(1);
+    expect(activeNamed[0]).toMatch(/^card-[a-z0-9]+-bmem-0$/);
+    expect(activeClassed).toBe(1);
+
+    resolveFinished();
+    await finished;
+    await Promise.resolve();
+    expect(cards.every((card) => card.style.getPropertyValue("view-transition-name") === "")).toBe(true);
+    expect(cards.every((card) => card.style.getPropertyValue("view-transition-class") === "")).toBe(true);
   });
 
   it("wraps only zone-changing syncs in startViewTransition and still commits synchronously without support", async () => {

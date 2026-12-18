@@ -87,12 +87,21 @@ interface SkyPreset {
   emitters?: FearEmitterOptions[];
 }
 
+const NO_INTERACTIVITY: NonNullable<ISourceOptions["interactivity"]> = {
+  detectsOn: "canvas",
+  events: {
+    onHover: { enable: false },
+    onClick: { enable: false },
+  },
+};
+
 function createSkyConfig(preset: SkyPreset): ISourceOptions {
   return {
     fullScreen: { enable: false },
     detectRetina: false,
     fpsLimit: 24,
     zLayers: 1,
+    interactivity: NO_INTERACTIVITY,
     background: { color: { value: "transparent" } },
     emitters: preset.emitters ?? [],
     particles: {
@@ -240,6 +249,7 @@ export function buildOverlayBaseOptions(): ISourceOptions {
     detectRetina: true,
     fpsLimit: 60,
     zLayers: 1,
+    interactivity: NO_INTERACTIVITY,
     background: { color: { value: "transparent" } },
     particles: {
       number: { value: 0 },
@@ -255,6 +265,7 @@ export function buildFearStageOptions(emitter?: FearEmitterOptions): ISourceOpti
     detectRetina: false,
     fpsLimit: 36,
     zLayers: 1,
+    interactivity: NO_INTERACTIVITY,
     background: { color: { value: "transparent" } },
     emitters: emitter ? [emitter] : [],
     particles: {

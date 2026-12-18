@@ -76,7 +76,11 @@ interface ValueOverlayModel {
 
 let stageElement: HTMLElement | null = null;
 let activeCard: HTMLElement | null = null;
+let activeInner: HTMLElement | null = null;
+let activeFoilLayers: HTMLElement[] = [];
 let activeCardRect: DOMRect | null = null;
+let cardRectCache = new WeakMap<HTMLElement, DOMRect>();
+let lastTiltKey = "";
 let pendingMove: PendingMove | null = null;
 let frameQueued = false;
 let frameHandle: number | null = null;
@@ -278,15 +282,23 @@ function scheduleFrame(): void {
 
 function invalidateActiveCardRect(): void {
   activeCardRect = null;
+  cardRectCache = new WeakMap<HTMLElement, DOMRect>();
 }
 
 function clearActiveTilt(): void {
   const card = activeCard;
+  const inner = activeInner;
+  const layers = activeFoilLayers;
   activeCard = null;
+  activeInner = null;
+  activeFoilLayers = [];
   activeCardRect = null;
+  lastTiltKey = "";
   if (!card) return;
   card.classList.remove("is-tilting");
-  clearTiltVars(card);
+  clearTiltVarsOn(card);
+  if (inner) clearTiltVarsOn(inner);
+  for (const layer of layers) clearTiltVarsOn(layer);
 }
 
 function resetPointerState(): void {
@@ -317,9 +329,25 @@ function applyPointerMove(move: PendingMove): void {
       : null;
 
   if (next !== activeCard) {
+    // Measure before clearActiveTilt() mutates DOM so switching cards never
+    // triggers a forced synchronous layout.
+    let nextRect: DOMRect | null = null;
+    if (next) {
+      const cached = cardRectCache.get(next);
+      if (cached) {
+        nextRect = cached;
+      } else {
+        nextRect = next.getBoundingClientRect();
+        if (nextRect.width > 0 && nextRect.height > 0) cardRectCache.set(next, nextRect);
+      }
+    }
     clearActiveTilt();
     activeCard = next;
-    activeCardRect = next ? next.getBoundingClientRect() : null;
+    if (next) {
+      activeInner = next.querySelector<HTMLElement>(".in");
+      activeFoilLayers = Array.from(next.querySelectorAll<HTMLElement>(".material-foil__layer"));
+      activeCardRect = nextRect;
+    }
     resumeGyroAfterPointer();
   }
   const card = activeCard;
@@ -339,7 +367,14 @@ function applyPointerMove(move: PendingMove): void {
   const rotX = (0.5 - py) * TILT_MAX_DEGREES * amplitude;
   const rotY = (px - 0.5) * TILT_MAX_DEGREES * amplitude;
 
-  writeTiltVars(card, tiltValues(px, py, rotX, rotY));
+  const values = tiltValues(px, py, rotX, rotY);
+  const tiltKey = `${values.px}|${values.py}|${values.rx}|${values.ry}`;
+  if (tiltKey !== lastTiltKey) {
+    lastTiltKey = tiltKey;
+    applyTiltVars(card, values);
+    if (activeInner) applyTiltVars(activeInner, values);
+    for (const layer of activeFoilLayers) applyTiltVars(layer, values);
+  }
   card.classList.add("is-tilting");
 }
 
@@ -514,9 +549,22 @@ function valueOverlayFor(card: CardView | undefined): ValueOverlayModel | null {
 function clearDecorativeOverlays(element: HTMLElement): void {
   element
     .querySelectorAll(
-      ".material-foil, .material-fear, .material-overlay, .actor-status, .actor-ready-pip",
+      ".material-foil, .material-prism, .material-fear, .material-overlay, .actor-status, .actor-ready-pip",
     )
     .forEach((node) => node.remove());
+}
+
+function ensurePrism(inner: HTMLElement, desired: boolean): void {
+  const existing = directChildWithClass(inner, "material-prism");
+  if (!desired) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+  const prism = document.createElement("span");
+  prism.className = "material-prism";
+  prism.setAttribute("aria-hidden", "true");
+  inner.appendChild(prism);
 }
 
 // Three blending passes inside one wrapper: color-dodge spectral ribbon,
@@ -684,11 +732,13 @@ function reconcileCard(
   if (!front || !inner) return;
 
   const hasFoil = alignment === "bright" || upgraded;
+  const transmuted = Boolean(card?.altered.transmuted);
   ensureFoil(front, hasFoil);
+  ensurePrism(inner, transmuted);
   ensureFearOverlay(front, fearStage);
   const hasOverlay = reconcileValueOverlay(inner, card);
   const hasStatus = reconcileActorStatus(inner, actor);
-  if (hasFoil || fearStage !== null || hasOverlay || hasStatus) {
+  if (hasFoil || transmuted || fearStage !== null || hasOverlay || hasStatus) {
     decoratedCards.add(element);
   } else {
     decoratedCards.delete(element);
@@ -1005,6 +1055,10 @@ const materialityLayer = {
       resumeGyroAfterPointer();
     }
     syncMateriality(snapshot, stage);
+    if (activeCard) {
+      activeInner = activeCard.querySelector<HTMLElement>(".in");
+      activeFoilLayers = Array.from(activeCard.querySelectorAll<HTMLElement>(".material-foil__layer"));
+    }
   },
 
   destroy(): void {
