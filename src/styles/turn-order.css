@@ -98,12 +98,80 @@
   white-space: nowrap;
 }
 
+/* Embedded inside #contest-scale-bar: share one compact top HUD row. */
+#contest-scale-bar #turn-order-meter {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  gap: 6px 10px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-right: 1px solid rgba(226, 191, 121, 0.2);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+#contest-scale-bar .turn-order__steps {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+#contest-scale-bar .turn-order__sep {
+  font-size: 11px;
+}
+
+#contest-scale-bar .turn-order__step {
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+#contest-scale-bar .turn-order__dot {
+  width: 6px;
+  height: 6px;
+}
+
+#contest-scale-bar .turn-order__desc {
+  min-width: 0;
+  overflow: hidden;
+  color: #bfb8d9;
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1080px) {
+  #contest-scale-bar #turn-order-meter {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    padding: 0 0 5px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(226, 191, 121, 0.16);
+  }
+}
+
 @media (max-width: 759px) {
   .turn-order {
     flex-direction: column;
     align-items: flex-start;
     gap: 5px;
     padding: 7px 10px;
+  }
+
+  #contest-scale-bar #turn-order-meter {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #contest-scale-bar .turn-order__desc {
+    display: none;
   }
 
   .turn-order__step {

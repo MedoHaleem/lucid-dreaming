@@ -576,12 +576,20 @@ function isWithinBar(target: EventTarget | null): target is Node {
   return Boolean(host && host.contains(target));
 }
 
+function isWithinTurnMeter(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest("#turn-order-meter"));
+}
+
 function handleBarPointerOver(event: Event): void {
   if (!state.bar) return;
   // Touch taps are handled by `click`; letting synthetic hover open the drawer
   // first would make the very first tap toggle it straight back closed.
   if (isTouchPointer(event)) return;
   const target = event.target;
+  if (isWithinTurnMeter(target)) {
+    if (!state.pinned) setDrawerOpen(false);
+    return;
+  }
   if (isWithinBar(target)) openDrawer();
 }
 
@@ -601,6 +609,7 @@ function handleBarLeave(event?: Event): void {
 function handleBarFocusIn(event: Event): void {
   if (!state.bar) return;
   const target = event.target;
+  if (isWithinTurnMeter(target)) return;
   if (isWithinBar(target)) openDrawer();
 }
 
@@ -620,8 +629,8 @@ function handleBarClick(event: MouseEvent): void {
   if (!state.bar) return;
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
-  // Clicks inside the breakdown itself keep it pinned open.
-  if (target.closest(".contest-drawer, .contest-delta-note")) return;
+  // Clicks inside the breakdown or turn order meter keep the drawer alone.
+  if (target.closest(".contest-drawer, .contest-delta-note, #turn-order-meter")) return;
   // Pills, their labels/counts and the bar chrome all toggle the drawer.
   event.preventDefault();
   toggleDrawer();

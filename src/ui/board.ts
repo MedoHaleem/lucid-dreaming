@@ -428,10 +428,12 @@ export class Board {
   private ensureTurnMeter(): HTMLDivElement | null {
     const wrap = this.stage.parentElement;
     if (!wrap) return null;
-    if (this.turnMeterEl && this.turnMeterEl.isConnected && wrap.contains(this.turnMeterEl)) {
-      return this.turnMeterEl;
-    }
-    let meter = document.getElementById("turn-order-meter") as HTMLDivElement | null;
+    const contestBar = document.getElementById("contest-scale-bar");
+    const hostInContestBar = Boolean(contestBar && wrap.contains(contestBar));
+    let meter =
+      this.turnMeterEl && this.turnMeterEl.isConnected
+        ? this.turnMeterEl
+        : (document.getElementById("turn-order-meter") as HTMLDivElement | null);
     if (!meter) {
       meter = document.createElement("div");
       meter.id = "turn-order-meter";
@@ -452,8 +454,15 @@ export class Board {
         "</ol>" +
         '<span class="turn-order__desc" aria-live="polite"></span>';
     }
-    // Insert right before #stage so #contest-scale-hit remains #wrap's first child.
-    if (meter.parentElement !== wrap || meter.nextElementSibling !== this.stage) {
+    if (hostInContestBar && contestBar) {
+      // Share one slim top HUD bar with the contest pills and balance rail.
+      if (meter.parentElement !== contestBar || contestBar.firstElementChild !== meter) {
+        contestBar.insertBefore(meter, contestBar.firstElementChild);
+      }
+      meter.style.maxWidth = "";
+      this.lastMeterMaxWidth = "";
+    } else if (meter.parentElement !== wrap || meter.nextElementSibling !== this.stage) {
+      // Standalone fallback when the contest-scale layer is not mounted.
       wrap.insertBefore(meter, this.stage);
     }
     this.turnMeterEl = meter;
@@ -703,7 +712,9 @@ export class Board {
         this.lastCtlMaxWidth = ctlMax;
         ctl.style.maxWidth = ctlMax;
       }
-      if (this.turnMeterEl && this.lastMeterMaxWidth !== ctlMax) {
+      const contestHit = document.getElementById("contest-scale-hit");
+      if (contestHit) contestHit.style.maxWidth = ctlMax;
+      if (this.turnMeterEl && this.turnMeterEl.parentElement?.id !== "contest-scale-bar" && this.lastMeterMaxWidth !== ctlMax) {
         this.lastMeterMaxWidth = ctlMax;
         this.turnMeterEl.style.maxWidth = ctlMax;
       }
@@ -721,8 +732,11 @@ export class Board {
     const ctlH = ctl?.offsetHeight ?? 0;
     // The contest-scale HUD sits above the stage inside #wrap; reserve its
     // measured height (plus its bottom gap) so the board still fits the fold.
-    const contestBarH = document.getElementById("contest-scale-bar")?.offsetHeight ?? 0;
-    const turnMeterH = document.getElementById("turn-order-meter")?.offsetHeight ?? 0;
+    const contestBar = document.getElementById("contest-scale-bar");
+    const contestBarH = contestBar?.offsetHeight ?? 0;
+    const turnMeter = document.getElementById("turn-order-meter");
+    const turnMeterH =
+      turnMeter && !contestBar?.contains(turnMeter) ? turnMeter.offsetHeight : 0;
     const chromeH =
       (ctlH > 0 ? ctlH : 58) +
       30 +
@@ -739,7 +753,11 @@ export class Board {
       this.lastCtlMaxWidth = stageWidth;
       ctl.style.maxWidth = stageWidth;
     }
-    if (this.turnMeterEl && this.lastMeterMaxWidth !== stageWidth) {
+    const contestHit = document.getElementById("contest-scale-hit");
+    if (contestHit && contestHit.style.maxWidth !== stageWidth) {
+      contestHit.style.maxWidth = stageWidth;
+    }
+    if (this.turnMeterEl && !contestBar?.contains(this.turnMeterEl) && this.lastMeterMaxWidth !== stageWidth) {
       this.lastMeterMaxWidth = stageWidth;
       this.turnMeterEl.style.maxWidth = stageWidth;
     }

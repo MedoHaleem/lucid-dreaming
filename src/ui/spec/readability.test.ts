@@ -454,8 +454,14 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     expect(wrap.firstElementChild).toBe(hit);
     expect(hit.querySelector("#contest-scale-bar")).toBe(bar);
     const turnMeter = q("#turn-order-meter");
-    expect(hit.nextElementSibling).toBe(turnMeter);
-    expect(turnMeter.nextElementSibling).toBe(stage);
+    expect(bar.firstElementChild).toBe(turnMeter);
+    expect(hit.nextElementSibling).toBe(stage);
+
+    // Interacting with the embedded turn-order meter must not open the contest drawer.
+    turnMeter.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(bar.classList.contains("is-open")).toBe(false);
+    turnMeter.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(bar.classList.contains("is-open")).toBe(false);
     expect(qa(".contest-pill", bar)).toHaveLength(3);
     expect(qa(".contest-pill", bar).map((pill) => pill.dataset.contest)).toEqual([
       "companions",
