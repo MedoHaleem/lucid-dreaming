@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { abilityActorId } from "../game/types";
 import { createHarness, takeFirst } from "../test/helpers";
-import { Board } from "./board";
+import { Board, descriptionFitBounds, estimateDescriptionFit } from "./board";
 
 function mountBoardDom(): void {
   document.body.innerHTML =
@@ -216,5 +216,36 @@ describe("keyboard and tactile card states", () => {
     board.sync(dream.snapshot);
     expect(dream.snapshot.zones.lockedRoom.length).toBeGreaterThan(0);
     expect(roomBtn.hidden).toBe(true);
+  });
+
+  it("dynamically scales card descriptions between min and max px before truncating", async () => {
+    const bounds = descriptionFitBounds(150, false, false);
+    expect(bounds).toEqual({ minPx: 8, maxPx: 10, maxLines: 3 });
+
+    const shortFit = estimateDescriptionFit("Shuffles the visions.", 150, false, false);
+    expect(shortFit).toEqual({ sizePx: 10, truncated: false });
+
+    const mediumFit = estimateDescriptionFit(
+      "2 random cards drift away. All else, with the location, goes to your memory.",
+      150,
+      false,
+      false,
+    );
+    expect(mediumFit.sizePx).toBeGreaterThanOrEqual(bounds.minPx);
+    expect(mediumFit.sizePx).toBeLessThan(bounds.maxPx);
+    expect(mediumFit.truncated).toBe(false);
+
+    const longFit = estimateDescriptionFit(
+      "On appearance: rests 1 ready ability (2), pulls the 2 farthest visions forward, and forces this place's final round. Run banishes 1 random bright card left behind.",
+      150,
+      false,
+      false,
+    );
+    expect(longFit).toEqual({ sizePx: bounds.minPx, truncated: true });
+
+    await mountBoard();
+    const runEl = document.querySelector<HTMLElement>(`.card[data-card-id="${abilityActorId("run")}"]`)!;
+    const txEl = runEl.querySelector<HTMLElement>(".tx")!;
+    expect(txEl.style.getPropertyValue("--tx-size")).toMatch(/^\d+(\.\d+)?px$/);
   });
 });

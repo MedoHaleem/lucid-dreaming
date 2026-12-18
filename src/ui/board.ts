@@ -75,6 +75,7 @@ interface CardElement extends HTMLDivElement {
   _w?: number;
   _h?: number;
   _fs?: number;
+  _txFitKey?: string;
   _tf?: string;
   _z?: number;
   _aria?: string;
@@ -1227,6 +1228,14 @@ export class Board {
       element.style.fontSize = `${fs}px`;
     }
 
+    const txFitKey = `${signature}|${target.w}|${target.h}|${layout.mode}`;
+    if (target.up && element._txFitKey !== txFitKey) {
+      element._txFitKey = txFitKey;
+      this.fitCardDescription(element, target.w, isLocation, layout.mode === "mobile");
+    } else if (!target.up) {
+      element._txFitKey = undefined;
+    }
+
     const spotted = this.spotId === cardId;
     const scale = spotted ? Math.max(1.22, Math.min(1.55, 340 / target.w)) : 1;
     let x = Math.round(target.x);
@@ -1512,6 +1521,46 @@ export class Board {
     });
   }
 
+  private fitCardDescription(
+    element: CardElement,
+    cardWidth: number,
+    isLocation: boolean,
+    mobile: boolean,
+  ): void {
+    const bd = element.querySelector<HTMLElement>(".bd");
+    const tx = bd?.querySelector<HTMLElement>(".tx");
+    if (!bd || !tx) return;
+    const text = tx.textContent?.trim() ?? "";
+    if (!text) {
+      delete bd.dataset.truncated;
+      return;
+    }
+    const { minPx, maxPx } = descriptionFitBounds(cardWidth, isLocation, mobile);
+    tx.style.setProperty("--tx-size", `${maxPx}px`);
+    // When real layout metrics exist, shrink in 0.5px steps until lines fit or hit minPx.
+    if (tx.clientHeight > 0 && tx.scrollHeight > 0) {
+      let chosen = maxPx;
+      let truncated = false;
+      for (let size = maxPx; size >= minPx; size = Math.round((size - 0.5) * 2) / 2) {
+        tx.style.setProperty("--tx-size", `${size}px`);
+        chosen = size;
+        if (tx.scrollHeight <= tx.clientHeight + 1) {
+          truncated = false;
+          break;
+        }
+        truncated = true;
+      }
+      tx.style.setProperty("--tx-size", `${chosen}px`);
+      if (truncated) bd.dataset.truncated = "true";
+      else delete bd.dataset.truncated;
+      return;
+    }
+    const estimate = estimateDescriptionFit(text, cardWidth, isLocation, mobile);
+    tx.style.setProperty("--tx-size", `${estimate.sizePx}px`);
+    if (estimate.truncated) bd.dataset.truncated = "true";
+    else delete bd.dataset.truncated;
+  }
+
   private targetFor(
     snapshot: DreamSnapshot,
     cardId: string,
@@ -1731,4 +1780,49 @@ export function restingAngle(cardId: string): number {
   }
   const bucket = ((hash >>> 0) % 7) - 3;
   return bucket * 0.85;
+}
+
+export interface DescriptionFitBounds {
+  minPx: number;
+  maxPx: number;
+  maxLines: number;
+}
+
+export function descriptionFitBounds(
+  cardWidth: number,
+  isLocation: boolean,
+  mobile: boolean,
+): DescriptionFitBounds {
+  if (isLocation) {
+    return {
+      minPx: 8,
+      maxPx: Math.min(10.5, Math.max(8.5, Math.round((cardWidth / 28) * 2) / 2)),
+      maxLines: 2,
+    };
+  }
+  if (mobile) {
+    return { minPx: 7.5, maxPx: 9.5, maxLines: 3 };
+  }
+  return {
+    minPx: 8,
+    maxPx: Math.min(10, Math.max(8.5, Math.round((cardWidth / 15) * 2) / 2)),
+    maxLines: 3,
+  };
+}
+
+/** Deterministic fallback sizing when real layout metrics are unavailable (e.g. happy-dom). */
+export function estimateDescriptionFit(
+  text: string,
+  cardWidth: number,
+  isLocation: boolean,
+  mobile: boolean,
+): { sizePx: number; truncated: boolean } {
+  const { minPx, maxPx, maxLines } = descriptionFitBounds(cardWidth, isLocation, mobile);
+  const innerWidth = Math.max(56, cardWidth - (isLocation ? 26 : 20));
+  for (let size = maxPx; size >= minPx; size = Math.round((size - 0.5) * 2) / 2) {
+    const charsPerLine = Math.max(6, innerWidth / (size * 0.52));
+    const lines = Math.ceil((text.length * 1.12) / charsPerLine);
+    if (lines <= maxLines) return { sizePx: size, truncated: false };
+  }
+  return { sizePx: minPx, truncated: true };
 }

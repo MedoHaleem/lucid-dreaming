@@ -1,17 +1,34 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    Compact Board Cards & Floating Full-Description Tooltip
-   Keeps ~65–75% of every card's painting unobstructed on the board while
-   exposing full rules text via hover/focus tooltip (and inline at reading scale).
+   Shows a compact 2-line preview of rule text directly on board cards, while
+   exposing full untruncated text via hover/focus tooltip (and inline at reading scale).
    ──────────────────────────────────────────────────────────────────────────── */
 
-/* Board / non-reading cards hide inline rule prose (kept in DOM for aria/tests). */
+/* Board / non-reading cards scale description between min/max px before clamping. */
 #stage .card:not([data-scale="reading"]) .bd[data-long-desc="true"] .tx {
-  display: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--tx-size, 9.5px);
+  line-height: 1.2;
+}
+
+#stage .card[data-kind="loc"]:not([data-scale="reading"]) .bd[data-long-desc="true"] .tx {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+#stage[data-layout="mobile"] .card:not([data-scale="reading"]) .bd[data-long-desc="true"] .tx {
+  font-size: var(--tx-size, 8.5px);
+  line-height: 1.18;
 }
 
 #stage .card:not([data-scale="reading"]) .bd {
-  padding: 0.3em 0.42em 0.34em;
-  gap: 0;
+  padding: 0.32em 0.44em 0.34em;
+  gap: 0.14em;
 }
 
 .bd-head {
@@ -36,7 +53,13 @@
   background: rgba(12, 10, 28, 0.22);
   color: var(--plate-muted, var(--plate-ink));
   font: 700 0.68em/1 var(--serif);
-  opacity: 0.78;
+  opacity: 0.42;
+  transition: opacity 0.14s ease, border-color 0.14s ease;
+}
+
+#stage .card:not([data-scale="reading"]) .bd[data-truncated="true"] .desc-hint {
+  opacity: 0.94;
+  border-color: var(--card-frame, rgba(255, 211, 106, 0.72));
 }
 
 /* Reading-scale inspection cards keep full inline text and hide the hint pip. */
