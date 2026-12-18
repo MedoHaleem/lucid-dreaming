@@ -37,6 +37,37 @@ interface DragState {
 const DRAG_THRESHOLD_PX = 8;
 const HISTORY_LIMIT = 50;
 
+/** Set to "1" when a tutorial run completes (spec §6.1/§6.4). */
+export const TUTORIAL_COMPLETED_KEY = "ld_tutorial_completed";
+
+/**
+ * Reads the tutorial-completion flag from the document's own storage. The
+ * try/catch keeps private-mode / disabled-storage browsers working (the badge
+ * simply shows, and the Guided Tutorial button stays present either way).
+ */
+export function isTutorialCompleted(root: HTMLElement): boolean {
+  const read = (storage: Storage | null | undefined): boolean | null => {
+    try {
+      return storage?.getItem ? storage.getItem(TUTORIAL_COMPLETED_KEY) === "1" : null;
+    } catch {
+      return null;
+    }
+  };
+  let viewStorage: Storage | null | undefined;
+  try {
+    viewStorage = root.ownerDocument?.defaultView?.localStorage;
+  } catch {
+    viewStorage = undefined;
+  }
+  const fromView = read(viewStorage);
+  if (fromView !== null) return fromView;
+  try {
+    return read(typeof localStorage !== "undefined" ? localStorage : undefined) === true;
+  } catch {
+    return false;
+  }
+}
+
 export class SetupScreen {
   private side: "b" | "d" = "b";
   private selected = new Map<number, number>();
@@ -52,6 +83,7 @@ export class SetupScreen {
     private readonly root: HTMLElement,
     private readonly onStart: (ranks: MemoryRanks) => void,
     private readonly onClickSound?: () => void,
+    private readonly onTutorial?: () => void,
   ) {}
 
   showIntro(): void {
@@ -61,6 +93,7 @@ export class SetupScreen {
     this.dark = null;
     this.history = [];
     this.resetDrag();
+    const showTutorialBadge = !isTutorialCompleted(this.root);
     this.root.innerHTML =
       '<section class="setup setup-intro">' +
       '<div class="intro-copy">' +
@@ -69,18 +102,39 @@ export class SetupScreen {
       `<h1>Lucid Dreaming</h1>` +
       `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
       `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Think about which ones matter most to you.</p>` +
-      `<div class="row setup-actions"><button type="button" class="go" data-action="begin">Begin a new dream</button></div>` +
+      `<div class="row setup-actions setup-actions--modes">` +
+      `<button type="button" class="go" data-action="begin">Start Dream</button>` +
+      `<button type="button" class="tut-entry" data-action="tutorial">Guided Tutorial` +
+      (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
+      `</button>` +
+      `</div>` +
       "</div>" +
       HELP_HTML +
       "</section>";
     this.root.querySelector<HTMLButtonElement>('[data-action="begin"]')?.addEventListener("click", () => {
       this.onClickSound?.();
-      this.selected.clear();
-      this.bright = null;
-      this.dark = null;
-      this.history = [];
-      this.rank("b");
+      this.startStandardFlow();
     });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="tutorial"]')
+      ?.addEventListener("click", () => {
+        this.onClickSound?.();
+        this.onTutorial?.();
+      });
+  }
+
+  /**
+   * Start the standard (non-tutorial) bright-memory ranking flow directly.
+   * Public so the tutorial's Waking Score CTA ("Start Your First Real Dream",
+   * ticket 04) can reuse the exact same entry point as the Start Dream button.
+   * The caller owns the click sound (the Start Dream button plays its own).
+   */
+  startStandardFlow(): void {
+    this.selected.clear();
+    this.bright = null;
+    this.dark = null;
+    this.history = [];
+    this.rank("b");
   }
 
   private rank(side: "b" | "d"): void {

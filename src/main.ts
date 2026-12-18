@@ -10,6 +10,7 @@ import "./styles/spec-rituals.css";
 import "./styles/spec-typography.css";
 import "./styles/spec-mobile.css";
 import "./styles/spec-touch.css";
+import "./styles/tutorial.css";
 import { App } from "./ui/app";
 
 new App();
