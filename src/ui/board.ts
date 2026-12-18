@@ -1,7 +1,7 @@
 import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone } from "../game/types";
 import { stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor } from "./card-face";
-import { byId, escapeHtml } from "./dom";
+import { byId, escapeHtml, runCardViewTransition } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
@@ -13,6 +13,8 @@ export interface BoardCallbacks {
   onCardClick(cardId: string, touch?: boolean): void;
   onOpenRoom(): void;
   onAbilityRefresh?(): void;
+  /** Fired when a face-down card is turned face-up during a sync (audio hook). */
+  onCardFlip?(cardId: string, location: boolean): void;
 }
 
 interface Rect {
@@ -67,6 +69,7 @@ interface CardElement extends HTMLDivElement {
   _sig?: string;
   _zt?: number;
   _prevRest?: number;
+  _wasDown?: boolean;
 }
 
 const MARK_ICONS = {
@@ -104,9 +107,15 @@ export class Board {
   private readonly syncListeners = new Set<(snapshot: DreamSnapshot) => void>();
   private readonly resetListeners = new Set<() => void>();
   private readonly cueListeners = new Set<(cue: DreamCue, snapshot: DreamSnapshot) => void>();
+  /** Last snapshot's zone membership, used to decide whether a sync moved cards. */
+  private lastZoneSignature = "";
+  /** Stable key for namespacing each card's view-transition-name. */
+  private viewTransitionPrefix = "b";
 
   /** The caption/title of the active board pick, used by targeting previews. */
   selectionTitle: string | null = null;
+  /** The ability model that opened the current board target choice (for the arc). */
+  targetingActorId: string | null = null;
 
   constructor(private readonly callbacks: BoardCallbacks) {}
 
@@ -136,9 +145,14 @@ export class Board {
     this.spotTone = "boon";
     this.selectionIds = null;
     this.selectionTitle = null;
+    this.targetingActorId = null;
     this.lastLayout = null;
+    this.lastZoneSignature = "";
+    this.viewTransitionPrefix = Math.random().toString(36).slice(2, 8);
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
+    delete this.stage.dataset.location;
+    this.stage.style.removeProperty("--astro-rot");
     this.stage.setAttribute("aria-label", "Dream board");
 
     const bg = stageBackgroundUrls();
@@ -217,6 +231,11 @@ export class Board {
     byId("strip").textContent = text;
   }
 
+  /** Remember which ability plaque opened the current board target choice. */
+  setTargetingActor(actorId: string | null): void {
+    this.targetingActorId = actorId;
+  }
+
   flashCaption(text: string, ms: number): void {
     this.setCaption(text);
     this.captionTimer = window.setTimeout(() => {
@@ -226,6 +245,7 @@ export class Board {
   }
 
   sync(snapshot: DreamSnapshot): void {
+    this.lastZoneSignature = this.zoneSignature(snapshot);
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
     const previousBoxes = new Map(this.cardBoxes);
@@ -252,6 +272,37 @@ export class Board {
     roomButton.disabled = disabled;
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
     for (const listener of this.syncListeners) listener(snapshot);
+  }
+
+  /** Zone membership text used to spot scene→memory / locked-room moves. */
+  private zoneSignature(snapshot: DreamSnapshot): string {
+    const z = snapshot.zones;
+    return [
+      z.visions.join(","),
+      z.locations.join(","),
+      z.scene.join(","),
+      z.memory.join(","),
+      z.banished.join(","),
+      z.lockedRoom.join(","),
+      z.held ?? "",
+      z.activeLocation ?? "",
+    ].join("|");
+  }
+
+  /**
+   * Sync that notices cross-zone card movement and wraps it in a native View
+   * Transition. Presentation-only: without support, in fast mode or reduced
+   * motion it runs the ordinary synchronous sync. Resolves once the DOM update
+   * has committed so cues never wait for the visual flight to finish.
+   */
+  syncWithTransitions(snapshot: DreamSnapshot): Promise<void> {
+    const next = this.zoneSignature(snapshot);
+    const moved = this.lastZoneSignature !== "" && this.lastZoneSignature !== next;
+    if (!moved) {
+      this.sync(snapshot);
+      return Promise.resolve();
+    }
+    return runCardViewTransition(() => this.sync(snapshot));
   }
 
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {
@@ -315,6 +366,12 @@ export class Board {
       else atmo = "uncertain";
     }
     this.stage.dataset.atmo = atmo;
+    // Exact-place atmosphere: Home/Heaven warm gold-indigo, Hell/Prison/Grave
+    // crimson-plum, and Dormitory keyed to the current bright/dark alignment.
+    if (activeLoc?.contentId) this.stage.dataset.location = activeLoc.contentId;
+    else delete this.stage.dataset.location;
+    // The astrolabe advances 30° per round via its rotate transition.
+    this.stage.style.setProperty("--astro-rot", `${Math.max(0, snapshot.round) * 30}deg`);
     const lean: StageLean = delta > 0 ? "bright" : delta < 0 ? "dark" : "neutral";
     this.ambient?.setMood(lean, atmo);
     this.particles?.setSkyMood({
@@ -698,6 +755,14 @@ export class Board {
     const element = document.createElement("div") as CardElement;
     element.className = "card down";
     element.dataset.cardId = cardId;
+    // Stable per-card names let native View Transitions animate individual
+    // cards across zones instead of cross-fading the whole stage.
+    const safeId = cardId.replace(/[^a-zA-Z0-9_-]/g, "-");
+    element.style.setProperty(
+      "view-transition-name",
+      `card-${this.viewTransitionPrefix}-${safeId}`,
+    );
+    element.style.setProperty("view-transition-class", "dream-card");
     element.innerHTML = '<div class="in"><div class="f"></div><div class="k"></div></div>';
     const back = element.querySelector<HTMLDivElement>(".k");
     if (back) {
@@ -781,6 +846,16 @@ export class Board {
     const scale = spotted ? Math.max(1.22, Math.min(1.55, 340 / target.w)) : 1;
     let x = Math.round(target.x);
     let y = Math.round(target.y);
+    let rotation = target.rot ?? 0;
+    // Tabletop cards settle at a slight, deterministic angle. Scene cards and
+    // the memory pile look handled rather than machine-aligned; actor rest
+    // rotations (90deg sideways), the setup grid and fans stay perfectly
+    // upright / deterministic.
+    if (card && actor === undefined) {
+      if (snapshot.zones.scene.includes(cardId) || snapshot.zones.memory.includes(cardId)) {
+        rotation += restingAngle(cardId);
+      }
+    }
     if (spotted) {
       const margin = 16;
       const extraX = target.w * 0.5 * (scale - 1);
@@ -795,8 +870,13 @@ export class Board {
         y = Math.round(layout.H - margin - target.h - extraBottom);
       }
     }
-    element.style.transform = `translate(${x}px,${y}px) rotate(${target.rot ?? 0}deg) scale(${scale})`;
+    element.style.transform = `translate(${x}px,${y}px) rotate(${rotation}deg) scale(${scale})`;
+    const wasDown = element._wasDown;
+    element._wasDown = !target.up;
     element.classList.toggle("down", !target.up);
+    if (wasDown === true && target.up) {
+      this.callbacks.onCardFlip?.(cardId, card?.kind === "loc");
+    }
 
     const moved = element._x !== undefined && (element._x !== x || element._y !== y);
     element._x = x;
@@ -1111,4 +1191,19 @@ function pile(zone: Rect, depth: number, up: boolean, zIndex: number, compact = 
     up,
     z: zIndex - depth,
   };
+}
+
+/**
+ * Deterministic organic tabletop resting angle in roughly ±2.6°. The hash is
+ * stable for a card id across re-renders, so a card never jitters between
+ * frames or resets when the board syncs. Setup slots and fans stay at 0°.
+ */
+export function restingAngle(cardId: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < cardId.length; index += 1) {
+    hash ^= cardId.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  const bucket = ((hash >>> 0) % 7) - 3;
+  return bucket * 0.85;
 }

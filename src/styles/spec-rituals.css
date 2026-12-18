@@ -2,8 +2,11 @@
    Phase 4.2 — Bookend rituals (spec §4.2)
    A. Pre-game memory weight tiers: heavy (8–9) / apex (10), first on the setup
       cards and then persisted onto the board's bright and dark memory cards.
-   B. The waking ceremony: balance-beam weighing of the three +5 contests over
-      a pose-specific waking backdrop that stays behind the ending dialog.
+   B. The waking ceremony: a sequential end-of-dream tally — pulse the real
+      memory cards left-to-right while Bright/Dark roll up, then weigh the
+      three +5 contests one 420ms beat at a time, then settle the HUD needle
+      and reveal the waking banner — over a pose-specific backdrop that stays
+      behind the ending dialog.
    Loaded after the base sheet and the other spec layers. Motion is additive:
    every loop lives under `prefers-reduced-motion: no-preference`, so the
    static tier / backdrop styling still reads with motion reduced.
@@ -543,8 +546,8 @@ body.waking-ceremony-open {
   box-shadow: 0 3px 12px rgba(4, 6, 22, 0.55), 0 0 14px rgba(255, 214, 130, 0.24);
   transform-origin: 50% 50%;
   transform: rotate(var(--beam-tilt));
-  /* Matches the slower 700ms weighing beat: the bar eases for most of a beat. */
-  transition: transform 0.55s cubic-bezier(0.3, 0.8, 0.3, 1);
+  /* Matches the 420ms contest beat: the bar settles just before the next one. */
+  transition: transform 0.36s cubic-bezier(0.22, 1.16, 0.36, 1);
 }
 
 .waking-beam__bar::after {
@@ -558,7 +561,7 @@ body.waking-ceremony-open {
   background: radial-gradient(circle at 34% 28%, #fff8e0 0%, #e9b65a 58%, #7c4e1e 100%);
   box-shadow: 0 0 0 3px rgba(18, 18, 44, 0.92), 0 0 14px rgba(255, 214, 130, 0.72);
   transform: translate(-50%, -50%) rotate(calc(-1 * var(--beam-tilt)));
-  transition: transform 0.55s cubic-bezier(0.3, 0.8, 0.3, 1);
+  transition: transform 0.36s cubic-bezier(0.22, 1.16, 0.36, 1);
 }
 
 .waking-ceremony[data-fast="true"] .waking-beam__bar,
@@ -647,6 +650,186 @@ body.waking-ceremony-open {
   font: 700 10px/1 var(--sans);
   letter-spacing: 0.22em;
   text-transform: uppercase;
+}
+
+/* ── Sequential tally: Bright/Dark counters + memory progress pips ─────────── */
+
+.waking-tallies {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(360px, 100%);
+  margin: 0 auto 7px;
+}
+
+.waking-tally-count {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 12px 6px;
+  border: 1px solid rgba(255, 224, 166, 0.26);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 24, 58, 0.78), rgba(10, 12, 32, 0.72));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.07);
+}
+
+.waking-tally-count--dark {
+  border-color: rgba(190, 162, 255, 0.28);
+}
+
+.waking-tally-count__name {
+  color: #e4cca0;
+  font: 700 10px/1 var(--sans);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.waking-tally-count--dark .waking-tally-count__name {
+  color: #cfc0f4;
+}
+
+.waking-tally-count__value {
+  display: inline-block;
+  min-width: 1.5ch;
+  color: #fff1c8;
+  font: 700 25px/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-shadow: 0 0 14px rgba(255, 211, 106, 0.32);
+}
+
+.waking-tally-count--dark .waking-tally-count__value {
+  color: #e9dcff;
+  text-shadow: 0 0 14px rgba(168, 85, 247, 0.36);
+}
+
+.waking-tallies[data-lead="bright"] .waking-tally-count--bright,
+.waking-tallies[data-lead="dark"] .waking-tally-count--dark {
+  border-color: rgba(255, 224, 166, 0.58);
+  box-shadow: 0 0 16px rgba(255, 205, 110, 0.16), inset 0 1px 0 rgba(255, 236, 190, 0.1);
+}
+
+.waking-tallies[data-lead="dark"] .waking-tally-count--dark {
+  border-color: rgba(190, 162, 255, 0.58);
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.2), inset 0 1px 0 rgba(230, 220, 255, 0.1);
+}
+
+.waking-tallies__mark {
+  flex: none;
+  color: #e8d39f;
+  font: 700 11px/1 var(--serif);
+  opacity: 0.72;
+}
+
+.waking-memory-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(400px, 100%);
+  min-height: 18px;
+  margin: 0 auto 6px;
+}
+
+.waking-memory-strip__label {
+  flex: none;
+  color: #c9bfdc;
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.waking-memory-strip__pips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.waking-memory-pip {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(164, 154, 198, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transition: background 0.2s ease, box-shadow 0.2s ease, scale 0.2s ease;
+}
+
+.waking-memory-pip[data-side="bright"] {
+  background: rgba(251, 191, 36, 0.46);
+}
+
+.waking-memory-pip[data-side="dark"] {
+  background: rgba(168, 85, 247, 0.46);
+}
+
+.waking-memory-pip[data-state="counted"] {
+  opacity: 0.72;
+}
+
+.waking-memory-pip.is-active,
+.waking-memory-pip[data-state="active"] {
+  opacity: 1;
+  scale: 1.5;
+  background: #ffe7aa;
+  box-shadow: 0 0 8px 1px rgba(255, 208, 112, 0.8), 0 0 14px rgba(255, 208, 112, 0.42);
+}
+
+.waking-memory-pip[data-side="dark"].is-active,
+.waking-memory-pip[data-side="dark"][data-state="active"] {
+  background: #d9c5ff;
+  box-shadow: 0 0 8px 1px rgba(168, 85, 247, 0.86), 0 0 14px rgba(168, 85, 247, 0.44);
+}
+
+.waking-memory-strip__progress {
+  flex: none;
+  min-width: 3.2ch;
+  color: #b5abc9;
+  font: 600 10px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.waking-memory-strip.is-empty .waking-memory-strip__pips {
+  display: none;
+}
+
+/* The actual board card remembers being counted: static gold/violet outline
+   plus a one-shot brightness pulse (no geometry/transform override, so
+   computeLayout spacing and any in-flight card animation are preserved). */
+#stage .card.is-tally-pulsing {
+  z-index: 25;
+  outline: 2px solid rgba(255, 226, 166, 0.92);
+  outline-offset: 3px;
+  filter: brightness(1.14) saturate(1.08);
+}
+
+#stage .card.is-tally-pulsing[data-tally-side="dark"] {
+  outline-color: rgba(196, 176, 255, 0.96);
+  filter: brightness(1.1) saturate(1.16) hue-rotate(-8deg);
+}
+
+@keyframes waking-card-tally-pulse {
+  0% {
+    filter: brightness(1) saturate(1);
+    outline-offset: 3px;
+  }
+  40% {
+    filter: brightness(1.24) saturate(1.16);
+    outline-offset: 6px;
+  }
+  100% {
+    filter: brightness(1.12) saturate(1.06);
+    outline-offset: 3px;
+  }
 }
 
 /* ── The three contest rows, running total, outcome and skip control ─────── */
@@ -783,12 +966,14 @@ body.waking-ceremony-open {
   min-height: 74px;
   margin-top: 4px;
   opacity: 0;
+  visibility: hidden;
   transform: translateY(6px);
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.35s ease, transform 0.35s ease, visibility 0.35s ease;
 }
 
 .waking-ceremony[data-state="revealed"] .waking-final {
   opacity: 1;
+  visibility: visible;
   transform: none;
 }
 
@@ -1143,6 +1328,21 @@ body.waking-ceremony-open {
   }
 }
 
+@keyframes waking-pip-pop {
+  0% {
+    scale: 1;
+    opacity: 0.55;
+  }
+  55% {
+    scale: 1.85;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.5;
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .rk.b[data-weight-tier="heavy"]::after,
   .rk.b[data-weight-tier="apex"]::after {
@@ -1249,6 +1449,50 @@ body.waking-ceremony-open {
   .waking-ceremony[data-fast="true"] .waking-tally__value.is-popping {
     animation-duration: 0.12s;
   }
+
+  .waking-tally-count__value.is-popping {
+    animation: waking-tally-pop 0.46s cubic-bezier(0.24, 0.9, 0.32, 1.24);
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-tally-count__value.is-popping {
+    animation-duration: 0.08s;
+  }
+
+  .waking-memory-pip.is-active {
+    animation: waking-pip-pop 0.28s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  }
+
+  .waking-ceremony[data-fast="true"] .waking-memory-pip.is-active {
+    animation-duration: 0.08s;
+  }
+
+  #stage .card.is-tally-pulsing {
+    animation: waking-card-tally-pulse 0.27s cubic-bezier(0.22, 0.9, 0.32, 1) both;
+  }
+}
+
+/* Vestibular-safe waking: no beam swing transition, fog drift, pin-pops or
+   card pulse — the static active outline / badge / reel text still lands. */
+@media (prefers-reduced-motion: reduce) {
+  .waking-beam__bar,
+  .waking-beam__bar::after,
+  .waking-step,
+  .waking-step__delta,
+  .waking-final,
+  .waking-memory-pip {
+    transition: none;
+  }
+
+  .waking-memory-pip.is-active,
+  #stage .card.is-tally-pulsing {
+    animation: none;
+  }
+}
+
+.waking-ceremony[data-reduced-motion="true"] .waking-beam__bar,
+.waking-ceremony[data-reduced-motion="true"] .waking-beam__bar::after,
+.waking-ceremony[data-reduced-motion="true"] .waking-final {
+  transition: none;
 }
 
 @media (max-width: 600px) {
@@ -1263,6 +1507,23 @@ body.waking-ceremony-open {
   }
 
   .waking-steps {
+    gap: 5px;
+  }
+
+  .waking-tallies {
+    gap: 6px;
+  }
+
+  .waking-tally-count {
+    gap: 5px;
+    padding: 4px 8px 5px;
+  }
+
+  .waking-tally-count__value {
+    font-size: 22px;
+  }
+
+  .waking-memory-strip {
     gap: 5px;
   }
 

@@ -57,11 +57,11 @@ export class BrowserHost implements DreamHost {
     return dream.snapshot;
   }
 
-  private render(): void {
+  private async render(): Promise<void> {
     const dream = this.deps.getDream();
     if (dream) {
       const snapshot = dream.snapshot;
-      this.deps.board.sync(snapshot);
+      await this.deps.board.syncWithTransitions(snapshot);
       this.deps.audio?.updateMood(snapshot.score, activeLocationContentId(snapshot));
     }
   }
@@ -69,7 +69,7 @@ export class BrowserHost implements DreamHost {
   async present(event: DreamEvent): Promise<void> {
     switch (event.type) {
       case "render":
-        this.render();
+        await this.render();
         break;
       case "wait":
         if (!this.deps.fast) await sleep(scaledDuration(event.ms));
@@ -78,16 +78,16 @@ export class BrowserHost implements DreamHost {
         this.deps.board.spotId = event.cardId;
         this.deps.board.spotTone = event.tone ?? "boon";
         this.deps.board.setCaption(event.caption);
-        this.render();
+        await this.render();
         break;
       case "unspot":
         this.deps.board.spotId = null;
         this.deps.board.spotTone = "boon";
         this.deps.board.setCaption("");
-        this.render();
+        await this.render();
         break;
       case "cue": {
-        this.render();
+        await this.render();
         const snapshot = this.snapshot();
         this.deps.audio?.playCue(event.cue, snapshot);
         await this.deps.board.playCue(event.cue, snapshot, Boolean(this.deps.fast));
@@ -95,8 +95,9 @@ export class BrowserHost implements DreamHost {
       }
       case "showCards": {
         const snapshot = this.snapshot();
-        const dreamPeek = activeLocationContentId(snapshot) === "dream";
-        if (dreamPeek) this.deps.audio?.setSubconsciousMode("submerged");
+        // Every fan/card reveal is a duck-under: the master low-pass sweeps to
+        // 440 Hz while the overlay is open, then resyncs to the board context.
+        this.deps.audio?.setSubconsciousMode("submerged");
         try {
           await dialogs.showCards(
             snapshot,
@@ -106,16 +107,16 @@ export class BrowserHost implements DreamHost {
             event.note,
           );
         } finally {
-          if (dreamPeek) this.deps.audio?.resyncSubconscious();
+          this.deps.audio?.resyncSubconscious();
         }
-        this.render();
+        await this.render();
         break;
       }
       case "summary":
         // The dark turn is over: let the low-pass surface for the summary.
         this.deps.audio?.setDarkTurn(false);
         await dialogs.showSummary(event.lines);
-        this.render();
+        await this.render();
         break;
       case "finished":
         // A finished dream settles fully lucid before the waking presentation.
@@ -144,12 +145,18 @@ export class BrowserHost implements DreamHost {
         return { kind: "chooseOption", optionId };
       }
       case "pickFromFan": {
-        const cardId = await dialogs.pickFromFan(
-          this.snapshot(),
-          request.title,
-          request.cardIds,
-          request.cancelable,
-        );
+        this.deps.audio?.setSubconsciousMode("submerged");
+        let cardId: string | null = null;
+        try {
+          cardId = await dialogs.pickFromFan(
+            this.snapshot(),
+            request.title,
+            request.cardIds,
+            request.cancelable,
+          );
+        } finally {
+          this.deps.audio?.resyncSubconscious();
+        }
         return { kind: "pickFromFan", cardId };
       }
       case "orderCards": {
@@ -183,7 +190,7 @@ export class BrowserHost implements DreamHost {
       this.deps.board.setCaption(
         title + (cancelable ? "   (click an empty space to cancel)" : ""),
       );
-      this.render();
+      void this.render();
     });
   }
 
@@ -194,7 +201,7 @@ export class BrowserHost implements DreamHost {
     this.deps.board.selectionIds = null;
     this.deps.board.selectionTitle = null;
     this.deps.board.setCaption("");
-    this.render();
+    void this.render();
     active.resolve(cardId);
   }
 }

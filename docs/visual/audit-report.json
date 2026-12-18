@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T10:53:29.764Z",
+  "generatedAt": "2026-12-18T12:30:19.349Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -62,6 +62,22 @@
     },
     {
       "ok": true,
+      "message": "contest balance needle is present and centred on the opening tie (50%, Balance: Bright 0, Dark 0 — tied)"
+    },
+    {
+      "ok": true,
+      "message": "contest scale touch wrapper is at least 44px tall (146px)"
+    },
+    {
+      "ok": true,
+      "message": "all 58 cards carry stable View Transition names and the dream-card class"
+    },
+    {
+      "ok": true,
+      "message": "astro watermark starts a notch into its round orbit and tabletop cards rest at organic angles (30deg)"
+    },
+    {
+      "ok": true,
       "message": "flow-field canvas is drawing (3293 lit pixels)"
     },
     {
@@ -94,7 +110,7 @@
     },
     {
       "ok": true,
-      "message": "ready ability lifts on hover (0px -5.18093px)"
+      "message": "ready ability lifts on hover (0px -5.17252px)"
     },
     {
       "ok": true,
@@ -102,7 +118,7 @@
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0.00514322)"
+      "message": "pointer glow eases back after exit (aura 0.00513908)"
     },
     {
       "ok": true,
@@ -166,7 +182,19 @@
     },
     {
       "ok": true,
-      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.48)"
+      "message": "astrolabe watermark advances by +30° on the next round (60deg)"
+    },
+    {
+      "ok": true,
+      "message": "Hell keys the upper-sky wash to crimson-plum (hell, rgb(42, 16, 38))"
+    },
+    {
+      "ok": true,
+      "message": "balance needle springs to the dark side with the score (30.5%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
+    },
+    {
+      "ok": true,
+      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.679519)"
     },
     {
       "ok": true,
@@ -219,6 +247,10 @@
     {
       "ok": true,
       "message": "Speed HUD restores 1× after a second press"
+    },
+    {
+      "ok": true,
+      "message": "a 39px lift stays armed; flicking the inspected card up 48px commits and clears the dock"
     },
     {
       "ok": true,
@@ -323,7 +355,7 @@
         "w": 1416,
         "h": 814,
         "ink": 3293,
-        "alphaSum": 104877
+        "alphaSum": 104756
       },
       "bgLayers": [
         {
@@ -364,7 +396,27 @@
         1440,
         1440
       ],
-      "stageIsolation": "isolate"
+      "stageIsolation": "isolate",
+      "feel": {
+        "needle": {
+          "present": true,
+          "side": "tie",
+          "leftPct": 50,
+          "legend": "Balance: Bright 0, Dark 0 — tied"
+        },
+        "contestHitHeight": 146,
+        "namedCards": 58,
+        "classedCards": 58,
+        "astroRot": "30deg",
+        "location": "hell",
+        "sceneRots": [
+          1.7,
+          1.7,
+          0,
+          2.55,
+          0
+        ]
+      }
     },
     "boardContrast": [
       {
@@ -446,16 +498,16 @@
       }
     ],
     "hover": {
-      "translate": "0px -5.18093px",
+      "translate": "0px -5.17252px",
       "filter": "none",
-      "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.67) 0px 13.6689px 12.6013px) drop-shadow(rgba(247, 203, 126, 0.184) 0px 0px 10.7364px)",
-      "pointerAura": "0.220492",
+      "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
+      "pointerAura": "0.689212",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0.00514322"
+      "auraOpacity": "0.00513908"
     },
     "focus": {
       "active": true,
@@ -470,7 +522,7 @@
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
       "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.95) 0px 0px 26px 0px, rgba(250, 177, 72, 0.46) 0px 0px 58px 0px",
-      "candLift": "0px -4px",
+      "candLift": "0px -4.03074px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
       "nonCandidateOpacity": "0.34",
@@ -502,6 +554,14 @@
     "roundTwo": {
       "atmo": "hell",
       "lean": "dark",
+      "location": "hell",
+      "astroRot": "60deg",
+      "skyTop": "rgb(42, 16, 38)",
+      "needle": {
+        "side": "dark",
+        "leftPct": 30.5,
+        "legend": "Balance: Bright 0, Dark 7 — Dark leads by 7"
+      },
       "sceneCards": 9,
       "ready": [
         "ability:embrace",
@@ -517,8 +577,8 @@
         "id": "ability:fight",
         "opacity": "1",
         "filter": "none",
-        "faceOpacity": "0.48",
-        "faceFilter": "saturate(0.35) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
+        "faceOpacity": "0.679519",
+        "faceFilter": "saturate(0.656953) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
         "pillOpacity": "1",
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
@@ -650,7 +710,16 @@
     "touchArm": {
       "id": "ability:embrace",
       "armed": true,
-      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory.Tap another card to inspect it instead. Resting abilities turn sideways."
+      "inspected": true,
+      "lift": "0px",
+      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory.Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways."
+    },
+    "flickCommit": {
+      "armedBefore": true,
+      "armedAt39": 1,
+      "armedAfter": 0,
+      "peekAfter": false,
+      "committed": true
     },
     "previewToggle": {
       "open": true,

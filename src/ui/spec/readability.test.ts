@@ -450,8 +450,10 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     const wrap = q("#wrap");
     const stage = q("#stage");
     const bar = q("#contest-scale-bar");
-    expect(wrap.firstElementChild).toBe(bar);
-    expect(bar.nextElementSibling).toBe(stage);
+    const hit = q("#contest-scale-hit");
+    expect(wrap.firstElementChild).toBe(hit);
+    expect(hit.querySelector("#contest-scale-bar")).toBe(bar);
+    expect(hit.nextElementSibling).toBe(stage);
     expect(qa(".contest-pill", bar)).toHaveLength(3);
     expect(qa(".contest-pill", bar).map((pill) => pill.dataset.contest)).toEqual([
       "companions",
@@ -911,8 +913,8 @@ describe("spec layer auto-discovery", () => {
       );
       board.resetView();
       board.sync(dream.snapshot);
-      expect(qa("#wrap > #contest-scale-bar")).toHaveLength(1);
-      expect(q("#wrap").firstElementChild).toBe(q("#contest-scale-bar"));
+      expect(qa("#wrap > #contest-scale-hit > #contest-scale-bar")).toHaveLength(1);
+      expect(q("#wrap").firstElementChild).toBe(q("#contest-scale-hit"));
       expect(qa(".contest-pill")).toHaveLength(3);
       expect(qa("#vision-bookmarks")).toHaveLength(1);
       expect(qa(".vision-stack-slice")).toHaveLength(

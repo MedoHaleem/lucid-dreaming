@@ -1113,6 +1113,30 @@
   pointer-events: none;
 }
 
+/* Actual board card dissolve. The shared hidden `<svg>` definition lives at
+   the end of <body>; cards only reference it while data-being-destroyed is
+   set, so idle cards pay no feTurbulence cost. */
+.card[data-being-destroyed="true"] {
+  filter: url(#dream-dissolve);
+  pointer-events: none;
+  will-change: filter, opacity, transform;
+}
+
+.card--dissolving {
+  z-index: 1600 !important;
+}
+
+.card--dissolving-fallback {
+  animation: dream-dissolve-fallback-kf 800ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card--dissolving-fallback {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .ghost-clone--dissolve {
   isolation: isolate;
   will-change: transform, opacity, filter;

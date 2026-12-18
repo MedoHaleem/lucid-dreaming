@@ -1,0 +1,278 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Contest-scale balance layer (spec §1, §3, §4)
+   - #contest-scale-hit wraps #contest-scale-bar in a 44px touch target without
+     changing the bar's visual width, position or measured layout footprint.
+   - A central sun-vs-crescent rail carries #contest-needle: 14px thumb placed
+     from (bright - dark) / max(1, total) inside 8%..92% of the track, with a
+     slight lean. Later snapshots spring for 1410ms via --spring-scale; the
+     first paint (and resets) skip the sweep. Reduced motion uses 150ms / none.
+   - A +5 contest-lead flip marks the pill with .is-lead-flip (one-shot spring);
+     reduced motion keeps the static highlight only.
+   - Progressive anchor positioning pins the drawer and delta note below the
+     bar; the existing absolute top/left fallback in spec-readability.css stays
+     in charge when anchor positioning is unavailable.
+
+   Loaded AFTER spec-readability.css (and before or after spec-rituals.css).
+   ──────────────────────────────────────────────────────────────────────────── */
+
+#contest-scale-hit {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin-block: -19px;
+  margin-inline: auto;
+  padding-block: 19px;
+}
+
+/* ── Sun-vs-crescent balance rail ──────────────────────────────────────────── */
+
+.contest-balance {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 20px;
+  margin-top: 5px;
+  padding: 1px 2px 0;
+}
+
+.contest-balance__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  font: 700 12px/1 "Segoe UI Symbol", var(--serif);
+  font-style: normal;
+}
+
+.contest-balance__icon--sun {
+  color: #ffe3a4;
+  text-shadow: 0 0 8px rgba(255, 205, 110, 0.6);
+}
+
+.contest-balance__icon--moon {
+  color: #d9c8ff;
+  text-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
+}
+
+.contest-balance__track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 12px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(251, 191, 36, 0.48) 0%,
+      rgba(255, 226, 166, 0.16) 36%,
+      rgba(22, 24, 58, 0.82) 50%,
+      rgba(190, 162, 255, 0.14) 64%,
+      rgba(168, 85, 247, 0.48) 100%
+    );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 3px rgba(5, 6, 22, 0.7);
+}
+
+.contest-balance__center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 8px;
+  margin: -4px 0 0 -1px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 246, 220, 0.72), rgba(182, 170, 234, 0.46));
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+#contest-needle {
+  position: absolute;
+  top: 50%;
+  left: var(--contest-needle-pos, 50%);
+  z-index: 2;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid rgba(255, 244, 220, 0.94);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at 34% 28%,
+      rgba(255, 250, 232, 0.98) 0%,
+      rgba(255, 222, 152, 0.92) 32%,
+      rgba(211, 154, 66, 0.96) 54%,
+      rgba(158, 116, 224, 0.96) 76%,
+      rgba(91, 65, 170, 0.98) 100%
+    );
+  box-shadow: 0 0 0 1px rgba(8, 10, 30, 0.82), 0 0 10px rgba(255, 211, 106, 0.56),
+    0 0 16px rgba(168, 85, 247, 0.32);
+  transform: translate(-50%, -50%);
+  rotate: var(--contest-needle-tilt, 0deg);
+  transform-origin: 50% 50%;
+  /* First paint + resets set the thumb without a distracting long sweep. */
+  transition: none;
+  pointer-events: none;
+  will-change: left, rotate;
+}
+
+/* Sun/crescent motif clinging to the 14px thumb. */
+.contest-balance__needle-sun,
+.contest-balance__needle-moon {
+  position: absolute;
+  top: 50%;
+  margin-top: -3.5px;
+  font: 700 7px/1 "Segoe UI Symbol", var(--serif);
+  pointer-events: none;
+}
+
+.contest-balance__needle-sun {
+  left: -6px;
+  color: #fff2c8;
+  text-shadow: 0 0 5px rgba(255, 211, 106, 0.95);
+}
+
+.contest-balance__needle-moon {
+  right: -6px;
+  color: #e7d9ff;
+  text-shadow: 0 0 5px rgba(190, 160, 255, 0.95);
+}
+
+#contest-needle[data-side="bright"] {
+  border-color: #fff0c8;
+}
+
+#contest-needle[data-side="dark"] {
+  border-color: #e2d4ff;
+}
+
+#contest-needle.is-settled {
+  border-color: #fff7e2;
+  box-shadow: 0 0 0 1px rgba(8, 10, 30, 0.82), 0 0 12px 2px rgba(255, 226, 166, 0.86),
+    0 0 24px rgba(190, 160, 255, 0.56);
+}
+
+/* ── Lead-flip highlight on the +5 pill ────────────────────────────────────── */
+
+.contest-pill.is-lead-flip {
+  z-index: 1;
+  border-color: rgba(255, 226, 166, 0.88);
+  box-shadow: 0 0 0 1px rgba(255, 226, 166, 0.38), 0 0 18px rgba(255, 205, 110, 0.44),
+    inset 0 1px 0 rgba(255, 236, 190, 0.12);
+}
+
+@keyframes contest-needle-settle {
+  0% {
+    scale: 1;
+  }
+  35% {
+    scale: 1.32;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes contest-lead-flip {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #contest-scale-bar.is-needle-live #contest-needle {
+    transition: left 1410ms var(--spring-scale), rotate 1410ms var(--spring-scale);
+  }
+
+  #contest-needle.is-settled {
+    animation: contest-needle-settle 720ms var(--spring-reel) both;
+  }
+
+  .contest-pill.is-lead-flip {
+    animation: contest-lead-flip 640ms var(--spring-reel) both;
+  }
+}
+
+/* Vestibular-safe: the needle may still ease to its new place, briefly, but
+   the settle bounce and pill flip animation are dropped. */
+@media (prefers-reduced-motion: reduce) {
+  #contest-scale-bar.is-needle-live #contest-needle {
+    transition: left 150ms ease, rotate 150ms ease;
+  }
+
+  #contest-needle.is-settled,
+  .contest-pill.is-lead-flip {
+    animation: none;
+  }
+}
+
+/* ── Progressive CSS Anchor Positioning ────────────────────────────────────── */
+
+@supports (anchor-name: --a) {
+  #contest-scale-bar {
+    anchor-name: --contest-bar;
+  }
+
+  .contest-drawer,
+  .contest-delta-note {
+    position-anchor: --contest-bar;
+  }
+}
+
+/* position-area + flip fallbacks need the newer anchor-positioning surface.
+   Browsers with only anchor()/anchor-name keep the old top/left anchor() rules
+   (now resolving against --contest-bar via position-anchor above); engines
+   without anchor positioning at all keep the absolute fallback untouched. */
+@supports (anchor-name: --a) and (position-area: block-end center) {
+  .contest-drawer,
+  .contest-delta-note {
+    position-anchor: --contest-bar;
+    position-area: block-end center;
+    position-try-fallbacks: flip-block;
+    left: auto;
+    top: auto;
+    margin-top: 6px;
+    transform: translateY(-6px);
+  }
+
+  #contest-scale-bar.is-open .contest-drawer,
+  .contest-drawer.is-open {
+    transform: none;
+  }
+
+  .contest-delta-note {
+    transform: translateY(-4px);
+  }
+
+  .contest-delta-note.is-active {
+    transform: none;
+  }
+}
+
+/* Compact rail on narrow phones: the three pills keep the full 44px touch
+   target above; the balance row just sheds its gap and icon width. */
+@media (max-width: 420px) {
+  .contest-balance {
+    gap: 5px;
+    margin-top: 4px;
+  }
+
+  .contest-balance__icon {
+    width: 11px;
+    font-size: 10px;
+  }
+}
