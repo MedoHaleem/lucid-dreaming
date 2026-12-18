@@ -2,7 +2,7 @@ import type { DreamCue, DreamSnapshot } from "../../game/types";
 import type { Board } from "../board";
 import { escapeHtml } from "../dom";
 import type { TutorialDirector, TutorialDirectorEvent } from "./director";
-import { TutorialHud } from "./hud";
+import { clearTutorialHud, TutorialHud } from "./hud";
 import { clearScorePreviewBadges, renderScorePreviewBadges } from "./score-preview";
 import type { TutorialStep } from "./script";
 
@@ -37,7 +37,10 @@ import type { TutorialStep } from "./script";
  *                        included), re-applied on board sync/reset and DOM
  *                        mutations; removed on step change/stop/destroy.
  * `.score-preview-badge` Rendered by `score-preview.ts` on candidate cards while
- *                        a targeting selection is open, re-rendered on sync.
+ *                        a targeting selection is open, re-rendered on sync. On
+ *                        strict steps only the allowed `pickCardIds` are badged
+ *                        (Step 3: `bmem:5` only), so forbidden candidates no
+ *                        longer carry misleading score totals.
  * `.tutorial-coach-nudge` 280ms shake class on the panel for director nudges.
  * HUD anchors            `hud.ts` creates `#score-hud`, `#memory-zone`,
  *                        `#locked-room-zone`, `#contest-hud` and the `#ap-counter`
@@ -85,6 +88,29 @@ export const COACH_PANEL_CLASS = "tutorial-coach-panel";
 export const BACKDROP_CLASS = "tutorial-backdrop";
 export const FOCUS_CLASS = "tutorial-focus";
 export const NUDGE_CLASS = "tutorial-coach-nudge";
+
+/**
+ * Remove every tutorial artifact from `doc`: the spotlight/nudge/over-veil
+ * classes, the coach panel and backdrop, score-preview badges, the HUD anchors
+ * plus the `#ap-counter` unwrap, and the `tutorial-active` lift. Idempotent.
+ * Shared by the overlay's own teardown and App's defensive sweep so this
+ * ownership lives in one place instead of being duplicated per caller.
+ */
+export function clearTutorialArtifacts(doc: Document = document): void {
+  doc
+    .querySelectorAll(".tutorial-focus, .tutorial-coach-nudge, .is-over-veil")
+    .forEach((element) => {
+      element.classList.remove("tutorial-focus", "tutorial-coach-nudge", "is-over-veil");
+    });
+  doc
+    .querySelectorAll(`.${COACH_PANEL_CLASS}, .${BACKDROP_CLASS}`)
+    .forEach((element) => element.remove());
+  clearScorePreviewBadges(doc);
+  clearTutorialHud(doc);
+  doc
+    .querySelectorAll(".tutorial-active")
+    .forEach((element) => element.classList.remove("tutorial-active"));
+}
 
 /** How long `.tutorial-coach-nudge` stays on the panel (matches the CSS animation). */
 export const NUDGE_MS = 280;
@@ -608,7 +634,17 @@ export class TutorialOverlay {
       clearScorePreviewBadges(this.doc);
       return;
     }
-    renderScorePreviewBadges(snapshot, this.board, this.doc);
+    // Strict steps may restrict which candidates are legitimate choices (Step
+    // 3 allows only bmem:5). Free play has no pickCardIds, so every candidate
+    // keeps its badge as before, as do general previews with no allow-list.
+    const step = this.director.currentStep;
+    const allowedCardIds = step?.strictGate ? step.allowedInput.pickCardIds : undefined;
+    renderScorePreviewBadges(
+      snapshot,
+      this.board,
+      this.doc,
+      allowedCardIds ? { allowedCardIds } : undefined,
+    );
   }
 
   private applyFocus(step: TutorialStep | null): void {
@@ -676,20 +712,8 @@ export class TutorialOverlay {
     this.clearNudgeTimer();
     this.clearDarkTimer();
     this.darkTurnCue = false;
-    for (const element of this.focusTargets) element.classList.remove(FOCUS_CLASS);
     this.focusTargets = new Set();
-    this.doc.querySelectorAll(`.${FOCUS_CLASS}`).forEach((element) => {
-      element.classList.remove(FOCUS_CLASS);
-    });
-    clearScorePreviewBadges(this.doc);
-    this.hud.destroy();
-    this.doc.querySelectorAll(`.${COACH_PANEL_CLASS}, .${BACKDROP_CLASS}`).forEach((element) => {
-      element.remove();
-    });
-    this.root.classList.remove("tutorial-active");
-    this.doc.querySelectorAll("#stage.tutorial-active").forEach((element) => {
-      element.classList.remove("tutorial-active");
-    });
+    clearTutorialArtifacts(this.doc);
     this.renderedPanelKey = null;
   }
 

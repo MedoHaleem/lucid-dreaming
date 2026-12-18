@@ -8,8 +8,12 @@ import type { DreamSnapshot } from "../../game/types";
 /**
  * Guided-tutorial score preview badges (ticket 03, spec §5.2 Step 3 / H6).
  *
- * While a board targeting selection is open during the tutorial, every
- * candidate scene card gets a `.score-preview-badge` child. The numbers come
+ * While a board targeting selection is open during the tutorial, each
+ * candidate scene card gets a `.score-preview-badge` child. Strict steps may
+ * narrow that set to the allowed choices (`allowedCardIds`): at Step 3 only
+ * `bmem:5` is a legal pick, so only its badge is shown and ringed — forbidden
+ * candidates no longer carry misleading score totals. Without an allow-list
+ * (free play, general previews) every candidate is badged. The numbers come
  * from the pure `simulateMemoryDelta(snapshot, mode, cardId)` selector (T1's
  * immediate-Embrace semantics), so for the Step 3 picker (`bmem:5`, Embrace)
  * the badge shows:
@@ -22,8 +26,10 @@ import type { DreamSnapshot } from "../../game/types";
  *
  * Public API (also re-exported from `overlay.ts` / `index.ts`):
  *
- *   renderScorePreviewBadges(snapshot, board, document?)
+ *   renderScorePreviewBadges(snapshot, board, document?, options?)
  *       Append/refresh the badges for `board.selectionIds` + `selectionTitle`.
+ *       `options.allowedCardIds` optionally restricts which candidates get a
+ *       badge (the overlay passes the active strict step's `pickCardIds`).
  *       Returns the badge elements. Calling it with no selection (or a
  *       selection that has no targeting preview mode) clears the badges.
  *   clearScorePreviewBadges(document?)
@@ -43,6 +49,15 @@ export interface ScorePreviewBoard {
 }
 
 export const SCORE_PREVIEW_BADGE_CLASS = "score-preview-badge";
+
+/** Optional rendering controls for {@link renderScorePreviewBadges}. */
+export interface ScorePreviewOptions {
+  /**
+   * Candidate ids that are legal choices right now. Omit to badge every
+   * candidate (free play and general previews keep the original behaviour).
+   */
+  allowedCardIds?: ReadonlySet<string> | readonly string[];
+}
 
 interface BadgeEntry {
   cardId: string;
@@ -71,6 +86,13 @@ function resolveCardElement(
     if (card.dataset.cardId === cardId) return card;
   }
   return null;
+}
+
+function isAllowed(allowed: ScorePreviewOptions["allowedCardIds"], cardId: string): boolean {
+  if (!allowed) return true;
+  return Array.isArray(allowed)
+    ? (allowed as readonly string[]).includes(cardId)
+    : (allowed as ReadonlySet<string>).has(cardId);
 }
 
 /** Stable content signature: skip rebuilding identical badges on repeated syncs. */
@@ -200,6 +222,7 @@ export function renderScorePreviewBadges(
   snapshot: DreamSnapshot,
   board: ScorePreviewBoard,
   doc: Document = document,
+  options: ScorePreviewOptions = {},
 ): HTMLElement[] {
   const selection = board.selectionIds;
   const mode = targetingModeFromSelection(snapshot, board.selectionTitle);
@@ -212,6 +235,7 @@ export function renderScorePreviewBadges(
   for (const cardId of selection) {
     // Only live scene candidates can be previewed (matches the contest HUD).
     if (!snapshot.zones.scene.includes(cardId)) continue;
+    if (!isAllowed(options.allowedCardIds, cardId)) continue;
     const delta = simulateMemoryDelta(snapshot, mode, cardId);
     if (delta) entries.push({ cardId, delta });
   }

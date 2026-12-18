@@ -27,7 +27,8 @@
  *     completes (after an ability is upgraded, or act/ally is chosen — never
  *     for Back); `ROOM_OPENED` fires after `openLockedRoom()` resolves.
  *
- * Flow adaptations confirmed against the real engine (flow-validation.md):
+ * Flow adaptations confirmed against the real engine (see
+ * docs/guided-tutorial-qa.md and the flow tests):
  *   - Step 6's "A bright vision. Refresh 1 ability." board prompt opens INSIDE
  *     `play("ability:challenge")` with candidates `fight`/`embrace`. It is
  *     auto-answered by the host layer (ticket 04) and is deliberately NOT part
@@ -243,7 +244,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     scene: 3,
     title: "YOUR WORST FEAR!",
     bodyHtml:
-      "If a location ends its final round while <b>YOUR WORST FEAR</b> is still in the scene, the nightmare ends immediately in defeat. Read on to learn how to escape it.",
+      "If a location ends its final round while <b>YOUR WORST FEAR</b> is still in the scene, the dream ends immediately in defeat. Read on to learn how to escape it.",
     dockPosition: "top",
     strictGate: true,
     spotlightSelectors: ['[data-card-id="fear:worst"]'],
@@ -255,7 +256,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     scene: 3,
     title: "Escape to Grow Stronger",
     bodyHtml:
-      "You don't have to fight every nightmare head-on. Click <b>Run</b> (<b>1 AP</b>) to flee this location and escape <b>YOUR WORST FEAR</b>!",
+      "You don't have to fight every threat head-on. Click <b>Run</b> (<b>1 AP</b>) to flee this location and escape <b>YOUR WORST FEAR</b>!",
     dockPosition: "top",
     strictGate: true,
     spotlightSelectors: ['[data-actor-id="ability:run"]'],
@@ -267,7 +268,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     scene: 3,
     title: "Permanent Upgrade!",
     bodyHtml:
-      "Every time you escape <b>YOUR WORST FEAR</b>, one of your core abilities evolves permanently. Choose <b>any upgrade you like</b> — you can use <b>Back</b> to reconsider.",
+      "Every time you escape <b>YOUR WORST FEAR</b>, you grow stronger permanently. Choose <b>any upgrade you like</b> — evolve a core ability, add an ally slot or gain +1 action.",
     dockPosition: "top",
     strictGate: true,
     spotlightSelectors: [".upgrade-modal"],

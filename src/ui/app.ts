@@ -18,7 +18,7 @@ import {
   wakingPoseFor,
 } from "./spec/waking-ceremony";
 import { TutorialDirector } from "./tutorial/director";
-import { TutorialOverlay } from "./tutorial/overlay";
+import { clearTutorialArtifacts, TutorialOverlay } from "./tutorial/overlay";
 import { TUTORIAL_PRESET } from "./tutorial/preset";
 
 export class App {
@@ -51,6 +51,27 @@ export class App {
   /** Ignore the synthetic click that follows an upward-drag commit. */
   private suppressTouchClickUntil = 0;
 
+  /**
+   * Strict tutorial steps gate the off-script chrome controls too (#bJour,
+   * #bAudio, #bSpeed and the spec layer's #bPreview). This capture-phase
+   * document listener runs before the buttons' own handlers (and before the
+   * tactical-preview layer's #bPreview handler), absorbs the click and nudges
+   * the coach: no journal, mute, speed change or preview happens. Free play
+   * (Step 14), standard runs and Exit/Continue/inside-coach/board controls are
+   * untouched.
+   */
+  private readonly guardTutorialChrome = (event: Event): void => {
+    const director = this.director;
+    if (!director?.active || !director.currentStep?.strictGate) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const control = target?.closest<HTMLElement>("#bJour, #bAudio, #bSpeed, #bPreview");
+    if (!control) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    director.nudge(`control:${control.id}`);
+  };
+
   constructor() {
     this.fast = new URLSearchParams(window.location.search).has("fast");
     initPacing();
@@ -81,6 +102,7 @@ export class App {
       root: byId("wrap"),
     });
 
+    document.addEventListener("click", this.guardTutorialChrome, true);
     byId("bEnd").addEventListener("click", () => {
       this.handleEndTurn();
     });
@@ -221,32 +243,10 @@ export class App {
   /** Remove any leftover tutorial artifacts/classes (also called after finish). */
   private clearTutorialDom(): void {
     const doc = document;
-    doc
-      .querySelectorAll(
-        ".tutorial-focus, .tutorial-coach-nudge, .is-over-veil",
-      )
-      .forEach((element) => {
-        element.classList.remove("tutorial-focus", "tutorial-coach-nudge", "is-over-veil");
-      });
-    doc
-      .querySelectorAll(
-        ".tutorial-coach-panel, .tutorial-backdrop, .tutorial-score-hud, " +
-          ".tutorial-zone-anchor, .tutorial-contest-anchor, " +
-          "#score-hud, #memory-zone, #locked-room-zone, #contest-hud",
-      )
-      .forEach((element) => element.remove());
-    // Restore Board's exact #acts markup if a HUD wrapper is still around.
-    const apCounter = doc.getElementById("ap-counter");
-    if (apCounter) {
-      const acts = apCounter.parentElement;
-      if (acts && acts.id === "acts") {
-        while (apCounter.firstChild) acts.insertBefore(apCounter.firstChild, apCounter);
-      }
-      apCounter.remove();
-    }
-    doc
-      .querySelectorAll(".tutorial-active")
-      .forEach((element) => element.classList.remove("tutorial-active"));
+    // The overlay/HUD own every tutorial node, class and the #ap-counter
+    // unwrap; reuse that single sweep instead of duplicating it here.
+    clearTutorialArtifacts(doc);
+    // The dialog shell is shared with standard flows; only reset it here.
     const dlg = doc.getElementById("dlg");
     if (dlg) {
       dlg.className = "box";
@@ -301,7 +301,7 @@ export class App {
       byId("wrap").hidden = false;
 
       // Fresh director + host + Dream + overlay for every run, so Replay
-      // Tutorial (or replay after a nightmare ending) is fully deterministic.
+      // Tutorial (or replay after a defeat) is fully deterministic.
       const director = new TutorialDirector();
       const host = this.createHost(director);
       const dream = new Dream({
@@ -681,7 +681,7 @@ export class App {
   }
 
   /**
-   * Tutorial completion (any game over, including a nightmare defeat): persist
+   * Tutorial completion (any game over, including a defeat by YOUR WORST FEAR): persist
    * the completion flag, finish the director if the host has not already done
    * so, and strip every tutorial artifact before the waking screen. Idempotent:
    * returning from the journal re-enters showEnd with the tutorial variant.

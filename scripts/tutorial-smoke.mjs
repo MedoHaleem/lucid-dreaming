@@ -593,6 +593,64 @@ try {
     return cdp.evaluate(`(${AUDIT_SOURCE})(${JSON.stringify(selectors)})`);
   }
 
+  /**
+   * Mobile geometry audit: coach panel box vs every candidate card and preview
+   * badge. `candidates`/`badges` carry viewport-relative boxes, visibility,
+   * panel-overlap area and center hit-testing so the Run M pass can assert
+   * that the panel never covers a candidate or the Step 3 badge at 390×844.
+   */
+  async function mobileLayoutAudit() {
+    return cdp.evaluate(`(() => {
+      const round = (value) => Math.round(value);
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: round(r.x), y: round(r.y), w: round(r.width), h: round(r.height), right: round(r.right), bottom: round(r.bottom) };
+      };
+      const overlap = (a, b) => {
+        if (!a || !b) return 0;
+        return Math.max(0, Math.min(a.right, b.right) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y));
+      };
+      const panelEl = document.querySelector(".tutorial-coach-panel");
+      const panelBox = box(panelEl);
+      const panelStyle = panelEl ? getComputedStyle(panelEl) : null;
+      const inViewport = (b) => Boolean(b && b.w > 0 && b.h > 0 && b.right > 0 && b.bottom > 0 && b.x < innerWidth && b.y < innerHeight);
+      const visible = (el) => {
+        const cs = getComputedStyle(el);
+        return cs.display !== "none" && cs.visibility !== "hidden" && Number(cs.opacity) > 0.01 && inViewport(box(el));
+      };
+      const describe = (el) => el ? (el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className || "").trim().split(/\\s+/).join(".")) : null;
+      const items = (selector) => Array.from(document.querySelectorAll(selector)).map((el) => {
+        const b = box(el);
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {
+          ...(el.dataset.cardId ? { cardId: el.dataset.cardId } : {}),
+          ...(el.dataset.previewTarget ? { previewTarget: el.dataset.previewTarget } : {}),
+          ...b,
+          visible: visible(el),
+          inViewport: inViewport(b),
+          overlapPanel: overlap(b, panelBox),
+          focused: el.classList.contains("tutorial-focus"),
+          topAtCenter: describe(top),
+          centerHits: Boolean(top && (top === el || el.contains(top))),
+        };
+      });
+      return {
+        viewport: { w: innerWidth, h: innerHeight, scrollWidth: document.documentElement.scrollWidth, bodyScrollWidth: document.body.scrollWidth },
+        panel: panelEl ? {
+          ...panelBox,
+          visible: panelStyle.display !== "none" && panelStyle.visibility !== "hidden" && Number(panelStyle.opacity) > 0.01 && panelBox.w > 0 && panelBox.h > 0,
+          dock: panelEl.dataset.dock ?? null,
+          horizontal: panelEl.dataset.horizontal ?? null,
+          flipped: panelEl.classList.contains("is-flipped"),
+        } : null,
+        candidates: items("#stage .card.cand"),
+        badges: items(".score-preview-badge"),
+      };
+    })()`);
+  }
+
   async function waitBoardIdle(label) {
     await waitFor(
       `!document.getElementById("bEnd").disabled && document.querySelectorAll("#stage .card.cand").length === 0`,
@@ -841,7 +899,9 @@ try {
       } : null;
     })()`);
     assert(badge, `${runLabel} step 3: no score-preview-badge on bmem:5`);
-    assert(badge.count === 3, `${runLabel} step 3: expected 3 candidate preview badges, got ${badge.count}`);
+    assert(badge.count === 1, `${runLabel} step 3: expected only the allowed bmem:5 preview badge, got ${badge.count} badge(s)`);
+    const badgeTargets = await cdp.evaluate(`[...document.querySelectorAll(".score-preview-badge")].map((el) => el.closest(".card")?.dataset.cardId ?? null)`);
+    assert(badgeTargets.length === 1 && badgeTargets[0] === "bmem:5", `${runLabel} step 3: forbidden candidates must not carry preview badges (got ${JSON.stringify(badgeTargets)})`);
     assert(badge.text.includes("+6 Bright"), `${runLabel} step 3: badge missing "+6 Bright": ${badge.text}`);
     assert(badge.text.includes("Memories Contest: 0 → +5"), `${runLabel} step 3: badge missing contest line: ${badge.text}`);
     assert(badge.text.includes("+11 Bright total"), `${runLabel} step 3: badge missing total: ${badge.text}`);
@@ -849,7 +909,7 @@ try {
     assert(badge.brightTotal === "+11", `${runLabel} step 3: data-bright-total ${badge.brightTotal}`);
     assert(badge.focused, `${runLabel} step 3: score preview badge should carry .tutorial-focus`);
     assert(badge.zIndex === "960", `${runLabel} step 3: badge z-index ${badge.zIndex}`);
-    console.log(`[${runLabel}] Step 3 preview badge: +6 Bright / Memories Contest: 0 → +5 / +11 Bright total (${badge.rect.w}x${badge.rect.h}, z=${badge.zIndex})`);
+    console.log(`[${runLabel}] Step 3 preview badge: only bmem:5 is badged (1 badge, forbidden candidates carry none): +6 Bright / Memories Contest: 0 → +5 / +11 Bright total (${badge.rect.w}x${badge.rect.h}, z=${badge.zIndex})`);
     if (takeShots) await shot("02-step3-score-preview");
     await domClick('[data-card-id="bmem:5"]', "bmem:5 pick");
 
@@ -1273,7 +1333,7 @@ try {
   assert(pickerBaseline.pill === "Step 3 of 14", `Run B: picker should be in Step 3 (${pickerBaseline.pill})`);
   assert(pickerBaseline.ap.includes("Actions left 3"), `Run B: Embrace cost should not be charged before the pick (${pickerBaseline.ap})`);
   assert(pickerBaseline.score === "Bright 0 · Dark 0", `Run B: score should still be 0/0 while picking (${pickerBaseline.score})`);
-  assert(pickerBaseline.badges === 3 && pickerBaseline.focus >= 4, `Run B: score preview badges/focus not rendered while picking (badges ${pickerBaseline.badges}, focus ${pickerBaseline.focus})`);
+  assert(pickerBaseline.badges === 1 && pickerBaseline.focus >= 2, `Run B: allowed score preview badge/focus not rendered while picking (badges ${pickerBaseline.badges}, focus ${pickerBaseline.focus})`);
 
   // Escape: strict picker stays open, coach nudges.
   await pressEscape();
@@ -1290,8 +1350,8 @@ try {
   assert(afterEscape.cands.join(",") === "bmem:5,dmem:2,enemy:roommate", `Escape cancelled/changed the strict picker: ${afterEscape.cands.join(",")}`);
   assert(afterEscape.nudged, "Escape on the strict picker did not nudge the coach panel");
   assert(afterEscape.bEndDisabled === true && afterEscape.pill === "Step 3 of 14", "Escape changed the picker state");
-  assert(afterEscape.focus >= 4 && afterEscape.badges === 3 && !afterEscape.veilOpen, "Escape removed preview badges/focus or opened a dialog");
-  console.log(`✓ Escape with picker open: picker intact (3 candidates, #bEnd still disabled, Step 3, 3 preview badges, 4+ focus rings), coach nudged`);
+  assert(afterEscape.focus >= 2 && afterEscape.badges === 1 && !afterEscape.veilOpen, "Escape removed the allowed preview badge/focus or opened a dialog");
+  console.log(`✓ Escape with picker open: picker intact (3 candidates, #bEnd still disabled, Step 3, 1 allowed preview badge, 2+ focus rings), coach nudged`);
   await sleep(340);
 
   // Outside click on empty stage space: strict picker stays open, coach nudges.
@@ -1325,7 +1385,7 @@ try {
   assert(afterOutside.cands.join(",") === "bmem:5,dmem:2,enemy:roommate", `Outside click cancelled/changed the strict picker: ${afterOutside.cands.join(",")}`);
   assert(afterOutside.nudged, `Outside click at (${outsidePoint.x},${outsidePoint.y}) on ${outsidePoint.target} did not nudge the coach panel`);
   assert(afterOutside.bEndDisabled === true && afterOutside.pill === "Step 3 of 14", "Outside click changed the picker state");
-  assert(afterOutside.focus >= 4 && afterOutside.badges === 3 && !afterOutside.veilOpen, "Outside click removed badges/focus or opened a dialog");
+  assert(afterOutside.focus >= 2 && afterOutside.badges === 1 && !afterOutside.veilOpen, "Outside click removed the allowed badge/focus or opened a dialog");
   console.log(`✓ Outside click at (${outsidePoint.x},${outsidePoint.y}) on ${outsidePoint.target}: picker intact, coach nudged, nothing cancelled or mutated`);
   await sleep(360);
 
@@ -1498,6 +1558,122 @@ try {
   await domClick('[data-tutorial-action="exit"]', "Exit Tutorial (after Replay CTA)");
   title = await waitTitle({ label: "after final Exit", completed: true });
   console.log(`✓ Exit from the replayed run → clean Title again (no tutorial leftovers, no badge, Guided Tutorial present)`);
+
+  // ── 4. Mobile 390×844: Title → Guided Tutorial → Step 1 → Step 2 Embrace → Step 3 picker ──
+  console.log("── Run M: mobile 390×844 — Title → Guided Tutorial → Step 1 → Step 2 Embrace → Step 3 picker ──");
+  await setViewport(390, 844, true);
+  await sleep(350);
+  title = await waitTitle({ label: "mobile", completed: true });
+  assert(title.tutorial.includes("Guided Tutorial"), "Mobile title: Guided Tutorial CTA missing");
+  await domClick('[data-action="tutorial"]', "Guided Tutorial (mobile)");
+  await waitFor(
+    `document.getElementById("wrap").hidden === false && document.getElementById("app").hidden === true`,
+    "mobile tutorial board replaces title",
+  );
+
+  async function assertMobileLayout(label, { expectCandidates = 0, expectBadges = 0 } = {}) {
+    const layout = await mobileLayoutAudit();
+    const problems = [];
+    if (layout.viewport.scrollWidth > layout.viewport.w) {
+      problems.push(`page horizontal overflow: scrollWidth ${layout.viewport.scrollWidth} > ${layout.viewport.w}`);
+    }
+    if (!layout.panel || !layout.panel.visible) {
+      problems.push("coach panel not visible");
+    } else if (layout.panel.x < 0 || layout.panel.x + layout.panel.w > layout.viewport.w + 1) {
+      problems.push(`coach panel outside the mobile viewport: ${JSON.stringify(layout.panel)}`);
+    }
+    if (layout.candidates.length !== expectCandidates) {
+      problems.push(`expected ${expectCandidates} candidate card(s), found ${layout.candidates.length}`);
+    }
+    if (layout.badges.length !== expectBadges) {
+      problems.push(`expected ${expectBadges} preview badge(s), found ${layout.badges.length}`);
+    }
+    for (const card of layout.candidates) {
+      if (!card.visible) problems.push(`candidate ${card.cardId} not visible (${JSON.stringify(card)})`);
+      if (!card.inViewport) problems.push(`candidate ${card.cardId} outside the mobile viewport`);
+      if (card.overlapPanel !== 0) problems.push(`coach panel overlaps candidate ${card.cardId} by ${card.overlapPanel}px²`);
+      if (!card.centerHits) problems.push(`candidate ${card.cardId} is covered at its center by ${card.topAtCenter}`);
+    }
+    for (const badge of layout.badges) {
+      if (!badge.visible) problems.push(`preview badge on ${badge.previewTarget} not visible`);
+      if (!badge.inViewport) problems.push(`preview badge on ${badge.previewTarget} outside the mobile viewport`);
+      if (badge.overlapPanel !== 0) problems.push(`coach panel overlaps preview badge on ${badge.previewTarget} by ${badge.overlapPanel}px²`);
+      if (!badge.focused) problems.push(`preview badge on ${badge.previewTarget} is not spotlighted`);
+    }
+    if (label.includes("Step 3")) {
+      const badgeIds = layout.badges.map((badge) => badge.previewTarget).sort();
+      if (badgeIds.length !== 1 || badgeIds[0] !== "bmem:5") {
+        problems.push(`expected only the bmem:5 preview badge, got ${JSON.stringify(badgeIds)}`);
+      }
+    }
+    if (problems.length > 0) {
+      throw new Error(`Mobile ${label}: ${problems.join("; ")} | layout ${JSON.stringify(layout)}`);
+    }
+    const panel = layout.panel;
+    console.log(`✓ Mobile ${label}: 390×844, no page overflow; coach ${panel.w}x${panel.h} at (${panel.x},${panel.y}) ${panel.dock}/${panel.horizontal}${panel.flipped ? "/flipped" : ""} clean; ${layout.candidates.length} candidate(s) + ${layout.badges.length} badge(s) visible, in viewport, panel-overlap 0px²`);
+    evidence.steps[`M-mobile-${label.replace(/\s+/g, "-").toLowerCase()}`] = layout;
+    return layout;
+  }
+
+  let mobileStepAudit = await waitStepAudit(1, { label: "Run M mobile Step 1", timeoutMs: 9000 });
+  assertStepAudit(1, mobileStepAudit, { runLabel: "M-mobile", screenshots: true });
+  await assertMobileLayout("Step 1");
+  await waitBoardIdle("Run M mobile step 1");
+  await domClick('[data-tutorial-action="continue"]', "Step 1 Continue (mobile)");
+
+  // On a 390×844 phone the ability bar (and its #ap-counter) sits below the
+  // fold; a player scrolls down to it. Bring the active target into view before
+  // applying the same focus/visibility/z-index audit used on desktop.
+  await waitFor(
+    `document.querySelector(".tutorial-step-pill")?.textContent.trim() === "Step 2 of 14"`,
+    "Run M mobile Step 2 pill",
+  );
+  await cdp.evaluate(
+    `document.querySelector('[data-actor-id="ability:embrace"]').scrollIntoView({ block: "center", inline: "center" })`,
+  );
+  await sleep(300);
+  mobileStepAudit = await waitStepAudit(2, { label: "Run M mobile Step 2", timeoutMs: 9000 });
+  assertStepAudit(2, mobileStepAudit, { runLabel: "M-mobile", screenshots: true });
+  await assertMobileLayout("Step 2");
+  await shot("18-mobile-step2-embrace");
+  await waitBoardIdle("Run M mobile step 2");
+  await domClick('[data-actor-id="ability:embrace"]', "Embrace (mobile)");
+  await waitFor(
+    `[...document.querySelectorAll("#stage .card.cand")].map((el) => el.dataset.cardId).sort().join(",") === "bmem:5,dmem:2,enemy:roommate"`,
+    "Run M mobile Step 3 candidates",
+  );
+  // The Step 3 picker lives in the scene grid near the top of the phone table.
+  await cdp.evaluate(`window.scrollTo(0, 0)`);
+  await sleep(300);
+  await waitFor(
+    `(() => { const el = document.querySelector('#stage .card[data-card-id="bmem:5"]'); if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`,
+    "Run M mobile Step 3 bmem:5 in viewport",
+  );
+  mobileStepAudit = await waitStepAudit(3, {
+    label: "Run M mobile Step 3 picker",
+    condition: (value) => value.cands.length === 3 && value.cands.includes("bmem:5"),
+    timeoutMs: 9000,
+  });
+  assertStepAudit(3, mobileStepAudit, { runLabel: "M-mobile", screenshots: true });
+  const mobileStep3 = await assertMobileLayout("Step 3 picker", { expectCandidates: 3, expectBadges: 1 });
+  assert(
+    mobileStep3.badges.map((badge) => badge.previewTarget).join(",") === "bmem:5",
+    `Mobile Step 3: expected only the bmem:5 badge, got ${mobileStep3.badges.map((badge) => badge.previewTarget).join(",")}`,
+  );
+  assert(
+    mobileStepAudit.cands.join(",") === "bmem:5,dmem:2,enemy:roommate",
+    `Mobile Step 3: candidates ${mobileStepAudit.cands.join(",")}`,
+  );
+  assert(
+    mobileStepAudit.cands.includes("bmem:5") && mobileStepAudit.cands.length === 3,
+    `Mobile Step 3: picker should stay open with all 3 candidates (${mobileStepAudit.cands.join(",")})`,
+  );
+  await shot("19-mobile-step3-picker");
+  // Leave the mobile run clean (real click on the always-available Exit).
+  await domClick('[data-tutorial-action="exit"]', "Exit Tutorial (mobile Step 3)");
+  title = await waitTitle({ label: "after mobile Run M Exit", completed: true });
+  await setViewport(1440, 1100, false);
+  await sleep(250);
 
   // ── Final global checks ──────────────────────────────────────────────────
   const external = cdp.requests.filter((url) => /^https?:\/\//i.test(url));

@@ -113,6 +113,57 @@ describe("renderScorePreviewBadges — real Dream + TUTORIAL_PRESET + board sele
     expect(document.querySelectorAll('#stage .card[data-card-id]').length).toBeGreaterThan(0);
   });
 
+  it("badges only the allowed candidates when an allow-list is supplied (Step 3: bmem:5 only)", async () => {
+    const { dream, board } = await mountBoard();
+    board.selectionIds = new Set(["bmem:5", "enemy:roommate", "dmem:2"]);
+    board.selectionTitle = "Embrace which card?";
+    board.sync(dream.snapshot);
+
+    const badges = renderScorePreviewBadges(dream.snapshot, board, document, {
+      allowedCardIds: ["bmem:5"],
+    });
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.dataset.previewTarget).toBe("bmem:5");
+    expect(document.querySelectorAll(".score-preview-badge")).toHaveLength(1);
+    const badge = document.querySelector<HTMLElement>(".score-preview-badge")!;
+    // Badge content is unchanged by the allow-list.
+    expect(badge.textContent).toContain("+6 Bright");
+    expect(badge.textContent).toContain("Memories Contest: 0 → +5");
+    expect(badge.textContent).toContain("+11 Bright total");
+    expect(badge.dataset.brightDelta).toBe("+6");
+    expect(badge.dataset.brightTotal).toBe("+11");
+    // Forbidden candidates carry no misleading +7/+8 Dark total badges.
+    expect(
+      document.querySelector('#stage .card[data-card-id="enemy:roommate"] .score-preview-badge'),
+    ).toBeNull();
+    expect(
+      document.querySelector('#stage .card[data-card-id="dmem:2"] .score-preview-badge'),
+    ).toBeNull();
+
+    // Idempotent with the same allow-list.
+    const again = renderScorePreviewBadges(dream.snapshot, board, document, {
+      allowedCardIds: new Set(["bmem:5"]),
+    });
+    expect(again).toHaveLength(1);
+    expect(again[0]).toBe(badges[0]);
+
+    // Changing the allow-list rebuilds to exactly the newly allowed candidate.
+    const switched = renderScorePreviewBadges(dream.snapshot, board, document, {
+      allowedCardIds: new Set(["enemy:roommate"]),
+    });
+    expect(switched).toHaveLength(1);
+    expect(switched[0]?.dataset.previewTarget).toBe("enemy:roommate");
+    expect(document.querySelectorAll(".score-preview-badge")).toHaveLength(1);
+    expect(
+      document.querySelector('#stage .card[data-card-id="bmem:5"] .score-preview-badge'),
+    ).toBeNull();
+
+    // No allow-list keeps the original "every candidate" behaviour.
+    const general = renderScorePreviewBadges(dream.snapshot, board);
+    expect(general).toHaveLength(3);
+    expect(document.querySelectorAll(".score-preview-badge")).toHaveLength(3);
+  });
+
   it("removes badges when the selection closes, and does nothing for a non-targeting selection", async () => {
     const { dream, board } = await mountBoard();
     board.selectionIds = new Set(["bmem:5", "enemy:roommate", "dmem:2"]);

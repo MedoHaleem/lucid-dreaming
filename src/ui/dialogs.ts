@@ -2,6 +2,7 @@ import type { ChoiceOption, DreamSnapshot } from "../game/types";
 import { cardBackElement, staticFaceElement } from "./card-face";
 import { byId, escapeHtml, hideVeil, prepareDialog, showVeil } from "./dom";
 import type { WakingPose } from "./spec/waking-ceremony";
+import { isUpgradePromptTitle } from "./tutorial/prompts";
 
 export interface OptionDialogSettings {
   cancelable: boolean;
@@ -95,7 +96,7 @@ export function chooseOption(
     const dialog = prepareDialog();
     // Step 13's `.upgrade-modal` spotlight. prepareDialog() resets the class
     // before the next dialog, so tagging both upgrade titles always is safe.
-    if (title === "You grow stronger" || title === "Upgrade which ability?") {
+    if (isUpgradePromptTitle(title)) {
       dialog.classList.add("upgrade-modal");
     }
     dialog.innerHTML = `<h2>${escapeHtml(title)}</h2>${settings.note ? `<p class="mute">${escapeHtml(settings.note)}</p>` : ""}`;

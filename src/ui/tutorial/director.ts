@@ -62,11 +62,11 @@ import { TUTORIAL_STEPS, triggerMatches, type StepTrigger, type TutorialStep } f
  *   `canChooseOption(null)` independently enforces the same rule and nudges
  *   when Back is attempted on a non-upgrade strict step.
  *
- * Subscribing
- * -----------
- * `onChange(listener)` (alias `subscribe(listener)`) registers a listener and
- * returns an unsubscribe function. Every state change calls it synchronously
- * with a `TutorialDirectorEvent` whose `state` is the full snapshot
+ * Change notifications
+ * --------------------
+ * `onChange(listener)` registers a listener and returns an unsubscribe
+ * function. Every state change calls it synchronously with a
+ * `TutorialDirectorEvent` whose `state` is the full snapshot
  * (`active`, `finished`, `index`, `stepNumber`, `total`, `step`,
  * `nudgeCount`, `lastNudgeReason`):
  *
@@ -80,8 +80,8 @@ import { TUTORIAL_STEPS, triggerMatches, type StepTrigger, type TutorialStep } f
  * pulses the coach panel on `nudge`; it removes itself on stop/finish. The
  * director never touches the DOM or the engine.
  *
- * Host wiring notes (ticket 04, from flow-validation.md)
- * ------------------------------------------------------
+ * Host wiring notes (ticket 04; see docs/guided-tutorial-qa.md and flow tests)
+ * ---------------------------------------------------------------------------
  * - Emit `ACTOR_PLAYED` only after `play(actorId)` resolves — never on click.
  *   Emit `END_TURN_RESOLVED` after `endTurn()` resolves (summaries dismissed).
  * - The step-6 refresh prompt ("A bright vision. Refresh 1 ability.") opens
@@ -118,7 +118,7 @@ export interface TutorialDirectorState {
   lastNudgeReason: string | null;
 }
 
-/** Notifications delivered to `onChange` / `subscribe` listeners. */
+/** Notifications delivered to `onChange` listeners. */
 export type TutorialDirectorEvent =
   | { type: "start"; state: TutorialDirectorState }
   | {
@@ -139,9 +139,6 @@ export type TutorialDirectorEvent =
   | { type: "nudge"; state: TutorialDirectorState; reason: string; count: number };
 
 export type TutorialChangeListener = (event: TutorialDirectorEvent) => void;
-
-/** Alias kept for consumers that prefer the word "subscribe". */
-export type TutorialDirectorListener = TutorialChangeListener;
 
 export class TutorialDirector {
   private readonly _steps: readonly TutorialStep[];
@@ -169,11 +166,6 @@ export class TutorialDirector {
 
   /** 0-based index of the current (or last) step. */
   get index(): number {
-    return this._index;
-  }
-
-  /** Alias of `index`. */
-  get stepIndex(): number {
     return this._index;
   }
 
@@ -231,11 +223,6 @@ export class TutorialDirector {
     return () => {
       this._listeners.delete(listener);
     };
-  }
-
-  /** Alias of `onChange`. */
-  subscribe(listener: TutorialChangeListener): () => void {
-    return this.onChange(listener);
   }
 
   private emit(event: TutorialDirectorEvent): void {
@@ -360,7 +347,7 @@ export class TutorialDirector {
 
   /**
    * Pulse the coach panel: increment `nudgeCount`, remember the reason and
-   * notify subscribers with `{type:"nudge", reason, count, state}`. Unconditional
+   * notify listeners with `{type:"nudge", reason, count, state}`. Unconditional
    * (gates only call it for disallowed input while strict-gated; free play and
    * inactive input never reach it).
    */
