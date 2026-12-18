@@ -2,7 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DreamSnapshot } from "../../game/types";
 import { createHarness, setActiveLocation, takeFirst } from "../../test/helpers";
-import { DreamAudio, PROCEDURAL_SPEC } from "../audio";
+import {
+  BONUS_CHIME_FREQUENCIES,
+  DreamAudio,
+  PROCEDURAL_SPEC,
+  RANK_CHIME,
+  SYNTH_COOLDOWN_MS,
+  WHOOSH_SPEC,
+  rankChimeFrequency,
+} from "../audio";
 import { Board } from "../board";
 import { BrowserHost } from "../browser-host";
 
@@ -102,6 +110,18 @@ class FakePanner extends FakeNode {
   }
 }
 
+class FakeCompressor extends FakeNode {
+  readonly threshold = new FakeParam(-24);
+  readonly knee = new FakeParam(30);
+  readonly ratio = new FakeParam(12);
+  readonly attack = new FakeParam(0.003);
+  readonly release = new FakeParam(0.25);
+
+  constructor() {
+    super("compressor");
+  }
+}
+
 class FakeOscillator extends FakeNode {
   type: OscillatorType = "sine";
   readonly frequency = new FakeParam(440);
@@ -178,6 +198,10 @@ class FakeAudioContext {
     return this.track(new FakePanner());
   }
 
+  createDynamicsCompressor(): FakeCompressor {
+    return this.track(new FakeCompressor());
+  }
+
   createOscillator(): FakeOscillator {
     return this.track(new FakeOscillator());
   }
@@ -233,11 +257,13 @@ interface Rig {
   audio: DreamAudio;
   ctx: FakeAudioContext;
   filter: FakeBiquad;
+  compressor: FakeCompressor;
   panner: FakePanner;
   master: FakeGain;
   bgmBus: FakeGain;
   sfxBus: FakeGain;
   proceduralBus: FakeGain;
+  noiseBuffer: FakeBuffer;
 }
 
 /**
@@ -253,21 +279,43 @@ function createRig(): Rig {
   const master = gains.find((gain) => gain.connections.includes(ctx.destination));
   const bgmBus = gains.find((gain) => Math.abs(gain.gain.value - 0.44) < 1e-9);
   const sfxBus = gains.find((gain) => Math.abs(gain.gain.value - 0.46) < 1e-9);
+  const filter = nodesOf(ctx, FakeBiquad)[0];
+  const compressor = nodesOf(ctx, FakeCompressor)[0];
+  const panner = nodesOf(ctx, FakePanner)[0];
   const proceduralBus = gains.find(
     (gain) =>
       gain !== master &&
       gain !== bgmBus &&
       gain !== sfxBus &&
-      master !== undefined &&
-      gain.connections.includes(master),
+      filter !== undefined &&
+      gain.connections.includes(filter),
   );
-  const filter = nodesOf(ctx, FakeBiquad)[0];
-  const panner = nodesOf(ctx, FakePanner)[0];
-  if (!master || !bgmBus || !sfxBus || !proceduralBus || !filter || !panner) {
+  const noiseBuffer = ctx.buffers[0];
+  if (
+    !master ||
+    !bgmBus ||
+    !sfxBus ||
+    !proceduralBus ||
+    !filter ||
+    !compressor ||
+    !panner ||
+    !noiseBuffer
+  ) {
     throw new Error("Audio graph is incomplete");
   }
   ctx.nodes.length = 0;
-  return { audio, ctx, filter, panner, master, bgmBus, sfxBus, proceduralBus };
+  return {
+    audio,
+    ctx,
+    filter,
+    compressor,
+    panner,
+    master,
+    bgmBus,
+    sfxBus,
+    proceduralBus,
+    noiseBuffer,
+  };
 }
 
 describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
@@ -290,25 +338,33 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     windowWithFetch.fetch = savedWindowFetch;
   });
 
-  it("builds bgmBus → low-pass filter → panner → master → destination; SFX and procedural voices bypass the filter", () => {
-    const { ctx, filter, panner, master, bgmBus, sfxBus, proceduralBus } = createRig();
+  it("routes every bus through the shared low-pass and limiter: BGM → panner, SFX/procedural → filter → compressor → master", () => {
+    const { ctx, filter, compressor, panner, master, bgmBus, sfxBus, proceduralBus } = createRig();
 
     expect(filter.type).toBe("lowpass");
-    expect(filter.frequency.value).toBe(18000);
+    expect(filter.frequency.value).toBe(20000);
     expect(filter.Q.value).toBe(0.7);
     expect(panner.pan.value).toBe(0);
+    expect(compressor.threshold.value).toBe(-14);
+    expect(compressor.knee.value).toBe(14);
+    expect(compressor.ratio.value).toBe(12);
+    expect(compressor.attack.value).toBe(0.003);
+    expect(compressor.release.value).toBe(0.18);
 
-    expect(bgmBus.connections).toEqual([filter]);
-    expect(filter.connections).toEqual([panner]);
-    expect(panner.connections).toEqual([master]);
+    expect(bgmBus.connections).toEqual([panner]);
+    expect(panner.connections).toEqual([filter]);
+    expect(sfxBus.connections).toEqual([filter]);
+    expect(proceduralBus.connections).toEqual([filter]);
+    expect(filter.connections).toEqual([compressor]);
+    expect(compressor.connections).toEqual([master]);
     expect(master.connections).toEqual([ctx.destination]);
     expect(master.gain.value).toBe(1);
 
-    expect(sfxBus.connections).toEqual([master]);
-    expect(proceduralBus.connections).toEqual([master]);
+    // No audible bus bypasses the master low-pass.
     expect(bgmBus.connections).not.toContain(master);
-    expect(sfxBus.connections).not.toContain(filter);
-    expect(proceduralBus.connections).not.toContain(filter);
+    expect(sfxBus.connections).not.toContain(master);
+    expect(proceduralBus.connections).not.toContain(master);
+    expect(filter.connections).not.toContain(master);
   });
 
   it("schedules lucid ↔ submerged targets with setTargetAtTime on cutoff and Q", () => {
@@ -318,7 +374,7 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     audio.setSubconsciousMode("submerged");
     expect(filter.frequency.events).toContainEqual({
       type: "setTargetAtTime",
-      value: 460,
+      value: 440,
       time: 2,
       timeConstant: 0.18,
     });
@@ -333,7 +389,7 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     audio.setSubconsciousMode("lucid");
     expect(filter.frequency.events).toContainEqual({
       type: "setTargetAtTime",
-      value: 18000,
+      value: 20000,
       time: 2.5,
       timeConstant: 0.25,
     });
@@ -355,14 +411,14 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     const ctx = FakeAudioContext.instances.at(-1);
     expect(ctx).toBeTruthy();
     const filter = nodesOf(ctx!, FakeBiquad)[0]!;
-    expect(filter.frequency.value).toBe(460);
+    expect(filter.frequency.value).toBe(440);
     expect(filter.Q.value).toBe(1.4);
     // Already built at the target, so no setTargetAtTime transition is pending.
     expect(filter.frequency.events).toEqual([]);
     expect(filter.Q.events).toEqual([]);
   });
 
-  it("awakenSweep runs an exponential 460 → 18000 Hz sweep over 0.55 s and returns Q to 0.7", () => {
+  it("awakenSweep runs an exponential 440 → 20000 Hz sweep over 0.55 s and returns Q to 0.7", () => {
     const { audio, ctx, filter } = createRig();
     audio.setSubconsciousMode("submerged");
     ctx.currentTime = 1;
@@ -373,12 +429,12 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
 
     expect(filter.frequency.events).toContainEqual({
       type: "setValueAtTime",
-      value: 460,
+      value: 440,
       time: 1,
     });
     expect(filter.frequency.events).toContainEqual({
       type: "exponentialRampToValueAtTime",
-      value: 18000,
+      value: 20000,
       time: 1.55,
     });
     expect(filter.Q.events).toContainEqual({
@@ -396,7 +452,7 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
 
     audio.updateMood({ bright: 20, dark: 10 }, "grave");
     expect(audio.currentSubconsciousMode).toBe("submerged");
-    expect(lastTarget()).toMatchObject({ value: 460 });
+    expect(lastTarget()).toMatchObject({ value: 440 });
 
     // Re-syncing the same place must not schedule another transition.
     const scheduled = filter.frequency.events.length;
@@ -408,13 +464,13 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     expect(audio.currentSubconsciousMode).toBe("submerged");
     audio.setLocationContext("home");
     expect(audio.currentSubconsciousMode).toBe("lucid");
-    expect(lastTarget()).toMatchObject({ value: 18000 });
+    expect(lastTarget()).toMatchObject({ value: 20000 });
 
     // Dark turn: the turnEnd cue submerges even in a lucid location.
     ctx.currentTime = 4;
     audio.playCue({ kind: "turnEnd" });
     expect(audio.currentSubconsciousMode).toBe("submerged");
-    expect(lastTarget()).toMatchObject({ value: 460, time: 4 });
+    expect(lastTarget()).toMatchObject({ value: 440, time: 4 });
 
     // A mid-turn render still reports the same location: stay submerged.
     audio.updateMood({ bright: 20, dark: 10 }, "home");
@@ -441,12 +497,12 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     expect(audio.currentSubconsciousMode).toBe("lucid");
     expect(filter.frequency.events).toContainEqual({
       type: "setValueAtTime",
-      value: 460,
+      value: 440,
       time: 3,
     });
     expect(filter.frequency.events).toContainEqual({
       type: "exponentialRampToValueAtTime",
-      value: 18000,
+      value: 20000,
       time: 3.55,
     });
 
@@ -457,7 +513,7 @@ describe("DreamAudio Phase 4.1 low-pass subconscious graph", () => {
     expect(audio.currentSubconsciousMode).toBe("lucid");
     expect(filter.frequency.events).toContainEqual({
       type: "exponentialRampToValueAtTime",
-      value: 18000,
+      value: 20000,
       time: 5.55,
     });
   });
@@ -515,12 +571,12 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     });
   });
 
-  it("deckShuffle: one pre-generated 0.35 s noise buffer, 4×45 ms band-pass bursts 55 ms apart, 1400→2200 Hz Q 2.2 peak 0.06", () => {
+  it("deckShuffle: one pre-generated 1 s noise buffer, 4×45 ms band-pass bursts 55 ms apart, 1400→2200 Hz Q 2.2 peak 0.06", () => {
     const { audio, ctx } = createRig();
     const spec = PROCEDURAL_SPEC.deckShuffle;
     expect(ctx.buffers).toHaveLength(1);
     const noise = ctx.buffers[0]!;
-    expect(noise.duration).toBeCloseTo(0.35, 5);
+    expect(noise.duration).toBeCloseTo(1, 5);
     expect(noise.sampleRate).toBe(48000);
     expect(noise.getChannelData(0).some((sample) => Math.abs(sample) > 0.1)).toBe(true);
 
@@ -723,7 +779,7 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     expect(audio.currentSubconsciousMode).toBe("lucid");
     expect(filter.frequency.events).toContainEqual({
       type: "exponentialRampToValueAtTime",
-      value: 18000,
+      value: 20000,
       time: 2.55,
     });
   });
@@ -738,6 +794,11 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     audio.playProcedural("fearHeartbeat");
     audio.playProcedural("deckShuffle");
     audio.playCue({ kind: "toneShift", sourceId: "loc:dorm", meta: { tone: "b" } });
+    audio.playRankChime(2);
+    audio.playScoreChime("bright");
+    audio.playBonusChime(0);
+    audio.playWhoosh();
+    audio.playFearDread(1);
     expect(ctx.nodes).toHaveLength(0);
 
     audio.toggleMute();
@@ -745,6 +806,12 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     ctx.nodes.length = 0;
     audio.playProcedural("embraceGlow");
     expect(nodesOf(ctx, FakeOscillator)).toHaveLength(2);
+    expect(nodesOf(ctx, FakeOscillator).every((osc) => osc.type === "sine")).toBe(true);
+    ctx.nodes.length = 0;
+    audio.playRankChime(7);
+    const chime = nodesOf(ctx, FakeOscillator);
+    expect(chime).toHaveLength(1);
+    expect(chime[0]!.type).toBe("triangle");
   });
 
   it("never throws and schedules nothing when AudioContext is missing entirely", () => {
@@ -760,6 +827,13 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
       audio.playCue({ kind: "embraceGlow", cardId: "bmem:0" });
       audio.playCue({ kind: "turnEnd" });
       audio.playCue({ kind: "unlockRoom" });
+      audio.playRankChime(3);
+      audio.playChime(8, "dark");
+      audio.playChime(4, "score");
+      audio.playScoreChime("tie");
+      audio.playBonusChime(2);
+      audio.playWhoosh(1.4);
+      audio.playFearDread(3);
       audio.awakenSweep();
       audio.toggleMute();
       audio.toggleMute();
@@ -768,7 +842,7 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     expect(audio.currentSubconsciousMode).toBe("lucid");
   });
 
-  it("degrades to a direct bgmBus → master route when the filter or panner API is unavailable", () => {
+  it("degrades gracefully when the filter, panner or compressor API is unavailable", () => {
     class NoFilterContext extends FakeAudioContext {
       override createBiquadFilter(): FakeBiquad {
         throw new Error("BiquadFilterNode unsupported");
@@ -779,6 +853,17 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
         throw new Error("StereoPannerNode unsupported");
       }
     }
+    class NoEffectsContext extends FakeAudioContext {
+      override createBiquadFilter(): FakeBiquad {
+        throw new Error("BiquadFilterNode unsupported");
+      }
+      override createStereoPanner(): FakePanner {
+        throw new Error("StereoPannerNode unsupported");
+      }
+      override createDynamicsCompressor(): FakeCompressor {
+        throw new Error("DynamicsCompressorNode unsupported");
+      }
+    }
 
     audioWindow.AudioContext = NoFilterContext;
     const first = new DreamAudio(false);
@@ -787,8 +872,14 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
     const firstGains = nodesOf(firstCtx, FakeGain);
     const firstMaster = firstGains.find((gain) => gain.connections.includes(firstCtx.destination));
     const firstBgmBus = firstGains.find((gain) => Math.abs(gain.gain.value - 0.44) < 1e-9);
+    const firstCompressor = nodesOf(firstCtx, FakeCompressor)[0];
+    const firstPanner = nodesOf(firstCtx, FakePanner)[0];
     expect(firstMaster).toBeTruthy();
-    expect(firstBgmBus?.connections).toEqual([firstMaster]);
+    // No filter: the panner still feeds the limiter, then the master.
+    expect(firstBgmBus?.connections).toEqual([firstPanner]);
+    expect(firstPanner?.connections).toEqual([firstCompressor]);
+    expect(firstCompressor?.connections).toEqual([firstMaster]);
+    expect(nodesOf(firstCtx, FakeBiquad)).toHaveLength(0);
     expect(nodesOf(firstCtx, FakeOscillator)).toHaveLength(2);
 
     audioWindow.AudioContext = NoPannerContext;
@@ -800,8 +891,320 @@ describe("DreamAudio Phase 4.1 zero-asset procedural micro-synths", () => {
       gain.connections.includes(secondCtx.destination),
     );
     const secondBgmBus = secondGains.find((gain) => Math.abs(gain.gain.value - 0.44) < 1e-9);
-    expect(secondBgmBus?.connections).toEqual([secondMaster]);
+    const secondFilter = nodesOf(secondCtx, FakeBiquad)[0];
+    const secondCompressor = nodesOf(secondCtx, FakeCompressor)[0];
+    expect(secondBgmBus?.connections).toEqual([secondFilter]);
+    expect(secondFilter?.connections).toEqual([secondCompressor]);
+    expect(secondCompressor?.connections).toEqual([secondMaster]);
+    expect(nodesOf(secondCtx, FakePanner)).toHaveLength(0);
     expect(nodesOf(secondCtx, FakeOscillator)).toHaveLength(2);
+
+    audioWindow.AudioContext = NoEffectsContext;
+    const third = new DreamAudio(false);
+    expect(() => third.playProcedural("wakingChime")).not.toThrow();
+    const thirdCtx = FakeAudioContext.instances.at(-1)!;
+    const thirdGains = nodesOf(thirdCtx, FakeGain);
+    const thirdMaster = thirdGains.find((gain) => gain.connections.includes(thirdCtx.destination));
+    const thirdBgmBus = thirdGains.find((gain) => Math.abs(gain.gain.value - 0.44) < 1e-9);
+    const thirdSfxBus = thirdGains.find((gain) => Math.abs(gain.gain.value - 0.46) < 1e-9);
+    const thirdProcedural = thirdGains.find(
+      (gain) =>
+        gain !== thirdMaster &&
+        gain !== thirdBgmBus &&
+        gain !== thirdSfxBus &&
+        Math.abs(gain.gain.value - 1) < 1e-9,
+    );
+    expect(thirdBgmBus?.connections).toEqual([thirdMaster]);
+    expect(thirdSfxBus?.connections).toEqual([thirdMaster]);
+    expect(thirdProcedural?.connections).toEqual([thirdMaster]);
+    expect(nodesOf(thirdCtx, FakeBiquad)).toHaveLength(0);
+    expect(nodesOf(thirdCtx, FakeCompressor)).toHaveLength(0);
+    expect(nodesOf(thirdCtx, FakeOscillator)).toHaveLength(2);
+  });
+});
+
+describe("DreamSynth chimes, whooshes, cooldown and master-chain routing", () => {
+  beforeEach(() => {
+    FakeAudioContext.instances.length = 0;
+    savedAudioContext = audioWindow.AudioContext;
+    savedWebkitAudioContext = audioWindow.webkitAudioContext;
+    savedGlobalFetch = globalWithFetch.fetch;
+    savedWindowFetch = windowWithFetch.fetch;
+    globalWithFetch.fetch = offlineFetch;
+    windowWithFetch.fetch = offlineFetch;
+    audioWindow.AudioContext = FakeAudioContext;
+  });
+
+  afterEach(() => {
+    audioWindow.AudioContext = savedAudioContext;
+    audioWindow.webkitAudioContext = savedWebkitAudioContext;
+    globalWithFetch.fetch = savedGlobalFetch;
+    windowWithFetch.fetch = savedWindowFetch;
+  });
+
+  it("rank chimes are triangle, rise a semitone per rank from 261.63 to 440 Hz, and dark is a lower sawtooth", () => {
+    const { audio, ctx, proceduralBus } = createRig();
+    audio.playRankChime(1);
+    let oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]!.type).toBe("triangle");
+    expect(oscillators[0]!.frequency.value).toBe(261.63);
+    expect(oscillators[0]!.detune.value).toBe(RANK_CHIME.bright.detuneCents);
+    expect(oscillators[0]!.starts[0]).toBe(0);
+    const envelope = nodesOf(ctx, FakeGain)[0]!;
+    expect(envelope.connections).toEqual([proceduralBus]);
+    expect(envelope.gain.events).toContainEqual({
+      type: "linearRampToValueAtTime",
+      value: RANK_CHIME.bright.peakGain,
+      time: RANK_CHIME.bright.attackS,
+    });
+    expect(envelope.gain.events).toContainEqual({
+      type: "exponentialRampToValueAtTime",
+      value: 0.0001,
+      time: RANK_CHIME.bright.attackS + RANK_CHIME.bright.decayS,
+    });
+
+    ctx.nodes.length = 0;
+    audio.playRankChime(10);
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]!.type).toBe("triangle");
+    expect(oscillators[0]!.frequency.value).toBe(440);
+
+    ctx.nodes.length = 0;
+    audio.playRankChime(3, "dark");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]!.type).toBe("sawtooth");
+    expect(oscillators[0]!.frequency.value).toBe(146.83);
+    expect(oscillators[0]!.frequency.value).toBeLessThan(rankChimeFrequency(3, "bright"));
+  });
+
+  it("score chimes are three staggered notes: bright/tie triangles, dark low sawtooth", () => {
+    const { audio, ctx } = createRig();
+    audio.playScoreChime("bright");
+    let oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.type)).toEqual(["triangle", "triangle", "triangle"]);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([392, 493.88, 587.33]);
+    expect(oscillators.map((osc) => osc.starts[0])).toEqual([0, 0.055, 0.11]);
+    expect(nodesOf(ctx, FakeGain)).toHaveLength(3);
+
+    ctx.nodes.length = 0;
+    audio.playScoreChime("dark");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.type)).toEqual(["sawtooth", "sawtooth", "sawtooth"]);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([196, 233.08, 293.66]);
+    expect(oscillators.map((osc) => osc.starts[0])).toEqual([0, 0.065, 0.13]);
+
+    ctx.nodes.length = 0;
+    audio.playScoreChime("tie");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([349.23, 440, 523.25]);
+    expect(oscillators.every((osc) => osc.type === "triangle")).toBe(true);
+  });
+
+  it("bonus chimes are the 330 → 392 → 523 Hz rising triangle triad (index 0..2)", () => {
+    const { audio, ctx } = createRig();
+    for (let index = 0; index < BONUS_CHIME_FREQUENCIES.length; index += 1) {
+      ctx.nodes.length = 0;
+      expect(audio.playBonusChime(index)).toBe(true);
+      const oscillators = nodesOf(ctx, FakeOscillator);
+      expect(oscillators).toHaveLength(1);
+      expect(oscillators[0]!.type).toBe("triangle");
+      expect(oscillators[0]!.frequency.value).toBe(BONUS_CHIME_FREQUENCIES[index]);
+    }
+    // Out-of-range indices clamp to the last triad note once its cooldown has passed.
+    ctx.currentTime = 1;
+    ctx.nodes.length = 0;
+    audio.playBonusChime(99);
+    expect(nodesOf(ctx, FakeOscillator)[0]!.frequency.value).toBe(523);
+  });
+
+  it("whoosh is band-pass white noise on the shared 1 s buffer; pitch scales the sweep into the master chain", () => {
+    const { audio, ctx, noiseBuffer, proceduralBus } = createRig();
+    expect(ctx.buffers).toHaveLength(1);
+    expect(noiseBuffer.duration).toBe(1);
+
+    audio.playWhoosh(1.5);
+    const sources = nodesOf(ctx, FakeBufferSource);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.buffer).toBe(noiseBuffer);
+    expect(sources[0]!.starts[0]!.when).toBe(0);
+    expect(sources[0]!.stops[0]!).toBeCloseTo(WHOOSH_SPEC.durationS + 0.02, 5);
+
+    const bandpass = nodesOf(ctx, FakeBiquad)[0]!;
+    expect(bandpass.type).toBe("bandpass");
+    expect(bandpass.Q.value).toBe(WHOOSH_SPEC.q);
+    expect(bandpass.frequency.events).toContainEqual({
+      type: "setValueAtTime",
+      value: 780,
+      time: 0,
+    });
+    expect(bandpass.frequency.events).toContainEqual({
+      type: "exponentialRampToValueAtTime",
+      value: 3600,
+      time: WHOOSH_SPEC.durationS,
+    });
+    const gain = nodesOf(ctx, FakeGain)[0]!;
+    expect(gain.connections).toEqual([bandpass]);
+    expect(bandpass.connections).toEqual([proceduralBus]);
+    expect(gain.gain.events).toContainEqual({
+      type: "linearRampToValueAtTime",
+      value: WHOOSH_SPEC.peakGain,
+      time: WHOOSH_SPEC.attackS,
+    });
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(0);
+
+    // Extreme multipliers clamp to the pitch window (2.1 → 5040 Hz start).
+    ctx.currentTime = 0.1;
+    ctx.nodes.length = 0;
+    audio.playWhoosh(99);
+    const clamped = nodesOf(ctx, FakeBiquad)[0]!;
+    expect(clamped.frequency.events).toContainEqual({
+      type: "setValueAtTime",
+      value: Number((WHOOSH_SPEC.centreFromHz * WHOOSH_SPEC.maxPitch).toFixed(2)),
+      time: 0.1,
+    });
+    expect(clamped.frequency.events).toContainEqual({
+      type: "exponentialRampToValueAtTime",
+      value: Number((WHOOSH_SPEC.centreToHz * WHOOSH_SPEC.maxPitch).toFixed(2)),
+      time: 0.1 + WHOOSH_SPEC.durationS,
+    });
+  });
+
+  it("enforces a 45 ms per-key cooldown while allowing distinct keys immediately", () => {
+    const { audio, ctx } = createRig();
+    ctx.currentTime = 1;
+    expect(audio.playRankChime(4)).toBe(true);
+    expect(audio.playRankChime(4)).toBe(false);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(1);
+
+    // Different rank / bonus / score keys are independent.
+    expect(audio.playRankChime(5)).toBe(true);
+    expect(audio.playBonusChime(0)).toBe(true);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(3);
+
+    // 44 ms after the first rank 4, it is still cooling down.
+    ctx.currentTime = 1 + (SYNTH_COOLDOWN_MS - 1) / 1000;
+    ctx.nodes.length = 0;
+    expect(audio.playRankChime(4)).toBe(false);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(0);
+
+    // One millisecond later the cooldown has elapsed.
+    ctx.currentTime = 1 + (SYNTH_COOLDOWN_MS + 1) / 1000;
+    expect(audio.playRankChime(4)).toBe(true);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(1);
+
+    // The whoosh key is likewise throttled and recovers after 45 ms.
+    ctx.currentTime = 5;
+    ctx.nodes.length = 0;
+    expect(audio.playWhoosh()).toBe(true);
+    expect(audio.playWhoosh()).toBe(false);
+    expect(nodesOf(ctx, FakeBufferSource)).toHaveLength(1);
+    ctx.currentTime = 5.05;
+    expect(audio.playWhoosh(1.4)).toBe(true);
+    expect(nodesOf(ctx, FakeBufferSource)).toHaveLength(2);
+
+    // Score sides have their own cooldown keys.
+    ctx.currentTime = 9;
+    ctx.nodes.length = 0;
+    expect(audio.playScoreChime("bright")).toBe(true);
+    expect(audio.playScoreChime("bright")).toBe(false);
+    expect(audio.playScoreChime("dark")).toBe(true);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(6);
+  });
+
+  it("playCue maps runWind to a whoosh and dedupes a same-tick flip callback", () => {
+    const { audio, ctx } = createRig();
+    ctx.currentTime = 2;
+    audio.playCue({ kind: "runWind", cardIds: ["bmem:0", "dmem:0"] });
+    expect(nodesOf(ctx, FakeBufferSource)).toHaveLength(1);
+    const bandpass = nodesOf(ctx, FakeBiquad)[0]!;
+    expect(bandpass.type).toBe("bandpass");
+    expect(bandpass.frequency.events).toContainEqual({
+      type: "setValueAtTime",
+      value: Number((WHOOSH_SPEC.centreFromHz * 1.18).toFixed(2)),
+      time: 2,
+    });
+    expect(bandpass.frequency.events).toContainEqual({
+      type: "exponentialRampToValueAtTime",
+      value: Number((WHOOSH_SPEC.centreToHz * 1.18).toFixed(2)),
+      time: 2 + WHOOSH_SPEC.durationS,
+    });
+
+    // The Board callback that fires for the same render shares the "whoosh" key.
+    expect(audio.playWhoosh(1.18)).toBe(false);
+
+    ctx.currentTime = 2.1;
+    ctx.nodes.length = 0;
+    audio.playCue({ kind: "turnEnd" });
+    expect(nodesOf(ctx, FakeBufferSource)).toHaveLength(0);
+    expect(nodesOf(ctx, FakeOscillator)).toHaveLength(0);
+  });
+
+  it("playChime aliases rank/score voices and playFearDread builds the optional low dread bed", () => {
+    const { audio, ctx } = createRig();
+    audio.playChime(8);
+    let oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.type)).toEqual(["triangle"]);
+    expect(oscillators[0]!.frequency.value).toBe(392);
+
+    ctx.nodes.length = 0;
+    audio.playChime(-3, "score");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.type)).toEqual(["sawtooth", "sawtooth", "sawtooth"]);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([196, 233.08, 293.66]);
+
+    ctx.nodes.length = 0;
+    audio.playChime(4, "dark");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators[0]!.type).toBe("sawtooth");
+    expect(oscillators[0]!.frequency.value).toBe(155.56);
+
+    ctx.nodes.length = 0;
+    audio.playChime(0, "score");
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([349.23, 440, 523.25]);
+
+    ctx.nodes.length = 0;
+    expect(audio.playFearDread(2)).toBe(true);
+    oscillators = nodesOf(ctx, FakeOscillator);
+    expect(oscillators.map((osc) => osc.type)).toEqual(["sawtooth", "triangle"]);
+    expect(oscillators.map((osc) => osc.frequency.value)).toEqual([55, 77.78]);
+    const lowpass = nodesOf(ctx, FakeBiquad).find((node) => node.type === "lowpass")!;
+    expect(lowpass.frequency.value).toBe(320);
+    expect(oscillators.every((osc) => osc.connections[0] === lowpass)).toBe(true);
+    expect(nodesOf(ctx, FakeGain)[0]!.gain.events).toContainEqual({
+      type: "linearRampToValueAtTime",
+      value: 0.055,
+      time: 0.18,
+    });
+  });
+
+  it("muffles the synth bus at 440 Hz and recovers to 20 kHz through resyncSubconscious", () => {
+    const { audio, ctx, filter, proceduralBus } = createRig();
+    expect(proceduralBus.connections).toEqual([filter]);
+    expect(filter.frequency.value).toBe(20000);
+
+    ctx.currentTime = 4;
+    audio.setSubconsciousMode("submerged");
+    expect(filter.frequency.events.at(-1)).toMatchObject({
+      type: "setTargetAtTime",
+      value: 440,
+    });
+
+    // A voice scheduled while submerged lands on the same bus, so it is muffled too.
+    ctx.nodes.length = 0;
+    expect(audio.playWhoosh()).toBe(true);
+    expect(nodesOf(ctx, FakeBiquad)[0]!.connections).toEqual([proceduralBus]);
+    expect(proceduralBus.connections).toEqual([filter]);
+
+    audio.resyncSubconscious();
+    expect(audio.currentSubconsciousMode).toBe("lucid");
+    expect(filter.frequency.events.at(-1)).toMatchObject({
+      type: "setTargetAtTime",
+      value: 20000,
+    });
   });
 });
 
@@ -901,7 +1304,7 @@ describe("BrowserHost Phase 4.1 mood wiring", () => {
 
     // The peek modal itself submerges the music while it is open.
     expect(audio.currentSubconsciousMode).toBe("submerged");
-    expect(filter.frequency.events.at(-1)).toMatchObject({ type: "setTargetAtTime", value: 460 });
+    expect(filter.frequency.events.at(-1)).toMatchObject({ type: "setTargetAtTime", value: 440 });
 
     const close = [...document.querySelectorAll<HTMLButtonElement>("#dlg button")].find(
       (item) => item.textContent === "Continue",
@@ -914,7 +1317,7 @@ describe("BrowserHost Phase 4.1 mood wiring", () => {
     expect(audio.currentSubconsciousMode).toBe("lucid");
     expect(filter.frequency.events.at(-1)).toMatchObject({
       type: "setTargetAtTime",
-      value: 18000,
+      value: 20000,
     });
   });
 

@@ -1,15 +1,20 @@
 import type { DreamCue } from "../game/types";
 
 /**
- * Phase 4.1 Web Audio graph helpers and zero-asset procedural micro-synths.
+ * Web Audio graph helpers, zero-asset procedural micro-synths and the master
+ * "subconscious" low-pass + limiter for the VFX / tactile pass.
  *
  * This repo plays decoded AudioBufferSourceNodes (there are no <audio>
  * elements), so the spec's MediaElementSource checklist maps onto a buffer
  * graph instead:
  *
- *   BGM source → channel gain → bgmBus → low-pass BiquadFilter → StereoPanner → master → destination
- *   SFX source → gain → sfxBus ────────────────────────────────────────────────→ master → destination
- *   procedural oscillators / noise → envelope → proceduralBus ────────────────→ master → destination
+ *   BGM source → channel gain → bgmBus → StereoPanner ─┐
+ *   SFX source → gain → sfxBus ─────────────────────────┼→ master low-pass → compressor → master → destination
+ *   DreamSynth + procedural oscillators / noise → bus ──┘
+ *
+ * The low-pass now sits on the shared output path, so submerged / showCards
+ * fan overlays muffle BGM, SFX and every chime together (was BGM-only in the
+ * Phase 4.1 pass). A DynamicsCompressorNode follows it as a gentle limiter.
  *
  * Everything here is intentionally defensive: a missing or partial Web Audio
  * implementation must never throw into gameplay. Each node builder catches its
@@ -27,19 +32,31 @@ export interface SubconsciousTarget {
   readonly timeConstant: number;
 }
 
-/** Spec §4.1 targets for the two subconscious low-pass states. */
+/** VFX pass targets: lucid opens to 20 kHz, submerged muffles to 440 Hz. */
 export const SUBCONSCIOUS_TARGETS: Record<SubconsciousMode, SubconsciousTarget> = {
-  lucid: { frequency: 18000, q: 0.7, timeConstant: 0.25 },
-  submerged: { frequency: 460, q: 1.4, timeConstant: 0.18 },
+  lucid: { frequency: 20000, q: 0.7, timeConstant: 0.25 },
+  submerged: { frequency: 440, q: 1.4, timeConstant: 0.18 },
 };
 
-/** Spec §4.1 awakening sweep: 460 Hz → 18 kHz over 0.55 s, Q back to 0.7. */
+/** Awakening sweep: 440 Hz → 20 kHz over 0.55 s, Q back to 0.7. */
 export const AWAKEN_SWEEP = {
-  fromHz: 460,
-  toHz: 18000,
+  fromHz: 440,
+  toHz: 20000,
   durationS: 0.55,
   q: 0.7,
 } as const;
+
+/** Master limiter settings (dB, dB, ratio, seconds). */
+export const MASTER_COMPRESSOR = {
+  threshold: -14,
+  knee: 14,
+  ratio: 12,
+  attackS: 0.003,
+  releaseS: 0.18,
+} as const;
+
+/** Preallocated, reusable white-noise texture length (one second). */
+export const NOISE_BUFFER_SECONDS = 1;
 
 /** Sanity floor for exponential ramps — Web Audio forbids ramping to/from zero. */
 export const ENVELOPE_FLOOR = 0.0001;
@@ -75,7 +92,8 @@ export const PROCEDURAL_SPEC = {
     peakGain: 0.08,
   },
   deckShuffle: {
-    noiseDurationS: 0.35,
+    /** Shared preallocated white-noise buffer length (VFX pass: 1 s). */
+    noiseDurationS: NOISE_BUFFER_SECONDS,
     bursts: 4,
     burstS: 0.045,
     spacingS: 0.055,
@@ -146,18 +164,26 @@ export interface AudioGraph {
   bgmBus: GainNode;
   sfxBus: GainNode;
   proceduralBus: GainNode;
+  /** Master low-pass shared by BGM, SFX, DreamSynth and legacy procedural voices. */
   filter: BiquadFilterNode | null;
+  /** Master limiter after the filter, or null when unsupported. */
+  compressor: DynamicsCompressorNode | null;
   panner: StereoPannerNode | null;
   noiseBuffer: AudioBuffer | null;
 }
 
 /**
- * Builds the master/bus graph and the BGM low-pass + panner chain.
+ * Builds the bus graph and the shared output chain:
  *
- * If BiquadFilterNode or StereoPannerNode is unavailable (or throws), BGM falls
- * back to the plain bus→master route so music still plays. Returns null only
- * when the core gain nodes cannot be built; the caller treats that as "no
- * audio this session".
+ *   bgmBus → panner ─┐
+ *   sfxBus ──────────┼→ master low-pass → limiter compressor → master → destination
+ *   proceduralBus ───┘
+ *
+ * The filter now colours every audible channel (not just BGM), so a submerged
+ * state / showCards fan overlay muffle is genuinely a master muffle. If the
+ * filter, compressor or panner API is unavailable or throws, the remaining
+ * chain is still wired and finally falls back to plain bus → master, so audio
+ * never dies because of one missing node.
  */
 export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): AudioGraph {
   const master = ctx.createGain();
@@ -169,54 +195,94 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
 
   const sfxBus = ctx.createGain();
   sfxBus.gain.value = options.sfxVolume;
-  sfxBus.connect(master);
 
   const proceduralBus = ctx.createGain();
   proceduralBus.gain.value = 1;
-  proceduralBus.connect(master);
 
   let filter: BiquadFilterNode | null = null;
+  let compressor: DynamicsCompressorNode | null = null;
   let panner: StereoPannerNode | null = null;
-  let bgmConnected = false;
+  let connected = false;
+  const target = SUBCONSCIOUS_TARGETS[options.initialMode];
+
+  // Each optional node is built on its own so one unsupported API does not
+  // disable the rest of the chain (e.g. no BiquadFilter still keeps the limiter).
   try {
-    const target = SUBCONSCIOUS_TARGETS[options.initialMode];
     if (typeof ctx.createBiquadFilter === "function") {
       filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = target.frequency;
       filter.Q.value = target.q;
     }
+  } catch {
+    filter = null;
+  }
+  try {
+    if (typeof ctx.createDynamicsCompressor === "function") {
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = MASTER_COMPRESSOR.threshold;
+      compressor.knee.value = MASTER_COMPRESSOR.knee;
+      compressor.ratio.value = MASTER_COMPRESSOR.ratio;
+      compressor.attack.value = MASTER_COMPRESSOR.attackS;
+      compressor.release.value = MASTER_COMPRESSOR.releaseS;
+    }
+  } catch {
+    compressor = null;
+  }
+  try {
     if (typeof ctx.createStereoPanner === "function") {
       panner = ctx.createStereoPanner();
       panner.pan.value = 0;
     }
-    let tail: AudioNode = bgmBus;
-    if (filter) {
-      tail.connect(filter);
-      tail = filter;
-    }
-    if (panner) {
-      tail.connect(panner);
-      tail = panner;
-    }
-    tail.connect(master);
-    bgmConnected = true;
   } catch {
-    bgmConnected = false;
-  }
-  if (!bgmConnected) {
-    // Degrade to unfiltered BGM rather than losing music entirely.
-    filter = null;
     panner = null;
-    try {
-      bgmBus.disconnect();
-    } catch {
-      // Nothing half-wired to clean up.
+  }
+
+  try {
+    // Shared output chain: entry (filter, then compressor) → master.
+    if (filter && compressor) filter.connect(compressor);
+    const tail = compressor ?? filter ?? master;
+    if (tail !== master) tail.connect(master);
+    const entry = filter ?? compressor ?? master;
+
+    // BGM keeps its stereo pan before joining the shared chain.
+    if (panner) {
+      bgmBus.connect(panner);
+      panner.connect(entry);
+    } else {
+      bgmBus.connect(entry);
     }
-    try {
-      bgmBus.connect(master);
-    } catch {
-      // Everything is best-effort; the caller still gets the gain nodes.
+    sfxBus.connect(entry);
+    proceduralBus.connect(entry);
+    connected = true;
+  } catch {
+    connected = false;
+  }
+
+  if (!connected) {
+    // Drop any half-wired effects and degrade to the plain bus → master route.
+    for (const node of [panner, filter, compressor]) {
+      if (!node) continue;
+      try {
+        node.disconnect();
+      } catch {
+        // Nothing half-wired to clean up.
+      }
+    }
+    filter = null;
+    compressor = null;
+    panner = null;
+    for (const bus of [bgmBus, sfxBus, proceduralBus]) {
+      try {
+        bus.disconnect();
+      } catch {
+        // A bus that never connected has nothing to undo.
+      }
+      try {
+        bus.connect(master);
+      } catch {
+        // Everything is best-effort; the caller still gets the gain nodes.
+      }
     }
   }
 
@@ -226,22 +292,25 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
     sfxBus,
     proceduralBus,
     filter,
+    compressor,
     panner,
     noiseBuffer: createWhiteNoiseBuffer(ctx),
   };
 }
 
 /**
- * Pre-generates the 0.35 s white-noise buffer once per AudioContext. A small
- * LCG (rather than Math.random) keeps the paper-riffle texture reproducible.
+ * Pre-generates the shared 1 s white-noise buffer once per AudioContext. A
+ * small LCG (rather than Math.random) keeps the riffle / whoosh texture
+ * reproducible. DreamSynth reuses the same buffer for its card whooshes.
  */
-export function createWhiteNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+export function createWhiteNoiseBuffer(
+  ctx: AudioContext,
+  seconds: number = NOISE_BUFFER_SECONDS,
+): AudioBuffer | null {
   try {
     const sampleRate = ctx.sampleRate || 44100;
-    const length = Math.max(
-      1,
-      Math.round(sampleRate * PROCEDURAL_SPEC.deckShuffle.noiseDurationS),
-    );
+    const duration = Number.isFinite(seconds) && seconds > 0 ? seconds : NOISE_BUFFER_SECONDS;
+    const length = Math.max(1, Math.round(sampleRate * duration));
     const buffer = ctx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
     let state = 0x2f6e2b1;
