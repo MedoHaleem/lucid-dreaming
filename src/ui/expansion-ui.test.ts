@@ -68,7 +68,7 @@ function makeCard(partial: Partial<CardView> & Pick<CardView, "id" | "kind" | "n
 }
 
 describe("Shadows of the Subconscious — SetupScreen", () => {
-  it("keeps base buttons intact and exposes the expansion entry button on .setup-intro", () => {
+  it("keeps base buttons intact and hides the expansion button until the sun is clicked", () => {
     document.body.innerHTML = '<main id="app"></main>';
     const root = document.getElementById("app") as HTMLElement;
     const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
@@ -76,9 +76,25 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
 
     expect(root.querySelector('[data-action="begin"]')?.textContent).toContain("Start Dream");
     expect(root.querySelector('[data-action="tutorial"]')?.textContent).toContain("Guided Tutorial");
+    const expRow = root.querySelector<HTMLElement>(".setup-actions--expansion");
+    const sunButton = root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]');
+    expect(expRow?.hidden).toBe(true);
     expect(root.querySelector('[data-action="expansion"]')?.textContent).toContain(
       "Shadows of the Subconscious",
     );
+
+    sunButton?.click();
+    expect(expRow?.hidden).toBe(false);
+    expect(sunButton?.getAttribute("aria-expanded")).toBe("true");
+
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    expect(root.querySelector(".setup-intro .exp-config")).not.toBeNull();
+
+    // Clicking the sun again hides the button and closes any open configurator.
+    sunButton?.click();
+    expect(expRow?.hidden).toBe(true);
+    expect(sunButton?.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector(".exp-config")).toBeNull();
   });
 
   it("supports inline Pool Mode, Lucidity Depth 0–V, Boss selectors, and Back/toggle inside .setup-intro", () => {
@@ -87,6 +103,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), createRandom(42));
     screen.showIntro();
 
+    root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
     // Config panel renders INLINE inside .setup-intro without hiding base CTAs.
     expect(root.querySelector(".setup-intro .exp-config")).not.toBeNull();

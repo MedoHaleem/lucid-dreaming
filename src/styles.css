@@ -284,15 +284,39 @@ button.ghost {
   padding: 20px 0 8px;
 }
 
-.title-halo {
+button.title-halo {
   position: relative;
   display: grid;
   place-items: center;
   width: 168px;
   height: 168px;
   margin: 0 0 22px -6px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  pointer-events: none;
+  background: transparent;
+  box-shadow: none;
+  appearance: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.25s ease;
+}
+
+button.title-halo:hover:not(:disabled) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: scale(1.03);
+}
+
+button.title-halo:hover:not(:disabled) b {
+  box-shadow: 0 0 36px rgba(247, 210, 127, 0.62);
+}
+
+button.title-halo:focus-visible {
+  outline: 2px solid rgba(255, 226, 166, 0.55);
+  outline-offset: 6px;
+  box-shadow: none;
 }
 
 .title-halo::before {
@@ -2841,7 +2865,7 @@ button.ghost {
     padding-top: 12px;
   }
 
-  .title-halo {
+  button.title-halo {
     width: 122px;
     height: 122px;
     margin-bottom: 14px;

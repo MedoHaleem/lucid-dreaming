@@ -152,7 +152,7 @@ export class SetupScreen {
     this.root.innerHTML =
       '<section class="setup setup-intro">' +
       '<div class="intro-copy">' +
-      '<div class="title-halo" aria-hidden="true"><i></i><i></i><i></i><b></b></div>' +
+      '<button type="button" class="title-halo" data-action="sun-secret" aria-label="Lucid Dreaming sun" aria-expanded="false"><i></i><i></i><i></i><b></b></button>' +
       '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
       `<h1>Lucid Dreaming</h1>` +
       `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
@@ -163,7 +163,7 @@ export class SetupScreen {
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
       `</button>` +
       `</div>` +
-      `<div class="row setup-actions setup-actions--expansion">` +
+      `<div class="row setup-actions setup-actions--expansion" hidden>` +
       `<button type="button" class="exp-entry" data-action="expansion" aria-expanded="false" aria-controls="exp-config-slot">` +
       `<span class="exp-entry__glyph" aria-hidden="true">☾</span>` +
       `<span>Shadows of the Subconscious</span>` +
@@ -174,6 +174,8 @@ export class SetupScreen {
       HELP_HTML +
       '<div id="exp-config-slot" class="exp-config-inline" hidden></div>' +
       "</section>";
+    const sunButton = this.root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]');
+    const expRow = this.root.querySelector<HTMLElement>(".setup-actions--expansion");
     const expButton = this.root.querySelector<HTMLButtonElement>('[data-action="expansion"]');
     const configSlot = this.root.querySelector<HTMLElement>("#exp-config-slot");
     if (configSlot) {
@@ -203,6 +205,17 @@ export class SetupScreen {
         this.onClickSound?.();
         this.onTutorial?.();
       });
+    sunButton?.addEventListener("click", () => {
+      if (!expRow) return;
+      const reveal = expRow.hidden;
+      expRow.hidden = !reveal;
+      sunButton.setAttribute("aria-expanded", String(reveal));
+      if (!reveal && this.configPanel.isOpen) {
+        this.configPanel.close();
+        expButton?.setAttribute("aria-expanded", "false");
+      }
+      this.onClickSound?.();
+    });
     expButton?.addEventListener("click", () => {
       this.onClickSound?.();
       this.showExpansionConfig();
@@ -213,6 +226,11 @@ export class SetupScreen {
     if (!this.root.querySelector("#exp-config-slot")) {
       this.showIntro();
     }
+    const expRow = this.root.querySelector<HTMLElement>(".setup-actions--expansion");
+    if (expRow) expRow.hidden = false;
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="sun-secret"]')
+      ?.setAttribute("aria-expanded", "true");
     this.configPanel.toggle();
     this.root
       .querySelector<HTMLButtonElement>('[data-action="expansion"]')
