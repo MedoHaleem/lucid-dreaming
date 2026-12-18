@@ -81,16 +81,16 @@ const HELP: AbilityRule = {
           true,
         );
         if (!oldAllyId) return false;
-        ctx.log(`${ctx.zones.card(oldAllyId).name} retreats to the locked room.`);
+        ctx.log("ally_retreat_room", `${ctx.zones.card(oldAllyId).name} retreats to the locked room.`);
       }
       await ctx.cue({ kind: "recruitValFade", cardId: helperId });
       ctx.zones.recruitAllyFromScene(helperId, oldAllyId);
-      ctx.log(`${helper.name} joins you.`);
+      ctx.log("ally_join", `${helper.name} joins you.`);
       await ctx.settle(500);
       return true;
     }
 
-    ctx.log(`You ask ${helper.name} for help.`);
+    ctx.log("ability_ask_help", `You ask ${helper.name} for help.`);
     return ctx.usePower(helperId);
   },
 };
@@ -171,7 +171,7 @@ const EMBRACE: AbilityRule = {
     if (ctx.expansion) card.altered.embraced = true;
     await ctx.cue({ kind: "embraceGlow", cardId });
     ctx.zones.moveToMemory(cardId);
-    ctx.log(`You embrace ${card.name}.`);
+    ctx.log("ability_embrace", `You embrace ${card.name}.`);
     await ctx.settle();
     return true;
   },
@@ -204,7 +204,7 @@ const CHALLENGE: AbilityRule = {
     if (!cardId) return false;
 
     ctx.state.challenged = true;
-    ctx.log(`You challenge the dream: ${ctx.zones.card(cardId).name}.`);
+    ctx.log("ability_challenge", `You challenge the dream: ${ctx.zones.card(cardId).name}.`);
     await ctx.cue({ kind: "challengeReveal", cardId });
     await ctx.revealVision(cardId);
     if (ctx.zones.alignmentOf(cardId) === "bright") {
@@ -247,7 +247,7 @@ const RUN: AbilityRule = {
     }
 
     const clockInScene = ctx.fear.bossId === "clock" && ctx.fear.inScene();
-    ctx.log("You run.");
+    ctx.log("ability_run", "You run.");
     await ctx.cue({ kind: "runWind", cardIds: drift });
     for (const cardId of drift) await ctx.pushAway(cardId);
     if (clockInScene) {
@@ -258,7 +258,7 @@ const RUN: AbilityRule = {
         const lost = ctx.rng.pick(remainingBright);
         await ctx.cue({ kind: "darkSinge", cardId: lost.id });
         ctx.zones.moveToBanished(lost.id);
-        ctx.log(`The Clock banishes ${lost.name} as you flee.`);
+        ctx.log("clock_banish_flee", `The Clock banishes ${lost.name} as you flee.`);
       }
     }
     if (ctx.expansion) ctx.expansion.ranThisScene = true;
@@ -277,7 +277,7 @@ const COLLAPSE: AbilityRule = {
   possible: () => true,
   whyNot: () => "blocked by the Grave",
   async resolve(ctx, upgraded) {
-    ctx.log("The scene collapses.");
+    ctx.log("ability_collapse", "The scene collapses.");
     const postDark = Boolean(ctx.expansion?.hasPostDarkCollapse);
     if (postDark) {
       await ctx.runSurvivingEnemies();
@@ -308,7 +308,7 @@ const COLLAPSE: AbilityRule = {
       } else {
         const escaped = await ctx.banishFromScene(chosen);
         if (!escaped) {
-          ctx.log(`${ctx.zones.card(chosen).name} is banished.`);
+          ctx.log("collapse_banish", `${ctx.zones.card(chosen).name} is banished.`);
           await ctx.settle();
         }
       }

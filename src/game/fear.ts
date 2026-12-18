@@ -23,7 +23,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     if (!bottomId) return;
     const bottomName = ctx.zones.card(bottomId).name;
     ctx.zones.moveToBanished(bottomId);
-    ctx.log(`The Void banishes ${bottomName} from the bottom of the visions.`);
+    ctx.log("boss_void_banish", `The Void banishes ${bottomName} from the bottom of the visions.`);
     if (ctx.zones.visionCount() === 0) ctx.checkFinalScene();
     await ctx.settle(300);
   },
@@ -35,7 +35,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     if (ctx.expansion) {
       ctx.expansion.doppelCopiedEnemyId = highest ? (highest.contentId as EnemyId) : null;
     }
-    if (highest) ctx.log(`The Doppelgänger mimics ${highest.name}.`);
+    if (highest) ctx.log("boss_doppel_mimic", `The Doppelgänger mimics ${highest.name}.`);
     fear.syncDynamicValue(ctx.zones);
     await ctx.settle(300);
   },
@@ -50,12 +50,12 @@ const BOSS_ENTRY_EFFECTS: Record<
         zoneTo: "visions",
         meta: { count: moved.length },
       });
-      ctx.log("The Clock drags the 2 farthest visions forward.");
+      ctx.log("boss_clock_pull", "The Clock drags the 2 farthest visions forward.");
     }
     const location = ctx.zones.activeLocation();
     if (location) {
       location.rounds = Math.max(location.rounds ?? 0, 2);
-      ctx.log("The Clock forces this place's final round.");
+      ctx.log("boss_clock_final_round", "The Clock forces this place's final round.");
     }
     await ctx.settle(300);
   },
@@ -67,7 +67,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     if (!ally) return;
     await ctx.cue({ kind: "exLock", cardIds: [ally.id] });
     ctx.zones.lockInRoom(ally.id, true);
-    ctx.log(`The Warden locks ${ally.name} in the locked room.`);
+    ctx.log("boss_warden_lock", `The Warden locks ${ally.name} in the locked room.`);
     await ctx.settle(350);
   },
 };
@@ -136,7 +136,7 @@ export class FearLifecycle {
       await ctx.cue({ kind: "fearCrumble", cardId });
       ctx.zones.moveToBanished(cardId);
       const ordinal = this.maxAppearances === 5 ? "fifth" : "fourth";
-      ctx.log(`${card.name} appears a ${ordinal} time and crumbles away.`);
+      ctx.log("fear_crumble", `${card.name} appears a ${ordinal} time and crumbles away.`);
       await ctx.settle();
       return false;
     }
@@ -144,7 +144,7 @@ export class FearLifecycle {
     this.baseValue = this.baseOffset + 2 * this.appearances;
     card.v = this.baseValue;
     this.syncDynamicValue(ctx.zones);
-    ctx.log(`${card.name} appears (value ${card.v}).`);
+    ctx.log("fear_appear", `${card.name} appears (value ${card.v}).`);
     return true;
   }
 
@@ -160,7 +160,7 @@ export class FearLifecycle {
     if (readyAbilities.length > 0) {
       const target = ctx.rng.pick(readyAbilities);
       ctx.setActorRest(target, 2);
-      ctx.log(`${card.name} exhausts ${ctx.actorName(target)}.`);
+      ctx.log("fear_boss_exhaust", `${card.name} exhausts ${ctx.actorName(target)}.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });
       await ctx.settle(350);
     }
@@ -190,7 +190,7 @@ export class FearLifecycle {
     }
 
     const name = ctx.zones.card(cardId).name;
-    ctx.log(`You escape ${name}. It slips back into the depths of the dream.`);
+    ctx.log("fear_escape", `You escape ${name}. It slips back into the depths of the dream.`);
     await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   }
@@ -217,6 +217,7 @@ export class FearLifecycle {
       zoneTo: "visions",
     });
     ctx.log(
+      isWarden ? "mom_push_warden" : "mom_hide_fear",
       isWarden ? "your Mom pushes The Warden 5 cards deep." : "your Mom keeps the fear far away.",
     );
     await ctx.settle();

@@ -238,6 +238,109 @@ export interface VisionKnowledgeView {
   topThreat: string | null;
 }
 
+export const JOURNAL_ENTRY_KINDS = [
+  // abilities.ts (9)
+  "ally_retreat_room",
+  "ally_join",
+  "ability_ask_help",
+  "ability_embrace",
+  "ability_challenge",
+  "ability_run",
+  "clock_banish_flee",
+  "ability_collapse",
+  "collapse_banish",
+  // dream.ts (19)
+  "loc_enter",
+  "loc_return",
+  "dark_place_fatigue",
+  "final_scene",
+  "vision_drifts_farthest",
+  "actor_ready",
+  "falling_banish",
+  "fragile_drain",
+  "ally_drifts_away",
+  "repressed_drain",
+  "dark_mem_banish",
+  "doppel_echo",
+  "loc_to_memory",
+  "waking_dark_breach",
+  "unlock_room",
+  "lucid_deepens",
+  "end_visions_out",
+  "end_no_places",
+  "end_fear_caught",
+  // enemies.ts (15)
+  "enemy_boss_exhaust",
+  "enemy_ex_lock",
+  "enemy_bully_drag",
+  "enemy_dentist_drag",
+  "enemy_partner_drain",
+  "enemy_devil_call",
+  "enemy_neighbor_ruin",
+  "enemy_roommate_shuffle",
+  "enemy_critic_corrupt",
+  "enemy_landlord_release",
+  "enemy_landlord_obscure",
+  "enemy_cynic_strip",
+  "enemy_cynic_restore",
+  "enemy_collector_copy",
+  "enemy_collector_rest",
+  // expansion.ts (2)
+  "terror_falling_draw",
+  "terror_awakening_draw",
+  // fear.ts (11)
+  "boss_void_banish",
+  "boss_doppel_mimic",
+  "boss_clock_pull",
+  "boss_clock_final_round",
+  "boss_warden_lock",
+  "fear_crumble",
+  "fear_appear",
+  "fear_boss_exhaust",
+  "fear_escape",
+  "mom_push_warden",
+  "mom_hide_fear",
+  // locations.ts (17)
+  "loc_home_sweep",
+  "loc_store_hold",
+  "loc_tree_toy",
+  "loc_dorm_bright",
+  "loc_dorm_dark",
+  "loc_dorm_uncertain",
+  "loc_happy_banish",
+  "loc_work_drain",
+  "loc_nursing_banish",
+  "loc_subway_corrupt",
+  "loc_attic_escape",
+  "loc_library_reveal",
+  "loc_campfire_consume",
+  "loc_rooftop_lift",
+  "loc_mirror_bright",
+  "loc_mirror_dark",
+  "loc_mirror_uncertain",
+  // powers.ts (11)
+  "ally_dad_order",
+  "ally_imag_transmute",
+  "ally_mate_look",
+  "ally_toy_light",
+  "ally_angel_banish",
+  "ally_pet_return",
+  "ally_sibling_swap",
+  "ally_therapist_cure",
+  "ally_therapist_swap",
+  "ally_teacher_light",
+  "ally_blanket_anchor",
+] as const;
+
+export type JournalEntryKind = (typeof JOURNAL_ENTRY_KINDS)[number];
+
+export type JournalFinishKind = "end_visions_out" | "end_no_places" | "end_fear_caught";
+
+export interface JournalEntry {
+  kind: JournalEntryKind;
+  text: string;
+}
+
 export interface DreamSnapshot {
   cards: Record<string, CardView>;
   zones: ZoneView;
@@ -253,6 +356,7 @@ export interface DreamSnapshot {
   slots: number;
   round: number;
   log: string[];
+  journal: JournalEntry[];
   marks: number[];
   sceneLogStart: number;
   fear: {
@@ -396,7 +500,7 @@ export type DreamEvent =
       buttonLabel: string;
       note?: string;
     }
-  | { type: "summary"; lines: string[] }
+  | { type: "summary"; lines: string[]; entries?: JournalEntry[] }
   | { type: "finished" };
 
 export interface DreamHost {
@@ -419,6 +523,7 @@ export interface DreamState {
   round: number;
   slots: number;
   log: string[];
+  journal: JournalEntry[];
   marks: number[];
   sceneLogStart: number;
   over: { why: string } | null;

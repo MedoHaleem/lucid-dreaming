@@ -70,7 +70,7 @@ const DAD: PowerRule = {
     );
     if (!ordered) return false;
     ctx.zones.reorderTopVisions(ordered);
-    ctx.log("your Dad puts things in order.");
+    ctx.log("ally_dad_order", "your Dad puts things in order.");
     await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
     return true;
@@ -117,7 +117,7 @@ const IMAG: PowerRule = {
     card.kind = "bmem";
     card.text = "Seen in a new light.";
     card.altered.transmuted = true;
-    ctx.log(`${card.name} turns bright.`);
+    ctx.log("ally_imag_transmute", `${card.name} turns bright.`);
     await ctx.cue({ kind: "imagTransmute", cardId: chosen });
     await ctx.settle();
     return true;
@@ -181,7 +181,7 @@ const MATE: PowerRule = {
       sourceId: selfCardId,
       meta: { promotedId: next, buriedId: other },
     });
-    ctx.log("your Soul Mate looks ahead with you.");
+    ctx.log("ally_mate_look", "your Soul Mate looks ahead with you.");
     await ctx.settle();
     return true;
   },
@@ -211,7 +211,7 @@ const TOY: PowerRule = {
       card.v = 0;
       card.altered.pacified = true;
     }
-    ctx.log("your Favorite Toy takes the weight off. The darkness here counts 0.");
+    ctx.log("ally_toy_light", "your Favorite Toy takes the weight off. The darkness here counts 0.");
     if (items.length > 0) await ctx.cue({ kind: "toyZero", items });
     await ctx.settle();
     return true;
@@ -249,7 +249,7 @@ const ANGEL: PowerRule = {
     if (!ctx.fear.isFear(chosen)) await ctx.cue({ kind: "angelBanish", cardId: chosen });
     const escaped = await ctx.banishFromScene(chosen);
     if (!escaped) {
-      ctx.log(`your Guardian Angel banishes ${ctx.zones.card(chosen).name}.`);
+      ctx.log("ally_angel_banish", `your Guardian Angel banishes ${ctx.zones.card(chosen).name}.`);
       await ctx.settle();
     }
     return true;
@@ -280,7 +280,7 @@ const PET: PowerRule = {
     );
     if (!chosen) return false;
     ctx.zones.addToScene(chosen);
-    ctx.log(`your Pet brings back ${ctx.zones.card(chosen).name}.`);
+    ctx.log("ally_pet_return", `your Pet brings back ${ctx.zones.card(chosen).name}.`);
     await ctx.cue({ kind: "petReturn", cardId: chosen });
     await ctx.settle();
     return true;
@@ -329,7 +329,7 @@ const SIBLING: PowerRule = {
     ctx.zones.lockInRoom(scenePick, true);
     ctx.zones.card(roomPick).seen = false;
     ctx.zones.addToScene(roomPick);
-    ctx.log(`your Older Sibling swaps ${sceneName} with ${roomName}.`);
+    ctx.log("ally_sibling_swap", `your Older Sibling swaps ${sceneName} with ${roomName}.`);
     await ctx.settle();
     return true;
   },
@@ -370,9 +370,9 @@ const THERAPIST: PowerRule = {
     dark.v = prevBrightV;
     if (dark.altered.repressed && dark.v < 8) {
       dark.altered.repressed = false;
-      ctx.log(`${dark.name} is no longer Repressed.`);
+      ctx.log("ally_therapist_cure", `${dark.name} is no longer Repressed.`);
     }
-    ctx.log(`your Therapist swaps the values of ${bright.name} (${bright.v}) and ${dark.name} (${dark.v}).`);
+    ctx.log("ally_therapist_swap", `your Therapist swaps the values of ${bright.name} (${bright.v}) and ${dark.name} (${dark.v}).`);
     await ctx.settle();
     return true;
   },
@@ -393,7 +393,7 @@ const TEACHER: PowerRule = {
       await ctx.drawVision();
     }
     await ctx.refresh("Your Favorite Teacher refreshes 1 ability. Choose which.");
-    ctx.log("your Favorite Teacher sheds light on what comes next.");
+    ctx.log("ally_teacher_light", "your Favorite Teacher sheds light on what comes next.");
     return true;
   },
 };
@@ -419,7 +419,7 @@ const BLANKET: PowerRule = {
     if (!chosen) return false;
     const card = ctx.zones.card(chosen);
     card.altered.anchored = true;
-    ctx.log(`your Weighted Blanket anchors ${card.name} for this round.`);
+    ctx.log("ally_blanket_anchor", `your Weighted Blanket anchors ${card.name} for this round.`);
     await ctx.settle();
     return true;
   },

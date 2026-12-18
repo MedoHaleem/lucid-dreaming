@@ -1,6 +1,8 @@
-import type { ChoiceOption, DreamSnapshot } from "../game/types";
+import type { ChoiceOption, DreamSnapshot, JournalEntry } from "../game/types";
+import { isExpansionCard } from "./card-art";
 import { cardBackElement, staticFaceElement } from "./card-face";
 import { byId, escapeHtml, hideVeil, prefersReducedMotion, prepareDialog, showVeil } from "./dom";
+import { journalStampUrl } from "./journal-art";
 import { livingLoopForCard, loadStudioManifest } from "./studio-assets";
 import type { WakingPose } from "./spec/waking-ceremony";
 import { isUpgradePromptTitle } from "./tutorial/prompts";
@@ -39,6 +41,25 @@ export interface SummaryDialogSettings {
    * Omitted keeps the original "wait for Go on" behaviour.
    */
   autoDismissMs?: number;
+  /** Optional typed entries aligned with `lines` for bespoke marginalia stamps. */
+  entries?: readonly JournalEntry[];
+}
+
+function renderJournalEntries(
+  entries: readonly JournalEntry[],
+  options: { marks?: ReadonlySet<number>; size: 48 | 56; loading: "lazy" | "eager" },
+): string {
+  const { marks, size, loading } = options;
+  return entries
+    .map((entry, index) => {
+      const sep = marks?.has(index) ? '<li class="sep">· · ·</li>' : "";
+      const stamp = journalStampUrl(entry.kind);
+      const img = stamp
+        ? `<img class="j-stamp" src="${escapeHtml(stamp)}" alt="" aria-hidden="true" width="${size}" height="${size}" loading="${loading}" decoding="async" />`
+        : "";
+      return `${sep}<li class="j-entry">${img}<span>${escapeHtml(entry.text)}</span></li>`;
+    })
+    .join("");
 }
 
 export interface FanPickSettings {
@@ -363,10 +384,14 @@ export function showSummary(
 ): Promise<void> {
   return new Promise((resolve) => {
     const dialog = prepareNewDialog();
-    dialog.classList.add("paper");
+    dialog.classList.add("paper", "paper-summary");
+    const listHtml =
+      settings.entries && settings.entries.length === lines.length
+        ? renderJournalEntries(settings.entries, { size: 56, loading: "eager" })
+        : lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
     dialog.innerHTML =
       `<h2>The dream, as you remember it</h2>` +
-      `<ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` +
+      `<ul>${listHtml}</ul>` +
       '<div class="row"><button type="button" class="go" data-action="continue">Go on</button></div>';
     const button = dialog.querySelector<HTMLButtonElement>('[data-action="continue"]');
     let settled = false;
@@ -418,7 +443,7 @@ export function showPile(
     const card = snapshot.cards[cardId];
     if (!card) continue;
     if (zone === "lockedRoom" && !card.seen) {
-      row.appendChild(cardBackElement(150));
+      row.appendChild(cardBackElement(150, isExpansionCard(card, cardId)));
     } else {
       row.appendChild(staticFaceElement(snapshot, cardId, card.kind === "loc" ? 250 : 150));
     }
@@ -493,14 +518,21 @@ export function showJournal(snapshot: DreamSnapshot, onClose: () => void): void 
   const dialog = prepareNewDialog();
   dialog.classList.add("paper");
   const marked = new Set(snapshot.marks);
+  const entries =
+    Array.isArray(snapshot.journal) && snapshot.journal.length === snapshot.log.length
+      ? snapshot.journal
+      : null;
+  const listHtml = entries
+    ? renderJournalEntries(entries, { marks: marked, size: 48, loading: "lazy" })
+    : snapshot.log
+        .map(
+          (line, index) =>
+            (marked.has(index) ? '<li class="sep">· · ·</li>' : "") +
+            `<li>${escapeHtml(line)}</li>`,
+        )
+        .join("");
   dialog.innerHTML =
-    `<h2>Dream journal</h2><ul>${snapshot.log
-      .map(
-        (line, index) =>
-          (marked.has(index) ? '<li class="sep">· · ·</li>' : "") +
-          `<li>${escapeHtml(line)}</li>`,
-      )
-      .join("")}</ul><div class="row"><button type="button" data-action="close">Close</button></div>`;
+    `<h2>Dream journal</h2><ul>${listHtml}</ul><div class="row"><button type="button" data-action="close">Close</button></div>`;
   const dismiss = () => {
     clearDismissibleClose();
     hideVeil();

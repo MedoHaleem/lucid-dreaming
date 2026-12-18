@@ -97,3 +97,11 @@ A single-round protection granted by `your Weighted Blanket` (`altered.anchored 
 
 **Lucidity dial**:
 The double-sided expansion reference card (`dial:lucidity`, value 0, outside playable decks) displayed beside the board to track active Lucidity depth, boss archetype, Waking Dark Breach status, Run cooldown, and active Night terrors.
+
+## Journal
+
+**Dream journal**:
+The handwritten record of a dream's events, grouped by scene separators and readable during play or after waking.
+
+**Journal entry**:
+A single recorded event inside the dream journal or a round summary, representing one distinct kind of dream event paired with its own marginalia stamp.

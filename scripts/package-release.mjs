@@ -172,7 +172,7 @@ copyFileSync(distFile, path.join(stageDir, "index.html"));
 // Optional copies of the same art / music that is embedded in index.html.
 // Shipping them in the folder makes the media easy to inspect, while the game
 // itself still works if someone deletes media/ and shares only index.html.
-const assetTypes = ["cards", "backgrounds", "sfx", "fonts"];
+const assetTypes = ["cards", "backgrounds", "journal", "sfx", "fonts"];
 let mediaFiles = 0;
 for (const type of assetTypes) {
   const source = path.join(root, "src", "assets", type);
@@ -210,7 +210,7 @@ const readme = [
   "A solo card game about waking with more bright than dark in your memory.",
   "",
   "WHAT'S INSIDE",
-  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and four fonts (Caveat + Cinzel) are embedded inside this one file.`,
+  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, journal stamps, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and four fonts (Caveat + Cinzel) are embedded inside this one file.`,
   "- media/: optional copies of the embedded art, studio loops/morphs/parallax/stems and audio, included for inspection or reuse.",
   "- README.txt: this file.",
   "",

@@ -1821,7 +1821,7 @@ button.ghost {
   background-image:
     radial-gradient(ellipse at 18% 12%, rgba(255, 250, 231, 0.7), transparent 46%),
     radial-gradient(ellipse at 84% 88%, rgba(147, 112, 57, 0.15), transparent 48%),
-    repeating-linear-gradient(transparent 0 40px, rgba(120, 90, 40, 0.1) 40px 41px);
+    repeating-linear-gradient(transparent 0 47px, rgba(120, 90, 40, 0.085) 47px 48px);
   color: #3b2a18;
   box-shadow: 0 20px 70px rgba(6, 7, 23, 0.74), inset 0 0 0 1px rgba(255, 251, 234, 0.46),
     inset 0 0 70px rgba(112, 73, 23, 0.12);
@@ -1843,7 +1843,33 @@ button.ghost {
 }
 
 #dlg.paper li {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
+}
+
+#dlg.paper li.j-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#dlg.paper li.j-entry span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#dlg.paper .j-stamp {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+
+#dlg.paper.paper-summary .j-stamp {
+  width: 56px;
+  height: 56px;
+  flex-basis: 56px;
 }
 
 #dlg.paper li.sep {
@@ -2865,6 +2891,13 @@ button.ghost {
 
   #dlg.paper {
     padding: 22px 18px 20px;
+  }
+
+  #dlg.paper .j-stamp,
+  #dlg.paper.paper-summary .j-stamp {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
   }
 }
 

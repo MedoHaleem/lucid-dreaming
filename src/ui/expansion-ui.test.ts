@@ -45,6 +45,7 @@ function baseSnapshot(overrides: Partial<DreamSnapshot> = {}): DreamSnapshot {
     slots: 1,
     round: 1,
     log: [],
+    journal: [],
     marks: [],
     sceneLogStart: 0,
     fear: { appearances: 0, momUsed: false, pendingUpgrades: 0 },

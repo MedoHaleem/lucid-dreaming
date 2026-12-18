@@ -228,7 +228,7 @@ export class BrowserHost implements DreamHost {
           ? (this.deps.summaryAutoDismissMs ??
             (this.deps.fast ? 0 : scaledDuration(TUTORIAL_SUMMARY_BEAT_MS)))
           : undefined;
-        await dialogs.showSummary(event.lines, { autoDismissMs });
+        await dialogs.showSummary(event.lines, { autoDismissMs, entries: event.entries });
         // Exiting mid-summary resolves the dialog as aborted; stop the stale
         // flow before it re-renders into whatever run is now active.
         if (this.disposed) return;

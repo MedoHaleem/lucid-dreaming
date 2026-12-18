@@ -409,6 +409,7 @@ try {
     })()`);
   }
 
+  let summaryCaptured = false;
   async function driveUntilIdle(label, timeoutMs = 12000) {
     const started = Date.now();
     for (;;) {
@@ -416,6 +417,16 @@ try {
       if (state.open) {
         if (state.over) throw new Error(`${label}: unexpected ending`);
         if (state.title === "The dream, as you remember it") {
+          if (!summaryCaptured) {
+            summaryCaptured = true;
+            await sleep(180);
+            const sumInfo = await cdp.evaluate(`(() => {
+              const imgs = [...document.querySelectorAll('#dlg img.j-stamp')];
+              return { total: imgs.length, loaded: imgs.filter((i) => i.complete && i.naturalWidth === 192).length };
+            })()`);
+            check(sumInfo.total > 0 && sumInfo.loaded === sumInfo.total, `Round summary displays loaded 192x192 marginalia stamps (${sumInfo.loaded}/${sumInfo.total})`);
+            await cdp.screenshot("08b-round-summary.png");
+          }
           await cdp.evaluate('document.querySelector(\'#dlg [data-action="continue"]\').click()');
           await sleep(15);
           continue;
@@ -806,33 +817,39 @@ try {
     check(false, "could not find a face-up card to preview");
   }
 
-  // Dream Journal: local Caveat script, warm paper, readable contrast.
+  // Advance to a second, busier round first so the Dream Journal capture shows
+  // multiple scenes, separators, and bespoke marginalia stamps (and summary too).
+  await cdp.evaluate('document.getElementById("bEnd").click()');
+  await driveUntilIdle("second scene ready after end turn");
+  await sleep(350);
+
+  // Dream Journal: local Caveat script, warm paper, populated multi-scene stamps.
   await cdp.evaluate('document.getElementById("bJour").click()');
   await waitFor(cdp, '!document.getElementById("veil").hidden && document.querySelector("#dlg h2")?.textContent === "Dream journal"', "journal");
-  await sleep(150);
+  await sleep(220);
   const journal = await cdp.evaluate(`(() => {
     const dlg = document.getElementById('dlg');
     const h2 = dlg.querySelector('h2');
     const s = getComputedStyle(dlg);
+    const imgs = [...dlg.querySelectorAll('img.j-stamp')];
     return {
       fontFamily: s.fontFamily,
       headingFont: getComputedStyle(h2).fontFamily,
       headingText: h2.textContent,
-      entries: dlg.querySelectorAll('li').length,
+      entries: dlg.querySelectorAll('li:not(.sep)').length,
+      separators: dlg.querySelectorAll('li.sep').length,
+      stampsTotal: imgs.length,
+      stampsLoaded: imgs.filter((i) => i.complete && i.naturalWidth === 192).length,
       fontLoaded: document.fonts.check('700 40px Caveat'),
       scriptOnlyInPaper: getComputedStyle(document.getElementById('ctl')).fontFamily,
     };
   })()`);
   check(/Caveat/.test(journal.fontFamily) && journal.fontLoaded, "Dream Journal uses the bundled handwritten Caveat face");
   check(!/Caveat/i.test(journal.scriptOnlyInPaper), "Caveat is reserved for paper/journal surfaces, not HUD controls");
+  check(journal.entries >= 3 && journal.stampsTotal === journal.entries && journal.stampsLoaded === journal.stampsTotal, `Dream Journal renders loaded 192x192 stamps for every entry (${journal.stampsLoaded}/${journal.stampsTotal} loaded, ${journal.entries} entries, ${journal.separators} sep)`);
   await cdp.screenshot("08-dream-journal.png");
   await cdp.evaluate('document.querySelector(\'#dlg [data-action="close"]\').click()');
   await waitFor(cdp, 'document.getElementById("veil").hidden === true', "journal to close");
-
-  // Advance to a second, busier round for the grayscale + blur hierarchy pass.
-  await cdp.evaluate('document.getElementById("bEnd").click()');
-  await driveUntilIdle("second scene ready after end turn");
-  await sleep(350);
 
   const roundTwo = await cdp.evaluate(`(() => {
     const abilities = [...document.querySelectorAll('.card[data-actor="ability"]')];
@@ -1101,6 +1118,28 @@ try {
   const previewToggle = { open: previewOpen?.open, closed: previewClosed.closed };
   check(Boolean(previewOpen?.open), "Preview scene end pins threat badges / intent legend without hover or long-press");
   check(Boolean(previewClosed.closed), "the pinned preview closes cleanly on a second press");
+
+  // Mobile journal stamp check (40×40px under @media max-width, zero horizontal overflow).
+  await cdp.evaluate('document.getElementById("bJour").click()');
+  await waitFor(cdp, '!document.getElementById("veil").hidden && document.querySelector("#dlg h2")?.textContent === "Dream journal"', "mobile journal");
+  await sleep(160);
+  const mobileJournal = await cdp.evaluate(`(() => {
+    const dlg = document.getElementById('dlg');
+    const stamps = [...dlg.querySelectorAll('img.j-stamp')].map((img) => {
+      const r = img.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), ok: img.complete && img.naturalWidth === 192 };
+    });
+    return {
+      overflow: dlg.scrollWidth > dlg.clientWidth + 1,
+      stamps,
+    };
+  })()`);
+  check(
+    !mobileJournal.overflow && mobileJournal.stamps.length > 0 && mobileJournal.stamps.every((s) => s.w === 40 && s.h === 40 && s.ok),
+    `mobile Dream Journal renders 40×40px stamps without horizontal overflow (${mobileJournal.stamps.length} stamps)`,
+  );
+  await cdp.evaluate('document.querySelector(\'#dlg [data-action="close"]\').click()');
+  await waitFor(cdp, 'document.getElementById("veil").hidden === true', "mobile journal to close");
 
   const speedToggle = await cdp.evaluate(`(() => {
     const btn = document.getElementById('bSpeed');

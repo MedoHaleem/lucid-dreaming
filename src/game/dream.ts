@@ -42,6 +42,8 @@ import {
   type DreamSnapshot,
   type DreamState,
   type EnemyId,
+  type JournalEntryKind,
+  type JournalFinishKind,
   type LocationId,
   type MemoryRanks,
   type RandomSource,
@@ -112,6 +114,7 @@ export class Dream implements DreamContext {
       round: 0,
       slots: 1,
       log: [],
+      journal: [],
       marks: [],
       sceneLogStart: 0,
       over: null,
@@ -252,6 +255,7 @@ export class Dream implements DreamContext {
       slots: this.state.slots,
       round: this.state.round,
       log: [...this.state.log],
+      journal: this.state.journal.map((entry) => ({ ...entry })),
       marks: [...this.state.marks],
       sceneLogStart: this.state.sceneLogStart,
       fear: {
@@ -272,8 +276,9 @@ export class Dream implements DreamContext {
 
   // ── DreamHost boundary helpers ────────────────────────────────────────────
 
-  log(text: string): void {
+  log(kind: JournalEntryKind, text: string): void {
     this.state.log.push(text);
+    this.state.journal.push({ kind, text });
   }
 
   private async wait(ms: number): Promise<void> {
@@ -432,13 +437,13 @@ export class Dream implements DreamContext {
     if (this.state.sceneLogStart > 0) this.state.marks.push(this.state.sceneLogStart);
 
     if (this.zones.visionCount() === 0 && !this.zones.heldId) {
-      this.finish("The visions have run out.");
+      this.finish("end_visions_out", "The visions have run out.");
       return;
     }
 
     if (!this.zones.activeLocationId) {
       if (this.zones.locationCount() === 0) {
-        this.finish("There are no more places to dream.");
+        this.finish("end_no_places", "There are no more places to dream.");
         return;
       }
       this.zones.drawNextLocation();
@@ -449,7 +454,8 @@ export class Dream implements DreamContext {
     const firstVisit = (location.rounds ?? 0) === 0;
     location.rounds = (location.rounds ?? 0) + 1;
     this.state.round += 1;
-    this.log(`${location.name}${(location.rounds ?? 0) > 1 ? " returns" : ""}.`);
+    const isReturn = (location.rounds ?? 0) > 1;
+    this.log(isReturn ? "loc_return" : "loc_enter", `${location.name}${isReturn ? " returns" : ""}.`);
     if (firstVisit) {
       await this.cue({ kind: "locationArrive", cardId: location.id, tone: location.tone ?? "?" });
     }
@@ -475,7 +481,7 @@ export class Dream implements DreamContext {
         const drained = this.rng.pick(readyAbilities);
         this.setActorRest(drained, 1);
         await this.cue({ kind: "workDrain", sourceId: location.id, targetIds: [drained] });
-        this.log(`Dark-Place Fatigue rests ${this.actorName(drained)}.`);
+        this.log("dark_place_fatigue", `Dark-Place Fatigue rests ${this.actorName(drained)}.`);
         await this.settle(350);
       }
     }
@@ -490,7 +496,7 @@ export class Dream implements DreamContext {
   checkFinalScene(): void {
     if (this.zones.finalScene && !this.finalAnnouncementSent) {
       this.finalAnnouncementSent = true;
-      this.log("The last visions. This is the final scene.");
+      this.log("final_scene", "The last visions. This is the final scene.");
     }
   }
 
@@ -511,7 +517,7 @@ export class Dream implements DreamContext {
     const card = this.zones.card(cardId);
     if (card.kind === "terror") {
       await TERROR_REVEAL_EFFECTS[card.contentId as TerrorId]?.({
-        log: (text) => this.log(text),
+        log: (kind, text) => this.log(kind, text),
         drawVision: () => this.drawVision(),
         clearKnownVisions: (options) => this.zones.clearKnownVisions(options),
       });
@@ -531,7 +537,7 @@ export class Dream implements DreamContext {
       return;
     }
     this.zones.returnToVisions(cardId, { shuffle: false, fresh: true });
-    this.log(`${this.zones.card(cardId).name} drifts farthest from you.`);
+    this.log("vision_drifts_farthest", `${this.zones.card(cardId).name} drifts farthest from you.`);
     await this.settle();
   }
 
@@ -557,7 +563,7 @@ export class Dream implements DreamContext {
     const chosen = await this.pickOnBoard(title, resting, false);
     if (!chosen) return;
     this.setActorRest(chosen, 0);
-    this.log(`${this.actorName(chosen)} is ready again.`);
+    this.log("actor_ready", `${this.actorName(chosen)} is ready again.`);
     await this.cue({ kind: "abilityRefresh", actorId: chosen });
     await this.settle();
   }
@@ -614,7 +620,7 @@ export class Dream implements DreamContext {
           await this.spot(terrorCardId("falling"), "Falling Forever claims a bright card.", "fear");
           await this.cue({ kind: "darkSinge", cardId: victim.id });
           this.zones.moveToBanished(victim.id);
-          this.log(`Falling Forever banishes ${victim.name}.`);
+          this.log("falling_banish", `Falling Forever banishes ${victim.name}.`);
           await this.settle(500);
           await this.unspot();
         }
@@ -648,7 +654,7 @@ export class Dream implements DreamContext {
       }
     }
     if (fragileDrained.length > 0) {
-      this.log("Fragile bright memories lose 2 value under enemy pressure.");
+      this.log("fragile_drain", "Fragile bright memories lose 2 value under enemy pressure.");
       await this.cue({ kind: "partnerDrain", cardIds: fragileDrained });
       await this.settle(400);
     }
@@ -694,7 +700,7 @@ export class Dream implements DreamContext {
       await this.spot(enemyId, `${enemy.name} pushes an ally away.`, "threat");
       await this.cue({ kind: "enemyShove", enemyId, victimId: victim.id });
       this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
-      this.log(`${victim.name} drifts away, back into the dream.`);
+      this.log("ally_drifts_away", `${victim.name} drifts away, back into the dream.`);
       await this.cue({ kind: "deckShuffle" });
       await this.unspot();
     }
@@ -712,7 +718,7 @@ export class Dream implements DreamContext {
         if (drainTarget) {
           drainTarget.v = Math.max(0, drainTarget.v - 2);
           drainTarget.altered.drained = true;
-          this.log(`Repressed ${card.name} drains 2 from ${drainTarget.name}.`);
+          this.log("repressed_drain", `Repressed ${card.name} drains 2 from ${drainTarget.name}.`);
           await this.cue({ kind: "partnerDrain", cardIds: [drainTarget.id] });
           await this.settle(350);
         }
@@ -724,7 +730,7 @@ export class Dream implements DreamContext {
       const victim = this.rng.pick(victims);
       await this.cue({ kind: "darkSinge", cardId: victim.id });
       this.zones.moveToBanished(victim.id);
-      this.log(`${card.name} banishes ${victim.name}.`);
+      this.log("dark_mem_banish", `${card.name} banishes ${victim.name}.`);
       await this.settle(700);
       return;
     }
@@ -741,7 +747,7 @@ export class Dream implements DreamContext {
     ) {
       const copied = ENEMY_RULES[this.expansion.doppelCopiedEnemyId];
       if (copied) {
-        this.log(`The Doppelgänger echoes ${copied.name}.`);
+        this.log("doppel_echo", `The Doppelgänger echoes ${copied.name}.`);
         await copied.resolveDark(this, card);
       }
     }
@@ -762,7 +768,7 @@ export class Dream implements DreamContext {
       const location = this.zones.activeLocationCard();
       if ((location.rounds ?? 0) >= 2 || this.zones.finalScene || caught) {
         this.zones.moveActiveLocationTo("memory");
-        this.log(`${location.name} drifts into memory.`);
+        this.log("loc_to_memory", `${location.name} drifts into memory.`);
         await this.settle(400);
       }
     }
@@ -776,11 +782,11 @@ export class Dream implements DreamContext {
 
     if (caught) {
       await this.cue({ kind: "nightmareJolt" });
-      this.finish(`${this.zones.card(this.fear.cardId).name} caught up with you. You jolt awake.`);
+      this.finish("end_fear_caught", `${this.zones.card(this.fear.cardId).name} caught up with you. You jolt awake.`);
       return;
     }
     if (this.zones.finalScene) {
-      this.finish("The visions have run out.");
+      this.finish("end_visions_out", "The visions have run out.");
       return;
     }
 
@@ -791,10 +797,13 @@ export class Dream implements DreamContext {
   private async showSummary(): Promise<void> {
     const lines = this.state.log.slice(this.state.sceneLogStart);
     if (lines.length === 0) return;
-    await this.host.present({ type: "summary", lines: [...lines] });
+    const entries = this.state.journal
+      .slice(this.state.sceneLogStart)
+      .map((entry) => ({ ...entry }));
+    await this.host.present({ type: "summary", lines: [...lines], entries });
   }
 
-  private finish(why: string): void {
+  private finish(kind: JournalFinishKind, why: string): void {
     if (this.state.over) return;
     if (this.expansion?.hasDeepVault) {
       const breachCards = this.zones.lockedRoomCards().filter((card) => isBreachCard(card));
@@ -803,18 +812,18 @@ export class Dream implements DreamContext {
         for (const card of breachCards) {
           card.seen = false;
           this.zones.moveToMemory(card.id);
-          this.log(`Waking Dark Breach: ${card.name} escapes the locked room into memory.`);
+          this.log("waking_dark_breach", `Waking Dark Breach: ${card.name} escapes the locked room into memory.`);
         }
       }
     }
     this.fear.syncDynamicValue(this.zones);
     this.state.over = { why };
-    this.log(why);
+    this.log(kind, why);
   }
 
   private async unlock(): Promise<void> {
     if (this.zones.lockedRoomIdsInOrder.length === 0 || this.state.over) return;
-    this.log("You open the locked room.");
+    this.log("unlock_room", "You open the locked room.");
     await this.cue({ kind: "unlockRoom" });
     const cards = this.zones.drainLockedRoom();
     for (const cardId of cards) {
@@ -862,7 +871,7 @@ export class Dream implements DreamContext {
           break;
         }
       }
-      this.log("Your lucid state deepens.");
+      this.log("lucid_deepens", "Your lucid state deepens.");
       await this.cue({ kind: "upgradeChosen" });
       await this.settle();
     }

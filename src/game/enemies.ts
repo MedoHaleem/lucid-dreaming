@@ -24,7 +24,7 @@ const BOSS: EnemyRule = {
     const ready = ctx.rng.shuffle(ctx.actorIds().filter((id) => ctx.actorRest(id) === 0)).slice(0, 2);
     for (const actorId of ready) ctx.setActorRest(actorId, 2);
     if (ready.length > 0) {
-      ctx.log(`your Boss exhausts ${ready.map((id) => ctx.actorName(id)).join(" and ")}.`);
+      ctx.log("enemy_boss_exhaust", `your Boss exhausts ${ready.map((id) => ctx.actorName(id)).join(" and ")}.`);
       await ctx.cue({ kind: "bossSlam", actorIds: ready });
     }
     await ctx.settle(700);
@@ -45,7 +45,7 @@ const EX: EnemyRule = {
     }
     for (const card of bright) {
       ctx.zones.lockInRoom(card.id, true);
-      ctx.log(`your Ex locks ${card.name} in the locked room.`);
+      ctx.log("enemy_ex_lock", `your Ex locks ${card.name} in the locked room.`);
       await ctx.settle(500);
     }
   },
@@ -77,7 +77,7 @@ const BULLY: EnemyRule = {
       zoneFrom: "visions",
       zoneTo: "scene",
     });
-    ctx.log(`your Bully drags in ${ctx.zones.card(dragged).name}.`);
+    ctx.log("enemy_bully_drag", `your Bully drags in ${ctx.zones.card(dragged).name}.`);
     await ctx.settle(600);
   },
 };
@@ -98,7 +98,7 @@ const DENTIST: EnemyRule = {
         zoneTo: "visions",
         meta: { count: moved.length },
       });
-      ctx.log("your Dentist drags back what was far away.");
+      ctx.log("enemy_dentist_drag", "your Dentist drags back what was far away.");
     }
     await ctx.settle(700);
   },
@@ -118,7 +118,7 @@ const PARTNER: EnemyRule = {
         drainedIds.push(card.id);
       }
     }
-    ctx.log("your Business Partner drains 2 from each bright card here.");
+    ctx.log("enemy_partner_drain", "your Business Partner drains 2 from each bright card here.");
     if (drainedIds.length > 0) await ctx.cue({ kind: "partnerDrain", cardIds: drainedIds });
     await ctx.settle(700);
   },
@@ -137,7 +137,7 @@ const DEVIL: EnemyRule = {
         targetIds: [ctx.fear.cardId],
         zoneTo: "visions",
       });
-      ctx.log(`The Devil calls ${ctx.zones.card(ctx.fear.cardId).name}. It is coming next.`);
+      ctx.log("enemy_devil_call", `The Devil calls ${ctx.zones.card(ctx.fear.cardId).name}. It is coming next.`);
     }
     await ctx.settle(700);
   },
@@ -151,7 +151,7 @@ const NEIGHBOR: EnemyRule = {
   async resolveDark(ctx) {
     const location = ctx.zones.activeLocation();
     if (location && ctx.zones.alignmentOf(location.id) === "bright") {
-      ctx.log(`your Annoying Neighbor ruins ${location.name}. It is banished.`);
+      ctx.log("enemy_neighbor_ruin", `your Annoying Neighbor ruins ${location.name}. It is banished.`);
       await ctx.cue({ kind: "darkSinge", cardId: location.id });
       ctx.zones.moveActiveLocationTo("banished");
     }
@@ -166,7 +166,7 @@ const ROOMMATE: EnemyRule = {
   text: "Shuffles the visions.",
   async resolveDark(ctx) {
     ctx.zones.shuffleVisions();
-    ctx.log("your Room Mate shuffles everything around.");
+    ctx.log("enemy_roommate_shuffle", "your Room Mate shuffles everything around.");
     await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle(700);
   },
@@ -187,7 +187,7 @@ const CRITIC: EnemyRule = {
     target.text = "Turned bitter by your Inner Critic.";
     target.altered.fragile = false;
     await ctx.cue({ kind: "darkSinge", cardId: target.id });
-    ctx.log(`your Inner Critic turns ${target.name} into a dark memory.`);
+    ctx.log("enemy_critic_corrupt", `your Inner Critic turns ${target.name} into a dark memory.`);
     await ctx.settle(600);
   },
 };
@@ -208,7 +208,7 @@ const LANDLORD: EnemyRule = {
     if (darkInRoom) {
       darkInRoom.seen = false;
       ctx.zones.addToScene(darkInRoom.id);
-      ctx.log(`your Landlord releases ${darkInRoom.name} from the locked room.`);
+      ctx.log("enemy_landlord_release", `your Landlord releases ${darkInRoom.name} from the locked room.`);
       await ctx.cue({ kind: "cardDeal", cardId: darkInRoom.id });
       await ctx.settle(600);
       return;
@@ -217,7 +217,7 @@ const LANDLORD: EnemyRule = {
     if (location && location.tone === "b") {
       location.tone = "?";
       await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "?" } });
-      ctx.log(`your Landlord makes ${location.name} uncertain.`);
+      ctx.log("enemy_landlord_obscure", `your Landlord makes ${location.name} uncertain.`);
       await ctx.settle(500);
     }
   },
@@ -237,7 +237,7 @@ const CYNIC: EnemyRule = {
       if (card.altered.embraced || card.altered.transmuted) {
         ctx.zones.resetCard(card.id);
         await ctx.cue({ kind: "darkSinge", cardId: card.id });
-        ctx.log(`your Cynical Relative strips the light from ${card.name}.`);
+        ctx.log("enemy_cynic_strip", `your Cynical Relative strips the light from ${card.name}.`);
         changed = true;
       } else if (
         card.altered.pacified &&
@@ -245,7 +245,7 @@ const CYNIC: EnemyRule = {
       ) {
         card.v = Math.max(card.v, card.orig.v) + 1;
         card.altered.pacified = false;
-        ctx.log(`your Cynical Relative restores ${card.name} to value ${card.v}.`);
+        ctx.log("enemy_cynic_restore", `your Cynical Relative restores ${card.name} to value ${card.v}.`);
         changed = true;
       }
     }
@@ -283,7 +283,7 @@ const COLLECTOR: EnemyRule = {
       targetIds: [copyId],
       zoneTo: "visions",
     });
-    ctx.log(`your Debt Collector places a value-${copyV} copy on top of the visions.`);
+    ctx.log("enemy_collector_copy", `your Debt Collector places a value-${copyV} copy on top of the visions.`);
 
     const readyAbilities = ctx
       .actorIds()
@@ -291,7 +291,7 @@ const COLLECTOR: EnemyRule = {
     if (readyAbilities.length > 0) {
       const target = ctx.rng.pick(readyAbilities);
       ctx.setActorRest(target, 1);
-      ctx.log(`your Debt Collector rests ${ctx.actorName(target)} for 1 round.`);
+      ctx.log("enemy_collector_rest", `your Debt Collector rests ${ctx.actorName(target)} for 1 round.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });
     }
     await ctx.settle(600);

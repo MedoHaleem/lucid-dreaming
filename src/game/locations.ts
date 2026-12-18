@@ -72,7 +72,7 @@ const HOME: LocationRule = {
     }
     for (const card of darkCards) {
       ctx.zones.returnToVisions(card.id, { shuffle: true, fresh: true });
-      ctx.log(`Home sends away ${card.name}.`);
+      ctx.log("loc_home_sweep", `Home sends away ${card.name}.`);
       await ctx.settle();
     }
     if (darkCards.length > 0) await ctx.cue({ kind: "deckShuffle" });
@@ -112,7 +112,7 @@ const STORE: LocationRule = {
       .sort((left, right) => right.v - left.v)[0];
     if (!held) return;
     ctx.zones.holdForNextRound(held.id);
-    ctx.log(`${held.name} stays in the toy store.`);
+    ctx.log("loc_store_hold", `${held.name} stays in the toy store.`);
     await ctx.settle();
   },
 };
@@ -135,7 +135,7 @@ const TREE: LocationRule = {
     ctx.checkFinalScene();
     ctx.zones.addToScene(toyId);
     ctx.zones.shuffleVisions();
-    ctx.log("your Favorite Toy is waiting in the tree house.");
+    ctx.log("loc_tree_toy", "your Favorite Toy is waiting in the tree house.");
     await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   },
@@ -226,7 +226,10 @@ const DORM: LocationRule = {
     const tone: Tone = bright > dark ? "b" : dark > bright ? "d" : "?";
     location.tone = tone;
     await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone } });
-    ctx.log(`The dormitory feels ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertain"}.`);
+    ctx.log(
+      tone === "b" ? "loc_dorm_bright" : tone === "d" ? "loc_dorm_dark" : "loc_dorm_uncertain",
+      `The dormitory feels ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertain"}.`,
+    );
   },
 };
 
@@ -291,7 +294,7 @@ const HAPPY: LocationRule = {
       targetIds: [banished.id],
     });
     ctx.zones.moveToBanished(banished.id);
-    ctx.log(`The happy place banishes ${banished.name}.`);
+    ctx.log("loc_happy_banish", `The happy place banishes ${banished.name}.`);
     await ctx.settle();
   },
 };
@@ -310,7 +313,7 @@ const WORK: LocationRule = {
     const drained = ctx.rng.pick(ready);
     ctx.setActorRest(drained, 1);
     await ctx.cue({ kind: "workDrain", sourceId: location.id, targetIds: [drained] });
-    ctx.log(`Work drains ${ctx.actorName(drained)}.`);
+    ctx.log("loc_work_drain", `Work drains ${ctx.actorName(drained)}.`);
     await ctx.settle();
   },
 };
@@ -335,7 +338,7 @@ const NURSING: LocationRule = {
       targetIds: [banished.id],
     });
     ctx.zones.moveToBanished(banished.id);
-    ctx.log(`${banished.name} is banished at the nursing home.`);
+    ctx.log("loc_nursing_banish", `${banished.name} is banished at the nursing home.`);
     await ctx.settle();
   },
 };
@@ -376,7 +379,7 @@ const SUBWAY: LocationRule = {
     target.text = "Turned hollow in the Empty Subway.";
     target.altered.fragile = false;
     await ctx.cue({ kind: "darkSinge", cardId: target.id });
-    ctx.log(`the Empty Subway turns ${target.name} into a dark memory.`);
+    ctx.log("loc_subway_corrupt", `the Empty Subway turns ${target.name} into a dark memory.`);
     await ctx.settle(500);
   },
 };
@@ -400,7 +403,7 @@ const ATTIC: LocationRule = {
     ctx.zones.card(escapedId).seen = false;
     ctx.zones.addToScene(escapedId);
     await ctx.cue({ kind: "cardDeal", cardId: escapedId });
-    ctx.log(`${ctx.zones.card(escapedId).name} escapes from the locked room into the attic.`);
+    ctx.log("loc_attic_escape", `${ctx.zones.card(escapedId).name} escapes from the locked room into the attic.`);
     await ctx.settle(500);
   },
 };
@@ -420,7 +423,7 @@ const LIBRARY: LocationRule = {
     const revealed = [...new Set([...top, ...bottom])];
     ctx.zones.markVisionsKnown(revealed);
     ctx.zones.shufflingBlocked = true;
-    ctx.log("the Infinite Library reveals your nearest and farthest visions. Shuffling is blocked this round.");
+    ctx.log("loc_library_reveal", "the Infinite Library reveals your nearest and farthest visions. Shuffling is blocked this round.");
     await ctx.settle(400);
   },
 };
@@ -448,7 +451,7 @@ const CAMPFIRE: LocationRule = {
     const name = ctx.zones.card(chosen).name;
     await ctx.cue({ kind: "sunbeamDissolve", sourceId: ctx.zones.activeLocationId ?? chosen, targetIds: [chosen] });
     ctx.zones.moveToBanished(chosen);
-    ctx.log(`the Campfire consumes ${name}.`);
+    ctx.log("loc_campfire_consume", `the Campfire consumes ${name}.`);
     for (let step = 0; step < 2; step++) {
       if (!ctx.actorIds().some((id) => ctx.actorRest(id) > 0)) break;
       await ctx.refresh(`the Campfire refreshes an ability (${step + 1} of 2).`);
@@ -477,7 +480,7 @@ const ROOFTOP: LocationRule = {
     if (!chosen) return;
     const card = ctx.zones.card(chosen);
     card.v += 3;
-    ctx.log(`the Quiet Rooftop lifts ${card.name} to value ${card.v}.`);
+    ctx.log("loc_rooftop_lift", `the Quiet Rooftop lifts ${card.name} to value ${card.v}.`);
     await ctx.settle(400);
   },
 };
@@ -503,6 +506,7 @@ const MIRROR: LocationRule = {
     location.tone = tone;
     await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone } });
     ctx.log(
+      tone === "b" ? "loc_mirror_bright" : tone === "d" ? "loc_mirror_dark" : "loc_mirror_uncertain",
       `the Mirror Hall reflects ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertainty"}.`,
     );
   },

@@ -19,6 +19,7 @@ import {
   type ExpansionConfig,
   type ExpansionSnapshot,
   type GameMode,
+  type JournalEntryKind,
   type LocationId,
   type LucidityDepth,
   type PoolMode,
@@ -216,7 +217,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
 };
 
 export interface TerrorRevealActions {
-  log(text: string): void;
+  log(kind: JournalEntryKind, text: string): void;
   drawVision(): Promise<string | null>;
   clearKnownVisions(options?: { preserveTopFear?: boolean }): void;
 }
@@ -226,11 +227,11 @@ export const TERROR_REVEAL_EFFECTS: Partial<
   Record<TerrorId, (actions: TerrorRevealActions) => Promise<void>>
 > = {
   async falling(actions) {
-    actions.log("Falling Forever drags another vision into the scene.");
+    actions.log("terror_falling_draw", "Falling Forever drags another vision into the scene.");
     await actions.drawVision();
   },
   async awakening(actions) {
-    actions.log("False Awakening pulls another vision and clouds your Lucid Bookmarks.");
+    actions.log("terror_awakening_draw", "False Awakening pulls another vision and clouds your Lucid Bookmarks.");
     await actions.drawVision();
     actions.clearKnownVisions({ preserveTopFear: true });
   },

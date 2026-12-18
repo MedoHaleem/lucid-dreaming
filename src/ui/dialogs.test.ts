@@ -193,6 +193,51 @@ describe("browser dialogs", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("showJournal and showSummary render single-li marginalia stamps with aria-hidden and proper loading", async () => {
+    const { dream } = createHarness();
+    const entries = [
+      { kind: "loc_enter" as const, text: "Heaven." },
+      { kind: "ability_run" as const, text: "You run." },
+      { kind: "lucid_deepens" as const, text: "Your lucid state deepens." },
+    ];
+    const snapshot = {
+      ...dream.snapshot,
+      log: entries.map((e) => e.text),
+      journal: entries,
+      marks: [2],
+    };
+    dialogs.showJournal(snapshot, () => {});
+    const jImgs = document.querySelectorAll<HTMLImageElement>("#dlg li.j-entry img.j-stamp");
+    expect(document.querySelectorAll("#dlg li:not(.sep)")).toHaveLength(3);
+    expect(document.querySelectorAll("#dlg li.sep")).toHaveLength(1);
+    expect(jImgs).toHaveLength(3);
+    for (const img of jImgs) {
+      expect(img.getAttribute("alt")).toBe("");
+      expect(img.getAttribute("aria-hidden")).toBe("true");
+      expect(img.getAttribute("loading")).toBe("lazy");
+      expect(img.getAttribute("decoding")).toBe("async");
+      expect(img.getAttribute("width")).toBe("48");
+      expect(img.getAttribute("height")).toBe("48");
+    }
+    button("Close").click();
+
+    const pending = dialogs.showSummary(
+      entries.map((e) => e.text),
+      { entries },
+    );
+    const sImgs = document.querySelectorAll<HTMLImageElement>("#dlg li.j-entry img.j-stamp");
+    expect(document.querySelector("#dlg")?.classList.contains("paper-summary")).toBe(true);
+    expect(document.querySelectorAll("#dlg li")).toHaveLength(3);
+    expect(sImgs).toHaveLength(3);
+    for (const img of sImgs) {
+      expect(img.getAttribute("loading")).toBe("eager");
+      expect(img.getAttribute("width")).toBe("56");
+      expect(img.getAttribute("height")).toBe("56");
+    }
+    button("Go on").click();
+    await pending;
+  });
+
   it("showEnd renders score, memory and callbacks, and works with pick helpers on the same DOM", async () => {
     const { dream } = createHarness();
     dream.zones.moveToMemory("bmem:0");

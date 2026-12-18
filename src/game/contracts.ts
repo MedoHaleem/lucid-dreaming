@@ -3,6 +3,7 @@ import type {
   ChoiceOption,
   DreamCue,
   DreamState,
+  JournalEntryKind,
   RandomSource,
   Resolution,
   SpotTone,
@@ -33,7 +34,7 @@ export interface DreamContext {
   readonly rng: RandomSource;
   readonly expansion: ExpansionRuntime | null;
 
-  log(text: string): void;
+  log(kind: JournalEntryKind, text: string): void;
   settle(ms?: number): Promise<void>;
   spot(cardId: string, caption: string, tone?: SpotTone): Promise<void>;
   unspot(): Promise<void>;

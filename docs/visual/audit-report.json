@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T17:00:26.276Z",
+  "generatedAt": "2026-12-18T22:06:52.389Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -78,7 +78,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3282 lit pixels)"
+      "message": "flow-field canvas is drawing (3294 lit pixels)"
     },
     {
       "ok": true,
@@ -110,7 +110,7 @@
     },
     {
       "ok": true,
-      "message": "ready ability lifts on hover (0px -5.19761px)"
+      "message": "ready ability lifts on hover (0px -5.19763px)"
     },
     {
       "ok": true,
@@ -118,7 +118,7 @@
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 0)"
+      "message": "pointer glow eases back after exit (aura 1.08844e-10)"
     },
     {
       "ok": true,
@@ -142,7 +142,7 @@
     },
     {
       "ok": true,
-      "message": "non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity 0.34)"
+      "message": "non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity 0.346833)"
     },
     {
       "ok": true,
@@ -166,11 +166,19 @@
     },
     {
       "ok": true,
+      "message": "Round summary displays loaded 192x192 marginalia stamps (3/3)"
+    },
+    {
+      "ok": true,
       "message": "Dream Journal uses the bundled handwritten Caveat face"
     },
     {
       "ok": true,
       "message": "Caveat is reserved for paper/journal surfaces, not HUD controls"
+    },
+    {
+      "ok": true,
+      "message": "Dream Journal renders loaded 192x192 stamps for every entry (4/4 loaded, 4 entries, 1 sep)"
     },
     {
       "ok": true,
@@ -190,11 +198,11 @@
     },
     {
       "ok": true,
-      "message": "balance needle springs to the dark side with the score (12.8%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
+      "message": "balance needle springs to the dark side with the score (7.8%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
     },
     {
       "ok": true,
-      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.73366)"
+      "message": "resting sideways ability dims its leaf faces while the card stays in 3D (ability:fight, face opacity 0.74)"
     },
     {
       "ok": true,
@@ -226,7 +234,7 @@
     },
     {
       "ok": true,
-      "message": "first touch on a ready ability lifts it and floats its full text (ability:help)"
+      "message": "first touch on a ready ability lifts it and floats its full text (ability:embrace)"
     },
     {
       "ok": true,
@@ -239,6 +247,10 @@
     {
       "ok": true,
       "message": "the pinned preview closes cleanly on a second press"
+    },
+    {
+      "ok": true,
+      "message": "mobile Dream Journal renders 40×40px stamps without horizontal overflow (4 stamps)"
     },
     {
       "ok": true,
@@ -270,7 +282,7 @@
       "innerWidth": 1440
     },
     "introBox": {
-      "top": 461,
+      "top": 432,
       "height": 143,
       "fontSize": "70px"
     },
@@ -354,8 +366,8 @@
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3282,
-        "alphaSum": 105540
+        "ink": 3294,
+        "alphaSum": 104920
       },
       "bgLayers": [
         {
@@ -498,16 +510,16 @@
       }
     ],
     "hover": {
-      "translate": "0px -5.19761px",
+      "translate": "0px -5.19763px",
       "filter": "none",
       "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.654614",
+      "pointerAura": "0.65454",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "0"
+      "auraOpacity": "1.08844e-10"
     },
     "focus": {
       "active": true,
@@ -522,10 +534,10 @@
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
       "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.95) 0px 0px 26px 0px, rgba(250, 177, 72, 0.46) 0px 0px 58px 0px",
-      "candLift": "0px -4.06823px",
+      "candLift": "0px -4.14798px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
-      "nonCandidateOpacity": "0.34",
+      "nonCandidateOpacity": "0.346833",
       "nonCandidateCardOpacity": "1",
       "stageText": "Push which card farthest from you?   (click an empty space to cancel)"
     },
@@ -547,7 +559,10 @@
       "fontFamily": "Caveat, \"Segoe Script\", \"Bradley Hand\", cursive",
       "headingFont": "Caveat, \"Segoe Script\", \"Bradley Hand\", cursive",
       "headingText": "Dream journal",
-      "entries": 2,
+      "entries": 4,
+      "separators": 1,
+      "stampsTotal": 4,
+      "stampsLoaded": 4,
       "fontLoaded": true,
       "scriptOnlyInPaper": "\"Segoe UI\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
     },
@@ -559,12 +574,11 @@
       "skyTop": "rgb(42, 16, 38)",
       "needle": {
         "side": "dark",
-        "leftPct": 12.8,
+        "leftPct": 7.8,
         "legend": "Balance: Bright 0, Dark 7 — Dark leads by 7"
       },
       "sceneCards": 9,
       "ready": [
-        "ability:help",
         "ability:embrace",
         "ability:challenge",
         "ability:run",
@@ -578,22 +592,17 @@
         "id": "ability:fight",
         "opacity": "1",
         "filter": "none",
-        "faceOpacity": "0.73366",
-        "faceFilter": "saturate(0.740247) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
+        "faceOpacity": "0.74",
+        "faceFilter": "saturate(0.75) drop-shadow(rgba(5, 7, 25, 0.5) 0px 6px 8px)",
         "pillOpacity": "1",
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
       },
-      "goldCount": 57
+      "goldCount": 50
     },
     "grayscale": {
       "filter": "grayscale(1) blur(0.85px)",
       "ready": [
-        {
-          "id": "ability:help",
-          "border": "rgb(255, 211, 106)",
-          "shadow": "rgba(255, 211, 106, 0.18) 0px 0px 0px 1px inset, rgba(255, 211, 106, 0.14) 0px 0px 0px 1px"
-        },
         {
           "id": "ability:embrace",
           "border": "rgb(255, 211, 106)",
@@ -714,11 +723,11 @@
       }
     },
     "touchArm": {
-      "id": "ability:help",
+      "id": "ability:embrace",
       "armed": true,
       "inspected": true,
       "lift": "0px",
-      "peekText": "Tap again to playAsk for HelpRecruit an ally from the scene, or use its power once.Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways."
+      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory.Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways."
     },
     "flickCommit": {
       "armedBefore": true,
