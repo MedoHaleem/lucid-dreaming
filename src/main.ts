@@ -18,6 +18,7 @@ import "./styles/spec-parallax.css";
 import "./styles/tutorial.css";
 import "./styles/expansion.css";
 import "./styles/card-tooltip.css";
+import "./styles/turn-order.css";
 import { App } from "./ui/app";
 
 new App();

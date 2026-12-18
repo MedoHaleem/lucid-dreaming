@@ -19,19 +19,19 @@ describe("FearLifecycle", () => {
     await dream.revealVision(dream.takeVision()!);
 
     expect(fear.appearances).toBe(1);
-    expect(zones.card(FEAR_CARD_ID).v).toBe(11);
+    expect(zones.card(FEAR_CARD_ID).v).toBe(15);
     expect(zones.hasInScene(FEAR_CARD_ID)).toBe(true);
     expect(dream.snapshot.fear.momUsed).toBe(false);
 
     fear.momUsed = true;
     await revealFearAgain(dream);
     expect(fear.appearances).toBe(2);
-    expect(zones.card(FEAR_CARD_ID).v).toBe(13);
+    expect(zones.card(FEAR_CARD_ID).v).toBe(17);
     expect(fear.momUsed).toBe(false);
 
     await revealFearAgain(dream);
     expect(fear.appearances).toBe(3);
-    expect(zones.card(FEAR_CARD_ID).v).toBe(15);
+    expect(zones.card(FEAR_CARD_ID).v).toBe(19);
 
     await revealFearAgain(dream);
     expect(fear.appearances).toBe(4);
@@ -44,7 +44,7 @@ describe("FearLifecycle", () => {
     const { dream } = createHarness();
     const { zones, fear } = dream;
     zones.addToScene(FEAR_CARD_ID);
-    zones.card(FEAR_CARD_ID).v = 15;
+    zones.card(FEAR_CARD_ID).v = 19;
     const visionCount = zones.visionCount();
 
     await fear.escape(dream);
@@ -52,7 +52,7 @@ describe("FearLifecycle", () => {
     expect(zones.hasInScene(FEAR_CARD_ID)).toBe(false);
     expect(zones.hasVision(FEAR_CARD_ID)).toBe(true);
     expect(zones.visionCount()).toBe(visionCount + 1);
-    expect(zones.card(FEAR_CARD_ID).v).toBe(11);
+    expect(zones.card(FEAR_CARD_ID).v).toBe(15);
     expect(fear.pendingUpgrades).toBe(1);
     expect(dream.snapshot.log).toContain(
       "You escape YOUR WORST FEAR. It slips back into the depths of the dream.",

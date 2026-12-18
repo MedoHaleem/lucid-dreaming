@@ -717,7 +717,7 @@ describe("boss archetypes", () => {
     await dream.revealVision(dream.takeVision()!);
 
     expect(dream.expansion?.doppelCopiedEnemyId).toBe("partner");
-    expect(dream.zones.card(doppelId).v).toBe(11 + 2);
+    expect(dream.zones.card(doppelId).v).toBe(15 + 2);
   });
 
   it("The Clock pulls 2 farthest visions forward, forces final round, and banishes a bright card on Run", async () => {

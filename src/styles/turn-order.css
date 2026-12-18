@@ -1,0 +1,124 @@
+/* ── Turn order phase meter (Card Draw › Your Turn › Dark Turn) ─────────────── */
+
+.turn-order {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  width: 100%;
+  margin: 0 auto 8px;
+  padding: 6px 14px;
+  border: 1px solid rgba(226, 191, 121, 0.24);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(22, 25, 58, 0.88), rgba(11, 13, 35, 0.92));
+  box-shadow: 0 8px 24px rgba(4, 6, 22, 0.26), inset 0 1px 0 rgba(255, 236, 192, 0.05);
+  color: #d7d2ec;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.turn-order__steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.turn-order__sep {
+  color: rgba(215, 210, 236, 0.42);
+  font-size: 13px;
+  user-select: none;
+}
+
+.turn-order__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(190, 196, 228, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 18, 42, 0.56);
+  color: rgba(215, 210, 236, 0.62);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.turn-order__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.turn-order__step[data-complete="true"] {
+  border-color: rgba(182, 200, 236, 0.24);
+  color: rgba(226, 222, 240, 0.78);
+}
+
+.turn-order__step[data-complete="true"] .turn-order__dot {
+  opacity: 0.72;
+}
+
+.turn-order__step[data-active="true"] .turn-order__dot {
+  opacity: 1;
+}
+
+.turn-order__step[data-phase="draw"][data-active="true"] {
+  border-color: rgba(140, 198, 255, 0.68);
+  background: rgba(42, 82, 138, 0.44);
+  color: #e4f2ff;
+  box-shadow: 0 0 14px rgba(120, 186, 255, 0.24);
+}
+
+.turn-order__step[data-phase="player"][data-active="true"] {
+  border-color: rgba(244, 207, 122, 0.76);
+  background: rgba(112, 82, 26, 0.46);
+  color: #fff2cc;
+  box-shadow: 0 0 14px rgba(244, 207, 122, 0.24);
+}
+
+.turn-order__step[data-phase="dark"][data-active="true"] {
+  border-color: rgba(224, 118, 146, 0.74);
+  background: rgba(98, 28, 54, 0.52);
+  color: #ffe2ea;
+  box-shadow: 0 0 14px rgba(217, 74, 101, 0.26);
+}
+
+.turn-order__desc {
+  color: #c8c1df;
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 759px) {
+  .turn-order {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 7px 10px;
+  }
+
+  .turn-order__step {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .turn-order__desc {
+    text-align: left;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-order__step {
+    transition: none;
+  }
+}

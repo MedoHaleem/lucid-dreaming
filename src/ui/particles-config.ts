@@ -509,7 +509,7 @@ export function buildLocationFlakeBurst(
 
 /**
  * Localized emitter anchored behind YOUR WORST FEAR while face-up in the scene.
- * Thickens across appearances 1, 2, and 3 (values 11, 13, 15).
+ * Thickens across appearances 1, 2, and 3 (values 15, 17, 19).
  */
 export function buildFearAuraEmitter(
   box: Box,

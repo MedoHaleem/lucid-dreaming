@@ -440,8 +440,10 @@ export class DreamZones {
       if (index < 0) throw new Error(`Ally is not recruited: ${replaceCardId}`);
       this.alliedSlots.splice(index, 1);
       this.resetCard(replaceCardId);
-      this.card(replaceCardId).seen = true;
-      this.roomIds.push(replaceCardId);
+      const oldCard = this.card(replaceCardId);
+      oldCard.v = 0;
+      oldCard.seen = true;
+      this.memoryIds.push(replaceCardId);
     }
     if (!this.sceneIds.includes(cardId)) throw new Error(`Only a scene ally can be recruited: ${cardId}`);
     this.detach(cardId);

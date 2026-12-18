@@ -60,8 +60,22 @@ describe("browser dialogs", () => {
 
     const pick = dialogs.pickFromFan(snapshot, "Pick one", [first, second], true);
     expect(document.querySelectorAll("#dlg .fanc")).toHaveLength(2);
+    expect([...document.querySelectorAll("#dlg button")].map((item) => item.textContent)).toEqual([
+      "Cancel",
+    ]);
     document.querySelector<HTMLElement>("#dlg .fanc")?.click();
     expect(await pick).toBe(first);
+
+    const requiredPick = dialogs.pickFromFan(
+      snapshot,
+      "Lucid Sight: which vision do you reveal?",
+      [first, second],
+      false,
+    );
+    expect(document.querySelectorAll("#dlg .fanc")).toHaveLength(2);
+    expect(document.querySelectorAll("#dlg button")).toHaveLength(0);
+    document.querySelectorAll<HTMLElement>("#dlg .fanc")[1]?.click();
+    expect(await requiredPick).toBe(second);
 
     const ordered = dialogs.orderCards(snapshot, "Order these", [first, second]);
     const fans = [...document.querySelectorAll<HTMLElement>("#dlg .fanc")];

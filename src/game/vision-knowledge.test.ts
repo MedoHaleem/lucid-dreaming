@@ -308,10 +308,11 @@ describe("Lucid Bookmarks (vision knowledge)", () => {
     expect(dream.snapshot.visionKnowledge.known[top[1]!]).toBeUndefined();
   });
 
-  it("Lucid Sight marks both cards known even when the fan is cancelled", async () => {
+  it("Lucid Sight is non-cancelable, refuses null, and marks both shown cards known", async () => {
     const harness = createHarness({
       responder: (request) => {
         if (request.kind !== "pickFromFan") throw new Error("Expected the Lucid Sight fan");
+        expect(request.cancelable).toBe(false);
         return pickFan(null);
       },
     });
@@ -320,7 +321,9 @@ describe("Lucid Bookmarks (vision knowledge)", () => {
     expect(dream.snapshot.visionKnowledge.known).toEqual({});
     dream.state.abilities.challenge.upgraded = true;
 
-    await dream.play(abilityActorId("challenge"));
+    await expect(dream.play(abilityActorId("challenge"))).rejects.toThrow(
+      "Host cancelled a required choice",
+    );
 
     expect(dream.zones.visionIdsInOrder.slice(0, 2)).toEqual(top);
     for (const id of top) {

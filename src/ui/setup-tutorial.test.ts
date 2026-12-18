@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SetupScreen, TUTORIAL_COMPLETED_KEY, isTutorialCompleted } from "./setup";
+import {
+  LAST_RANKS_KEY,
+  SetupScreen,
+  TUTORIAL_COMPLETED_KEY,
+  isTutorialCompleted,
+  loadLastRanks,
+} from "./setup";
 
 /**
  * Node 25 / happy-dom can expose an unusable built-in localStorage; the repo's
@@ -58,6 +64,10 @@ function startButton(): HTMLButtonElement | null {
   return document.querySelector<HTMLButtonElement>('[data-action="begin"]');
 }
 
+function sameDreamerButton(): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>('[data-action="same-dreamer"]');
+}
+
 beforeEach(() => {
   installStorage();
   store.clear();
@@ -71,19 +81,66 @@ afterEach(() => {
 });
 
 describe("SetupScreen — title mode buttons", () => {
-  it("renders Start Dream (primary, data-action=begin) and Guided Tutorial side-by-side in the intro actions row", () => {
+  it("renders New Dreamer (primary, data-action=begin), Same Dreamer, and Guided Tutorial in the intro actions row", () => {
     mount();
     const start = startButton();
+    const same = sameDreamerButton();
     const tutorial = tutorialButton();
     expect(start).not.toBeNull();
+    expect(same).not.toBeNull();
     expect(tutorial).not.toBeNull();
-    expect(start?.textContent).toBe("Start Dream");
+    expect(start?.textContent).toBe("New Dreamer");
     expect(start?.classList.contains("go")).toBe(true);
+    expect(same?.textContent).toBe("Same Dreamer");
+    expect(same?.disabled).toBe(true);
     expect(tutorial?.textContent).toContain("Guided Tutorial");
     const row = start?.parentElement;
     expect(row?.classList.contains("setup-actions--modes")).toBe(true);
+    expect(row).toBe(same?.parentElement);
     expect(row).toBe(tutorial?.parentElement);
-    expect(row?.querySelectorAll("button")).toHaveLength(2);
+    expect(row?.querySelectorAll("button")).toHaveLength(3);
+  });
+
+  it("enables Same Dreamer after a ranking is saved and reuses the exact last game ranks", () => {
+    const { screen, onStart, sound } = mount();
+    expect(sameDreamerButton()?.disabled).toBe(true);
+
+    // Complete a New Dreamer ranking with distinct bright/dark orders.
+    startButton()?.click();
+    for (let index = 0; index < 10; index += 1) {
+      document.querySelector<HTMLButtonElement>(`[data-rank-index="${index}"]`)?.click();
+    }
+    document.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    for (let index = 9; index >= 0; index -= 1) {
+      document.querySelector<HTMLButtonElement>(`[data-rank-index="${index}"]`)?.click();
+    }
+    document.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+
+    const expected = {
+      bright: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      dark: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+    };
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith(expected);
+    expect(loadLastRanks()).toEqual(expected);
+
+    // Returning home enables Same Dreamer and starts immediately with those ranks.
+    onStart.mockClear();
+    sound.mockClear();
+    screen.showIntro();
+    expect(sameDreamerButton()?.disabled).toBe(false);
+    sameDreamerButton()?.click();
+    expect(sound).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith(expected);
+    expect(document.querySelector(".setup-rank")).toBeNull();
+  });
+
+  it("keeps Same Dreamer disabled when saved memory ranks are corrupted", () => {
+    localStorage.setItem(LAST_RANKS_KEY, '{"bright":[1,1,3],"dark":[]}');
+    mount();
+    expect(sameDreamerButton()?.disabled).toBe(true);
+    expect(loadLastRanks()).toBeNull();
   });
 
   it("shows the First Time? badge until ld_tutorial_completed is '1', then hides only the badge", () => {

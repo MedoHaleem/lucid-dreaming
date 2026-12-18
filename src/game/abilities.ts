@@ -76,12 +76,12 @@ const HELP: AbilityRule = {
       let oldAllyId: string | null = null;
       if (full) {
         oldAllyId = await ctx.pickOnBoard(
-          "Which ally steps back into the locked room?",
+          "Which ally moves to your memory (value 0)?",
           ctx.zones.allySlots.map((slot) => slot.cardId),
           true,
         );
         if (!oldAllyId) return false;
-        ctx.log("ally_retreat_room", `${ctx.zones.card(oldAllyId).name} retreats to the locked room.`);
+        ctx.log("ally_retreat_room", `${ctx.zones.card(oldAllyId).name} moves to your memory (value 0).`);
       }
       await ctx.cue({ kind: "recruitValFade", cardId: helperId });
       ctx.zones.recruitAllyFromScene(helperId, oldAllyId);
@@ -192,10 +192,9 @@ const CHALLENGE: AbilityRule = {
     let cardId: string | null;
     if (upgraded && ctx.zones.visionCount() > 1) {
       const top = ctx.zones.visionIdsInOrder.slice(0, 2);
-      // Lucid Sight shows both identities to the player, so both become known
-      // even if the fan is cancelled. Taking one later removes its bookmark.
+      // Lucid Sight shows both identities to the player and requires choosing one.
       ctx.zones.markVisionsKnown(top);
-      const chosen = await ctx.pickFromFan("Lucid Sight: which vision do you reveal?", top, true);
+      const chosen = await ctx.pickFromFan("Lucid Sight: which vision do you reveal?", top, false);
       if (!chosen) return false;
       cardId = ctx.takeVision(chosen);
     } else {

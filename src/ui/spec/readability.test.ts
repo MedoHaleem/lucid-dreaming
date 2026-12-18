@@ -453,7 +453,9 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     const hit = q("#contest-scale-hit");
     expect(wrap.firstElementChild).toBe(hit);
     expect(hit.querySelector("#contest-scale-bar")).toBe(bar);
-    expect(hit.nextElementSibling).toBe(stage);
+    const turnMeter = q("#turn-order-meter");
+    expect(hit.nextElementSibling).toBe(turnMeter);
+    expect(turnMeter.nextElementSibling).toBe(stage);
     expect(qa(".contest-pill", bar)).toHaveLength(3);
     expect(qa(".contest-pill", bar).map((pill) => pill.dataset.contest)).toEqual([
       "companions",

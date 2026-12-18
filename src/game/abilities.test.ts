@@ -149,6 +149,7 @@ describe("action abilities", () => {
     expect(host.choices[0]).toMatchObject({
       kind: "pickFromFan",
       title: "Lucid Sight: which vision do you reveal?",
+      cancelable: false,
     });
     expect(host.choices[1]).toMatchObject({
       kind: "pickOnBoard",
@@ -215,7 +216,7 @@ describe("action abilities", () => {
             return pickBoard(abilityActorId("help"));
           }
           if (request.title === "Whom do you ask for help?") return pickBoard(helper);
-          if (request.title === "Which ally steps back into the locked room?") {
+          if (request.title === "Which ally moves to your memory (value 0)?") {
             return pickBoard(bff);
           }
         }
@@ -235,8 +236,10 @@ describe("action abilities", () => {
     expect(dream.state.used).toBe(1);
     expect(dream.state.uses).toBe(1);
     expect(dream.zones.allySlots.map((slot) => slot.cardId)).toEqual([helper]);
-    expect(dream.zones.zoneOf(bff)).toBe("lockedRoom");
+    expect(dream.zones.zoneOf(bff)).toBe("memory");
+    expect(dream.zones.card(bff).v).toBe(0);
     expect(dream.zones.card(bff).seen).toBe(true);
+    expect(dream.snapshot.log.some((line) => line.endsWith("moves to your memory (value 0)."))).toBe(true);
     expect(dream.snapshot.log.some((line) => line.endsWith("joins you."))).toBe(true);
   });
 });

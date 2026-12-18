@@ -341,6 +341,9 @@ export interface JournalEntry {
   text: string;
 }
 
+/** Current round phase shown by the turn order meter. */
+export type TurnPhase = "draw" | "player" | "dark";
+
 export interface DreamSnapshot {
   cards: Record<string, CardView>;
   zones: ZoneView;
@@ -355,6 +358,8 @@ export interface DreamSnapshot {
   };
   slots: number;
   round: number;
+  phase: TurnPhase;
+  lockedRoomOpened: boolean;
   log: string[];
   journal: JournalEntry[];
   marks: number[];
@@ -521,6 +526,8 @@ export interface DreamState {
   uses: number;
   challenged: boolean;
   round: number;
+  phase: TurnPhase;
+  lockedRoomOpened: boolean;
   slots: number;
   log: string[];
   journal: JournalEntry[];

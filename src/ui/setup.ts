@@ -78,6 +78,110 @@ export type ExpansionStartCallback = (
 
 /** Set to "1" when a tutorial run completes (spec §6.1/§6.4). */
 export const TUTORIAL_COMPLETED_KEY = "ld_tutorial_completed";
+/** Persisted base-game MemoryRanks used by the "Same Dreamer" home button. */
+export const LAST_RANKS_KEY = "ld_last_memory_ranks";
+
+function readStorageItem(root: HTMLElement | undefined, key: string): string | null {
+  const read = (storage: Storage | null | undefined): string | null | undefined => {
+    try {
+      return storage?.getItem ? storage.getItem(key) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let viewStorage: Storage | null | undefined;
+  try {
+    viewStorage = root?.ownerDocument?.defaultView?.localStorage;
+  } catch {
+    viewStorage = undefined;
+  }
+  const fromView = read(viewStorage);
+  if (fromView !== undefined) return fromView;
+  try {
+    const fallback = read(typeof localStorage !== "undefined" ? localStorage : undefined);
+    return fallback === undefined ? null : fallback;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageItem(root: HTMLElement | undefined, key: string, value: string): void {
+  const write = (storage: Storage | null | undefined): boolean => {
+    try {
+      if (!storage?.setItem) return false;
+      storage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let viewStorage: Storage | null | undefined;
+  try {
+    viewStorage = root?.ownerDocument?.defaultView?.localStorage;
+  } catch {
+    viewStorage = undefined;
+  }
+  if (write(viewStorage)) return;
+  try {
+    write(typeof localStorage !== "undefined" ? localStorage : undefined);
+  } catch {
+    // Private mode / disabled storage: persistence is best-effort.
+  }
+}
+
+function isRankPermutation(values: unknown, length: number): values is number[] {
+  if (!Array.isArray(values) || values.length !== length) return false;
+  const seen = new Set<number>();
+  for (const item of values) {
+    if (typeof item !== "number" || !Number.isInteger(item) || item < 1 || item > length) {
+      return false;
+    }
+    if (seen.has(item)) return false;
+    seen.add(item);
+  }
+  return seen.size === length;
+}
+
+/** Loads the last completed base-game memory ranking, or null when missing/invalid. */
+export function loadLastRanks(root?: HTMLElement): MemoryRanks | null {
+  const raw = readStorageItem(root, LAST_RANKS_KEY);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const candidate = parsed as { bright?: unknown; dark?: unknown };
+    if (
+      !isRankPermutation(candidate.bright, BRIGHT_MEMORIES.length) ||
+      !isRankPermutation(candidate.dark, DARK_MEMORIES.length)
+    ) {
+      return null;
+    }
+    return {
+      bright: [...candidate.bright],
+      dark: [...candidate.dark],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Persists a valid base-game memory ranking for the "Same Dreamer" button. */
+export function saveLastRanks(ranks: MemoryRanks, root?: HTMLElement): void {
+  if (
+    !isRankPermutation(ranks.bright, BRIGHT_MEMORIES.length) ||
+    !isRankPermutation(ranks.dark, DARK_MEMORIES.length)
+  ) {
+    return;
+  }
+  writeStorageItem(
+    root,
+    LAST_RANKS_KEY,
+    JSON.stringify({
+      bright: [...ranks.bright],
+      dark: [...ranks.dark],
+    }),
+  );
+}
 
 /**
  * Reads the tutorial-completion flag from the document's own storage. The
@@ -85,26 +189,7 @@ export const TUTORIAL_COMPLETED_KEY = "ld_tutorial_completed";
  * simply shows, and the Guided Tutorial button stays present either way).
  */
 export function isTutorialCompleted(root: HTMLElement): boolean {
-  const read = (storage: Storage | null | undefined): boolean | null => {
-    try {
-      return storage?.getItem ? storage.getItem(TUTORIAL_COMPLETED_KEY) === "1" : null;
-    } catch {
-      return null;
-    }
-  };
-  let viewStorage: Storage | null | undefined;
-  try {
-    viewStorage = root.ownerDocument?.defaultView?.localStorage;
-  } catch {
-    viewStorage = undefined;
-  }
-  const fromView = read(viewStorage);
-  if (fromView !== null) return fromView;
-  try {
-    return read(typeof localStorage !== "undefined" ? localStorage : undefined) === true;
-  } catch {
-    return false;
-  }
+  return readStorageItem(root, TUTORIAL_COMPLETED_KEY) === "1";
 }
 
 export class SetupScreen {
@@ -149,6 +234,7 @@ export class SetupScreen {
     this.clearDragTimer();
     this.resetDrag();
     const showTutorialBadge = !isTutorialCompleted(this.root);
+    const savedRanks = loadLastRanks(this.root);
     this.root.innerHTML =
       '<section class="setup setup-intro">' +
       '<div class="intro-copy">' +
@@ -156,9 +242,14 @@ export class SetupScreen {
       '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
       `<h1>Lucid Dreaming</h1>` +
       `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
-      `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Think about which ones matter most to you.</p>` +
+      `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Choose <b>New Dreamer</b> to assign fresh values, or <b>Same Dreamer</b> to reuse your last game’s values.</p>` +
       `<div class="row setup-actions setup-actions--modes">` +
-      `<button type="button" class="go" data-action="begin">Start Dream</button>` +
+      `<button type="button" class="go" data-action="begin">New Dreamer</button>` +
+      `<button type="button" class="same-dreamer" data-action="same-dreamer"${
+        savedRanks
+          ? ' title="Start with the memory values from your last game"'
+          : ' disabled aria-label="Same Dreamer (unavailable until you rank memories once)" title="Complete one New Dreamer ranking first to reuse those values"'
+      }>Same Dreamer</button>` +
       `<button type="button" class="tut-entry" data-action="tutorial">Guided Tutorial` +
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
       `</button>` +
@@ -199,6 +290,14 @@ export class SetupScreen {
       this.onClickSound?.();
       this.startStandardFlow();
     });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="same-dreamer"]')
+      ?.addEventListener("click", () => {
+        const lastRanks = loadLastRanks(this.root);
+        if (!lastRanks) return;
+        this.onClickSound?.();
+        this.onStart(lastRanks);
+      });
     this.root
       .querySelector<HTMLButtonElement>('[data-action="tutorial"]')
       ?.addEventListener("click", () => {
@@ -676,7 +775,9 @@ export class SetupScreen {
           },
         );
       } else {
-        this.onStart({ bright: this.bright, dark: this.dark });
+        const ranks: MemoryRanks = { bright: [...this.bright], dark: [...this.dark] };
+        saveLastRanks(ranks, this.root);
+        this.onStart(ranks);
       }
     }
   }

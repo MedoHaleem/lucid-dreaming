@@ -94,7 +94,7 @@ export class FearLifecycle {
   constructor(private readonly zones: DreamZones, options: FearLifecycleOptions = {}) {
     this.cardId = options.cardId ?? FEAR_CARD_ID;
     this.bossId = options.bossId ?? null;
-    this.baseOffset = options.baseOffset ?? 9;
+    this.baseOffset = options.baseOffset ?? 13;
     this.maxAppearances = options.maxAppearances ?? 4;
     this.maxUpgrades = options.maxUpgrades ?? Number.POSITIVE_INFINITY;
     this.baseValue = this.baseOffset + 2;

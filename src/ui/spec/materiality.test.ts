@@ -978,9 +978,9 @@ describe("3.1 YOUR WORST FEAR escalation", () => {
     expect(document.querySelectorAll("#stage .material-fear")).toHaveLength(0);
 
     const stages: [number, number, string][] = [
-      [1, 11, "1"],
-      [2, 13, "2"],
-      [3, 15, "3"],
+      [1, 15, "1"],
+      [2, 17, "2"],
+      [3, 19, "3"],
     ];
     let last: DreamSnapshot | null = null;
     for (const [appearances, value, stage] of stages) {
@@ -1021,18 +1021,18 @@ describe("3.1 YOUR WORST FEAR escalation", () => {
     expect(document.querySelectorAll("#stage .material-fear")).toHaveLength(0);
   });
 
-  it("falls back to card.v (11/13/15) when appearances are unavailable and clamps to stage 3", async () => {
+  it("falls back to card.v (15/17/19) when appearances are unavailable and clamps to stage 3", async () => {
     const { dream, sync } = await mountBoard();
     const base = dream.snapshot;
 
-    sync(fearSnapshot(base, 0, 13));
+    sync(fearSnapshot(base, 0, 17));
     expect(cardEl(FEAR_CARD_ID).dataset.fearStage).toBe("2");
     expect(document.querySelectorAll("#stage .material-fear")).toHaveLength(1);
 
-    sync(fearSnapshot(base, 0, 15));
+    sync(fearSnapshot(base, 0, 19));
     expect(cardEl(FEAR_CARD_ID).dataset.fearStage).toBe("3");
 
-    sync(fearSnapshot(base, 4, 15));
+    sync(fearSnapshot(base, 4, 19));
     expect(cardEl(FEAR_CARD_ID).dataset.fearStage).toBe("3");
     expect(document.querySelectorAll("#stage .material-fear")).toHaveLength(1);
   });

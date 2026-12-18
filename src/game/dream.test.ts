@@ -69,6 +69,7 @@ describe("Dream round and choice flows", () => {
     expect(snapshot.zones.scene).toHaveLength(3);
     expect(snapshot.zones.scene).toEqual(expect.arrayContaining([...room]));
     expect(room.every((id) => snapshot.cards[id]?.seen === false)).toBe(true);
+    expect(snapshot.lockedRoomOpened).toBe(true);
     expect(dream.state.abilities.help.rest).toBe(0);
     expect(snapshot.log).toContain("You open the locked room.");
     expect(snapshot.log).toContain("Ask for Help is ready again.");
@@ -77,6 +78,36 @@ describe("Dream round and choice flows", () => {
       title: "The locked room clears your mind. Refresh 1 ability.",
       cancelable: false,
     });
+
+    // Even if a new card is locked later, the room cannot be opened a second time.
+    const later = dream.zones.visionIdsInOrder[0]!;
+    dream.zones.lockInRoom(later, true);
+    await dream.openLockedRoom();
+    expect(dream.zones.zoneOf(later)).toBe("lockedRoom");
+    expect(dream.snapshot.log.filter((line) => line === "You open the locked room.")).toHaveLength(1);
+  });
+
+  it("tracks turn phases from draw to player to dark and back to draw/player", async () => {
+    const phasesSeen: Array<{ event: string; phase: string }> = [];
+    const { dream, host } = createHarness();
+    const originalPresent = host.present.bind(host);
+    host.present = (event) => {
+      if (event.type === "cue" && (event.cue.kind === "cardDeal" || event.cue.kind === "turnEnd")) {
+        phasesSeen.push({ event: event.cue.kind, phase: dream.snapshot.phase });
+      }
+      originalPresent(event);
+    };
+    stackKnownTop(dream, ["bmem:0", "bmem:1", "bmem:2"]);
+    promoteLocation(dream, "heaven");
+
+    expect(dream.snapshot.phase).toBe("draw");
+    await dream.start();
+    expect(phasesSeen.some((entry) => entry.event === "cardDeal" && entry.phase === "draw")).toBe(true);
+    expect(dream.snapshot.phase).toBe("player");
+
+    await dream.endTurn();
+    expect(phasesSeen.some((entry) => entry.event === "turnEnd" && entry.phase === "dark")).toBe(true);
+    expect(dream.snapshot.phase).toBe("player");
   });
 
   it("escaping the fear during Fight offers an upgrade, and choosing +1 action raises the budget", async () => {
@@ -103,7 +134,7 @@ describe("Dream round and choice flows", () => {
     expect(dream.fear.pendingUpgrades).toBe(0);
     expect(dream.fear.appearances).toBe(0);
     expect(dream.zones.hasVision(FEAR_CARD_ID)).toBe(true);
-    expect(dream.zones.card(FEAR_CARD_ID).v).toBe(11);
+    expect(dream.zones.card(FEAR_CARD_ID).v).toBe(15);
     expect(snapshot.actions).toMatchObject({ max: 4, left: 3, used: 1, bonus: 1 });
     expect(dream.state.abilities.fight.rest).toBe(2);
     expect(snapshot.log).toContain("Your lucid state deepens.");
@@ -182,7 +213,7 @@ describe("Dream round and choice flows", () => {
     expect(snapshot.outcome?.why).toBe("YOUR WORST FEAR caught up with you. You jolt awake.");
     expect(snapshot.zones.memory).toContain(FEAR_CARD_ID);
     expect(snapshot.zones.memory).toContain(locationCardId("heaven"));
-    expect(snapshot.score.dark).toBeGreaterThanOrEqual(11);
+    expect(snapshot.score.dark).toBeGreaterThanOrEqual(15);
     expect(host.events.some((event) => event.type === "summary")).toBe(true);
     expect(host.events.at(-1)).toEqual({ type: "finished" });
   });

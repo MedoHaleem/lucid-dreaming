@@ -91,7 +91,7 @@ describe("DreamZones", () => {
     expect(drained.every((id) => zones.card(id).seen === false)).toBe(true);
   });
 
-  it("replaces a recruited ally into the locked room and ticks ally rest", () => {
+  it("replaces a recruited ally into your memory with value 0 and ticks ally rest", () => {
     const { dream } = createHarness();
     const { zones } = dream;
     const dad = powerCardId("dad");
@@ -102,13 +102,13 @@ describe("DreamZones", () => {
     expect(zones.allySlots.map((slot) => slot.cardId)).toEqual([dad]);
     expect(zones.card(dad).v).toBe(5);
 
-    zones.card(dad).v = 0;
+    zones.card(dad).v = 3;
     zones.addToScene(mom);
     zones.recruitAllyFromScene(mom, dad);
     expect(zones.allySlots.map((slot) => slot.cardId)).toEqual([mom]);
-    expect(zones.zoneOf(dad)).toBe("lockedRoom");
+    expect(zones.zoneOf(dad)).toBe("memory");
     expect(zones.card(dad).seen).toBe(true);
-    expect(zones.card(dad).v).toBe(5);
+    expect(zones.card(dad).v).toBe(0);
 
     zones.setAllyRest(mom, 2);
     zones.tickAllyRests();

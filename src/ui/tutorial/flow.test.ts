@@ -172,7 +172,7 @@ function expectEndedAtPeace(flow: TutorialFlow, finalMemory: string[]): void {
   expect(snapshot.zones.lockedRoom).toEqual([]);
   expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
   expect(snapshot.fear).toEqual({ appearances: 2, momUsed: false, pendingUpgrades: 0 });
-  expect(snapshot.cards["fear:worst"]?.v).toBe(11);
+  expect(snapshot.cards["fear:worst"]?.v).toBe(15);
   // Exactly one finished event, emitted last; four summaries in total.
   expect(flow.host.events.at(-1)).toEqual({ type: "finished" });
   expect(flow.host.events.filter((event) => event.type === "finished")).toHaveLength(1);
@@ -220,7 +220,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.cards["dmem:2"]).toMatchObject({ kind: "dmem", v: 3 });
     expect(snapshot.cards["ally:angel"]).toMatchObject({ kind: "ally", v: 3, name: "your Guardian Angel" });
     expect(snapshot.cards["dmem:3"]).toMatchObject({ kind: "dmem", v: 4 });
-    expect(snapshot.cards["fear:worst"]).toMatchObject({ kind: "fear", v: 11 });
+    expect(snapshot.cards["fear:worst"]).toMatchObject({ kind: "fear", v: 15 });
     expect(snapshot.cards["bmem:7"]).toMatchObject({ kind: "bmem", v: 8 });
     expect(flow.rngTrace).toEqual([]); // preset construction is RNG-free
 
@@ -585,7 +585,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 1 }]);
     expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
     expect(snapshot.fear).toEqual({ appearances: 1, momUsed: false, pendingUpgrades: 0 });
-    expect(snapshot.cards["fear:worst"]?.v).toBe(11);
+    expect(snapshot.cards["fear:worst"]?.v).toBe(15);
     expect(snapshot.zones.finalScene).toBe(false);
     expect(snapshot.score).toMatchObject({ bright: 29, dark: 3, title: "You wake at peace" });
     expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 1, playable: false });
@@ -789,7 +789,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       at: "step12-run",
       lines: [
         "Hell.",
-        "YOUR WORST FEAR appears (value 11).",
+        "YOUR WORST FEAR appears (value 15).",
         "You run.",
         "You escape YOUR WORST FEAR. It slips back into the depths of the dream.",
         "your Favorite Song drifts farthest from you.",
@@ -814,7 +814,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
     expect(snapshot.slots).toBe(1);
     expect(snapshot.fear).toEqual({ appearances: 2, momUsed: false, pendingUpgrades: 0 });
-    expect(snapshot.cards["fear:worst"]?.v).toBe(11);
+    expect(snapshot.cards["fear:worst"]?.v).toBe(15);
     expect(snapshot.score).toMatchObject({ bright: 24, dark: 11, title: "You wake at peace" });
     expect(snapshot.outcome).toBeNull();
     expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 0, playable: true });
@@ -937,7 +937,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       at: "step14-end-turn",
       lines: [
         "your Childhood Home.",
-        "YOUR WORST FEAR appears (value 13).",
+        "YOUR WORST FEAR appears (value 17).",
         "The last visions. This is the final scene.",
         "Home sends away YOUR WORST FEAR.",
         "Home sends away your Room Mate.",

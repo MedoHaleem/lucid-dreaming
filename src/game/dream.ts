@@ -112,6 +112,8 @@ export class Dream implements DreamContext {
       uses: 0,
       challenged: false,
       round: 0,
+      phase: "draw",
+      lockedRoomOpened: false,
       slots: 1,
       log: [],
       journal: [],
@@ -182,7 +184,7 @@ export class Dream implements DreamContext {
     this.fear = new FearLifecycle(this.zones, {
       cardId: fearCardId,
       bossId,
-      baseOffset: this.expansion?.hasEnduringNightmare ? 11 : 9,
+      baseOffset: this.expansion?.hasEnduringNightmare ? 11 : 13,
       maxAppearances: this.expansion?.hasEnduringNightmare ? 5 : 4,
       maxUpgrades: this.expansion?.hasExhaustedResolve ? 2 : Number.POSITIVE_INFINITY,
     });
@@ -254,6 +256,8 @@ export class Dream implements DreamContext {
       },
       slots: this.state.slots,
       round: this.state.round,
+      phase: this.state.phase,
+      lockedRoomOpened: this.state.lockedRoomOpened,
       log: [...this.state.log],
       journal: this.state.journal.map((entry) => ({ ...entry })),
       marks: [...this.state.marks],
@@ -341,6 +345,9 @@ export class Dream implements DreamContext {
     if (answer.cardId !== null && !cards.includes(answer.cardId)) {
       throw new Error(`Host selected a card outside the fan: ${answer.cardId}`);
     }
+    if (answer.cardId === null && !cancelable) {
+      throw new Error("Host cancelled a required choice");
+    }
     return answer.cardId;
   }
 
@@ -420,6 +427,7 @@ export class Dream implements DreamContext {
 
   private async startRound(): Promise<void> {
     if (this.state.over) return;
+    this.state.phase = "draw";
 
     if (this.state.round > 0) {
       for (const key of ABILITY_KEYS) {
@@ -467,6 +475,7 @@ export class Dream implements DreamContext {
       await this.drawVision();
     }
     await this.arrive(location, firstVisit);
+    if (!this.state.over) this.state.phase = "player";
   }
 
   private async arrive(location: Card, firstVisit: boolean): Promise<void> {
@@ -569,6 +578,7 @@ export class Dream implements DreamContext {
   }
 
   private async resolveEndTurn(): Promise<void> {
+    this.state.phase = "dark";
     await this.cue({ kind: "turnEnd" });
     const activeRule = currentLocationRule(this);
     if (activeRule?.blocksDarkTurn) {
@@ -822,7 +832,14 @@ export class Dream implements DreamContext {
   }
 
   private async unlock(): Promise<void> {
-    if (this.zones.lockedRoomIdsInOrder.length === 0 || this.state.over) return;
+    if (
+      this.state.lockedRoomOpened ||
+      this.zones.lockedRoomIdsInOrder.length === 0 ||
+      this.state.over
+    ) {
+      return;
+    }
+    this.state.lockedRoomOpened = true;
     this.log("unlock_room", "You open the locked room.");
     await this.cue({ kind: "unlockRoom" });
     const cards = this.zones.drainLockedRoom();
@@ -1169,7 +1186,7 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
     }
   }
 
-  const baseFearV = exp?.expansion.hasEnduringNightmare ? 13 : 11;
+  const baseFearV = exp?.expansion.hasEnduringNightmare ? 13 : 15;
   if (exp?.pool.bossId) {
     const boss = bossArchetypeMeta(exp.pool.bossId);
     add({

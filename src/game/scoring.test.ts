@@ -51,7 +51,7 @@ describe("scoreDream", () => {
     const { zones } = dream;
     zones.moveToMemory("fear:worst");
     const score = scoreDream(zones);
-    expect(score.dark).toBe(11);
+    expect(score.dark).toBe(15);
     expect(score.contests[1]).toMatchObject({
       brightCount: 0,
       darkCount: 0,

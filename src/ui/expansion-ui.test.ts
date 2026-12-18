@@ -44,6 +44,8 @@ function baseSnapshot(overrides: Partial<DreamSnapshot> = {}): DreamSnapshot {
     actions: { max: 3, left: 3, used: 0, uses: 0, bonus: 0 },
     slots: 1,
     round: 1,
+    phase: "player",
+    lockedRoomOpened: false,
     log: [],
     journal: [],
     marks: [],
@@ -74,7 +76,8 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
     screen.showIntro();
 
-    expect(root.querySelector('[data-action="begin"]')?.textContent).toContain("Start Dream");
+    expect(root.querySelector('[data-action="begin"]')?.textContent).toContain("New Dreamer");
+    expect(root.querySelector('[data-action="same-dreamer"]')?.textContent).toContain("Same Dreamer");
     expect(root.querySelector('[data-action="tutorial"]')?.textContent).toContain("Guided Tutorial");
     const expRow = root.querySelector<HTMLElement>(".setup-actions--expansion");
     const sunButton = root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]');

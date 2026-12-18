@@ -1,5 +1,5 @@
 import { terrorContestIndex } from "../game/expansion";
-import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone } from "../game/types";
+import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
 import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
@@ -117,6 +117,12 @@ const MARK_ICONS = {
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 12m0 0c1-1 2.500 0 2 1.500s-3 2-4 .500-0-4 2-5 6 0 6 4-4 8-8 7-8-6-5-10 9-5 11 1"/></svg>',
 };
 
+const TURN_PHASES: readonly { id: TurnPhase; label: string; desc: string }[] = [
+  { id: "draw", label: "Card Draw", desc: "Drawing location & visions" },
+  { id: "player", label: "Your Turn", desc: "Play abilities, allies, or end turn" },
+  { id: "dark", label: "Dark Turn", desc: "Dark cards act, enemies push, scene settles" },
+];
+
 /**
  * The browser stage. It owns DOM card elements, placement geometry and
  * highlight/spot state; the dream snapshot stays the only gameplay source.
@@ -150,6 +156,8 @@ export class Board {
   private lastActsKey = "";
   private lastStageWidth = "";
   private lastCtlMaxWidth = "";
+  private lastMeterMaxWidth = "";
+  private lastTurnMeterKey = "";
   private lastBrightOpacity = "";
   private lastDarkOpacity = "";
   private lastLean = "";
@@ -162,6 +170,9 @@ export class Board {
   private stripEl: HTMLDivElement | null = null;
   private actsEl: HTMLDivElement | null = null;
   private roomBtnEl: HTMLButtonElement | null = null;
+  private turnMeterEl: HTMLDivElement | null = null;
+  private turnMeterDescEl: HTMLSpanElement | null = null;
+  private turnMeterSteps = new Map<TurnPhase, HTMLLIElement>();
   private markerEls: HTMLDivElement[] = [];
   private readonly zoneEls = new Map<string, { zone: HTMLDivElement; label: HTMLDivElement }>();
   /** Stable key for namespacing each card's view-transition-name. */
@@ -215,6 +226,9 @@ export class Board {
     this.stripEl = null;
     this.actsEl = null;
     this.roomBtnEl = null;
+    this.turnMeterEl = null;
+    this.turnMeterDescEl = null;
+    this.turnMeterSteps.clear();
     this.spotId = null;
     this.spotTone = "boon";
     this.selectionIds = null;
@@ -227,6 +241,8 @@ export class Board {
     this.lastActsKey = "";
     this.lastStageWidth = "";
     this.lastCtlMaxWidth = "";
+    this.lastMeterMaxWidth = "";
+    this.lastTurnMeterKey = "";
     this.lastBrightOpacity = "";
     this.lastDarkOpacity = "";
     this.lastLean = "neutral";
@@ -269,6 +285,7 @@ export class Board {
     const roomButton = byId<HTMLButtonElement>("bRoom");
     this.roomBtnEl = roomButton;
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
+    this.ensureTurnMeter();
 
     const marker = (left: string, right: string) =>
       `<span class="l">${left}</span><span class="r">${right}</span>`;
@@ -401,10 +418,81 @@ export class Board {
     const over = snapshot.outcome !== null;
     const disabled = this.busy || this.selectionIds !== null || over;
     const roomButton = this.roomBtnEl ?? byId<HTMLButtonElement>("bRoom");
-    roomButton.hidden = snapshot.zones.lockedRoom.length === 0;
+    roomButton.hidden = snapshot.lockedRoomOpened || snapshot.zones.lockedRoom.length === 0;
     roomButton.disabled = disabled;
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
+    this.renderTurnMeter(snapshot);
     for (const listener of this.syncListeners) listener(snapshot);
+  }
+
+  private ensureTurnMeter(): HTMLDivElement | null {
+    const wrap = this.stage.parentElement;
+    if (!wrap) return null;
+    if (this.turnMeterEl && this.turnMeterEl.isConnected && wrap.contains(this.turnMeterEl)) {
+      return this.turnMeterEl;
+    }
+    let meter = document.getElementById("turn-order-meter") as HTMLDivElement | null;
+    if (!meter) {
+      meter = document.createElement("div");
+      meter.id = "turn-order-meter";
+      meter.className = "turn-order";
+      meter.setAttribute("role", "region");
+      meter.setAttribute("aria-label", "Turn order");
+      meter.innerHTML =
+        '<ol class="turn-order__steps">' +
+        TURN_PHASES.map((phase, index) => {
+          const sep = index > 0 ? '<li class="turn-order__sep" aria-hidden="true">›</li>' : "";
+          return (
+            `${sep}<li class="turn-order__step" data-phase="${phase.id}" data-active="false" data-complete="false">` +
+            `<span class="turn-order__dot" aria-hidden="true"></span>` +
+            `<span class="turn-order__label">${phase.label}</span>` +
+            "</li>"
+          );
+        }).join("") +
+        "</ol>" +
+        '<span class="turn-order__desc" aria-live="polite"></span>';
+    }
+    // Insert right before #stage so #contest-scale-hit remains #wrap's first child.
+    if (meter.parentElement !== wrap || meter.nextElementSibling !== this.stage) {
+      wrap.insertBefore(meter, this.stage);
+    }
+    this.turnMeterEl = meter;
+    this.turnMeterDescEl = meter.querySelector<HTMLSpanElement>(".turn-order__desc");
+    this.turnMeterSteps.clear();
+    for (const phase of TURN_PHASES) {
+      const step = meter.querySelector<HTMLLIElement>(`.turn-order__step[data-phase="${phase.id}"]`);
+      if (step) this.turnMeterSteps.set(phase.id, step);
+    }
+    return meter;
+  }
+
+  private renderTurnMeter(snapshot: DreamSnapshot): void {
+    const meter = this.ensureTurnMeter();
+    if (!meter) return;
+    const key = `${snapshot.round}|${snapshot.phase}|${snapshot.outcome ? "over" : "live"}`;
+    if (this.lastTurnMeterKey === key) return;
+    this.lastTurnMeterKey = key;
+    meter.dataset.phase = snapshot.phase;
+    const activeIndex = Math.max(
+      0,
+      TURN_PHASES.findIndex((phase) => phase.id === snapshot.phase),
+    );
+    TURN_PHASES.forEach((phase, index) => {
+      const stepEl = this.turnMeterSteps.get(phase.id);
+      if (!stepEl) return;
+      const isActive = !snapshot.outcome && index === activeIndex;
+      const isComplete = Boolean(snapshot.outcome) || index < activeIndex;
+      stepEl.dataset.active = String(isActive);
+      stepEl.dataset.complete = String(isComplete);
+      if (isActive) stepEl.setAttribute("aria-current", "step");
+      else stepEl.removeAttribute("aria-current");
+    });
+    if (this.turnMeterDescEl) {
+      const current = TURN_PHASES[activeIndex];
+      this.turnMeterDescEl.textContent = snapshot.outcome
+        ? "Dream ended — waking up"
+        : `${snapshot.round > 0 ? `Round ${snapshot.round} · ` : ""}${current?.desc ?? ""}`;
+    }
   }
 
   /** Zone membership text used to spot scene→memory / locked-room moves. */
@@ -615,6 +703,10 @@ export class Board {
         this.lastCtlMaxWidth = ctlMax;
         ctl.style.maxWidth = ctlMax;
       }
+      if (this.turnMeterEl && this.lastMeterMaxWidth !== ctlMax) {
+        this.lastMeterMaxWidth = ctlMax;
+        this.turnMeterEl.style.maxWidth = ctlMax;
+      }
       const mobile = this.buildMobileLayout(snapshot, parentW);
       const stageWidth = `${mobile.W}px`;
       if (this.lastStageWidth !== stageWidth) {
@@ -630,7 +722,12 @@ export class Board {
     // The contest-scale HUD sits above the stage inside #wrap; reserve its
     // measured height (plus its bottom gap) so the board still fits the fold.
     const contestBarH = document.getElementById("contest-scale-bar")?.offsetHeight ?? 0;
-    const chromeH = (ctlH > 0 ? ctlH : 58) + 30 + (contestBarH > 0 ? contestBarH + 8 : 0);
+    const turnMeterH = document.getElementById("turn-order-meter")?.offsetHeight ?? 0;
+    const chromeH =
+      (ctlH > 0 ? ctlH : 58) +
+      30 +
+      (contestBarH > 0 ? contestBarH + 8 : 0) +
+      (turnMeterH > 0 ? turnMeterH + 8 : 0);
     const hMax = Math.max(580, window.innerHeight - chromeH);
     const W = Math.max(760, Math.min(availW, Math.round(hMax * 2.15)));
     const stageWidth = `${W}px`;
@@ -641,6 +738,10 @@ export class Board {
     if (ctl && this.lastCtlMaxWidth !== stageWidth) {
       this.lastCtlMaxWidth = stageWidth;
       ctl.style.maxWidth = stageWidth;
+    }
+    if (this.turnMeterEl && this.lastMeterMaxWidth !== stageWidth) {
+      this.lastMeterMaxWidth = stageWidth;
+      this.turnMeterEl.style.maxWidth = stageWidth;
     }
 
     const actorCount = 6 + snapshot.slots;

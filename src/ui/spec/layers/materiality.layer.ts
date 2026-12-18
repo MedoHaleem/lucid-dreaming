@@ -417,16 +417,16 @@ function stageForTier(tier: number): FearStage {
 }
 
 function stageForValue(value: number): FearStage {
-  if (value >= 15) return 3;
-  if (value >= 13) return 2;
+  if (value >= 19) return 3;
+  if (value >= 17) return 2;
   return 1;
 }
 
 function fearStageFor(snapshot: DreamSnapshot, card: CardView | undefined): FearStage {
   // Appearances are authoritative while the fear is live; fall back to the
-  // printed weight (11 → 13 → 15) for snapshots where only the value is set.
+  // printed weight (15 → 17 → 19) for snapshots where only the value is set.
   if (snapshot.fear.appearances > 0) return stageForTier(Math.round(snapshot.fear.appearances));
-  return stageForValue(card?.v ?? 11);
+  return stageForValue(card?.v ?? 15);
 }
 
 // ── Decorative markup ────────────────────────────────────────────────────────
@@ -949,7 +949,7 @@ function handleGyroGesture(event: Event): void {
   const target = event.target;
   if (!target || typeof (target as Element).closest !== "function") return;
   const trigger = (target as Element).closest<HTMLElement>(
-    '[data-action="begin"], [data-action="done"]',
+    '[data-action="begin"], [data-action="same-dreamer"], [data-action="done"]',
   );
   if (!trigger || trigger.hasAttribute("disabled")) return;
   void optInGyro();

@@ -168,4 +168,53 @@ describe("keyboard and tactile card states", () => {
       Object.defineProperty(window, "innerHeight", { value: origInnerHeight, configurable: true });
     }
   });
+
+  it("renders the turn order meter and updates active/completed phases", async () => {
+    const { board, dream } = await mountBoard();
+    const wrap = document.getElementById("wrap")!;
+    const stage = document.getElementById("stage")!;
+    const meter = document.getElementById("turn-order-meter")!;
+
+    expect(meter).not.toBeNull();
+    expect(meter.parentElement).toBe(wrap);
+    expect(meter.nextElementSibling).toBe(stage);
+    expect([...meter.querySelectorAll(".turn-order__label")].map((el) => el.textContent)).toEqual([
+      "Card Draw",
+      "Your Turn",
+      "Dark Turn",
+    ]);
+
+    const step = (phase: string) =>
+      meter.querySelector<HTMLElement>(`.turn-order__step[data-phase="${phase}"]`)!;
+
+    // After dream.start(), it is Your Turn: Card Draw is complete.
+    expect(meter.dataset.phase).toBe("player");
+    expect(step("draw").dataset.complete).toBe("true");
+    expect(step("player").dataset.active).toBe("true");
+    expect(step("player").getAttribute("aria-current")).toBe("step");
+    expect(step("dark").dataset.active).toBe("false");
+    expect(meter.querySelector(".turn-order__desc")?.textContent).toContain("Round 1");
+
+    // Dark Turn activates step 3 and marks steps 1 and 2 complete.
+    dream.state.phase = "dark";
+    board.sync(dream.snapshot);
+    expect(meter.dataset.phase).toBe("dark");
+    expect(step("draw").dataset.complete).toBe("true");
+    expect(step("player").dataset.complete).toBe("true");
+    expect(step("dark").dataset.active).toBe("true");
+    expect(step("dark").getAttribute("aria-current")).toBe("step");
+    expect(meter.querySelector(".turn-order__desc")?.textContent).toContain("Dark cards act");
+  });
+
+  it("hides the Open the locked room button once the room has been opened even if cards return", async () => {
+    const { board, dream } = await mountBoard();
+    const roomBtn = document.getElementById("bRoom") as HTMLButtonElement;
+    expect(roomBtn.hidden).toBe(false);
+
+    dream.state.lockedRoomOpened = true;
+    dream.zones.lockInRoom(dream.snapshot.zones.visions[0]!, true);
+    board.sync(dream.snapshot);
+    expect(dream.snapshot.zones.lockedRoom.length).toBeGreaterThan(0);
+    expect(roomBtn.hidden).toBe(true);
+  });
 });

@@ -167,7 +167,7 @@ describe("tsParticles mechanic choreographies", () => {
     }
   });
 
-  it("escalates YOUR WORST FEAR localized dread emitter across appearances 1, 2, and 3 (values 11, 13, 15)", () => {
+  it("escalates YOUR WORST FEAR localized dread emitter across appearances 1, 2, and 3 (values 15, 17, 19)", () => {
     const tier1 = buildFearAuraEmitter(cardBox, stageSize, 1);
     const tier2 = buildFearAuraEmitter(cardBox, stageSize, 2);
     const tier3 = buildFearAuraEmitter(cardBox, stageSize, 3);
