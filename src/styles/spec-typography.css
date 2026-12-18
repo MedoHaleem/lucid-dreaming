@@ -215,14 +215,14 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-/* A slightly larger floor for the HUD micro-copy: 11px exists only where it is
-   decorative tracking; every value-bearing label is ≥11px. */
+/* The HUD micro-copy floor is 11px; the drawer labels are kept at the floor
+   rather than the old 10–10.5px sizes. */
 .contest-drawer__eyebrow {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .contest-drawer__total-name {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 @media (max-width: 600px) {

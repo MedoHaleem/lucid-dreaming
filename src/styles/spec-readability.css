@@ -549,8 +549,7 @@
    mint. Both preserve the deliberate amber/dark contrast of the night board. */
 .contest-pill--warning {
   border-color: rgba(245, 158, 11, 0.86);
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.36), 0 0 16px rgba(245, 158, 11, 0.32),
-    inset 0 1px 0 rgba(255, 236, 190, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.08);
 }
 
 .contest-pill--gain {
@@ -559,8 +558,20 @@
     inset 0 1px 0 rgba(255, 236, 190, 0.08);
 }
 
+/* The active warning glow is pre-painted here once; only opacity animates. */
+.contest-pill--warning::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.36), 0 0 22px rgba(245, 158, 11, 0.48);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .contest-pill--warning {
+  .contest-pill--warning::after {
     animation: contest-pill-warning-pulse 1.1s ease-in-out infinite;
   }
 }
@@ -568,12 +579,10 @@
 @keyframes contest-pill-warning-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4), 0 0 10px rgba(245, 158, 11, 0.22),
-      inset 0 1px 0 rgba(255, 236, 190, 0.08);
+    opacity: 0.46;
   }
   50% {
-    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.72), 0 0 22px rgba(245, 158, 11, 0.48),
-      inset 0 1px 0 rgba(255, 236, 190, 0.08);
+    opacity: 1;
   }
 }
 
@@ -619,7 +628,7 @@
 
 .contest-drawer__eyebrow {
   color: #d9c290;
-  font: 700 10.5px/1.2 var(--sans);
+  font: 700 11px/1.2 var(--sans);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -734,7 +743,7 @@
 }
 
 .contest-drawer__total-name {
-  font: 700 10px/1.2 var(--sans);
+  font: 700 11px/1.2 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -760,7 +769,7 @@
 .contest-drawer__hint {
   margin: 6px 0 0;
   color: #a9a2c4;
-  font: italic 10.5px/1.4 var(--sans);
+  font: italic 11.5px/1.4 var(--sans);
 }
 
 /* Floating delta read-out under the bar while a scene target is hovered. The
@@ -843,7 +852,7 @@
   }
 
   .contest-drawer__hint {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 
@@ -965,7 +974,7 @@
   }
 
   .contest-drawer__hint {
-    font-size: 9.5px;
+    font-size: 11px;
   }
 }
 

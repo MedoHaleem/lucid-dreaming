@@ -29,12 +29,18 @@ describe("Starry Night ornaments", () => {
     expect(html).not.toContain("<polygon");
   });
 
-  it("adds the film-grain veil, location bloom and sacred-geometry astrolabe behind the cards", () => {
+  it("adds the sky wash, location bloom, film grain and sacred-geometry astrolabe behind the cards", () => {
     const html = stageOrnamentsMarkup();
     // Atmosphere layers are decorative and hidden from assistive tech.
+    expect(html).toMatch(/<div class="sky-wash" aria-hidden="true"><\/div>/);
     expect(html).toMatch(/<div class="atmo-bloom" aria-hidden="true"><\/div>/);
     expect(html).toMatch(/<div class="film-grain" aria-hidden="true"><\/div>/);
     expect(html).toMatch(/<svg class="astrolabe"[^>]*aria-hidden="true"[^>]*focusable="false">/);
+    // The wash sits above the painted sky but beneath the bloom/astrolabe
+    // instruments, and appears exactly once.
+    expect(html.match(/class="sky-wash"/g)).toHaveLength(1);
+    expect(html.indexOf('class="sky-wash"')).toBeLessThan(html.indexOf('class="atmo-bloom"'));
+    expect(html.indexOf('class="atmo-bloom"')).toBeLessThan(html.indexOf('class="astrolabe"'));
 
     // Astrolabe: concentric dotted/dashed rings, orbit ticks, armillary bands
     // and a full cycle of eight moon phases on the outer rim.
