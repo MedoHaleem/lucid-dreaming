@@ -24,10 +24,23 @@ import {
   contestDelta,
   playWakingCeremony,
   WAKING_CEREMONY_MS,
+  WAKING_CONTEST_STEP_MS,
+  WAKING_FAST_CEREMONY_MS,
+  WAKING_FAST_HOLD_MS,
+  WAKING_FAST_STEP_MS,
+  WAKING_GLITCH_MS,
   WAKING_HOLD_MS,
+  WAKING_MEMORY_STEP_MS,
+  WAKING_REDUCED_CEREMONY_MAX_MS,
+  WAKING_REDUCED_CONTEST_STEP_MS,
+  WAKING_REDUCED_HOLD_MS,
+  WAKING_REDUCED_MEMORY_STEP_MS,
   WAKING_STEP_MS,
+  wakingCeremonyMs,
+  wakingMemoryEntries,
   wakingPoseFor,
   wakingTiming,
+  type WakingMemoryEntry,
 } from "./waking-ceremony";
 
 const CSS_PATH = resolve(process.cwd(), "src/styles/spec-rituals.css");
@@ -86,6 +99,8 @@ interface EndingOptions {
   title?: string;
   why?: string;
   contests?: ContestResult[];
+  /** Card ids placed in `zones.memory`, in left-to-right tally order. */
+  memory?: string[];
 }
 
 function endingSnapshot(options: EndingOptions = {}): DreamSnapshot {
@@ -106,7 +121,91 @@ function endingSnapshot(options: EndingOptions = {}): DreamSnapshot {
   };
   snapshot.score = score;
   snapshot.outcome = { why: options.why ?? "The visions have run out.", title };
+  if (options.memory) snapshot.zones.memory = [...options.memory];
   return snapshot;
+}
+
+/** Memory fixture whose score totals are the real memory values + contest bonuses. */
+const MEMORY_IDS = ["bmem:7", "dmem:7", "ally:mom", "enemy:boss"];
+
+interface MemoryEnding {
+  snapshot: DreamSnapshot;
+  entries: WakingMemoryEntry[];
+  bright: number;
+  dark: number;
+}
+
+function memoryEnding(
+  memory: readonly string[] = MEMORY_IDS,
+  contests: readonly ContestResult[] = DEFAULT_CONTESTS,
+): MemoryEnding {
+  const { dream } = createHarness({ seed: 20261217 });
+  const snapshot = structuredClone(dream.snapshot);
+  snapshot.zones.memory = [...memory];
+  const entries = wakingMemoryEntries(snapshot);
+  let bright = 0;
+  let dark = 0;
+  for (const entry of entries) {
+    if (entry.side === "bright") bright += entry.value;
+    else if (entry.side === "dark") dark += entry.value;
+  }
+  const contestList = contests.map((entry) => ({ ...entry }));
+  for (const contest of contestList) {
+    if (contest.brightCount > contest.darkCount) bright += 5;
+    else if (contest.darkCount > contest.brightCount) dark += 5;
+  }
+  const title =
+    bright > dark ? "You wake at peace" : dark > bright ? "You wake troubled" : "You wake unsure";
+  snapshot.score = {
+    bright,
+    dark,
+    title,
+    contests: contestList,
+    bonusLines: contestList.map((entry) => entry.bonusLine),
+  };
+  snapshot.outcome = { why: "The visions have run out.", title };
+  return { snapshot, entries, bright, dark };
+}
+
+function memoryTotals(entries: readonly WakingMemoryEntry[], upto: number): {
+  bright: number;
+  dark: number;
+} {
+  let bright = 0;
+  let dark = 0;
+  for (let index = 0; index < upto && index < entries.length; index += 1) {
+    const entry = entries[index]!;
+    if (entry.side === "bright") bright += entry.value;
+    else if (entry.side === "dark") dark += entry.value;
+  }
+  return { bright, dark };
+}
+
+/** Renders inert `.card[data-card-id]` targets for the ceremony's board pulse. */
+function mountMemoryCards(ids: readonly string[]): Map<string, HTMLElement> {
+  const stage = document.getElementById("stage");
+  const cards = new Map<string, HTMLElement>();
+  if (!stage) throw new Error("No #stage");
+  ids.forEach((id, index) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.dataset.cardId = id;
+    card.getBoundingClientRect = () =>
+      ({
+        x: 20 + index * 90,
+        y: 40,
+        left: 20 + index * 90,
+        top: 40,
+        right: 100 + index * 90,
+        bottom: 160,
+        width: 80,
+        height: 120,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    stage.appendChild(card);
+    cards.set(id, card);
+  });
+  return cards;
 }
 
 function mountShell(options: { appRoot?: boolean; fullApp?: boolean } = {}): void {
@@ -492,16 +591,70 @@ describe("waking ceremony", () => {
     return root.querySelector<HTMLElement>(".waking-beam") as HTMLElement;
   }
 
-  it("weighs Companions → Memories → Places, tilts the beam and pops +5 / -5 / 0 into the running total in ~2.9s", async () => {
-    const snapshot = endingSnapshot(); // 14 bright / 17 dark → troubled; contests +5, -5, 0
-    const before = JSON.stringify(snapshot);
-    const audio = {
+  function tallyEl(root: HTMLElement, side: "bright" | "dark"): HTMLElement {
+    return root.querySelector<HTMLElement>(`[data-tally-${side}]`) as HTMLElement;
+  }
+
+  function memoryCard(cardId: string): HTMLElement {
+    const card = [...document.querySelectorAll<HTMLElement>("#stage .card[data-card-id]")].find(
+      (element) => element.dataset.cardId === cardId,
+    );
+    if (!card) throw new Error(`No memory card element: ${cardId}`);
+    return card;
+  }
+
+  function mountNeedle(): HTMLElement {
+    const needle = document.createElement("span");
+    needle.id = "contest-needle";
+    (document.getElementById("wrap") ?? document.body).appendChild(needle);
+    return needle;
+  }
+
+  function audioSpies() {
+    return {
       awakenSweep: vi.fn(),
       setSubconsciousMode: vi.fn(),
       playProcedural: vi.fn(),
+      playScoreChime: vi.fn(),
+      playBonusChime: vi.fn(),
+      playChime: vi.fn(),
     };
+  }
+
+  function stubReducedMotion(reduced: boolean): () => void {
+    const original = window.matchMedia;
+    const mock = vi.fn((query: string) => ({
+      matches: reduced && query.includes("prefers-reduced-motion"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    Object.defineProperty(window, "matchMedia", { value: mock, configurable: true });
+    return () =>
+      Object.defineProperty(window, "matchMedia", { value: original, configurable: true });
+  }
+
+  it("walks memory left→right every 300ms, pulses the real card + trail, resolves three contests every 420ms and reveals the title last", async () => {
+    const { snapshot, entries, bright, dark } = memoryEnding();
+    const before = JSON.stringify(snapshot);
+    expect(entries.map((entry) => entry.side)).toEqual(["bright", "dark", "bright", "dark"]);
+    const cards = mountMemoryCards(MEMORY_IDS);
+    const needle = mountNeedle();
+    const audio = audioSpies();
+    const getCardElement = vi.fn((cardId: string) => cards.get(cardId) ?? null);
+    const onTrail = vi.fn();
+    const onImpact = vi.fn();
     let settled = false;
-    const pending = playWakingCeremony(snapshot, { audio });
+    const pending = playWakingCeremony(snapshot, {
+      audio,
+      getCardElement,
+      onTrail,
+      onImpact,
+    });
     void pending.then(() => {
       settled = true;
     });
@@ -514,80 +667,170 @@ describe("waking ceremony", () => {
     expect(document.querySelector("#dlg #waking-ceremony, #veil #waking-ceremony")).toBeNull();
     expect(document.getElementById("veil")?.hidden).toBe(true);
     expect(document.getElementById("dlg")?.children).toHaveLength(0);
-    expect(overlay.dataset.pose).toBe("troubled");
     expect(overlay.dataset.state).toBe("weighing");
-
-    // Pose marks land on #app-root/#stage; the backdrop is a sibling layer.
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--troubled")).toBe(true);
-    expect(document.getElementById("app-root")?.dataset.wakingPose).toBe("troubled");
-    expect(document.getElementById("stage")?.classList.contains("waking-pose--troubled")).toBe(true);
-    const backdrop = document.getElementById("waking-backdrop") as HTMLElement;
-    expect(backdrop.classList.contains("waking-backdrop--troubled")).toBe(true);
-    expect(backdrop.getAttribute("aria-hidden")).toBe("true");
-    expect(backdrop.querySelector(".waking-glitch")).not.toBeNull();
+    expect(overlay.dataset.phase).toBe("memories");
+    expect(overlay.dataset.memoryCount).toBe("4");
+    expect(overlay.dataset.totalMs).toBe("3260");
     expect(document.body.classList.contains("waking-ceremony-open")).toBe(true);
+    expect(document.getElementById("waking-backdrop")).not.toBeNull();
 
-    // First beat: Companions active, beam already leaning toward the bright win.
-    expect(overlay.querySelectorAll(".waking-step")).toHaveLength(3);
-    expect(stepEl(overlay, 0).querySelector(".waking-step__name")?.textContent).toBe("Companions");
-    expect(stepEl(overlay, 1).querySelector(".waking-step__name")?.textContent).toBe("Memories");
-    expect(stepEl(overlay, 2).querySelector(".waking-step__name")?.textContent).toBe("Places");
-    expect(stepEl(overlay, 0).dataset.state).toBe("active");
-    expect(stepEl(overlay, 0).getAttribute("title")).toBe(DEFAULT_CONTESTS[0]!.bonusLine);
+    // ── t=0: first memory beat is already alive ────────────────────────────
+    expect(memoryCard(MEMORY_IDS[0]!).classList.contains("is-tally-pulsing")).toBe(true);
+    expect(memoryCard(MEMORY_IDS[0]!).dataset.tallySide).toBe("bright");
+    expect(memoryCard(MEMORY_IDS[1]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(memoryCard(MEMORY_IDS[2]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(memoryCard(MEMORY_IDS[3]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(entries[0]!.value));
+    expect(tallyEl(overlay, "dark").textContent).toBe("0");
+    expect(overlay.querySelector("[data-memory-progress]")?.textContent).toBe("1 / 4");
+    expect(
+      overlay.querySelector<HTMLElement>('[data-memory-pip="0"]')?.classList.contains("is-active"),
+    ).toBe(true);
+    expect(beamEl(overlay).dataset.tilt).toBe("tie");
+    expect(beamEl(overlay).dataset.beamContest).toBe("Memory tally");
+    expect(overlay.querySelector("[data-beam-label]")?.textContent).toBe("Counting memories");
+    expect(overlay.querySelector("[data-beam-bright]")?.textContent).toBe("0");
+    expect(overlay.querySelector("[data-beam-dark]")?.textContent).toBe("0");
+    for (let index = 0; index < 3; index += 1) {
+      expect(stepEl(overlay, index).dataset.state).toBe("pending");
+    }
+    expect(totalEl(overlay).textContent).toBe("0");
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("true");
+    expect(needle.classList.contains("is-settled")).toBe(false);
+
+    // First memory: real-card lookup, DOMRect trail, score chime, no impact yet.
+    expect(getCardElement).toHaveBeenCalledWith(MEMORY_IDS[0]);
+    expect(onTrail).toHaveBeenCalledTimes(1);
+    expect(onTrail.mock.calls[0]![1]).toBe("bright");
+    expect(onTrail.mock.calls[0]![0]).toMatchObject({
+      left: 20,
+      top: 40,
+      width: 80,
+      height: 120,
+    });
+    expect(audio.playScoreChime).toHaveBeenCalledTimes(1);
+    expect(audio.playScoreChime).toHaveBeenCalledWith("bright");
+    expect(audio.playBonusChime).not.toHaveBeenCalled();
+    expect(audio.playChime).not.toHaveBeenCalled();
+    expect(onImpact).not.toHaveBeenCalled();
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 300
+    expect(memoryCard(MEMORY_IDS[0]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(memoryCard(MEMORY_IDS[1]!).classList.contains("is-tally-pulsing")).toBe(true);
+    expect(memoryCard(MEMORY_IDS[1]!).dataset.tallySide).toBe("dark");
+    expect(tallyEl(overlay, "bright").textContent).toBe(
+      String(memoryTotals(entries, 2).bright),
+    );
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(memoryTotals(entries, 2).dark));
+    expect(overlay.querySelector("[data-memory-progress]")?.textContent).toBe("2 / 4");
+    expect(
+      overlay.querySelector<HTMLElement>('[data-memory-pip="0"]')?.dataset.state,
+    ).toBe("counted");
+    expect(
+      overlay.querySelector<HTMLElement>('[data-memory-pip="1"]')?.classList.contains("is-active"),
+    ).toBe(true);
+    expect(onTrail).toHaveBeenCalledTimes(2);
+    expect(audio.playScoreChime.mock.calls.map((call) => call[0])).toEqual(["bright", "dark"]);
+    expect(onImpact).not.toHaveBeenCalled();
+    expect(overlay.dataset.phase).toBe("memories");
+
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 600
+    expect(memoryCard(MEMORY_IDS[2]!).classList.contains("is-tally-pulsing")).toBe(true);
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(memoryTotals(entries, 3).bright));
+    expect(onTrail).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 900: last memory pulse
+    expect(memoryCard(MEMORY_IDS[3]!).classList.contains("is-tally-pulsing")).toBe(true);
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(memoryTotals(entries, 4).bright));
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(memoryTotals(entries, 4).dark));
+    expect(overlay.querySelector("[data-memory-progress]")?.textContent).toBe("4 / 4");
+    expect(onTrail).toHaveBeenCalledTimes(4);
+    expect(onTrail.mock.calls.map((call) => call[1])).toEqual([
+      "bright",
+      "dark",
+      "bright",
+      "dark",
+    ]);
+    expect(overlay.dataset.phase).toBe("memories");
+
+    // ── 420ms contest beats: Companions → Memories → Places ───────────────
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 1200: Companions resolves
+    expect(memoryCard(MEMORY_IDS[3]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(overlay.dataset.phase).toBe("contests");
+    expect(overlay.dataset.state).toBe("weighing");
+    expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
+    expect(stepEl(overlay, 0).dataset.result).toBe("+5");
+    expect(deltaEl(overlay, 0).textContent).toBe("+5");
     expect(stepEl(overlay, 1).dataset.state).toBe("pending");
+    expect(stepEl(overlay, 2).dataset.state).toBe("pending");
     expect(beamEl(overlay).dataset.tilt).toBe("bright");
     expect(beamEl(overlay).dataset.beamContest).toBe("Companions");
     expect(overlay.querySelector("[data-beam-bright]")?.textContent).toBe("2");
     expect(overlay.querySelector("[data-beam-dark]")?.textContent).toBe("1");
-    expect(totalEl(overlay).textContent).toBe("0");
-    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake troubled");
-    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 14 · Dark 17");
-
-    // Troubled audio: submerge at once, gasp back open after the 180ms glitch.
-    expect(audio.setSubconsciousMode).toHaveBeenCalledWith("submerged");
-    expect(audio.awakenSweep).not.toHaveBeenCalled();
-    expect(audio.playProcedural).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 700ms
-    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
-    expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
-    expect(stepEl(overlay, 0).dataset.result).toBe("+5");
-    expect(deltaEl(overlay, 0).textContent).toBe("+5");
-    expect(deltaEl(overlay, 0).dataset.delta).toBe("+5");
     expect(totalEl(overlay).textContent).toBe("+5");
     expect(totalEl(overlay).dataset.sign).toBe("pos");
-    expect(stepEl(overlay, 1).dataset.state).toBe("active");
-    expect(beamEl(overlay).dataset.tilt).toBe("dark");
-    expect(beamEl(overlay).dataset.beamContest).toBe("Memories");
-    expect(stepEl(overlay, 2).dataset.state).toBe("pending");
-    expect(overlay.dataset.state).toBe("weighing");
-    expect(settled).toBe(false);
+    expect(tallyEl(overlay, "bright").textContent).toBe(
+      String(memoryTotals(entries, 4).bright + 5),
+    );
+    expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0]);
+    expect(onImpact.mock.calls.map((call) => call[0])).toEqual([2]);
+    expect(onTrail).toHaveBeenCalledTimes(4);
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("true");
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1400ms
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 1620: Memories resolves
     expect(stepEl(overlay, 1).dataset.state).toBe("resolved");
     expect(stepEl(overlay, 1).dataset.result).toBe("-5");
     expect(deltaEl(overlay, 1).textContent).toBe("-5");
-    expect(deltaEl(overlay, 1).dataset.delta).toBe("-5");
+    expect(beamEl(overlay).dataset.tilt).toBe("dark");
+    expect(beamEl(overlay).dataset.beamContest).toBe("Memories");
+    expect(overlay.querySelector("[data-beam-bright]")?.textContent).toBe("1");
+    expect(overlay.querySelector("[data-beam-dark]")?.textContent).toBe("2");
     expect(totalEl(overlay).textContent).toBe("0");
     expect(totalEl(overlay).dataset.sign).toBe("zero");
-    expect(stepEl(overlay, 2).dataset.state).toBe("active");
-    expect(beamEl(overlay).dataset.tilt).toBe("tie");
-    expect(beamEl(overlay).dataset.beamContest).toBe("Places");
+    expect(tallyEl(overlay, "dark").textContent).toBe(
+      String(memoryTotals(entries, 4).dark + 5),
+    );
+    expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0, 1]);
+    expect(onImpact).toHaveBeenCalledTimes(2);
     expect(overlay.dataset.state).toBe("weighing");
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("true");
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 2100ms
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 2040: Places resolves
     expect(stepEl(overlay, 2).dataset.state).toBe("resolved");
     expect(stepEl(overlay, 2).dataset.result).toBe("0");
     expect(deltaEl(overlay, 2).textContent).toBe("0");
-    expect(deltaEl(overlay, 2).dataset.delta).toBe("0");
+    expect(beamEl(overlay).dataset.tilt).toBe("tie");
+    expect(beamEl(overlay).dataset.beamContest).toBe("Places");
+    expect(overlay.querySelector("[data-beam-bright]")?.textContent).toBe("1");
+    expect(overlay.querySelector("[data-beam-dark]")?.textContent).toBe("1");
     expect(totalEl(overlay).textContent).toBe("0");
-    expect(overlay.dataset.state).toBe("revealed");
-    expect(overlay.classList.contains("is-revealed")).toBe(true);
-    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake troubled");
-    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 14 · Dark 17");
+    expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0, 1, 2]);
+    expect(onImpact).toHaveBeenCalledTimes(3);
+    expect(overlay.dataset.state).toBe("weighing");
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("true");
     expect(settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS); // 2900ms
+    // ── Reveal only after all three contests have settled ─────────────────
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 2460
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(overlay.dataset.phase).toBe("revealed");
+    expect(overlay.classList.contains("is-revealed")).toBe(true);
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("false");
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe(snapshot.score.title);
+    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe(
+      `Bright ${bright} · Dark ${dark}`,
+    );
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(bright));
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(dark));
+    expect(needle.classList.contains("is-settled")).toBe(true);
+    expect(needle.dataset.settled).toBe("true");
+    expect(needle.dataset.side).toBe(bright > dark ? "bright" : dark > bright ? "dark" : "tie");
+    expect(needle.style.getPropertyValue("--contest-needle-pos")).not.toBe("");
+    expect(document.getElementById("waking-ceremony")).not.toBeNull();
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS); // 3260 total
     await pending;
     expect(settled).toBe(true);
     expect(document.getElementById("waking-ceremony")).toBeNull();
@@ -595,112 +838,154 @@ describe("waking ceremony", () => {
     expect(document.body.classList.contains("waking-ceremony-open")).toBe(false);
     expect(document.getElementById("veil")?.hidden).toBe(true); // App opens the dialog next
     expect(vi.getTimerCount()).toBe(0);
+    expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
 
     // Backdrop and pose remain for the ending dialog until App clears them.
     expect(document.getElementById("waking-backdrop")).not.toBeNull();
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--troubled")).toBe(true);
+    expect(JSON.stringify(snapshot)).toBe(before);
 
     // Skip listeners are gone once it has settled.
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     expect(document.getElementById("waking-ceremony")).toBeNull();
-    expect(JSON.stringify(snapshot)).toBe(before);
   });
 
-  it("peaceful wake opens the filter fully, rings one chime and fades in the dawn backdrop", async () => {
-    const snapshot = endingSnapshot({
-      bright: 22,
-      dark: 7,
-      contests: [
-        contest("Allies and enemies", "allies", "enemies", 3, 1),
-        contest("Memories", "bright memories", "dark memories", 2, 0),
-        contest("Places", "bright places", "dark places", 1, 1),
-      ],
+  it("fast mode compresses memory + contest beats to 8ms each and skips trail/impact theatre", async () => {
+    const { snapshot, entries, bright, dark } = memoryEnding();
+    const cards = mountMemoryCards(MEMORY_IDS);
+    const audio = audioSpies();
+    const onTrail = vi.fn();
+    const onImpact = vi.fn();
+    const pending = playWakingCeremony(snapshot, {
+      audio,
+      getCardElement: (cardId) => cards.get(cardId),
+      onTrail,
+      onImpact,
+      fast: true,
     });
-    const audio = {
-      awakenSweep: vi.fn(),
-      setSubconsciousMode: vi.fn(),
-      playProcedural: vi.fn(),
-    };
-    const pending = playWakingCeremony(snapshot, { audio });
     const overlay = overlayEl();
+    expect(overlay.dataset.fast).toBe("true");
+    expect(overlay.dataset.reducedMotion).toBeUndefined();
+    expect(wakingTiming(true, 4).totalMs).toBe(4 * WAKING_FAST_STEP_MS + 3 * WAKING_FAST_STEP_MS + WAKING_FAST_HOLD_MS);
+    expect(overlay.dataset.totalMs).toBe("64");
+    expect(document.querySelectorAll("#stage .is-tally-pulsing")).toHaveLength(1);
 
-    expect(overlay.dataset.pose).toBe("peace");
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--peace")).toBe(true);
-    expect(document.getElementById("app-root")?.dataset.wakingPose).toBe("peace");
-    const backdrop = document.getElementById("waking-backdrop") as HTMLElement;
-    expect(backdrop.classList.contains("waking-backdrop--peace")).toBe(true);
-    expect(backdrop.querySelector(".waking-dawn-glow")).not.toBeNull();
-    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake at peace");
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS); // 8: memory 1
+    expect(memoryCard(MEMORY_IDS[0]!).classList.contains("is-tally-pulsing")).toBe(false);
+    expect(memoryCard(MEMORY_IDS[1]!).classList.contains("is-tally-pulsing")).toBe(true);
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS * 2); // 24: all memories counted, last pulses
+    expect(memoryCard(MEMORY_IDS[3]!).classList.contains("is-tally-pulsing")).toBe(true);
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(memoryTotals(entries, 4).bright));
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(memoryTotals(entries, 4).dark));
+    expect(onTrail).not.toHaveBeenCalled();
+    expect(onImpact).not.toHaveBeenCalled();
 
-    expect(audio.setSubconsciousMode).toHaveBeenCalledTimes(1);
-    expect(audio.setSubconsciousMode).toHaveBeenCalledWith("lucid");
-    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
-    expect(audio.playProcedural).toHaveBeenCalledTimes(1);
-    expect(audio.playProcedural).toHaveBeenCalledWith("wakingChime");
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS); // 32: Companions
+    expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
+    expect(overlay.dataset.phase).toBe("contests");
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS); // 40: Memories
+    expect(stepEl(overlay, 1).dataset.state).toBe("resolved");
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS); // 48: Places
+    expect(stepEl(overlay, 2).dataset.state).toBe("resolved");
+    expect(overlay.dataset.state).toBe("weighing");
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("true");
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS * 2);
-    expect(totalEl(overlay).textContent).toBe("+10");
-    expect(totalEl(overlay).dataset.sign).toBe("pos");
-    expect(deltaEl(overlay, 0).textContent).toBe("+5");
-    expect(deltaEl(overlay, 1).textContent).toBe("+5");
-    expect(audio.playProcedural).toHaveBeenCalledTimes(1); // no double chime
-    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS + WAKING_HOLD_MS);
-    await pending;
-    expect(document.getElementById("waking-ceremony")).toBeNull();
-    expect(deltaEl(overlay, 2).textContent).toBe("0");
-    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 22 · Dark 7");
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("a tied dream wakes unsure: fog bands, no chime, zero delta throughout", async () => {
-    const tied = contest("Allies and enemies", "allies", "enemies", 1, 1);
-    const tiedMemories = contest("Memories", "bright memories", "dark memories", 2, 2);
-    const tiedPlaces = contest("Places", "bright places", "dark places", 0, 0);
-    const snapshot = endingSnapshot({
-      bright: 12,
-      dark: 12,
-      contests: [tied, tiedMemories, tiedPlaces],
-    });
-    const audio = {
-      awakenSweep: vi.fn(),
-      setSubconsciousMode: vi.fn(),
-      playProcedural: vi.fn(),
-    };
-    const pending = playWakingCeremony(snapshot, { audio });
-    const overlay = overlayEl();
-
-    expect(overlay.dataset.pose).toBe("unsure");
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--unsure")).toBe(true);
-    expect(document.getElementById("app-root")?.dataset.wakingPose).toBe("unsure");
-    const backdrop = document.getElementById("waking-backdrop") as HTMLElement;
-    expect(backdrop.classList.contains("waking-backdrop--unsure")).toBe(true);
-    expect(backdrop.querySelectorAll(".waking-fog i")).toHaveLength(3);
-    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake unsure");
-    expect(audio.setSubconsciousMode).not.toHaveBeenCalled();
-    expect(audio.awakenSweep).not.toHaveBeenCalled();
-    expect(audio.playProcedural).not.toHaveBeenCalled();
-
-    expect(beamEl(overlay).dataset.tilt).toBe("tie");
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
-    expect(deltaEl(overlay, 0).textContent).toBe("0");
-    expect(totalEl(overlay).textContent).toBe("0");
-    expect(totalEl(overlay).dataset.sign).toBe("zero");
-    expect(beamEl(overlay).dataset.tilt).toBe("tie");
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
-    expect(deltaEl(overlay, 1).textContent).toBe("0");
-    expect(totalEl(overlay).textContent).toBe("0");
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
-    expect(deltaEl(overlay, 2).textContent).toBe("0");
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_STEP_MS); // 56: reveal
     expect(overlay.dataset.state).toBe("revealed");
-    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe(snapshot.score.title);
+    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe(
+      `Bright ${bright} · Dark ${dark}`,
+    );
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(bright));
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(dark));
+
+    await vi.advanceTimersByTimeAsync(WAKING_FAST_HOLD_MS); // 64: finish
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
-    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 12 · Dark 12");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(onTrail).not.toHaveBeenCalled();
+    expect(onImpact).not.toHaveBeenCalled();
+    expect(audio.playScoreChime.mock.calls.map((call) => call[0])).toEqual([
+      "bright",
+      "dark",
+      "bright",
+      "dark",
+    ]);
+    expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0, 1, 2]);
+    expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
   });
 
-  it("derives pose from score sign, with nightmare jolts always troubled", async () => {
+  it("reduced motion keeps the causal tally in bounded fixed beats with static highlight only", async () => {
+    const restore = stubReducedMotion(true);
+    try {
+      const memory = MEMORY_IDS.slice(0, 3);
+      const { snapshot, entries, bright, dark } = memoryEnding(memory);
+      expect(entries).toHaveLength(3);
+      const cards = mountMemoryCards(memory);
+      const needle = mountNeedle();
+      const audio = audioSpies();
+      const onTrail = vi.fn();
+      const onImpact = vi.fn();
+      const pending = playWakingCeremony(snapshot, {
+        audio,
+        getCardElement: (cardId) => cards.get(cardId),
+        onTrail,
+        onImpact,
+      });
+      const overlay = overlayEl();
+      expect(overlay.dataset.reducedMotion).toBe("true");
+      expect(overlay.dataset.fast).toBeUndefined();
+      expect(wakingTiming(false, 3, true)).toMatchObject({
+        memoryStepMs: WAKING_REDUCED_MEMORY_STEP_MS,
+        contestStepMs: WAKING_REDUCED_CONTEST_STEP_MS,
+        holdMs: WAKING_REDUCED_HOLD_MS,
+        totalMs: 3 * 50 + 3 * 50 + 300,
+      });
+      expect(overlay.dataset.totalMs).toBe("600");
+      expect(document.querySelectorAll("#stage .is-tally-pulsing")).toHaveLength(1);
+      expect(onTrail).not.toHaveBeenCalled();
+      expect(onImpact).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(50); // memory 1
+      expect(tallyEl(overlay, "bright").textContent).toBe(
+        String(memoryTotals(entries, 2).bright),
+      );
+      expect(tallyEl(overlay, "dark").textContent).toBe(String(memoryTotals(entries, 2).dark));
+      expect(onTrail).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(100); // t=150: Companions resolves
+      expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
+      expect(overlay.dataset.phase).toBe("contests");
+      expect(onImpact).not.toHaveBeenCalled();
+      expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0]);
+
+      await vi.advanceTimersByTimeAsync(150); // t=300: reveal
+      expect(overlay.dataset.state).toBe("revealed");
+      expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("false");
+      expect(overlay.querySelector("[data-outcome]")?.textContent).toBe(snapshot.score.title);
+      expect(tallyEl(overlay, "bright").textContent).toBe(String(bright));
+      expect(tallyEl(overlay, "dark").textContent).toBe(String(dark));
+      expect(needle.classList.contains("is-settled")).toBe(true);
+      expect(onTrail).not.toHaveBeenCalled();
+      expect(onImpact).not.toHaveBeenCalled();
+      expect(document.getElementById("waking-ceremony")).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(300); // t=600 total
+      await pending;
+      expect(document.getElementById("waking-ceremony")).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
+
+      // Any realistic memory count stays inside the 1.5s reduced-motion budget.
+      expect(wakingTiming(false, 80, true).totalMs).toBeLessThan(1500);
+      expect(WAKING_REDUCED_CEREMONY_MAX_MS).toBeLessThan(1500);
+    } finally {
+      restore();
+    }
+  });
+
+  it("derives pose from score sign, exposes detailed timing constants, and keeps the nightmare jolt troubled", async () => {
     expect(wakingPoseFor(endingSnapshot({ bright: 20, dark: 5 }))).toBe("peace");
     expect(wakingPoseFor(endingSnapshot({ bright: 5, dark: 20 }))).toBe("troubled");
     expect(wakingPoseFor(endingSnapshot({ bright: 10, dark: 10 }))).toBe("unsure");
@@ -717,12 +1002,67 @@ describe("waking ceremony", () => {
     expect(contestDelta({ brightCount: 3, darkCount: 1 })).toBe(5);
     expect(contestDelta({ brightCount: 1, darkCount: 3 })).toBe(-5);
     expect(contestDelta({ brightCount: 2, darkCount: 2 })).toBe(0);
-    expect(wakingTiming(false)).toMatchObject({ stepMs: 700, holdMs: 800, totalMs: 2900 });
-    expect(wakingTiming(true).totalMs).toBeLessThan(1000);
-    expect(WAKING_CEREMONY_MS).toBe(2900);
-    expect(WAKING_STEP_MS).toBe(700);
+
+    // Phase timing: 300ms per memory, 420ms per contest, 800ms held reveal.
+    expect(wakingTiming(false)).toMatchObject({
+      stepMs: 420,
+      memoryStepMs: 300,
+      contestStepMs: 420,
+      holdMs: 800,
+      totalMs: 2060,
+      glitchMs: 180,
+      memoryMs: 0,
+      contestMs: 1260,
+      memoryCount: 0,
+      fast: false,
+      reducedMotion: false,
+    });
+    expect(wakingTiming(false, 4)).toMatchObject({
+      memoryMs: 1200,
+      contestMs: 1260,
+      totalMs: 3260,
+      memoryCount: 4,
+    });
+    expect(wakingTiming(true)).toMatchObject({
+      memoryStepMs: 8,
+      contestStepMs: 8,
+      holdMs: 8,
+      totalMs: 32,
+    });
+    expect(wakingTiming(true, 4).totalMs).toBe(64);
+    expect(wakingTiming(false, 4, true)).toMatchObject({
+      memoryStepMs: 50,
+      contestStepMs: 50,
+      holdMs: 300,
+      memoryMs: 200,
+      totalMs: 650,
+      glitchMs: 0,
+      reducedMotion: true,
+    });
+    expect(wakingTiming(false, 80, true).totalMs).toBeLessThan(1500);
+    expect(wakingCeremonyMs(4)).toBe(3260);
+    expect(wakingCeremonyMs(4, true)).toBe(64);
+    expect(wakingCeremonyMs(4, false, true)).toBe(650);
+
+    expect(WAKING_CEREMONY_MS).toBe(2060);
+    expect(WAKING_CEREMONY_MS).toBe(3 * WAKING_CONTEST_STEP_MS + WAKING_HOLD_MS);
+    expect(WAKING_STEP_MS).toBe(WAKING_CONTEST_STEP_MS);
+    expect(WAKING_CONTEST_STEP_MS).toBe(420);
+    expect(WAKING_MEMORY_STEP_MS).toBe(300);
     expect(WAKING_HOLD_MS).toBe(800);
-    expect(WAKING_CEREMONY_MS).toBe(WAKING_STEP_MS * 3 + WAKING_HOLD_MS);
+    expect(WAKING_FAST_STEP_MS).toBe(8);
+    expect(WAKING_FAST_HOLD_MS).toBe(8);
+    expect(WAKING_FAST_CEREMONY_MS).toBe(32);
+    expect(WAKING_REDUCED_MEMORY_STEP_MS).toBe(50);
+    expect(WAKING_REDUCED_CONTEST_STEP_MS).toBe(50);
+    expect(WAKING_REDUCED_HOLD_MS).toBe(300);
+    expect(WAKING_REDUCED_CEREMONY_MAX_MS).toBeLessThan(1500);
+
+    // Pure memory enumeration keeps snapshot order and mirrors score alignment.
+    const { snapshot, entries } = memoryEnding();
+    expect(wakingMemoryEntries(snapshot).map((entry) => entry.cardId)).toEqual(MEMORY_IDS);
+    expect(entries.map((entry) => entry.side)).toEqual(["bright", "dark", "bright", "dark"]);
+    expect(entries.every((entry) => entry.value > 0)).toBe(true);
 
     // A nightmare reason wins even though the raw score is bright-positive.
     const nightmare = endingSnapshot({
@@ -730,52 +1070,222 @@ describe("waking ceremony", () => {
       dark: 5,
       why: "YOUR WORST FEAR caught up with you. You jolt awake.",
     });
-    const audio = { awakenSweep: vi.fn(), setSubconsciousMode: vi.fn(), playProcedural: vi.fn() };
+    const audio = audioSpies();
     const pending = playWakingCeremony(nightmare, { audio });
     expect(overlayEl().dataset.pose).toBe("troubled");
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--troubled")).toBe(true);
-    expect(document.getElementById("waking-backdrop")?.classList.contains("waking-backdrop--troubled")).toBe(true);
+    expect(document.getElementById("app-root")?.classList.contains("waking-pose--troubled")).toBe(
+      true,
+    );
+    expect(
+      document.getElementById("waking-backdrop")?.classList.contains("waking-backdrop--troubled"),
+    ).toBe(true);
     expect(audio.setSubconsciousMode).toHaveBeenCalledWith("submerged");
     expect(audio.playProcedural).not.toHaveBeenCalled();
     expect(audio.awakenSweep).not.toHaveBeenCalled();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     // Skipping before the 180ms gasp still opens the filter once.
     expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
   });
 
-  it("skips on click, Enter, Space and Escape; skips via the visible Skip button; cleans up every timer and listener", async () => {
-    const snapshot = endingSnapshot({ bright: 22, dark: 7 });
+  it("peaceful wake opens the filter, chimes each memory score, and snaps the reveal to the final totals", async () => {
+    const snapshot = endingSnapshot({
+      bright: 22,
+      dark: 7,
+      memory: MEMORY_IDS,
+      contests: [
+        contest("Allies and enemies", "allies", "enemies", 3, 1),
+        contest("Memories", "bright memories", "dark memories", 2, 0),
+        contest("Places", "bright places", "dark places", 1, 1),
+      ],
+    });
+    const cards = mountMemoryCards(MEMORY_IDS);
+    const needle = mountNeedle();
+    const audio = audioSpies();
+    const pending = playWakingCeremony(snapshot, {
+      audio,
+      getCardElement: (cardId) => cards.get(cardId),
+    });
+    const overlay = overlayEl();
 
-    // Click anywhere on the overlay after the first beat.
-    let pending = playWakingCeremony(snapshot);
+    expect(overlay.dataset.pose).toBe("peace");
+    expect(document.getElementById("app-root")?.classList.contains("waking-pose--peace")).toBe(
+      true,
+    );
+    expect(document.getElementById("app-root")?.dataset.wakingPose).toBe("peace");
+    const backdrop = document.getElementById("waking-backdrop") as HTMLElement;
+    expect(backdrop.classList.contains("waking-backdrop--peace")).toBe(true);
+    expect(backdrop.querySelector(".waking-dawn-glow")).not.toBeNull();
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake at peace");
+
+    expect(audio.setSubconsciousMode).toHaveBeenCalledTimes(1);
+    expect(audio.setSubconsciousMode).toHaveBeenCalledWith("lucid");
+    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
+    expect(audio.playProcedural).toHaveBeenCalledTimes(1);
+    expect(audio.playProcedural).toHaveBeenCalledWith("wakingChime");
+    expect(audio.playScoreChime).toHaveBeenCalledTimes(1);
+    expect(audio.playScoreChime).toHaveBeenCalledWith("bright");
+
+    // Past two memory beats and into the contests, the opening chime never doubles.
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS * 2);
+    expect(audio.playProcedural).toHaveBeenCalledTimes(1);
+    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
+    expect(audio.playScoreChime).toHaveBeenCalledTimes(3);
+
+    // The tally sequence ends at the scored totals (22 / 7), not just the raw
+    // memory sum, because the reveal is authoritative.
+    const revealAt = WAKING_MEMORY_STEP_MS * MEMORY_IDS.length + WAKING_CONTEST_STEP_MS * 3;
+    await vi.advanceTimersByTimeAsync(revealAt - WAKING_MEMORY_STEP_MS * 2);
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(tallyEl(overlay, "bright").textContent).toBe("22");
+    expect(tallyEl(overlay, "dark").textContent).toBe("7");
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake at peace");
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(needle.classList.contains("is-settled")).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(audio.playScoreChime).toHaveBeenCalledTimes(4);
+    expect(audio.playBonusChime.mock.calls.map((call) => call[0])).toEqual([0, 1, 2]);
+  });
+
+  it("troubled waking submerges, gasps back open after the 180ms glitch, and a tie wakes unsure with fog", async () => {
+    const troubled = endingSnapshot(); // 14 bright / 17 dark → troubled; contests +5, -5, 0
+    const audio = audioSpies();
+    let pending = playWakingCeremony(troubled, { audio });
     let overlay = overlayEl();
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS);
-    expect(deltaEl(overlay, 0).textContent).toBe("+5");
+    expect(overlay.dataset.pose).toBe("troubled");
+    expect(document.getElementById("app-root")?.classList.contains("waking-pose--troubled")).toBe(
+      true,
+    );
+    expect(
+      document.getElementById("waking-backdrop")?.classList.contains("waking-backdrop--troubled"),
+    ).toBe(true);
+    expect(document.querySelector("#waking-backdrop .waking-glitch")).not.toBeNull();
+    expect(audio.setSubconsciousMode).toHaveBeenCalledWith("submerged");
+    expect(audio.awakenSweep).not.toHaveBeenCalled();
+    expect(audio.playProcedural).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(WAKING_GLITCH_MS);
+    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(audio.awakenSweep).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    const tied = contest("Allies and enemies", "allies", "enemies", 1, 1);
+    const tiedMemories = contest("Memories", "bright memories", "dark memories", 2, 2);
+    const tiedPlaces = contest("Places", "bright places", "dark places", 0, 0);
+    const tiedSnapshot = endingSnapshot({
+      bright: 12,
+      dark: 12,
+      contests: [tied, tiedMemories, tiedPlaces],
+    });
+    const unsureAudio = audioSpies();
+    pending = playWakingCeremony(tiedSnapshot, { audio: unsureAudio });
+    overlay = overlayEl();
+    expect(overlay.dataset.pose).toBe("unsure");
+    expect(document.getElementById("app-root")?.classList.contains("waking-pose--unsure")).toBe(
+      true,
+    );
+    expect(document.getElementById("app-root")?.dataset.wakingPose).toBe("unsure");
+    const backdrop = document.getElementById("waking-backdrop") as HTMLElement;
+    expect(backdrop.classList.contains("waking-backdrop--unsure")).toBe(true);
+    expect(backdrop.querySelectorAll(".waking-fog i")).toHaveLength(3);
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe("You wake unsure");
+    expect(unsureAudio.setSubconsciousMode).not.toHaveBeenCalled();
+    expect(unsureAudio.awakenSweep).not.toHaveBeenCalled();
+    expect(unsureAudio.playProcedural).not.toHaveBeenCalled();
+
+    // No memories: zero-delta contests fire at 0 / 420 / 840, reveal at 1260.
+    expect(beamEl(overlay).dataset.tilt).toBe("tie");
+    expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
+    expect(deltaEl(overlay, 0).textContent).toBe("0");
+    expect(totalEl(overlay).textContent).toBe("0");
+    expect(totalEl(overlay).dataset.sign).toBe("zero");
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS);
+    expect(deltaEl(overlay, 1).textContent).toBe("0");
+    expect(totalEl(overlay).textContent).toBe("0");
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS);
+    expect(deltaEl(overlay, 2).textContent).toBe("0");
+    expect(overlay.dataset.state).toBe("weighing");
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS);
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe(
+      "Bright 12 · Dark 12",
+    );
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
+    await pending;
+    expect(document.getElementById("waking-ceremony")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("skips on click, Enter, Space, Escape and the Skip button; cleans every timer, listener and pulse class", async () => {
+    const { snapshot } = memoryEnding();
+    const cards = mountMemoryCards(MEMORY_IDS);
+    const needle = mountNeedle();
+    const before = JSON.stringify(snapshot);
+    const options = {
+      getCardElement: (cardId: string) => cards.get(cardId),
+    };
+
+    // Click anywhere on the overlay after the second memory beat.
+    let audio = audioSpies();
+    let onImpact = vi.fn();
+    let onTrail = vi.fn();
+    let pending = playWakingCeremony(snapshot, { ...options, audio, onImpact, onTrail });
+    let overlay = overlayEl();
+    const pose = overlay.dataset.pose;
+    expect(memoryCard(MEMORY_IDS[0]!).classList.contains("is-tally-pulsing")).toBe(true);
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS);
+    expect(memoryCard(MEMORY_IDS[1]!).classList.contains("is-tally-pulsing")).toBe(true);
     overlay.click();
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+    expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
     expect(document.getElementById("waking-backdrop")).not.toBeNull();
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--peace")).toBe(true);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(document.getElementById("app-root")?.classList.contains(`waking-pose--${pose}`)).toBe(
+      true,
+    );
+    expect(needle.classList.contains("is-settled")).toBe(true);
+    // Skipping completes the visual tally silently: no impact/bonus chimes.
+    expect(onImpact).not.toHaveBeenCalled();
+    expect(audio.playBonusChime).not.toHaveBeenCalled();
+    // Two memory beats had already fired before the click; the remaining two
+    // are completed silently (no score chime, trail or impact).
+    expect(audio.playScoreChime).toHaveBeenCalledTimes(2);
+    expect(onTrail).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(snapshot)).toBe(before);
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     expect(document.getElementById("waking-ceremony")).toBeNull();
 
     // Keyboard skips: Enter, Space and Escape each resolve on the same tick.
     for (const key of ["Enter", " ", "Escape"]) {
-      pending = playWakingCeremony(snapshot);
+      audio = audioSpies();
+      pending = playWakingCeremony(snapshot, { ...options, audio });
       overlay = overlayEl();
       expect(overlay.querySelector('[data-action="skip"]')).not.toBeNull();
-      window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
       await pending;
       expect(document.getElementById("waking-ceremony")).toBeNull();
       expect(vi.getTimerCount()).toBe(0);
+      expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
       expect(document.getElementById("waking-backdrop")).not.toBeNull();
     }
 
     // The visible Skip button (click bubbles to the overlay) works too.
-    pending = playWakingCeremony(snapshot);
+    pending = playWakingCeremony(snapshot, options);
     document.querySelector<HTMLButtonElement>('#waking-ceremony [data-action="skip"]')?.click();
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
@@ -783,15 +1293,21 @@ describe("waking ceremony", () => {
 
     // clearWakingCeremony() (used by App.showSetup) aborts a live ceremony and
     // removes the backdrop + pose marks completely.
-    pending = playWakingCeremony(snapshot);
+    pending = playWakingCeremony(snapshot, options);
     expect(document.getElementById("waking-ceremony")).not.toBeNull();
+    expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(1);
     clearWakingCeremony();
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(document.getElementById("waking-backdrop")).toBeNull();
-    expect(document.getElementById("app-root")?.classList.contains("waking-pose--peace")).toBe(false);
-    expect(document.getElementById("app-root")?.dataset.wakingPose).toBeUndefined();
-    expect(document.getElementById("stage")?.classList.contains("waking-pose--peace")).toBe(false);
+    expect(document.querySelectorAll(".is-tally-pulsing")).toHaveLength(0);
+    for (const hostId of ["app-root", "stage"]) {
+      const host = document.getElementById(hostId);
+      expect(host?.dataset.wakingPose).toBeUndefined();
+      expect(host?.classList.contains("waking-pose--peace")).toBe(false);
+      expect(host?.classList.contains("waking-pose--troubled")).toBe(false);
+      expect(host?.classList.contains("waking-pose--unsure")).toBe(false);
+    }
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -870,127 +1386,183 @@ describe("waking ceremony", () => {
     expect(document.activeElement).not.toBe(transient);
   });
 
-  it("fast mode compresses the same three weighings into a few frames", async () => {
-    const snapshot = endingSnapshot(); // +5, -5, 0
-    const pending = playWakingCeremony(snapshot, { fast: true });
+  it("renders visible Bright/Dark tallies, beam counts and the contest swing as slot reels while keeping exact text", async () => {
+    const memory = ["bmem:0", "dmem:0"];
+    const { snapshot, entries, bright, dark } = memoryEnding(memory);
+    const [brightEntry, darkEntry] = entries;
+    expect(brightEntry?.side).toBe("bright");
+    expect(darkEntry?.side).toBe("dark");
+    const cards = mountMemoryCards(memory);
+    const pending = playWakingCeremony(snapshot, {
+      getCardElement: (cardId) => cards.get(cardId),
+    });
     const overlay = overlayEl();
-    expect(overlay.dataset.fast).toBe("true");
-    expect(wakingTiming(true).totalMs).toBeLessThan(1000);
-
-    await vi.advanceTimersByTimeAsync(12);
-    expect(deltaEl(overlay, 0).textContent).toBe("+5");
-    expect(stepEl(overlay, 1).dataset.state).toBe("active");
-    await vi.advanceTimersByTimeAsync(12);
-    expect(deltaEl(overlay, 1).textContent).toBe("-5");
-    expect(stepEl(overlay, 2).dataset.state).toBe("active");
-    await vi.advanceTimersByTimeAsync(12);
-    expect(deltaEl(overlay, 2).textContent).toBe("0");
-    expect(overlay.dataset.state).toBe("revealed");
-    expect(document.getElementById("waking-ceremony")).not.toBeNull();
-
-    await vi.advanceTimersByTimeAsync(12);
-    await pending;
-    expect(document.getElementById("waking-ceremony")).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("renders the running tally and beam values as CSS slot reels while keeping exact textContent", async () => {
-    const pending = playWakingCeremony(endingSnapshot()); // +5, -5, 0
-    const overlay = overlayEl();
+    const tallyBright = tallyEl(overlay, "bright");
+    const tallyDark = tallyEl(overlay, "dark");
+    const brightBeam = overlay.querySelector<HTMLElement>("[data-beam-bright]")!;
+    const darkBeam = overlay.querySelector<HTMLElement>("[data-beam-dark]")!;
     const total = totalEl(overlay);
-    const bright = overlay.querySelector<HTMLElement>("[data-beam-bright]")!;
-    const dark = overlay.querySelector<HTMLElement>("[data-beam-dark]")!;
 
-    // Initial markup is untouched: plain "0" first render, no JS timers.
+    // t=0: the first memory already rolled its tally counter from the plain "0".
+    expect(tallyBright.textContent).toBe(String(brightEntry!.value));
+    expect(tallyDark.textContent).toBe("0");
+    expect(tallyDark.querySelectorAll(".reel-digit")).toHaveLength(0);
+    const firstTallyDigit = tallyBright.querySelector<HTMLElement>(".reel-digit")!;
+    expect(firstTallyDigit.dataset.from).toBe("0");
+    expect(firstTallyDigit.dataset.to).toBe(String(brightEntry!.value));
+    expect(firstTallyDigit.classList.contains("reel-digit--roll")).toBe(true);
+    // The beam is still empty during the memory phase.
+    expect(brightBeam.textContent).toBe("0");
+    expect(darkBeam.textContent).toBe("0");
     expect(total.textContent).toBe("0");
-    expect(total.querySelectorAll(".reel-digit")).toHaveLength(0);
-    // Beat 1 already activated Companions (2 : 1), rolling the beam from its
-    // initial "0" markup.
-    expect(bright.textContent).toBe("2");
-    expect(dark.textContent).toBe("1");
-    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
-    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 700: +5 resolved, step 2 active
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 300: dark memory rolls
+    expect(tallyDark.textContent).toBe(String(darkEntry!.value));
+    const darkDigit = tallyDark.querySelector<HTMLElement>(".reel-digit")!;
+    expect(darkDigit.dataset.from).toBe("0");
+    expect(darkDigit.dataset.to).toBe(String(darkEntry!.value));
+    expect(darkDigit.classList.contains("reel-digit--roll")).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(WAKING_MEMORY_STEP_MS); // 600: Companions resolves
+    expect(brightBeam.textContent).toBe("2");
+    expect(darkBeam.textContent).toBe("1");
+    expect(brightBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
+    expect(brightBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("0");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
     expect(total.textContent).toBe("+5");
     const totalDigit = total.querySelector<HTMLElement>(".reel-digit")!;
     expect(totalDigit.textContent).toBe("5");
     expect(totalDigit.dataset.from).toBe("0");
     expect(totalDigit.dataset.to).toBe("5");
-    expect(totalDigit.classList.contains("reel-digit--roll")).toBe(true);
-    expect(totalDigit.style.getPropertyValue("--reel-index")).toBe("0");
     expect(total.firstChild?.nodeType).toBe(Node.TEXT_NODE);
     expect(total.firstChild?.textContent).toBe("+");
-    // Beam now previews Memories (step 2): 1 bright / 2 dark, rolling 2→1 and 1→2.
-    expect(bright.textContent).toBe("1");
-    expect(dark.textContent).toBe("2");
-    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
-    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
-    expect(bright.querySelector<HTMLElement>(".reel-digit--roll")).not.toBeNull();
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("1");
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
+    expect(tallyBright.textContent).toBe(String(brightEntry!.value + 5));
+    expect(tallyBright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe(
+      String(brightEntry!.value),
+    );
+    expect(tallyBright.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe(
+      String(brightEntry!.value + 5),
+    );
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 1400: -5 resolved, step 3 active
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 1020: Memories resolves
     expect(total.textContent).toBe("0");
     expect(total.dataset.sign).toBe("zero");
     const resetDigit = total.querySelector<HTMLElement>(".reel-digit")!;
     expect(resetDigit.dataset.from).toBe("5");
     expect(resetDigit.dataset.to).toBe("0");
     expect(resetDigit.classList.contains("reel-digit--roll")).toBe(true);
-    // Beam previews Places (1 : 1): bright stays 1 (no re-render), dark rolls 2→1.
-    expect(bright.textContent).toBe("1");
-    expect(bright.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
-    expect(dark.textContent).toBe("1");
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
-    expect(dark.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+    expect(brightBeam.textContent).toBe("1");
+    expect(brightBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(brightBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+    expect(darkBeam.textContent).toBe("2");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("1");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("2");
+    expect(tallyDark.textContent).toBe(String(darkEntry!.value + 5));
 
-    await vi.advanceTimersByTimeAsync(WAKING_STEP_MS); // 2100: 0 resolved, reveal
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 1440: Places resolves
     expect(total.textContent).toBe("0");
     // Unchanged value → same reel nodes are kept (no restart / duplicate spans).
     expect(total.querySelector<HTMLElement>(".reel-digit")).toBe(resetDigit);
-    expect(overlay.dataset.state).toBe("revealed");
-    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe("Bright 14 · Dark 17");
+    expect(brightBeam.textContent).toBe("1");
+    expect(brightBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(darkBeam.textContent).toBe("1");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.from).toBe("2");
+    expect(darkBeam.querySelector<HTMLElement>(".reel-digit")?.dataset.to).toBe("1");
+    expect(overlay.dataset.state).toBe("weighing");
 
-    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS);
+    await vi.advanceTimersByTimeAsync(WAKING_CONTEST_STEP_MS); // 1860: reveal
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(tallyBright.textContent).toBe(String(bright));
+    expect(tallyDark.textContent).toBe(String(dark));
+    expect(overlay.querySelector("[data-final-score]")?.textContent).toBe(
+      `Bright ${bright} · Dark ${dark}`,
+    );
+    expect(overlay.querySelector("[data-final]")?.getAttribute("aria-hidden")).toBe("false");
+
+    await vi.advanceTimersByTimeAsync(WAKING_HOLD_MS); // 2660 total
     await pending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     // Reels schedule no JS timers of their own.
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("scales normal beat timing by the 1×/2× pacing rate while ?fast mode stays ~48ms", async () => {
+  it("scales 300/420/800 beats by the 1×/2× pacing rate while ?fast stays 8ms per beat", async () => {
     setPacingRate(2);
-    expect(wakingTiming(false)).toEqual({ stepMs: 350, holdMs: 400, totalMs: 1450, glitchMs: 90 });
-    expect(wakingTiming(true)).toEqual({ stepMs: 12, holdMs: 12, totalMs: 48, glitchMs: 12 });
+    expect(wakingTiming(false)).toMatchObject({
+      memoryStepMs: 150,
+      contestStepMs: 210,
+      stepMs: 210,
+      holdMs: 400,
+      glitchMs: 90,
+      totalMs: 1030,
+    });
+    expect(wakingTiming(false, 3)).toMatchObject({
+      memoryStepMs: 150,
+      contestStepMs: 210,
+      holdMs: 400,
+      memoryMs: 450,
+      totalMs: 1480,
+    });
+    expect(wakingTiming(true, 3)).toMatchObject({
+      memoryStepMs: 8,
+      contestStepMs: 8,
+      stepMs: 8,
+      holdMs: 8,
+      totalMs: 56,
+      glitchMs: 8,
+    });
+    expect(wakingTiming(true).totalMs).toBe(WAKING_FAST_CEREMONY_MS);
 
+    const memory = MEMORY_IDS.slice(0, 3);
+    const { snapshot, entries } = memoryEnding(memory);
+    const cards = mountMemoryCards(memory);
     let settled = false;
-    const pending = playWakingCeremony(endingSnapshot()).then(() => {
+    const pending = playWakingCeremony(snapshot, {
+      getCardElement: (cardId) => cards.get(cardId),
+    }).then(() => {
       settled = true;
     });
     const overlay = overlayEl();
-    expect(totalEl(overlay).textContent).toBe("0");
+    expect(overlay.dataset.totalMs).toBe("1480");
+    expect(tallyEl(overlay, "bright").textContent).toBe(
+      String(memoryTotals(entries, 1).bright),
+    );
 
-    await vi.advanceTimersByTimeAsync(349);
-    expect(stepEl(overlay, 0).dataset.state).toBe("active");
+    await vi.advanceTimersByTimeAsync(149); // still memory 0
+    expect(tallyEl(overlay, "bright").textContent).toBe(
+      String(memoryTotals(entries, 1).bright),
+    );
+    await vi.advanceTimersByTimeAsync(1); // 150: memory 1
+    expect(tallyEl(overlay, "bright").textContent).toBe(
+      String(memoryTotals(entries, 2).bright),
+    );
+    await vi.advanceTimersByTimeAsync(150); // 300: memory 2
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(memoryTotals(entries, 3).dark));
+
+    await vi.advanceTimersByTimeAsync(149); // 449: Companions not yet resolved
+    expect(stepEl(overlay, 0).dataset.state).toBe("pending");
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1); // 350ms
+    await vi.advanceTimersByTimeAsync(1); // 450: Companions
     expect(stepEl(overlay, 0).dataset.state).toBe("resolved");
     expect(totalEl(overlay).textContent).toBe("+5");
-    expect(stepEl(overlay, 1).dataset.state).toBe("active");
 
-    await vi.advanceTimersByTimeAsync(350); // 700ms
+    await vi.advanceTimersByTimeAsync(210); // 660: Memories
     expect(stepEl(overlay, 1).dataset.state).toBe("resolved");
-    expect(totalEl(overlay).textContent).toBe("0");
-    expect(stepEl(overlay, 2).dataset.state).toBe("active");
-
-    await vi.advanceTimersByTimeAsync(350); // 1050ms
+    await vi.advanceTimersByTimeAsync(210); // 870: Places
     expect(stepEl(overlay, 2).dataset.state).toBe("resolved");
-    expect(overlay.dataset.state).toBe("revealed");
-    expect(settled).toBe(false);
+    expect(overlay.dataset.state).toBe("weighing");
 
-    await vi.advanceTimersByTimeAsync(400); // 1450ms total
+    await vi.advanceTimersByTimeAsync(209); // 1079
+    expect(overlay.dataset.state).toBe("weighing");
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1); // 1080: reveal
+    expect(overlay.dataset.state).toBe("revealed");
+    expect(overlay.querySelector("[data-outcome]")?.textContent).toBe(snapshot.score.title);
+
+    await vi.advanceTimersByTimeAsync(399); // 1479
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1); // 1480 total
     await pending;
     expect(settled).toBe(true);
     expect(document.getElementById("waking-ceremony")).toBeNull();
@@ -998,8 +1570,14 @@ describe("waking ceremony", () => {
 
     // `?fast=1` is independent of the player pace.
     setPacingRate(2);
-    const fastPending = playWakingCeremony(endingSnapshot(), { fast: true });
-    await vi.advanceTimersByTimeAsync(48);
+    const fastPending = playWakingCeremony(snapshot, {
+      fast: true,
+      getCardElement: (cardId) => cards.get(cardId),
+    });
+    expect(overlayEl().dataset.totalMs).toBe("56");
+    await vi.advanceTimersByTimeAsync(55);
+    expect(document.getElementById("waking-ceremony")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
     await fastPending;
     expect(document.getElementById("waking-ceremony")).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
@@ -1190,5 +1768,27 @@ describe("spec-rituals.css contract", () => {
     expect(CSS).not.toMatch(/#000(?:000)?\b/i);
     expect(CSS).not.toMatch(/rgba?\(\s*0\s*,\s*0\s*,\s*0/);
     expect(CSS).not.toMatch(/:\s*black\b/i);
+  });
+
+  it("styles the sequential tally: Bright/Dark counters, memory pips, board pulse and settled banner", () => {
+    expect(CSS).toContain(".waking-tallies");
+    expect(CSS).toContain(".waking-tally-count__value");
+    expect(CSS).toContain(".waking-memory-pip");
+    expect(CSS).toContain(".waking-memory-pip.is-active");
+    expect(CSS).toContain("#stage .card.is-tally-pulsing");
+    expect(CSS).toContain('[data-tally-side="dark"]');
+    expect(CSS).toContain("@keyframes waking-card-tally-pulse");
+    expect(CSS).toContain("@keyframes waking-pip-pop");
+    expect(CSS).toMatch(/\.waking-tally-count__value\.is-popping/);
+    expect(CSS).toMatch(/\.waking-beam__bar\s*\{[^}]*transition:\s*transform 0\.36s/s);
+    expect(CSS).toMatch(/\.waking-final\s*\{[^}]*visibility:\s*hidden/s);
+    expect(CSS).toMatch(
+      /\[data-state="revealed"\]\s*\.waking-final\s*\{[^}]*visibility:\s*visible/s,
+    );
+    // Reduced-motion override keeps static highlights but drops the motion.
+    expect(CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.waking-beam__bar[\s\S]*?transition:\s*none/s,
+    );
+    expect(CSS).toContain('data-reduced-motion="true"');
   });
 });

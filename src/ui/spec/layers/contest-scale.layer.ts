@@ -6,6 +6,8 @@ import {
   type MemoryDeltaPreview,
 } from "../../../game/preview";
 import type { CardView, DreamSnapshot } from "../../../game/types";
+import { prefersReducedMotion } from "../../dom";
+import { triggerImpactFx } from "../../effects";
 import { setReelText } from "../../reel";
 import type { SpecLayer, SpecLayerContext } from "../types";
 
@@ -21,8 +23,58 @@ import type { SpecLayer, SpecLayerContext } from "../types";
  * `simulateMemoryDelta` selector what the memory would score afterwards and
  * paints the affected contest pill amber (bonus loss) or mint (bonus gain).
  *
+ * The bar also carries a central sun-vs-crescent balance rail: the needle is
+ * placed from `score.bright - score.dark` normalised by the score total, so a
+ * +5 contest lead flip smoothly swings it with the shared scale spring. Lead
+ * flips between Bright and Dark get a medium impact and a transient
+ * `.is-lead-flip` highlight on the affected pill. The touch wrapper
+ * (`#contest-scale-hit`) adds a 44px target without moving the bar visually.
+ *
  * Nothing here mutates the snapshot: the preview is derived on demand.
  */
+
+/** ms the transient `.is-lead-flip` highlight stays on a pill. */
+export const CONTEST_LEAD_FLIP_MS = 700;
+
+export type ContestBalanceSide = "bright" | "dark" | "tie";
+
+export interface ContestBalancePosition {
+  side: ContestBalanceSide;
+  /** 8..92 (% of the balance track), clamped so spring overshoot never clips. */
+  percent: number;
+  /** Slight lean, in degrees, matching the side of the lead. */
+  tiltDeg: number;
+  /** `(bright - dark) / max(1, bright + dark)`, clamped to -1..1. */
+  normalized: number;
+}
+
+/**
+ * Pure needle mapping shared by the HUD layer and the waking ceremony.
+ * A tie is centred at 50%; an all-Bright / all-Dark score reaches 92% / 8%.
+ */
+export function contestBalanceFor(bright: number, dark: number): ContestBalancePosition {
+  const b = Number.isFinite(bright) ? bright : 0;
+  const d = Number.isFinite(dark) ? dark : 0;
+  const diff = b - d;
+  const normalized = Math.max(-1, Math.min(1, diff / Math.max(1, b + d)));
+  const percent = Math.round((50 + normalized * 42) * 10) / 10;
+  const tiltDeg = Math.round(normalized * 8 * 10) / 10;
+  return {
+    side: diff > 0 ? "bright" : diff < 0 ? "dark" : "tie",
+    percent,
+    tiltDeg,
+    normalized,
+  };
+}
+
+/** Accessible legend for the decorative sun/crescent rail. */
+export function contestBalanceLabel(bright: number, dark: number): string {
+  const b = Number.isFinite(bright) ? bright : 0;
+  const d = Number.isFinite(dark) ? dark : 0;
+  const diff = b - d;
+  const lead = diff === 0 ? "tied" : diff > 0 ? `Bright leads by ${diff}` : `Dark leads by ${-diff}`;
+  return `Balance: Bright ${b}, Dark ${d} — ${lead}`;
+}
 
 const CONTEST_ORDER: readonly {
   id: ContestId;
@@ -122,12 +174,18 @@ interface ContestState {
   ctx: SpecLayerContext | null;
   stage: HTMLElement | null;
   stageTarget: HTMLElement | null;
+  /** 44px touch wrapper, mounted once as #wrap's first child. */
+  hit: HTMLElement | null;
   bar: HTMLElement | null;
+  balance: HTMLElement | null;
+  needle: HTMLElement | null;
   drawer: HTMLElement | null;
   note: HTMLElement | null;
   pills: Map<ContestId, PillRefs>;
   rows: Map<ContestId, RowRefs>;
   totals: TotalRefs | null;
+  /** One cleanup timer per pill's transient `.is-lead-flip` highlight. */
+  flipTimers: Map<ContestId, number>;
   views: ContestView[];
   snapshot: DreamSnapshot | null;
   open: boolean;
@@ -143,12 +201,16 @@ const state: ContestState = {
   ctx: null,
   stage: null,
   stageTarget: null,
+  hit: null,
   bar: null,
+  balance: null,
+  needle: null,
   drawer: null,
   note: null,
   pills: new Map(),
   rows: new Map(),
   totals: null,
+  flipTimers: new Map(),
   views: [],
   snapshot: null,
   open: false,
@@ -334,15 +396,38 @@ function drawerRowMarkup(view: ContestDefinition): string {
   ].join("");
 }
 
+/**
+ * The central sun-vs-crescent balance rail. It is decorative (`role="img"`)
+ * and its aria-label carries the exact Bright/Dark legend; the thumb is a
+ * 14px sun/crescent motif whose position + slight lean are JS-driven.
+ */
+function balanceMarkup(): string {
+  return [
+    '<div class="contest-balance" data-balance role="img" aria-label="Balance: Bright 0, Dark 0 — tied">',
+    '<span class="contest-balance__icon contest-balance__icon--sun" aria-hidden="true">☀</span>',
+    '<span class="contest-balance__track" aria-hidden="true">',
+    '<span class="contest-balance__center"></span>',
+    '<span class="contest-balance__needle" id="contest-needle" data-side="tie">',
+    '<span class="contest-balance__needle-sun" aria-hidden="true">☀</span>',
+    '<span class="contest-balance__needle-moon" aria-hidden="true">☾</span>',
+    "</span>",
+    "</span>",
+    '<span class="contest-balance__icon contest-balance__icon--moon" aria-hidden="true">☾</span>',
+    "</div>",
+  ].join("");
+}
+
 function buildBar(): HTMLElement {
   const bar = el("div", "contest-scale-bar");
   bar.id = "contest-scale-bar";
   bar.setAttribute("role", "region");
   bar.setAttribute("aria-label", "Contest scale");
+  bar.dataset.needleMotion = prefersReducedMotion() ? "reduced" : "spring";
   bar.innerHTML = [
     '<div class="contest-scale-bar__pills">',
     ...CONTEST_ORDER.map((definition) => pillMarkup(definition)),
     "</div>",
+    balanceMarkup(),
     '<div class="contest-drawer" id="contest-scale-drawer" role="region" aria-label="Contest breakdown" aria-hidden="true">',
     '<div class="contest-drawer__head">',
     '<span class="contest-drawer__eyebrow">Contest scale</span>',
@@ -368,8 +453,19 @@ function buildBar(): HTMLElement {
   return bar;
 }
 
+/** Wraps the bar in a 44px touch target without changing its layout footprint. */
+function buildHit(bar: HTMLElement): HTMLElement {
+  const hit = el("div", "contest-scale-hit");
+  hit.id = "contest-scale-hit";
+  hit.appendChild(bar);
+  return hit;
+}
+
 function cacheBar(bar: HTMLElement): void {
   state.bar = bar;
+  state.hit = bar.closest<HTMLElement>("#contest-scale-hit");
+  state.balance = bar.querySelector<HTMLElement>(".contest-balance");
+  state.needle = bar.querySelector<HTMLElement>("#contest-needle");
   state.drawer = bar.querySelector<HTMLElement>(".contest-drawer");
   state.note = bar.querySelector<HTMLElement>(".contest-delta-note");
   state.pills = new Map();
@@ -415,15 +511,25 @@ function cacheBar(bar: HTMLElement): void {
 
 function ensureBarMounted(ctx: SpecLayerContext): void {
   const root = ctx.root;
-  if (state.bar && state.bar.parentElement === root && root.firstElementChild === state.bar) {
+  if (
+    state.bar &&
+    state.hit &&
+    state.hit.parentElement === root &&
+    root.firstElementChild === state.hit &&
+    state.hit.contains(state.bar)
+  ) {
     cacheBar(state.bar);
     return;
   }
-  if (state.bar) state.bar.remove();
-  const existing = root.querySelector<HTMLElement>("#contest-scale-bar");
-  if (existing) existing.remove();
+  state.hit?.remove();
+  state.bar?.remove();
+  // Also clear orphaned bars/wrappers left behind by a previous mount.
+  for (const node of root.querySelectorAll<HTMLElement>("#contest-scale-hit, #contest-scale-bar")) {
+    node.remove();
+  }
   const bar = buildBar();
-  root.insertBefore(bar, root.firstChild);
+  const hit = buildHit(bar);
+  root.insertBefore(hit, root.firstChild);
   cacheBar(bar);
   bindBarListeners();
 }
@@ -459,20 +565,31 @@ function isTouchPointer(event: Event): boolean {
   return pointerTypeOf(event) === "touch";
 }
 
+/** The bar or its 44px touch wrapper; listeners live on the wrapper. */
+function barHost(): HTMLElement | null {
+  return state.hit ?? state.bar;
+}
+
+function isWithinBar(target: EventTarget | null): target is Node {
+  if (!(target instanceof Node)) return false;
+  const host = barHost();
+  return Boolean(host && host.contains(target));
+}
+
 function handleBarPointerOver(event: Event): void {
   if (!state.bar) return;
   // Touch taps are handled by `click`; letting synthetic hover open the drawer
   // first would make the very first tap toggle it straight back closed.
   if (isTouchPointer(event)) return;
   const target = event.target;
-  if (target instanceof Node && state.bar.contains(target)) openDrawer();
+  if (isWithinBar(target)) openDrawer();
 }
 
 function handleBarPointerOut(event: Event): void {
   if (!state.bar) return;
   if (isTouchPointer(event) || state.pinned) return;
   const related = relatedTargetOf(event);
-  if (!(related instanceof Node) || !state.bar.contains(related)) setDrawerOpen(false);
+  if (!isWithinBar(related)) setDrawerOpen(false);
 }
 
 function handleBarLeave(event?: Event): void {
@@ -484,13 +601,13 @@ function handleBarLeave(event?: Event): void {
 function handleBarFocusIn(event: Event): void {
   if (!state.bar) return;
   const target = event.target;
-  if (target instanceof Node && state.bar.contains(target)) openDrawer();
+  if (isWithinBar(target)) openDrawer();
 }
 
 function handleBarFocusOut(event: Event): void {
   if (!state.bar) return;
   const related = relatedTargetOf(event);
-  if (related instanceof Node && state.bar.contains(related)) return;
+  if (isWithinBar(related)) return;
   // A pinned drawer stays open while the pointer interacts with it (or while
   // focus is momentarily lost to a non-focusable element); the outside
   // pointer/click listeners close it. Keyboard Tab-away passes a real
@@ -521,7 +638,7 @@ function handleBarKeyDown(event: KeyboardEvent): void {
   }
   if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
   const target = event.target instanceof Element ? event.target : null;
-  if (!target?.closest(".contest-pill") || !state.bar?.contains(target)) return;
+  if (!target?.closest(".contest-pill") || !isWithinBar(target)) return;
   event.preventDefault();
   toggleDrawer();
 }
@@ -536,17 +653,17 @@ function handleDocumentKeyDown(event: KeyboardEvent): void {
 function handleOutsidePointer(event: Event): void {
   if (!state.open || !state.bar) return;
   const target = event.target;
-  if (target instanceof Node && state.bar.contains(target)) return;
+  if (isWithinBar(target)) return;
   setDrawerOpen(false);
 }
 
 function bindBarListeners(): void {
   detachBarListeners();
-  const bar = state.bar;
-  if (!bar) return;
+  const host = barHost();
+  if (!host) return;
   const add = (type: string, handler: EventListener) => {
-    bar.addEventListener(type, handler);
-    state.barListeners.push({ target: bar, type, handler });
+    host.addEventListener(type, handler);
+    state.barListeners.push({ target: host, type, handler });
   };
   add("pointerover", handleBarPointerOver);
   add("pointerout", handleBarPointerOut);
@@ -557,7 +674,7 @@ function bindBarListeners(): void {
   add("keydown", handleBarKeyDown as EventListener);
   // Outside taps and Escape close a pinned drawer even when focus has moved
   // away from the HUD. These document listeners are detached on teardown.
-  const doc = bar.ownerDocument ?? document;
+  const doc = host.ownerDocument ?? document;
   const addDocument = (type: string, handler: EventListener) => {
     doc.addEventListener(type, handler);
     state.barListeners.push({ target: doc, type, handler });
@@ -572,8 +689,47 @@ function detachBarListeners(): void {
   state.barListeners = [];
 }
 
-function renderBar(snapshot: DreamSnapshot | null): void {
+function leadOfBonus(bonus: number): ContestBalanceSide {
+  return bonus > 0 ? "bright" : bonus < 0 ? "dark" : "tie";
+}
+
+/** Marks a pill whose +5 lead just crossed from Bright to Dark or back. */
+function markLeadFlip(pill: PillRefs, contestId: ContestId): void {
+  const previousTimer = state.flipTimers.get(contestId);
+  if (previousTimer !== undefined) window.clearTimeout(previousTimer);
+  pill.root.classList.remove("is-lead-flip");
+  // Restart the one-shot keyframe even when the lead flips straight back.
+  void pill.root.offsetWidth;
+  pill.root.classList.add("is-lead-flip");
+  const timer = window.setTimeout(() => {
+    pill.root.classList.remove("is-lead-flip");
+    if (state.flipTimers.get(contestId) === timer) state.flipTimers.delete(contestId);
+  }, CONTEST_LEAD_FLIP_MS);
+  state.flipTimers.set(contestId, timer);
+
+  const ctx = state.ctx;
+  const stage = (document.getElementById("stage") ?? state.stage) as HTMLDivElement | null;
+  if (!ctx || !stage) return;
+  try {
+    const fxLayer = (document.getElementById("fx-layer") ?? stage) as HTMLDivElement;
+    triggerImpactFx({ stage, fxLayer, fast: ctx.getFast() }, 2, [pill.root]);
+  } catch {
+    // A presentation-only impact must never stop the HUD from updating.
+  }
+}
+
+function clearLeadFlipMarks(): void {
+  for (const timer of state.flipTimers.values()) window.clearTimeout(timer);
+  state.flipTimers.clear();
+  for (const pill of state.pills.values()) pill.root.classList.remove("is-lead-flip");
+}
+
+function renderBar(
+  snapshot: DreamSnapshot | null,
+  previousSnapshot: DreamSnapshot | null = null,
+): void {
   const views = contestViews(snapshot);
+  const previousViews = previousSnapshot ? contestViews(previousSnapshot) : null;
   state.views = views;
   if (!state.bar) return;
 
@@ -582,7 +738,15 @@ function renderBar(snapshot: DreamSnapshot | null): void {
     const row = state.rows.get(view.id);
     if (!pill) continue;
     const total = view.bright + view.dark;
-    pill.root.dataset.lead = view.bonus > 0 ? "bright" : view.bonus < 0 ? "dark" : "tie";
+    const lead = leadOfBonus(view.bonus);
+    const previousLead = previousViews
+      ? leadOfBonus(previousViews.find((entry) => entry.id === view.id)?.bonus ?? 0)
+      : null;
+    const flipped =
+      previousSnapshot !== null &&
+      ((previousLead === "bright" && lead === "dark") ||
+        (previousLead === "dark" && lead === "bright"));
+    pill.root.dataset.lead = lead;
     pill.root.style.setProperty(
       "--bright-pct",
       total === 0 ? "50%" : `${Math.round((view.bright / total) * 100)}%`,
@@ -600,6 +764,7 @@ function renderBar(snapshot: DreamSnapshot | null): void {
     pill.root.setAttribute("title", contestTitle(view));
     pill.root.classList.remove("contest-pill--warning", "contest-pill--gain", "contest-pill--preview");
     delete pill.root.dataset.delta;
+    if (flipped) markLeadFlip(pill, view.id);
 
     if (row) {
       row.label.textContent = view.label;
@@ -617,9 +782,9 @@ function renderBar(snapshot: DreamSnapshot | null): void {
   }
 
   const metrics = memoryMetrics(snapshot, views);
+  const brightTotal = snapshot?.score?.bright ?? 0;
+  const darkTotal = snapshot?.score?.dark ?? 0;
   if (state.totals) {
-    const brightTotal = snapshot?.score?.bright ?? 0;
-    const darkTotal = snapshot?.score?.dark ?? 0;
     setReelText(state.totals.scoreBright, String(brightTotal));
     setReelText(state.totals.scoreDark, String(darkTotal));
     setReelText(state.totals.brightBase, String(metrics.brightBase));
@@ -628,6 +793,32 @@ function renderBar(snapshot: DreamSnapshot | null): void {
     setReelText(state.totals.darkBase, String(metrics.darkBase));
     setReelText(state.totals.darkBonus, `+${metrics.darkBonus}`);
     setReelText(state.totals.darkTotal, String(darkTotal));
+  }
+
+  // Sun-vs-crescent needle: first paint sets the thumb without a long sweep;
+  // later snapshots keep `.is-needle-live` so CSS springs it to the new spot.
+  const balance = contestBalanceFor(brightTotal, darkTotal);
+  const firstNeedlePaint = previousSnapshot === null;
+  if (state.bar) {
+    state.bar.dataset.needleMotion = prefersReducedMotion() ? "reduced" : "spring";
+    state.bar.dataset.balance = balance.side;
+    state.bar.classList.toggle("is-needle-live", !firstNeedlePaint);
+  }
+  if (state.needle) {
+    state.needle.style.setProperty("--contest-needle-pos", `${balance.percent}%`);
+    state.needle.style.setProperty("--contest-needle-tilt", `${balance.tiltDeg}deg`);
+    state.needle.dataset.side = balance.side;
+    state.needle.dataset.percent = String(balance.percent);
+    if (firstNeedlePaint) {
+      state.needle.classList.remove("is-settled");
+      delete state.needle.dataset.settled;
+    }
+  }
+  if (state.balance) {
+    state.balance.dataset.side = balance.side;
+    const legend = contestBalanceLabel(brightTotal, darkTotal);
+    state.balance.setAttribute("aria-label", legend);
+    state.balance.setAttribute("title", legend);
   }
   applyPreview(state.preview);
 }
@@ -781,10 +972,15 @@ function detachStageListeners(): void {
 }
 
 function teardown(): void {
+  clearLeadFlipMarks();
   detachBarListeners();
   detachStageListeners();
+  state.hit?.remove();
   state.bar?.remove();
+  state.hit = null;
   state.bar = null;
+  state.balance = null;
+  state.needle = null;
   state.drawer = null;
   state.note = null;
   state.pills = new Map();
@@ -811,6 +1007,7 @@ const layer: SpecLayer = {
   },
 
   onReset(ctx: SpecLayerContext): void {
+    clearLeadFlipMarks();
     state.ctx = ctx;
     state.snapshot = null;
     state.hoveredCardId = null;
@@ -818,18 +1015,19 @@ const layer: SpecLayer = {
     ensureBarMounted(ctx);
     bindStage(ctx);
     setDrawerOpen(false);
-    renderBar(null);
+    renderBar(null, null);
   },
 
   onSync(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {
     state.ctx = ctx;
+    const previousSnapshot = state.snapshot;
     state.snapshot = snapshot;
     ensureBarMounted(ctx);
     bindStage(ctx);
     if (state.hoveredCardId && !snapshot.zones.scene.includes(state.hoveredCardId)) {
       state.hoveredCardId = null;
     }
-    renderBar(snapshot);
+    renderBar(snapshot, previousSnapshot);
     updateTargetPreview(ctx);
   },
 
