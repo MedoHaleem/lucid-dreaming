@@ -30,8 +30,11 @@ import {
   type RandomSource,
   type Resolution,
   type SpotTone,
+  type TutorialPreset,
 } from "./types";
 import { DreamZones } from "./zones";
+
+export type { TutorialPreset } from "./types";
 
 const ALLY_POWER_COST: AbilityCost = { actionPoints: 1, hospitalUses: 1, restTurns: 2 };
 
@@ -39,6 +42,13 @@ export interface DreamOptions {
   ranks: MemoryRanks;
   host: DreamHost;
   rng?: RandomSource;
+  /**
+   * Deterministic starting stacks for the guided tutorial. When provided, the
+   * preset's ranks and seed win over `ranks` and `rng`, the initial shuffle is
+   * skipped, no locked-room cards are dealt, and cards outside the preset
+   * stay unplaced. Omit it for a normal randomized game.
+   */
+  tutorialPreset?: TutorialPreset;
 }
 
 type ActorRef =
@@ -59,9 +69,12 @@ export class Dream implements DreamContext {
   readonly state: DreamState;
 
   private finalAnnouncementSent = false;
+  /** True while a public flow (start/play/endTurn/openLockedRoom) is running. */
+  private _busy = false;
 
   constructor(private readonly options: DreamOptions) {
-    this.rng = options.rng ?? createRandom();
+    const preset = options.tutorialPreset;
+    this.rng = preset ? createRandom(preset.seed) : (options.rng ?? createRandom());
     this.state = {
       abilities: Object.fromEntries(
         ABILITY_KEYS.map((key) => [key, { rest: 0, upgraded: false }]),
@@ -78,22 +91,36 @@ export class Dream implements DreamContext {
       over: null,
     };
 
-    const built = buildCards(options.ranks);
+    const built = buildCards(preset ? preset.ranks : options.ranks);
     const cards = built.cards;
     const byId = new Map(cards.map((card) => [card.id, card]));
 
-    const visionIds = this.rng.shuffle(built.visionIds);
-    const roomIds = visionIds.splice(0, 3);
-    const half = Math.ceil(visionIds.length / 2);
-    const fearIndex = half + this.rng.int(visionIds.length - half + 1);
-    visionIds.splice(fearIndex, 0, FEAR_CARD_ID);
+    let visionIds: string[];
+    let roomIds: string[];
+    let locationIds: string[];
 
-    for (const card of cards) card.seen = false;
-    const firstRoomId = roomIds[0];
-    const firstRoomCard = firstRoomId ? byId.get(firstRoomId) : undefined;
-    if (firstRoomCard) firstRoomCard.seen = true;
+    if (preset) {
+      // The tutorial owns the exact stacks: no shuffle, no auto-dealt locked
+      // room, and no fear insertion. Cards outside the preset stay unplaced.
+      visionIds = [...preset.visionIds];
+      roomIds = [];
+      locationIds = [...preset.locationIds];
+      for (const card of cards) card.seen = false;
+    } else {
+      visionIds = this.rng.shuffle(built.visionIds);
+      roomIds = visionIds.splice(0, 3);
+      const half = Math.ceil(visionIds.length / 2);
+      const fearIndex = half + this.rng.int(visionIds.length - half + 1);
+      visionIds.splice(fearIndex, 0, FEAR_CARD_ID);
 
-    const locationIds = this.rng.shuffle(built.locationIds);
+      for (const card of cards) card.seen = false;
+      const firstRoomId = roomIds[0];
+      const firstRoomCard = firstRoomId ? byId.get(firstRoomId) : undefined;
+      if (firstRoomCard) firstRoomCard.seen = true;
+
+      locationIds = this.rng.shuffle(built.locationIds);
+    }
+
     this.zones = new DreamZones(
       cards,
       { visionIds, lockedRoomIds: roomIds, locationIds },
@@ -111,7 +138,7 @@ export class Dream implements DreamContext {
   }
 
   async play(actorId: string): Promise<void> {
-    if (this.state.over) return;
+    if (this._busy || this.state.over) return;
     const actor = this.findActor(actorId);
     if (!actor) throw new Error(`Unknown actor: ${actorId}`);
     if (!this.actorAvailability(actorId).playable) return;
@@ -133,12 +160,12 @@ export class Dream implements DreamContext {
   }
 
   async endTurn(): Promise<void> {
-    if (this.state.over) return;
+    if (this._busy || this.state.over) return;
     await this.runFlow(() => this.resolveEndTurn());
   }
 
   async openLockedRoom(): Promise<void> {
-    if (this.state.over) return;
+    if (this._busy || this.state.over) return;
     await this.runFlow(() => this.unlock());
   }
 
@@ -308,8 +335,16 @@ export class Dream implements DreamContext {
   // ── Round lifecycle ───────────────────────────────────────────────────────
 
   private async runFlow(work: () => Promise<void>): Promise<void> {
-    await work();
-    if (this.state.over) await this.host.present({ type: "finished" });
+    // A flow is a single transaction: overlapping public calls are dropped
+    // instead of interleaving their prompts, cues and state changes.
+    if (this._busy) return;
+    this._busy = true;
+    try {
+      await work();
+      if (this.state.over) await this.host.present({ type: "finished" });
+    } finally {
+      this._busy = false;
+    }
   }
 
   private async startRound(): Promise<void> {
