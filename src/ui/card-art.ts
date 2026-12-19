@@ -57,8 +57,13 @@ export interface StageBackgrounds {
 /** Resolves the three score-reactive Starry Night stage backgrounds. */
 export function stageBackgroundUrls(): StageBackgrounds {
   return {
-    neutral: BG_BY_STEM.get("bg_neutral") ?? null,
-    bright: BG_BY_STEM.get("bg_bright") ?? null,
-    dark: BG_BY_STEM.get("bg_dark") ?? null,
+    neutral: backgroundArtUrl("bg_neutral"),
+    bright: backgroundArtUrl("bg_bright"),
+    dark: backgroundArtUrl("bg_dark"),
   };
+}
+
+/** Resolves a named backdrop or illustration in `src/assets/backgrounds/` (e.g. `wizard_edition`). */
+export function backgroundArtUrl(stem: string): string | null {
+  return BG_BY_STEM.get(stem) ?? null;
 }

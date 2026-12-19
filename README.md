@@ -19,7 +19,7 @@ npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
 ```
 
-`dist/index.html` is self-contained: CSS, JavaScript, all 63 WebP images, all 38 audio tracks and four bundled fonts (Caveat, Cinzel 600/700 and Cinzel Decorative 700) are inlined, and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
+`dist/index.html` is self-contained: CSS, JavaScript, all 293 embedded images, 54 audio tracks, 10 videos and four bundled fonts (Caveat, Cinzel 600/700 and Cinzel Decorative 700) are inlined, and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
 
 ### Share it as a zip (offline, no server)
 
@@ -34,7 +34,7 @@ release/Lucid-Dreaming.zip               zip with index.html, README.txt and med
 release/Lucid-Dreaming.html              standalone single HTML file (with --single / build:single)
 ```
 
-The art and music are **inside `index.html`** as embedded `data:image/webp` and `data:audio/mpeg` payloads (63 illustrations, 38 audio tracks and four bundled fonts), which is why the single file is ~10 MB. The `media/` folder is an optional duplicate of those assets for inspection or reuse — the game still runs if you delete `media/` and share only `index.html`.
+The art and music are **inside `index.html`** as embedded `data:image/webp` and `data:audio/mpeg` payloads (293 images, 54 audio tracks, 10 videos and four bundled fonts), which is why the single file is ~34 MB. The `media/` folder is an optional duplicate of those assets for inspection or reuse — the game still runs if you delete `media/` and share only `index.html`.
 
 Send `release/Lucid-Dreaming.zip` (or zip the `release/Lucid-Dreaming/` folder yourself). The recipient only has to **extract the archive and double-click `index.html`** — no install, internet connection, local server or sibling files are needed. A modern Chrome, Edge, Firefox or Safari browser works from `file://`; the first click unlocks sound, and the built-in Sound button can mute it. The archive uses a dependency-free Node zip writer, so `npm run build` produces it on Windows, macOS and Linux. `dist/` and `release/` are build outputs and are git-ignored.
 
@@ -46,7 +46,7 @@ If you want to send a single file instead of a zip, run either:
 npm run build:single        # or: npm run build -- --single
 ```
 
-This keeps all the standard release outputs and also writes **`release/Lucid-Dreaming.html`** — the exact self-contained build with all 63 illustrations, 38 audio tracks and all four fonts embedded inside. Recipients only need that one file: double-click it, no unzip or media folder required. To produce *only* the single file (and skip `media/`, `README.txt` and the zip), use:
+This keeps all the standard release outputs and also writes **`release/Lucid-Dreaming.html`** — the exact self-contained build with all 293 images, 54 audio tracks, 10 videos and all four fonts embedded inside. Recipients only need that one file: double-click it, no unzip or media folder required. To produce *only* the single file (and skip `media/`, `README.txt` and the zip), use:
 
 ```bash
 npm run build:single-only   # or: npm run build -- --single-only
@@ -93,7 +93,7 @@ src/
     lucidity-dial.ts         double-sided Lucidity Dial reference/status card
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
     setup.ts                 intro, memory-ranking and expansion setup screens
-    expansion-config.ts      inline expansion configurator: Pool Mode, Depth 0–V, Boss Fear
+    expansion-config.ts      five-step expansion start wizard: Edition, Pool Mode, Depth 0–V, Boss, Summary
     tutorial/                Guided Tutorial: script, director, overlay, HUD, preview, prompts, preset
       script.ts              the 14 steps: spotlight selectors, coach copy, allowed input, triggers
       director.ts            strict gating state machine, nudge events and completion
@@ -110,7 +110,7 @@ src/
     styles.css               base Starry Night sheet with the 3D-safe leaf compositing pass
     setup.test.ts            tap/drag ranking, undo history, focus restoration
   styles/tutorial.css        tutorial backdrop, spotlight rings, coach panel and HUD anchors
-  styles/expansion.css       expansion cards, configurator, Lucidity Dial and expansion overlays
+  styles/expansion.css       expansion cards, start wizard, Lucidity Dial and expansion overlays
   styles/spec-*.css          layer stylesheets, loaded after the base Starry Night sheet
     spec-typography.css      self-hosted Cinzel / Cinzel Decorative typography
     spec-materiality.css     typed @property tilt math + triple-layer collector foil
@@ -185,7 +185,7 @@ The Title screen carries two top-level modes side by side: **Start Dream** and t
 
 ### Expansion — Shadows of the Subconscious
 
-**Shadows of the Subconscious** is the modular expansion, launched from the setup screen's **Expansion** entry. The inline configurator (`src/ui/expansion-config.ts`) chooses a Pool Mode, a cumulative Lucidity Depth 0–V and an optional Boss Fear archetype; base-mode setup is unchanged. It prints as **34 cards with zero token cards** (`src/game/expansion.ts`): 5 bright and 5 dark memories, 4 allies, 4 enemies, 7 locations, 4 Night Terrors, 4 Boss Fear archetypes and the double-sided **Lucidity Dial** / Uncut Multiset reference card. Card copy sits beside its rule in `powers.ts`, `enemies.ts`, `locations.ts` and `expansion.ts`; the board uses distinct expansion card faces and backs, a floating reading-text tooltip (`card-tooltip.ts`), an adaptive six-track expansion soundtrack (`expansion-audio.ts`) and a dedicated stylesheet (`src/styles/expansion.css`). Flipping the Lucidity Dial shows the active Depth rules on Side A and live breach, Run cooldown, Night Terror and Post-Dark Collapse status on Side B (`lucidity-dial.ts`).
+**Shadows of the Subconscious** is the modular expansion, launched from the setup screen's **Expansion** entry. The full-screen start wizard (`src/ui/expansion-config.ts`), revealed behind the title sun, walks through **Edition** (Full Collection or Wave 2 Standalone), **Pool Mode** (Dream-Weave Draft or Deep REM Marathon with 10+10/15+15/20+20 memories), a cumulative **Lucidity Depth** 0–V, an optional **Boss Archetype** and a **Summary** before handing off to memory ranking; every choice, default and rule is unchanged, and base-mode setup is untouched. Gflow-generated step backdrops and edition illustrations ship as `src/assets/backgrounds/wizard_*.webp` (raw prompts and `batch.json` in `assets/wizard-raw/`, rebuilt with `scripts/build-wizard-art.mjs`). It prints as **34 cards with zero token cards** (`src/game/expansion.ts`): 5 bright and 5 dark memories, 4 allies, 4 enemies, 7 locations, 4 Night Terrors, 4 Boss Fear archetypes and the double-sided **Lucidity Dial** / Uncut Multiset reference card. Card copy sits beside its rule in `powers.ts`, `enemies.ts`, `locations.ts` and `expansion.ts`; the board uses distinct expansion card faces and backs, a floating reading-text tooltip (`card-tooltip.ts`), an adaptive six-track expansion soundtrack (`expansion-audio.ts`) and a dedicated stylesheet (`src/styles/expansion.css`). Flipping the Lucidity Dial shows the active Depth rules on Side A and live breach, Run cooldown, Night Terror and Post-Dark Collapse status on Side B (`lucidity-dial.ts`).
 
 - **Mode A — Dream-Weave Draft.** Each ally and enemy value bracket keeps 2 of its 3 cards (8 allies, 8 enemies); locations draft 7 bright + 7 dark + 1 uncertain (15 places); 10 of 15 bright and 10 of 15 dark memories are sampled and ranked 1–10; the Locked Room starts with 3 cards (4 at Depth II+, first card face-up); Night Terrors scale `0 / 1 / 2 / 3 / 4 / 4` across Depths 0–V; and Classic Fear crumbles on its 4th appearance.
 - **Mode B — Deep REM Marathon.** All 12 allies, 12 enemies and 22 locations are in play. Rank 10+10 sampled memories (`1–10`, 4 Locked Room cards; 5 at Depth II+) or enable **15+15 Uncut Memories**: rank all 15 memories per side with the printed 15-slot Rank Multiset `1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10` (83 points per side; Quick-Start defaults fill `1–10` and `2, 4, 5, 8, 9` on #11–15) and start with 5 Locked Room cards (6 at Depth II+). Night Terrors scale `0 / 2 / 3 / 4 / 4 / 4`, and Fear — Classic or Boss — crumbles on its 5th appearance.
@@ -235,7 +235,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `cues.test.ts`, `card-enrichment.test.ts`, `vision-knowledge.test.ts`, `preview.test.ts` — resolver cue timing/payloads, `origV`/`altered` flags, bookmark knowledge rules, and the pure end-turn/target-delta selectors.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
 - `setup.test.ts` — tap-to-rank, drag-to-swap/move, undo history, focus restoration and weight tiers.
-- `expansion-ui.test.ts` — the inline expansion setup modes, Depth and Boss selectors, 15+15 Uncut ranking with the 15-slot multiset and Quick-Start defaults, Repressed/Fragile badges, distinct expansion card backs/faces, board tooltips, the Lucidity Dial and expansion audio switching.
+- `expansion-ui.test.ts` — the five-step expansion start wizard (visited-only rail, detail panels, Summary jump-back, Esc/reopen, Wave 2 parity), 15+15 Uncut ranking with the 15-slot multiset and Quick-Start defaults, Repressed/Fragile badges, distinct expansion card backs/faces, board tooltips, the Lucidity Dial and expansion audio switching.
 - `audio.test.ts`, `effects.test.ts` — adaptive music selection, sound cue mapping, procedural chimes/whooshes/limiter, tiered hit-stops, every visual cue, actual-card SVG displacement dissolve and stage atmosphere.
 - `feel-canvas.test.ts`, `feel-integration.test.ts` — clamped-DPR pooled canvas, ring-buffer/idle-sleep/cooldown behavior, 36px magnetic snapping, ally/tether ordering, named-card View Transitions with rejection handling, organic rest angles and flip-hook semantics.
 - `reel.test.ts`, `pacing.test.ts` — slot-reel numeric updates that keep `textContent` exact, and 1×/2× pacing with persistence.

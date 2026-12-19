@@ -13,7 +13,7 @@ import {
 import type { ExpansionConfig, MemoryRanks, RandomSource } from "../game/types";
 import { cardArtUrl } from "./card-art";
 import { escapeHtml, runCardViewTransition, runViewTransition } from "./dom";
-import { ExpansionConfigPanel } from "./expansion-config";
+import { ExpansionWizard } from "./expansion-config";
 import { cardSigilMarkup } from "./ornaments";
 import { weightTierFor } from "./spec/layers/rituals.layer";
 
@@ -217,7 +217,7 @@ export class SetupScreen {
   private rankRefs: RankDomRefs | null = null;
   private expansionMode = false;
   private sampledMemories: SampledMemories | null = null;
-  private readonly configPanel: ExpansionConfigPanel;
+  private readonly wizard: ExpansionWizard;
 
   constructor(
     private readonly root: HTMLElement,
@@ -229,10 +229,10 @@ export class SetupScreen {
     private readonly onStartExpansion?: ExpansionStartCallback,
     expansionRng?: RandomSource,
   ) {
-    this.configPanel = new ExpansionConfigPanel(expansionRng);
+    this.wizard = new ExpansionWizard(expansionRng);
   }
 
-  showIntro(): void {
+  showIntro(options: { revealExpansion?: boolean } = {}): void {
     this.side = "b";
     this.selected.clear();
     this.bright = null;
@@ -241,15 +241,16 @@ export class SetupScreen {
     this.rankRefs = null;
     this.expansionMode = false;
     this.sampledMemories = null;
-    this.configPanel.close();
+    this.wizard.close();
     this.clearDragTimer();
     this.resetDrag();
+    const revealExpansion = options.revealExpansion === true;
     const showTutorialBadge = !isTutorialCompleted(this.root);
     const savedRanks = loadLastRanks(this.root);
     this.root.innerHTML =
       '<section class="setup setup-intro">' +
       '<div class="intro-copy">' +
-      '<button type="button" class="title-halo" data-action="sun-secret" aria-label="Lucid Dreaming sun" aria-expanded="false"><i></i><i></i><i></i><b></b></button>' +
+      `<button type="button" class="title-halo" data-action="sun-secret" aria-label="Lucid Dreaming sun" aria-expanded="${revealExpansion}"><i></i><i></i><i></i><b></b></button>` +
       '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
       `<h1>Lucid Dreaming</h1>` +
       `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
@@ -265,8 +266,8 @@ export class SetupScreen {
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
       `</button>` +
       `</div>` +
-      `<div class="row setup-actions setup-actions--expansion" hidden>` +
-      `<button type="button" class="exp-entry" data-action="expansion" aria-expanded="false" aria-controls="exp-config-slot">` +
+      `<div class="row setup-actions setup-actions--expansion"${revealExpansion ? "" : " hidden"}>` +
+      `<button type="button" class="exp-entry" data-action="expansion">` +
       `<span class="exp-entry__glyph" aria-hidden="true">☾</span>` +
       `<span>Shadows of the Subconscious</span>` +
       `<span class="exp-entry__tag">Expansion</span>` +
@@ -274,29 +275,10 @@ export class SetupScreen {
       `</div>` +
       "</div>" +
       HELP_HTML +
-      '<div id="exp-config-slot" class="exp-config-inline" hidden></div>' +
       "</section>";
     const sunButton = this.root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]');
     const expRow = this.root.querySelector<HTMLElement>(".setup-actions--expansion");
     const expButton = this.root.querySelector<HTMLButtonElement>('[data-action="expansion"]');
-    const configSlot = this.root.querySelector<HTMLElement>("#exp-config-slot");
-    if (configSlot) {
-      this.configPanel.attach(configSlot, {
-        onBegin: (_config, sampled) => {
-          this.expansionMode = true;
-          this.sampledMemories = sampled;
-          this.selected.clear();
-          this.bright = null;
-          this.dark = null;
-          this.history = [];
-          this.rank("b");
-        },
-        onClose: () => {
-          expButton?.setAttribute("aria-expanded", "false");
-        },
-        onClickSound: () => this.onClickSound?.(),
-      });
-    }
     this.root.querySelector<HTMLButtonElement>('[data-action="begin"]')?.addEventListener("click", () => {
       this.onClickSound?.();
       this.startStandardFlow();
@@ -320,31 +302,35 @@ export class SetupScreen {
       const reveal = expRow.hidden;
       expRow.hidden = !reveal;
       sunButton.setAttribute("aria-expanded", String(reveal));
-      if (!reveal && this.configPanel.isOpen) {
-        this.configPanel.close();
-        expButton?.setAttribute("aria-expanded", "false");
-      }
       this.onClickSound?.();
     });
     expButton?.addEventListener("click", () => {
       this.onClickSound?.();
-      this.showExpansionConfig();
+      this.openExpansionWizard();
     });
   }
 
-  showExpansionConfig(): void {
-    if (!this.root.querySelector("#exp-config-slot")) {
-      this.showIntro();
-    }
-    const expRow = this.root.querySelector<HTMLElement>(".setup-actions--expansion");
-    if (expRow) expRow.hidden = false;
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="sun-secret"]')
-      ?.setAttribute("aria-expanded", "true");
-    this.configPanel.toggle();
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="expansion"]')
-      ?.setAttribute("aria-expanded", String(this.configPanel.isOpen));
+  /** Full-screen five-step expansion start wizard, launched from the intro's expansion entry. */
+  openExpansionWizard(): void {
+    if (this.wizard.isOpen) return;
+    this.wizard.open(this.root, {
+      onBegin: (_config, sampled) => {
+        this.wizard.close();
+        this.expansionMode = true;
+        this.sampledMemories = sampled;
+        this.selected.clear();
+        this.bright = null;
+        this.dark = null;
+        this.history = [];
+        this.rank("b");
+      },
+      onClose: () => {
+        this.wizard.close();
+        this.showIntro({ revealExpansion: true });
+        this.root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.focus();
+      },
+      onClickSound: () => this.onClickSound?.(),
+    });
   }
 
   /**
@@ -356,7 +342,7 @@ export class SetupScreen {
   startStandardFlow(): void {
     this.expansionMode = false;
     this.sampledMemories = null;
-    this.configPanel.close();
+    this.wizard.close();
     this.selected.clear();
     this.bright = null;
     this.dark = null;
@@ -380,16 +366,16 @@ export class SetupScreen {
   }
 
   private isUncutRanking(): boolean {
-    const cfg = this.configPanel.config;
+    const cfg = this.wizard.config;
     return this.expansionMode && resolveMemoryCount(cfg) > 10;
   }
 
   private activeMemoryCount(): 10 | 15 | 20 {
-    return this.expansionMode ? resolveMemoryCount(this.configPanel.config) : 10;
+    return this.expansionMode ? resolveMemoryCount(this.wizard.config) : 10;
   }
 
   private depthRankBadgeKind(rank: number | undefined): "fragile" | "repressed" | null {
-    if (!this.expansionMode || this.configPanel.config.depth < 1) return null;
+    if (!this.expansionMode || this.wizard.config.depth < 1) return null;
     if (rank === undefined || rank < 8) return null;
     return this.side === "b" ? "fragile" : "repressed";
   }
@@ -473,7 +459,7 @@ export class SetupScreen {
     }
 
     const motif = cardSigilMarkup(this.side === "b" ? "sun" : "crescent");
-    const cfg = this.configPanel.config;
+    const cfg = this.wizard.config;
     const depthMeta = this.expansionMode ? LUCIDITY_DEPTHS[cfg.depth] : null;
     const poolLabel = cfg.poolMode === "deep-rem" ? "Deep REM Marathon" : "Dream-Weave Draft";
     const depthBanner = depthMeta
@@ -818,7 +804,7 @@ export class SetupScreen {
   dispose(): void {
     this.clearDragTimer();
     this.resetDrag();
-    this.configPanel.reset();
+    this.wizard.reset();
     this.rankRefs = null;
   }
 
@@ -853,7 +839,7 @@ export class SetupScreen {
       if (this.expansionMode && this.sampledMemories && this.onStartExpansion) {
         this.onStartExpansion(
           { bright: this.bright, dark: this.dark },
-          this.configPanel.config,
+          this.wizard.config,
           {
             bright: [...this.sampledMemories.brightIndices],
             dark: [...this.sampledMemories.darkIndices],

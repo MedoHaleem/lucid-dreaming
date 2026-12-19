@@ -1,0 +1,126 @@
+{
+  "expansion": "Shadows of the Subconscious — Setup Wizard Art",
+  "version": "1.0.0",
+  "palette": {
+    "description": "Obsidian-violet, deep plum-indigo, moonlit tarnished silver, antique brass/rose-gold, sea-glass teal accents, and selective crimson-ember glints, with rich violet-umber shadows and no flat black.",
+    "baseContrast": "Shares the Shadows of the Subconscious expansion palette; cooler sea-glass teal appears only in the Wave 2 edition illustration."
+  },
+  "defaults": {
+    "gflowBin": "C:/Users/Medo/.local/bin/gflow.exe",
+    "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+    "model": "nano2",
+    "profile": "medo-a-haleem",
+    "jitter": "2-5",
+    "webpQuality": 80,
+    "webpMethod": 6,
+    "landscape": {
+      "aspect": "16:9",
+      "rawExpected": [1376, 768],
+      "out": [1280, 720]
+    }
+  },
+  "styleBase": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks.",
+  "backdropComposition": "Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible.",
+  "items": [
+    {
+      "stem": "wizard_edition",
+      "name": "Edition — Archive of Two Waves",
+      "role": "step-backdrop",
+      "step": "edition",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_edition.webp",
+      "notes": "Step 1 backdrop; focal archive atrium on the left, calm mist on the right.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: a moonlit grand dream archive atrium on the left — soaring obsidian-plum bookshelves and gothic arches, an ornate antique-brass doorway spilling rose-gold light, and two luminous rivers of swirling silver and amber starlight spiraling outward like twin waves of glowing blank cards into the night sky, with tiny crimson-ember lanterns hovering among the shelves. Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible."
+    },
+    {
+      "stem": "wizard_pool",
+      "name": "Pool Mode — The Dream Loom",
+      "role": "step-backdrop",
+      "step": "pool",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_pool.webp",
+      "notes": "Step 2 backdrop; cosmic brass loom on the left, calm mist on the right.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: a colossal antique-brass and tarnished-silver celestial loom on the left, its great circular frame strung with shimmering silver-violet and rose-gold dream-threads that weave glowing star-tapestries into an endless winding river of cloud and cosmos; crimson-ember spindles rotate around the rim while loose threads drift upward as constellations. Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible."
+    },
+    {
+      "stem": "wizard_depth",
+      "name": "Lucidity Depth — Descent Through the Dial",
+      "role": "step-backdrop",
+      "step": "depth",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_depth.webp",
+      "notes": "Step 3 backdrop; spiral descent through six astrolabe strata on the left.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: a vast spiraling stone stairwell on the left coiling down through six colossal concentric astrolabe-dial rings of antique brass and tarnished silver, each ring deeper and more luminous than the last, pierced by cool silver moonbeams and glowing constellation markings, descending into a deep plum-violet abyss; faint crimson-ember glints pulse along the lowest ring. Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible."
+    },
+    {
+      "stem": "wizard_boss",
+      "name": "Boss Archetype — Hall of Eight Fears",
+      "role": "step-backdrop",
+      "step": "boss",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_boss.webp",
+      "notes": "Step 4 backdrop; eight faceless cloaked fear silhouettes around an eclipsed moon on the left.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: an eclipse-lit obsidian throne hall on the left — a colossal broken eclipsed moon ringed by an antique-brass astrolabe archway, with eight towering shadowy cloaked fear silhouettes looming on tall dark thrones receding into swirling plum-crimson mist, their eyes glowing faint ember-gold and crimson; ancient brass lanterns and drifting embers punctuate the gloom, faces obscured in shadow. Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible."
+    },
+    {
+      "stem": "wizard_summary",
+      "name": "Summary — The Threshold Door",
+      "role": "step-backdrop",
+      "step": "summary",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_summary.webp",
+      "notes": "Step 5 backdrop; open threshold doorway onto a starry dream-voyage on the left.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: an ornate gilded antique-brass and obsidian arched threshold doorway on the left standing open, spilling warm rose-gold and silver starlight across a dark stone threshold; beyond it a luminous winding stairway of floating clouds rises into a vast swirling starry violet dream-voyage sky scattered with tiny glowing embers and constellations. Composition: the main focal subject fills the left half of the canvas; the right half dissolves into calmer, darker, softly swirling plum-indigo and obsidian mist with only faint distant stars so foreground interface panels stay legible."
+    },
+    {
+      "stem": "wizard_edition_full",
+      "name": "Edition Choice — Full Collection (Waves 1 + 2)",
+      "role": "edition-choice",
+      "step": "edition",
+      "edition": "full",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_edition_full.webp",
+      "notes": "Choice art for Full Collection; twin waves braided around a shared eclipsed moon, centered.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, sea-glass teal, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: two luminous intertwined waves arcing together around a shared eclipsed moon above an obsidian dreamscape — one wave of warm antique-brass and rose-gold swirling stardust, the other of cool tarnished silver and sea-glass teal swirling stardust — with countless tiny glowing blank card silhouettes and constellation sparks braided along both crests, symbolizing two complete waves woven into one grand collection."
+    },
+    {
+      "stem": "wizard_edition_wave2",
+      "name": "Edition Choice — Wave 2 Standalone (Architects of the Liminal)",
+      "role": "edition-choice",
+      "step": "edition",
+      "edition": "wave2",
+      "aspect": "16:9",
+      "rawWidth": 1376,
+      "rawHeight": 768,
+      "outWidth": 1280,
+      "outHeight": 720,
+      "outFile": "src/assets/backgrounds/wizard_edition_wave2.webp",
+      "notes": "Choice art for Wave 2 Standalone; impossible liminal architecture over a sea-glass teal ocean, centered.",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for the Shadows of the Subconscious expansion of a dark dreamlike tabletop card game, expressive Van Gogh-inspired swirling directional brushwork and luminous painterly edges, rich palette of obsidian-violet, deep plum-indigo, tarnished antique brass, rose-gold, moonlit tarnished silver, sea-glass teal, and selective crimson-ember glints with rich violet-umber shadows and no flat black. Wide 16:9 cinematic landscape composition, full-bleed edge to edge, no text, no letters, no numbers, no logos, no UI, no card frames, no borders, no watermarks. Subject: impossible liminal architecture rising above a misty sea-glass teal and plum-violet ocean — endless winding moonlit stone stairways, floating ornate doorways, and receding mirrored obsidian arches stacked into the night sky, lit by tarnished silver moonlight and warm antique-brass lanterns with selective crimson-ember glints and drifting mist."
+    }
+  ]
+}

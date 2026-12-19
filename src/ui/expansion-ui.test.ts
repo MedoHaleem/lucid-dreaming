@@ -79,8 +79,45 @@ function makeCard(partial: Partial<CardView> & Pick<CardView, "id" | "kind" | "n
   };
 }
 
-describe("Shadows of the Subconscious — SetupScreen", () => {
-  it("keeps base buttons intact and hides the expansion button until the sun is clicked", () => {
+const WIZARD_STEP_ORDER = ["edition", "pool", "depth", "boss", "summary"] as const;
+type WizardStepName = (typeof WIZARD_STEP_ORDER)[number];
+
+function setupScreenWithExpansion(seed = 42) {
+  document.body.innerHTML = '<main id="app"></main>';
+  const root = document.getElementById("app") as HTMLElement;
+  const onStartExpansion = vi.fn();
+  const screen = new SetupScreen(
+    root,
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+    onStartExpansion,
+    createRandom(seed),
+  );
+  screen.showIntro();
+  return { root, screen, onStartExpansion };
+}
+
+function openExpansionWizardFromTitle(root: HTMLElement): void {
+  root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]')?.click();
+  root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+}
+
+function wizardStep(root: HTMLElement): string {
+  return root.querySelector<HTMLElement>(".exp-wizard")?.dataset.wizardStep ?? "";
+}
+
+function advanceWizardTo(root: HTMLElement, target: WizardStepName): void {
+  for (let guard = 0; guard < WIZARD_STEP_ORDER.length + 1; guard += 1) {
+    if (wizardStep(root) === target) return;
+    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+  }
+  throw new Error(`Could not reach wizard step ${target}`);
+}
+
+describe("Shadows of the Subconscious — SetupScreen wizard", () => {
+  it("keeps base buttons intact, reveals the expansion entry from the sun, and opens a full-screen wizard", () => {
     document.body.innerHTML = '<main id="app"></main>';
     const root = document.getElementById("app") as HTMLElement;
     const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn());
@@ -99,80 +136,331 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     sunButton?.click();
     expect(expRow?.hidden).toBe(false);
     expect(sunButton?.getAttribute("aria-expanded")).toBe("true");
+    expect(root.querySelector(".exp-wizard")).toBeNull();
 
     root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
-    expect(root.querySelector(".setup-intro .exp-config")).not.toBeNull();
+    expect(root.querySelector(".setup-intro")).toBeNull();
+    const wizard = root.querySelector<HTMLElement>(".exp-wizard");
+    expect(wizard).not.toBeNull();
+    expect(wizard?.dataset.wizardStep).toBe("edition");
+    expect(root.querySelectorAll(".exp-wizard__rail-step")).toHaveLength(5);
+    expect(root.querySelector<HTMLImageElement>(".exp-wizard__art-img")?.src).toBeTruthy();
 
-    // Clicking the sun again hides the button and closes any open configurator.
-    sunButton?.click();
-    expect(expRow?.hidden).toBe(true);
-    expect(sunButton?.getAttribute("aria-expanded")).toBe("false");
-    expect(root.querySelector(".exp-config")).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-action="exp-close"]')?.click();
+    expect(root.querySelector(".exp-wizard")).toBeNull();
+    expect(root.querySelector(".setup-intro")).not.toBeNull();
+    // Returning to the title keeps the sun-revealed expansion entry visible and focused.
+    expect(root.querySelector<HTMLElement>(".setup-actions--expansion")?.hidden).toBe(false);
+    expect(root.querySelector('[data-action="sun-secret"]')?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement?.getAttribute("data-action")).toBe("expansion");
+
+    // Back on Step 1 returns to the title the same way.
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    expect(wizardStep(root)).toBe("edition");
+    expect(root.querySelector('[data-action="exp-back"]')?.textContent).toBe("Back to title");
+    root.querySelector<HTMLButtonElement>('[data-action="exp-back"]')?.click();
+    expect(root.querySelector(".exp-wizard")).toBeNull();
+    expect(root.querySelector<HTMLElement>(".setup-actions--expansion")?.hidden).toBe(false);
+
+    // The sun still hides the entry again.
+    root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]')?.click();
+    expect(root.querySelector<HTMLElement>(".setup-actions--expansion")?.hidden).toBe(true);
+    expect(root.querySelector('[data-action="sun-secret"]')?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("supports inline Pool Mode, Lucidity Depth 0–V, Boss selectors, and Back/toggle inside .setup-intro", () => {
-    document.body.innerHTML = '<main id="app"></main>';
-    const root = document.getElementById("app") as HTMLElement;
-    const screen = new SetupScreen(root, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), createRandom(42));
-    screen.showIntro();
+  it("walks the five steps with a visited-only rail, focused headings, and selections that never auto-advance", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
 
-    root.querySelector<HTMLButtonElement>('[data-action="sun-secret"]')?.click();
-    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
-    // Config panel renders INLINE inside .setup-intro without hiding base CTAs.
-    expect(root.querySelector(".setup-intro .exp-config")).not.toBeNull();
-    expect(root.querySelector('.setup-intro [data-action="begin"]')).not.toBeNull();
-    expect(root.querySelector('.setup-intro [data-action="tutorial"]')).not.toBeNull();
-    expect(root.querySelector('[data-pool-mode="dream-weave"]')?.getAttribute("aria-pressed")).toBe("true");
-    expect(root.querySelector('[data-depth="0"]')?.getAttribute("aria-pressed")).toBe("true");
-    expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
-    expect(root.querySelector('[data-action="toggle-full-memories"]')).toBeNull();
+    expect(wizardStep(root)).toBe("edition");
+    expect(document.activeElement?.id).toBe("exp-wizard-heading");
+    expect(root.querySelector("#exp-wizard-heading")?.textContent).toBe("Edition");
+    const rail = () =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>(".exp-wizard__rail-step"));
+    expect(rail().map((button) => button.dataset.step)).toEqual([
+      "edition",
+      "pool",
+      "depth",
+      "boss",
+      "summary",
+    ]);
+    expect(rail()[0]?.getAttribute("aria-current")).toBe("step");
+    expect(rail().slice(1).every((button) => button.disabled)).toBe(true);
+
+    // Selecting an option only selects it and keeps focus on the choice.
+    root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
+    expect(wizardStep(root)).toBe("edition");
+    expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.getAttribute("data-edition")).toBe("wave2");
+    expect(root.querySelector("#exp-wizard-heading")?.textContent).toBe("Edition");
+
+    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+    expect(wizardStep(root)).toBe("pool");
+    expect(document.activeElement?.id).toBe("exp-wizard-heading");
+    expect(root.querySelector("#exp-wizard-heading")?.textContent).toBe("Pool Mode");
+    expect(rail()[1]?.getAttribute("aria-current")).toBe("step");
+    expect(rail().slice(0, 2).every((button) => !button.disabled)).toBe(true);
+    expect(rail().slice(2).every((button) => button.disabled)).toBe(true);
+
+    // Visited rail steps jump back; unvisited ones stay disabled.
+    rail()[0]?.click();
+    expect(wizardStep(root)).toBe("edition");
+    expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(rail()[1]?.disabled).toBe(false);
+
+    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+    expect(root.querySelector('[data-action="exp-back"]')?.textContent).toBe("Back");
+    root.querySelector<HTMLButtonElement>('[data-action="exp-back"]')?.click();
+    expect(wizardStep(root)).toBe("edition");
+    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+
+    advanceWizardTo(root, "summary");
+    expect(root.querySelector('[data-action="exp-next"]')).toBeNull();
+    expect(root.querySelector('[data-action="begin-expansion"]')?.textContent).toBe(
+      "Begin Expansion Dream",
+    );
+    expect(root.querySelectorAll("[data-review-step]")).toHaveLength(4);
+    expect(rail().every((button) => !button.disabled)).toBe(true);
+    expect(rail()[4]?.getAttribute("aria-current")).toBe("step");
+  });
+
+  it("renders choice artwork and keeps full rule details in the selected-option panel", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+
+    // Edition: generated illustrations + selected edition detail.
+    expect(root.querySelectorAll(".exp-choice-grid--edition .exp-choice__media img")).toHaveLength(2);
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Wave 1 expansion soundtrack",
+    );
+    root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Wave 2 Lyria 4 soundtrack",
+    );
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain("15+15");
+    expect(root.querySelector(".exp-wizard__brand-title")?.textContent).toBe(
+      "Architects of the Liminal",
+    );
+    root.querySelector<HTMLButtonElement>('[data-edition="full"]')?.click();
+
+    advanceWizardTo(root, "pool");
+    expect(root.querySelector('[data-pool-mode="dream-weave"]')?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(root.querySelector("[data-memory-count]")).toBeNull();
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "2 of 4 allies & enemies per bracket (8+8)",
+    );
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Fear crumbles on the 4th appearance",
+    );
 
     root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
-    expect(root.querySelector('[data-pool-mode="deep-rem"]')?.getAttribute("aria-pressed")).toBe("true");
-    expect(root.querySelector('[data-action="toggle-full-memories"]')?.getAttribute("aria-pressed")).toBe("false");
+    expect(root.querySelectorAll("[data-memory-count]")).toHaveLength(3);
+    expect(root.querySelector('[data-memory-count="10"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "All 16 allies, 16 enemies, 36 places",
+    );
+    root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
+    expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-detail")?.textContent).toContain("15-slot multiset");
+    expect(document.activeElement?.getAttribute("data-memory-count")).toBe("15");
 
+    advanceWizardTo(root, "depth");
+    expect(
+      root.querySelector<HTMLImageElement>('.exp-depth-dial img[alt="The Lucidity Dial"]')?.src,
+    ).toBeTruthy();
+    expect(root.querySelectorAll("[data-depth]")).toHaveLength(6);
+    expect(root.querySelector('[data-depth="0"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-depth="0"] .exp-depth-rung__meta')?.textContent).toContain(
+      "Mode A 0",
+    );
+    expect(root.querySelector(".exp-detail")?.textContent).toContain("Lucid Threshold");
+
+    const scrollBefore = root.querySelector<HTMLElement>(".exp-wizard__scroll");
+    if (scrollBefore) scrollBefore.scrollTop = 140;
     root.querySelector<HTMLButtonElement>('[data-depth="4"]')?.click();
+    expect(root.querySelector<HTMLElement>(".exp-wizard__scroll")?.scrollTop).toBe(140);
     expect(root.querySelector('[data-depth="4"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-depth="4"] .exp-depth-rung__meta')?.textContent).toContain(
+      "Mode A 4*",
+    );
+    expect(root.querySelector('[data-depth="4"] .exp-depth-rung__meta')?.textContent).toContain(
+      "Mode B 6*",
+    );
     expect(root.querySelectorAll(".exp-depth-summary__list li")).toHaveLength(5);
+    const cumulative = root.querySelector(".exp-depth-summary__list")?.textContent ?? "";
+    expect(cumulative).toContain("Depth IV");
+    expect(cumulative).toContain("Heavy Recovery");
+    expect(root.querySelector(".exp-detail__title")?.textContent).toContain("Remnant Exhaustion");
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain("Heavy Recovery");
 
+    advanceWizardTo(root, "boss");
+    expect(root.querySelector("[data-boss-banner]")?.textContent).toContain(
+      "Boss Fear is active at Depth IV",
+    );
+    expect(root.querySelectorAll("[data-boss-id]")).toHaveLength(9);
+    expect(root.querySelectorAll(".exp-choice-grid--boss img").length).toBeGreaterThanOrEqual(9);
+    expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
+    root.querySelector<HTMLButtonElement>('[data-boss-id="void"]')?.click();
+    expect(root.querySelector('[data-boss-id="void"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-detail")?.textContent).toContain(
+      "Unupgraded Collapse cannot select The Void for banishment",
+    );
+    expect(document.activeElement?.getAttribute("data-boss-id")).toBe("void");
+
+    advanceWizardTo(root, "summary");
+    expect(
+      root.querySelector('[data-review-step="depth"] .exp-review__capsule')?.textContent,
+    ).toBe("Active rules: 0 → I → II → III → IV");
+  });
+
+  it("keeps Wave 2 Standalone parity: caps memory count at 15+15, filters to 4 Wave 2 bosses, and resets Wave 1 boss picks", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+
+    advanceWizardTo(root, "pool");
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-memory-count="20"]')?.click();
+    expect(root.querySelector('[data-memory-count="20"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    advanceWizardTo(root, "boss");
     root.querySelector<HTMLButtonElement>('[data-boss-id="clock"]')?.click();
     expect(root.querySelector('[data-boss-id="clock"]')?.getAttribute("aria-pressed")).toBe("true");
 
-    // Switching to Wave 2 Standalone hides 20+20, filters to Wave 2 bosses, and resets Wave 1 boss choice.
-    root.querySelector<HTMLButtonElement>('[data-memory-count="20"]')?.click();
-    expect(root.querySelector('[data-memory-count="20"]')?.getAttribute("aria-pressed")).toBe("true");
+    root.querySelector<HTMLButtonElement>('[data-step="edition"]')?.click();
+    expect(wizardStep(root)).toBe("edition");
     root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
     expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-wizard__brand-title")?.textContent).toBe(
+      "Architects of the Liminal",
+    );
+
+    root.querySelector<HTMLButtonElement>('[data-step="pool"]')?.click();
+    expect(wizardStep(root)).toBe("pool");
     expect(root.querySelector('[data-memory-count="20"]')).toBeNull();
+    expect(root.querySelectorAll("[data-memory-count]")).toHaveLength(2);
     expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-subgroup__hint")?.textContent).toContain("15+15");
+    const wave2PoolCopy = root.querySelector(".exp-wizard__scroll")?.textContent ?? "";
+    expect(wave2PoolCopy).toContain("15+15 memories (Wave 2 Standalone caps at 15+15)");
+    expect(wave2PoolCopy).not.toContain("20+20");
+
+    root.querySelector<HTMLButtonElement>('[data-step="boss"]')?.click();
+    expect(wizardStep(root)).toBe("boss");
     expect(root.querySelector('[data-boss-id="clock"]')).toBeNull();
     expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
-    expect(root.querySelectorAll('[data-boss-id]')).toHaveLength(5); // random + 4 Wave 2 bosses
-
-    root.querySelector<HTMLButtonElement>('[data-action="exp-back"]')?.click();
-    expect(root.querySelector(".setup-intro")).not.toBeNull();
-    expect(root.querySelector(".exp-config")).toBeNull();
+    expect(root.querySelectorAll("[data-boss-id]")).toHaveLength(5); // random + 4 Wave 2 bosses
+    for (const id of ["labyrinth", "mask", "leviathan", "marionette"]) {
+      expect(root.querySelector(`[data-boss-id="${id}"]`)).not.toBeNull();
+    }
   });
 
-  it("supports Mode B 15+15 Uncut Memories ranking with the 15-slot Rank Multiset and badges on rank 8+ at Depth I+", () => {
-    document.body.innerHTML = '<main id="app"></main>';
-    const root = document.getElementById("app") as HTMLElement;
-    const onStartExpansion = vi.fn();
-    const screen = new SetupScreen(
-      root,
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      onStartExpansion,
-      createRandom(7),
+  it("shows the Classic Fear banner at Depth 0–II, review cards on Summary, and jump-back editing", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+
+    advanceWizardTo(root, "boss");
+    const banner = root.querySelector<HTMLElement>("[data-boss-banner]");
+    expect(banner?.textContent).toContain("Classic Fear appears at Depth 0–II");
+    expect(banner?.textContent).toContain("Depth III+");
+    expect(banner?.classList.contains("exp-banner--active")).toBe(false);
+    expect(root.querySelectorAll("[data-boss-id]")).toHaveLength(9);
+    root.querySelector<HTMLButtonElement>('[data-boss-id="clock"]')?.click();
+
+    advanceWizardTo(root, "summary");
+    const review = (step: string) =>
+      root.querySelector<HTMLElement>(`[data-review-step="${step}"]`);
+    expect(review("edition")?.textContent).toContain("Full Collection (Waves 1 + 2)");
+    expect(review("pool")?.textContent).toContain("Dream-Weave Draft (Mode A)");
+    expect(review("pool")?.textContent).toContain("10+10 Sampled");
+    expect(review("depth")?.textContent).toContain("Depth 0 · Lucid Threshold");
+    expect(review("depth")?.querySelector(".exp-review__capsule")?.textContent).toBe(
+      "Active rules: 0",
     );
-    screen.showIntro();
+    expect(review("boss")?.textContent).toContain("The Clock");
+    expect(review("boss")?.textContent).toContain("Classic Fear at Depth 0–II");
+    expect(review("boss")?.querySelector("img")?.getAttribute("src")).toBeTruthy();
+    expect(root.querySelector(".exp-review-next")?.textContent).toContain(
+      "Next: rank your bright then dark memories",
+    );
+
+    // Review cards jump back; the rail jumps straight back to the visited Summary.
+    review("depth")?.click();
+    expect(wizardStep(root)).toBe("depth");
+    expect(root.querySelector('[data-step="summary"]')?.getAttribute("aria-current")).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>('[data-step="summary"]')?.disabled).toBe(false);
+    root.querySelector<HTMLButtonElement>('[data-step="summary"]')?.click();
+    expect(wizardStep(root)).toBe("summary");
+
+    review("pool")?.click();
+    expect(wizardStep(root)).toBe("pool");
+    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+    expect(wizardStep(root)).toBe("depth");
+  });
+
+  it("closes on Escape, returns to the revealed title, and reopens at Step 1 with selections retained", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+
+    root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
+    advanceWizardTo(root, "pool");
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
+    advanceWizardTo(root, "depth");
+    root.querySelector<HTMLButtonElement>('[data-depth="2"]')?.click();
+    advanceWizardTo(root, "boss");
+    root.querySelector<HTMLButtonElement>('[data-boss-id="mask"]')?.click();
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(root.querySelector(".exp-wizard")).toBeNull();
+    expect(root.querySelector(".setup-intro")).not.toBeNull();
+    expect(root.querySelector<HTMLElement>(".setup-actions--expansion")?.hidden).toBe(false);
+    expect(root.querySelector('[data-action="sun-secret"]')?.getAttribute("aria-expanded")).toBe("true");
+
     root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    expect(wizardStep(root)).toBe("edition");
+    expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector<HTMLButtonElement>('[data-step="pool"]')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-step="boss"]')?.disabled).toBe(true);
+
+    advanceWizardTo(root, "pool");
+    expect(root.querySelector('[data-pool-mode="deep-rem"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
+    advanceWizardTo(root, "depth");
+    expect(root.querySelector('[data-depth="2"]')?.getAttribute("aria-pressed")).toBe("true");
+    advanceWizardTo(root, "boss");
+    expect(root.querySelector('[data-boss-id="mask"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    // A fresh screen starts from the documented defaults.
+    const fresh = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(fresh.root);
+    expect(fresh.root.querySelector('[data-edition="full"]')?.getAttribute("aria-pressed")).toBe("true");
+    advanceWizardTo(fresh.root, "pool");
+    expect(
+      fresh.root.querySelector('[data-pool-mode="dream-weave"]')?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(fresh.root.querySelector("[data-memory-count]")).toBeNull();
+    advanceWizardTo(fresh.root, "depth");
+    expect(fresh.root.querySelector('[data-depth="0"]')?.getAttribute("aria-pressed")).toBe("true");
+    advanceWizardTo(fresh.root, "boss");
+    expect(fresh.root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("supports Mode B 15+15 Extended memories ranking with the 15-slot Rank Multiset and badges on rank 8+ at Depth I+", () => {
+    const { root, onStartExpansion } = setupScreenWithExpansion(7);
+    openExpansionWizardFromTitle(root);
+    advanceWizardTo(root, "pool");
     root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
     expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
+    advanceWizardTo(root, "depth");
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    advanceWizardTo(root, "summary");
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     expect(root.querySelector('[data-action="quick-start"]')?.textContent).toBe("Quick-start ranks");
@@ -230,23 +518,14 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
   });
 
   it("fills all 15 Extended rank slots instantly with Quick-start ranks", () => {
-    document.body.innerHTML = '<main id="app"></main>';
-    const root = document.getElementById("app") as HTMLElement;
-    const onStartExpansion = vi.fn();
-    const screen = new SetupScreen(
-      root,
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      onStartExpansion,
-      createRandom(11),
-    );
-    screen.showIntro();
-    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    const { root, onStartExpansion } = setupScreenWithExpansion(11);
+    openExpansionWizardFromTitle(root);
+    advanceWizardTo(root, "pool");
     root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
+    advanceWizardTo(root, "depth");
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    advanceWizardTo(root, "summary");
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     const quickStart = root.querySelector<HTMLButtonElement>('[data-action="quick-start"]');
@@ -291,21 +570,11 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
   });
 
   it("shows Fragile/Repressed badges on rank slots 8–10 at Depth I+ only and passes sampled indices", () => {
-    document.body.innerHTML = '<main id="app"></main>';
-    const root = document.getElementById("app") as HTMLElement;
-    const onStartExpansion = vi.fn();
-    const screen = new SetupScreen(
-      root,
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      onStartExpansion,
-      createRandom(99),
-    );
-    screen.showIntro();
-    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    const { root, screen, onStartExpansion } = setupScreenWithExpansion(99);
+    openExpansionWizardFromTitle(root);
+    advanceWizardTo(root, "depth");
     root.querySelector<HTMLButtonElement>('[data-depth="0"]')?.click();
+    advanceWizardTo(root, "summary");
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     expect(root.querySelector('[data-action="quick-start"]')).toBeNull();
@@ -325,9 +594,12 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
 
     // Start again at Depth I: Fragile on bright 8–10, Repressed on dark 8–10.
     screen.showIntro();
-    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    openExpansionWizardFromTitle(root);
+    advanceWizardTo(root, "depth");
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    advanceWizardTo(root, "boss");
     root.querySelector<HTMLButtonElement>('[data-boss-id="void"]')?.click();
+    advanceWizardTo(root, "summary");
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     const brightCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));

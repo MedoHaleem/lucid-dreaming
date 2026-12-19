@@ -581,6 +581,17 @@ export function resolveMemoryCount(
   return config.fullMemories ? 20 : 10;
 }
 
+/**
+ * Wave 2 Standalone carries only 15 bright + 15 dark memories, so its deep-rem
+ * count caps at 15+15. Mirrors the pool size used by `sampleExpansionMemories`.
+ */
+export function clampMemoryCountForEdition(
+  edition: ExpansionEdition,
+  count: MemoryCount,
+): MemoryCount {
+  return edition === "wave2" && count === 20 ? 15 : count;
+}
+
 export interface SampledMemories {
   brightIndices: number[];
   darkIndices: number[];
