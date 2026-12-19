@@ -708,7 +708,7 @@ describe("mobile gyroscope shimmer", () => {
   });
 });
 
-describe("3.2 two-stage rest visuals", () => {
+describe("3.2 three-stage rest visuals", () => {
   it("marks rest-3, rest-2 and rest-1 with eyes, pills and awake pips without duplicates", async () => {
     const { dream, sync } = await mountBoard();
     const fightId = "ability:fight";

@@ -314,6 +314,10 @@ button.exp-begin:hover:not(:disabled) {
 }
 
 .rk-default {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -325,6 +329,11 @@ button.exp-begin:hover:not(:disabled) {
   color: var(--exp-silver-dim);
   font: 600 9.5px/1.15 var(--sans);
   letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.rk[data-default-rank] .rk-state {
+  padding-right: 26px;
 }
 
 .rk-exp-badge {
