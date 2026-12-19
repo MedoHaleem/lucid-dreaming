@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRandom } from "../game/random";
 import { freshAlterations, type CardView, type DreamSnapshot } from "../game/types";
 import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
+import type { WizardStepId } from "./expansion-config";
 import { cardBackElement, cardBackMarkup, faceFor, staticFaceElement } from "./card-face";
 import {
   EXPANSION_TRACK_KEYS,
@@ -79,9 +80,6 @@ function makeCard(partial: Partial<CardView> & Pick<CardView, "id" | "kind" | "n
   };
 }
 
-const WIZARD_STEP_ORDER = ["edition", "pool", "depth", "boss", "summary"] as const;
-type WizardStepName = (typeof WIZARD_STEP_ORDER)[number];
-
 function setupScreenWithExpansion(seed = 42) {
   document.body.innerHTML = '<main id="app"></main>';
   const root = document.getElementById("app") as HTMLElement;
@@ -108,12 +106,13 @@ function wizardStep(root: HTMLElement): string {
   return root.querySelector<HTMLElement>(".exp-wizard")?.dataset.wizardStep ?? "";
 }
 
-function advanceWizardTo(root: HTMLElement, target: WizardStepName): void {
-  for (let guard = 0; guard < WIZARD_STEP_ORDER.length + 1; guard += 1) {
-    if (wizardStep(root) === target) return;
-    root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
+function advanceWizardTo(root: HTMLElement, target: WizardStepId): void {
+  let next = root.querySelector<HTMLButtonElement>('[data-action="exp-next"]');
+  while (wizardStep(root) !== target && next) {
+    next.click();
+    next = root.querySelector<HTMLButtonElement>('[data-action="exp-next"]');
   }
-  throw new Error(`Could not reach wizard step ${target}`);
+  if (wizardStep(root) !== target) throw new Error(`Could not reach wizard step ${target}`);
 }
 
 describe("Shadows of the Subconscious — SetupScreen wizard", () => {
@@ -296,9 +295,7 @@ describe("Shadows of the Subconscious — SetupScreen wizard", () => {
     expect(root.querySelector(".exp-detail__text")?.textContent).toContain("Heavy Recovery");
 
     advanceWizardTo(root, "boss");
-    expect(root.querySelector("[data-boss-banner]")?.textContent).toContain(
-      "Boss Fear is active at Depth IV",
-    );
+    expect(root.querySelector("[data-boss-banner]")).toBeNull();
     expect(root.querySelectorAll("[data-boss-id]")).toHaveLength(9);
     expect(root.querySelectorAll(".exp-choice-grid--boss img").length).toBeGreaterThanOrEqual(9);
     expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
@@ -364,7 +361,9 @@ describe("Shadows of the Subconscious — SetupScreen wizard", () => {
     const banner = root.querySelector<HTMLElement>("[data-boss-banner]");
     expect(banner?.textContent).toContain("Classic Fear appears at Depth 0–II");
     expect(banner?.textContent).toContain("Depth III+");
-    expect(banner?.classList.contains("exp-banner--active")).toBe(false);
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Surprise boss at Depth III+ (Classic Fear at 0–II)",
+    );
     expect(root.querySelectorAll("[data-boss-id]")).toHaveLength(9);
     root.querySelector<HTMLButtonElement>('[data-boss-id="clock"]')?.click();
 
@@ -397,6 +396,51 @@ describe("Shadows of the Subconscious — SetupScreen wizard", () => {
     expect(wizardStep(root)).toBe("pool");
     root.querySelector<HTMLButtonElement>('[data-action="exp-next"]')?.click();
     expect(wizardStep(root)).toBe("depth");
+  });
+
+  it("updates selections in place so artwork, focus, and scroll survive option clicks", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+
+    const backdrop = root.querySelector<HTMLImageElement>(".exp-wizard__art-img");
+    const editionArt = root.querySelector<HTMLImageElement>('[data-edition="full"] img');
+    root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
+    expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Wave 2 Lyria 4 soundtrack",
+    );
+    expect(root.querySelector(".exp-wizard__art-img")).toBe(backdrop);
+    expect(root.querySelector('[data-edition="full"] img')).toBe(editionArt);
+    expect(document.activeElement?.getAttribute("data-edition")).toBe("wave2");
+    root.querySelector<HTMLButtonElement>('[data-edition="full"]')?.click();
+    expect(root.querySelector(".exp-wizard__brand-title")?.textContent).toBe(
+      "Shadows of the Subconscious · Architects of the Liminal",
+    );
+
+    advanceWizardTo(root, "pool");
+    const deepRemButton = root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]');
+    deepRemButton?.click();
+    expect(root.querySelector('[data-pool-mode="deep-rem"]')).toBe(deepRemButton);
+    expect(root.querySelectorAll("[data-memory-count]")).toHaveLength(3);
+    const fifteenButton = root.querySelector<HTMLButtonElement>('[data-memory-count="15"]');
+    fifteenButton?.click();
+    expect(root.querySelector('[data-memory-count="15"]')).toBe(fifteenButton);
+    expect(root.querySelector(".exp-detail")?.textContent).toContain("15-slot multiset");
+
+    advanceWizardTo(root, "depth");
+    const dial = root.querySelector<HTMLImageElement>('.exp-depth-dial img[alt="The Lucidity Dial"]');
+    root.querySelector<HTMLButtonElement>('[data-depth="3"]')?.click();
+    expect(root.querySelector('.exp-depth-dial img[alt="The Lucidity Dial"]')).toBe(dial);
+    expect(root.querySelector(".exp-detail__text")?.textContent).toContain(
+      "Replace Classic Fear with a Boss Fear",
+    );
+
+    advanceWizardTo(root, "boss");
+    const clockArt = root.querySelector<HTMLImageElement>('[data-boss-id="clock"] img');
+    root.querySelector<HTMLButtonElement>('[data-boss-id="mask"]')?.click();
+    expect(root.querySelector('[data-boss-id="clock"] img')).toBe(clockArt);
+    expect(root.querySelector(".exp-detail__title")?.textContent).toBe("The Mask");
+    expect(document.activeElement?.getAttribute("data-boss-id")).toBe("mask");
   });
 
   it("closes on Escape, returns to the revealed title, and reopens at Step 1 with selections retained", () => {

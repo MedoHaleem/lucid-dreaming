@@ -16,13 +16,14 @@
   --exp-gold-bright: #f4d898;
   --exp-crimson: #d94a65;
   --exp-crimson-bright: #ff7c95;
+  --exp-rose-ink: #ffdbe2;
   --exp-emerald: #6bd6b2;
   --exp-amber: #f0b35c;
   --exp-line: rgba(223, 188, 116, 0.34);
   --exp-line-silver: rgba(212, 218, 239, 0.28);
 }
 
-/* ── Intro CTA & expansion configurator ────────────────────────────────────── */
+/* ── Intro CTA & expansion wizard entry ────────────────────────────────────── */
 
 .setup-actions--expansion {
   margin-top: 12px;
@@ -72,7 +73,7 @@ button.exp-entry:hover:not(:disabled) {
   border: 1px solid rgba(255, 124, 149, 0.45);
   border-radius: 999px;
   background: rgba(217, 74, 101, 0.2);
-  color: #ffdbe2;
+  color: var(--exp-rose-ink);
   font: 700 9.5px/1.15 var(--sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -490,6 +491,10 @@ button.exp-entry:hover:not(:disabled) {
 
 /* Pool mode memory count subgroup */
 
+.exp-pool-counts:empty {
+  display: none;
+}
+
 .exp-subgroup {
   display: flex;
   flex-direction: column;
@@ -525,12 +530,6 @@ button.exp-entry:hover:not(:disabled) {
   color: var(--exp-silver);
   font-size: 12.5px;
   line-height: 1.45;
-}
-
-.exp-banner--active {
-  border-color: rgba(255, 124, 149, 0.5);
-  background: rgba(52, 19, 38, 0.72);
-  color: #ffdbe2;
 }
 
 /* Detail panel */
@@ -668,13 +667,6 @@ button.exp-entry:hover:not(:disabled) {
 
 .exp-depth-rung[aria-pressed="true"] .exp-depth-rung__meta {
   color: #e6d7f4;
-}
-
-.exp-depth-legend {
-  margin: 0;
-  color: var(--exp-silver-dim);
-  font-size: 10.5px;
-  line-height: 1.35;
 }
 
 .exp-depth-summary__title {

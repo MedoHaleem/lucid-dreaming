@@ -125,41 +125,58 @@ const DEEP_REM_WAVE2_DETAIL =
 
 const MEMORY_META: Record<
   MemoryCount,
-  { name: string; short: string; text: string; review: string }
+  { name: string; visions: string; short: string; text: string; review: string }
 > = {
   10: {
     name: "10+10 Sampled",
+    visions: "52–60",
     short: "Ranks 1–10 (sum 55) · crumble on 5th",
     text: "52–60 visions · ranks 1–10 (sum 55) · Fear crumbles on the 5th appearance.",
     review: "52–60 visions · crumble on 5th",
   },
   15: {
     name: "15+15 Extended",
+    visions: "62–70",
     short: "15-slot multiset (sum 83) · crumble on 5th",
     text: "62–70 visions · 15-slot multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (sum 83) · Fear crumbles on the 5th appearance.",
     review: "62–70 visions · crumble on 5th",
   },
   20: {
     name: "20+20 Uncut Memories",
+    visions: "72–80",
     short: "All 20 bright & 20 dark · two 1–10 sets",
     text: "All 20 bright & 20 dark memories · two 1–10 sets (sum 110; 72–80 visions) · Fear crumbles on the 6th appearance.",
     review: "72–80 visions · crumble on 6th",
   },
 };
 
-const RANDOM_BOSS_TEXT =
-  "Surprise boss at Depth III+ — the dream picks one of the available Boss Fears when the run reaches Depth III+. At Depth 0–II, Classic Fear appears instead.";
+const RANDOM_BOSS_TEXT = "Surprise boss at Depth III+ (Classic Fear at 0–II).";
 
-const DREAM_WEAVE_REVIEW = "10+10 Sampled · 52–60 visions · Fear crumbles on the 4th";
+const FULL_TITLE = "Shadows of the Subconscious · Architects of the Liminal";
+const WAVE2_TITLE = "Architects of the Liminal";
 
 function terrorCountText(count: number): string {
   return count > 0 && count % 2 === 0 ? `${count}*` : String(count);
+}
+
+function poolReview(mode: PoolMode, memoryCount: MemoryCount): string {
+  if (mode === "dream-weave") {
+    return `${MEMORY_META[10].name} · ${MEMORY_META[10].visions} visions · Fear crumbles on the 4th`;
+  }
+  return `${MEMORY_META[memoryCount].name} · ${MEMORY_META[memoryCount].review}`;
 }
 
 export interface ExpansionWizardCallbacks {
   onBegin(config: ExpansionConfig, sampled: SampledMemories): void;
   onClose(): void;
   onClickSound?(): void;
+}
+
+interface WizardView {
+  cfg: ExpansionConfig;
+  edition: ExpansionEdition;
+  isWave2Only: boolean;
+  memoryCount: MemoryCount;
 }
 
 /**
@@ -173,7 +190,6 @@ export class ExpansionWizard {
   private container: HTMLElement | null = null;
   private callbacks: ExpansionWizardCallbacks | null = null;
   private keyTarget: Document | null = null;
-  private keyHandlerBound = false;
   private stepIndex = 0;
   private visited = new Set<number>([0]);
   private state: ExpansionConfig = {
@@ -205,7 +221,10 @@ export class ExpansionWizard {
     this.openState = true;
     this.stepIndex = 0;
     this.visited = new Set([0]);
-    this.bindKeyHandler(container.ownerDocument);
+    container.addEventListener("click", this.handleClick);
+    const doc = container.ownerDocument;
+    doc.addEventListener("keydown", this.handleKeyDown);
+    this.keyTarget = doc;
     runViewTransition(() => {
       this.render();
       this.focusHeading();
@@ -218,17 +237,12 @@ export class ExpansionWizard {
       this.keyTarget.removeEventListener("keydown", this.handleKeyDown);
       this.keyTarget = null;
     }
-    this.keyHandlerBound = false;
+    if (this.container) {
+      this.container.removeEventListener("click", this.handleClick);
+    }
     this.openState = false;
     this.container = null;
     this.callbacks = null;
-  }
-
-  private bindKeyHandler(doc: Document): void {
-    if (this.keyHandlerBound) return;
-    doc.addEventListener("keydown", this.handleKeyDown);
-    this.keyTarget = doc;
-    this.keyHandlerBound = true;
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
@@ -237,9 +251,93 @@ export class ExpansionWizard {
     this.callbacks?.onClose();
   };
 
-  private requestClose(): void {
-    this.callbacks?.onClose();
-  }
+  private readonly handleClick = (event: MouseEvent): void => {
+    const container = this.container;
+    const source =
+      event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
+    if (!container || !source || !container.contains(source)) return;
+    const action = source.dataset.action;
+    if (action === "exp-close") {
+      this.callbacks?.onClickSound?.();
+      this.callbacks?.onClose();
+      return;
+    }
+    if (action === "exp-back") {
+      this.callbacks?.onClickSound?.();
+      if (this.stepIndex === 0) this.callbacks?.onClose();
+      else this.goToStep(this.stepIndex - 1);
+      return;
+    }
+    if (action === "exp-next") {
+      this.callbacks?.onClickSound?.();
+      this.advance();
+      return;
+    }
+    if (action === "begin-expansion") {
+      this.callbacks?.onClickSound?.();
+      this.begin();
+      return;
+    }
+    if (source.dataset.step !== undefined) {
+      const index = WIZARD_STEPS.findIndex((step) => step.id === source.dataset.step);
+      if (index < 0 || !this.visited.has(index)) return;
+      this.callbacks?.onClickSound?.();
+      this.goToStep(index);
+      return;
+    }
+    if (source.dataset.reviewStep !== undefined) {
+      const index = WIZARD_STEPS.findIndex((step) => step.id === source.dataset.reviewStep);
+      if (index < 0) return;
+      this.callbacks?.onClickSound?.();
+      this.goToStep(index);
+      return;
+    }
+    if (source.dataset.edition !== undefined) {
+      const nextEdition = source.dataset.edition;
+      if (nextEdition !== "full" && nextEdition !== "wave2") return;
+      this.callbacks?.onClickSound?.();
+      this.setEdition(nextEdition);
+      this.refreshCurrentStep();
+      source.focus();
+      return;
+    }
+    if (source.dataset.poolMode !== undefined) {
+      const mode = source.dataset.poolMode;
+      if (mode !== "dream-weave" && mode !== "deep-rem") return;
+      this.callbacks?.onClickSound?.();
+      this.setPoolMode(mode);
+      this.refreshCurrentStep(true);
+      source.focus();
+      return;
+    }
+    if (source.dataset.memoryCount !== undefined) {
+      if (this.state.poolMode !== "deep-rem") return;
+      const count = Number(source.dataset.memoryCount) as MemoryCount;
+      if (count !== 10 && count !== 15 && count !== 20) return;
+      if (count === 20 && (this.state.edition ?? "full") === "wave2") return;
+      this.callbacks?.onClickSound?.();
+      this.state = this.normalizeMemory({ ...this.state, memoryCount: count });
+      this.refreshCurrentStep();
+      source.focus();
+      return;
+    }
+    if (source.dataset.depth !== undefined) {
+      const depth = Number(source.dataset.depth) as LucidityDepth;
+      if (!Number.isInteger(depth) || depth < 0 || depth > 5) return;
+      this.callbacks?.onClickSound?.();
+      this.state = { ...this.state, depth };
+      this.refreshCurrentStep();
+      source.focus();
+      return;
+    }
+    if (source.dataset.bossId !== undefined) {
+      const bossId = source.dataset.bossId as BossArchetypeId | "random";
+      this.callbacks?.onClickSound?.();
+      this.state = { ...this.state, bossId };
+      this.refreshCurrentStep();
+      source.focus();
+    }
+  };
 
   private advance(): void {
     const next = this.stepIndex + 1;
@@ -268,26 +366,24 @@ export class ExpansionWizard {
     this.container?.querySelector<HTMLElement>("#exp-wizard-heading")?.focus();
   }
 
-  /** Re-render after an option change without losing panel/page scroll, then restore option focus. */
-  private rerenderKeepingPosition(focusSelector: string): void {
-    const scroll = this.container?.querySelector<HTMLElement>(".exp-wizard__scroll");
-    const scrollTop = scroll?.scrollTop ?? 0;
-    const pageY = window.scrollY;
-    this.render();
-    this.container?.querySelector<HTMLElement>(focusSelector)?.focus();
-    const nextScroll = this.container?.querySelector<HTMLElement>(".exp-wizard__scroll");
-    if (nextScroll) nextScroll.scrollTop = scrollTop;
-    if (pageY > 0) window.scrollTo(0, pageY);
+  private viewFor(cfg: ExpansionConfig): WizardView {
+    const edition = cfg.edition ?? "full";
+    return {
+      cfg,
+      edition,
+      isWave2Only: edition === "wave2",
+      memoryCount: clampMemoryCountForEdition(edition, resolveMemoryCount(cfg)),
+    };
   }
 
   /** Normalizes edition clamp, pool-mode memory count, and the derived fullMemories flag. */
   private normalizeMemory(cfg: ExpansionConfig): ExpansionConfig {
-    const edition = cfg.edition ?? "full";
-    const count = clampMemoryCountForEdition(edition, resolveMemoryCount(cfg));
+    const view = this.viewFor(cfg);
+    const count = cfg.poolMode === "deep-rem" ? view.memoryCount : 10;
     return {
       ...cfg,
-      edition,
-      memoryCount: cfg.poolMode === "deep-rem" ? count : 10,
+      edition: view.edition,
+      memoryCount: count,
       fullMemories: cfg.poolMode === "deep-rem" && count > 10,
     };
   }
@@ -319,17 +415,70 @@ export class ExpansionWizard {
     this.callbacks?.onBegin(cfgToRun, sampled);
   }
 
+  /** Reflects option changes in place so option buttons, artwork, focus, and scroll stay intact. */
+  private refreshCurrentStep(rebuildPoolCounts = false): void {
+    const container = this.container;
+    if (!container) return;
+    const step = WIZARD_STEPS[this.stepIndex]!;
+    const view = this.viewFor(this.state);
+    switch (step.id) {
+      case "edition": {
+        container.querySelectorAll<HTMLButtonElement>("[data-edition]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.edition === view.edition));
+        });
+        const brandTitle = container.querySelector<HTMLElement>(".exp-wizard__brand-title");
+        if (brandTitle) brandTitle.textContent = view.isWave2Only ? WAVE2_TITLE : FULL_TITLE;
+        break;
+      }
+      case "pool": {
+        container.querySelectorAll<HTMLButtonElement>("[data-pool-mode]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.poolMode === view.cfg.poolMode));
+        });
+        const counts = container.querySelector<HTMLElement>("[data-pool-counts]");
+        if (counts) {
+          if (rebuildPoolCounts) {
+            counts.innerHTML = this.poolCountsMarkup(view);
+          } else {
+            container.querySelectorAll<HTMLButtonElement>("[data-memory-count]").forEach((button) => {
+              button.setAttribute(
+                "aria-pressed",
+                String(Number(button.dataset.memoryCount) === view.memoryCount),
+              );
+            });
+          }
+        }
+        break;
+      }
+      case "depth": {
+        container.querySelectorAll<HTMLButtonElement>("[data-depth]").forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(Number(button.dataset.depth) === view.cfg.depth),
+          );
+        });
+        break;
+      }
+      case "boss": {
+        const activeBoss = view.cfg.bossId ?? "random";
+        container.querySelectorAll<HTMLButtonElement>("[data-boss-id]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.bossId === activeBoss));
+        });
+        break;
+      }
+      case "summary":
+        return;
+    }
+    const detail = container.querySelector<HTMLElement>("[data-detail-slot]");
+    if (detail) detail.innerHTML = this.detailMarkup(step.id, view);
+  }
+
   private render(): void {
     const container = this.container;
     if (!container || !this.openState) return;
     const step = WIZARD_STEPS[this.stepIndex]!;
-    const cfg = this.state;
-    const edition: ExpansionEdition = cfg.edition ?? "full";
-    const isWave2Only = edition === "wave2";
+    const view = this.viewFor(this.state);
     const backdrop = backgroundArtUrl(step.backdrop);
-    const expansionTitle = isWave2Only
-      ? "Architects of the Liminal"
-      : "Shadows of the Subconscious · Architects of the Liminal";
+    const expansionTitle = view.isWave2Only ? WAVE2_TITLE : FULL_TITLE;
 
     container.innerHTML =
       `<section class="exp-wizard" data-wizard-step="${step.id}" aria-label="Shadows of the Subconscious setup">` +
@@ -354,13 +503,11 @@ export class ExpansionWizard {
       "</div>" +
       "</aside>" +
       '<div class="exp-wizard__panel" role="region" aria-labelledby="exp-wizard-heading">' +
-      `<div class="exp-wizard__scroll">${this.renderStepBody(step.id, cfg)}</div>` +
+      `<div class="exp-wizard__scroll">${this.renderStepBody(step.id, view)}</div>` +
       this.renderNav(step.id) +
       "</div>" +
       "</div>" +
       "</section>";
-
-    this.bindEvents();
   }
 
   private renderRail(): string {
@@ -379,36 +526,52 @@ export class ExpansionWizard {
     return `<nav class="exp-wizard__rail" aria-label="Expansion setup steps">${items}</nav>`;
   }
 
-  private renderStepBody(stepId: WizardStepId, cfg: ExpansionConfig): string {
-    const edition = cfg.edition ?? "full";
-    const isWave2Only = edition === "wave2";
-    const memoryCount = clampMemoryCountForEdition(edition, resolveMemoryCount(cfg));
+  private renderStepBody(stepId: WizardStepId, view: WizardView): string {
     switch (stepId) {
       case "edition":
-        return this.renderEditionStep(edition);
+        return this.renderEditionStep(view);
       case "pool":
-        return this.renderPoolStep(cfg, memoryCount, isWave2Only);
+        return this.renderPoolStep(view);
       case "depth":
-        return this.renderDepthStep(cfg.depth);
+        return this.renderDepthStep(view);
       case "boss":
-        return this.renderBossStep(cfg, isWave2Only);
+        return this.renderBossStep(view);
       case "summary":
-        return this.renderSummaryStep(cfg, memoryCount);
+        return this.renderSummaryStep(view);
     }
   }
 
-  private renderEditionStep(edition: ExpansionEdition): string {
-    const detail = EDITION_META[edition];
+  private detailMarkup(stepId: WizardStepId, view: WizardView): string {
+    switch (stepId) {
+      case "edition":
+        return this.editionDetailMarkup(view);
+      case "pool":
+        return this.poolDetailMarkup(view);
+      case "depth":
+        return this.depthDetailMarkup(view.cfg.depth);
+      case "boss":
+        return this.bossDetailMarkup(view);
+      case "summary":
+        return "";
+    }
+  }
+
+  private renderEditionStep(view: WizardView): string {
     return (
       '<div class="exp-choice-grid exp-choice-grid--edition" role="group" aria-label="Edition">' +
-      this.editionChoiceMarkup("full", edition === "full") +
-      this.editionChoiceMarkup("wave2", edition === "wave2") +
+      this.editionChoiceMarkup("full", view.edition === "full") +
+      this.editionChoiceMarkup("wave2", view.edition === "wave2") +
       "</div>" +
-      '<section class="exp-detail" aria-live="polite">' +
+      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.editionDetailMarkup(view)}</section>`
+    );
+  }
+
+  private editionDetailMarkup(view: WizardView): string {
+    const detail = EDITION_META[view.edition];
+    return (
       '<p class="exp-detail__eyebrow">Selected edition</p>' +
       `<h3 class="exp-detail__title">${escapeHtml(detail.name)}</h3>` +
-      `<p class="exp-detail__text">${escapeHtml(detail.detail)}</p>` +
-      "</section>"
+      `<p class="exp-detail__text">${escapeHtml(detail.detail)}</p>`
     );
   }
 
@@ -429,35 +592,8 @@ export class ExpansionWizard {
     );
   }
 
-  private renderPoolStep(
-    cfg: ExpansionConfig,
-    memoryCount: MemoryCount,
-    isWave2Only: boolean,
-  ): string {
-    const mode = cfg.poolMode;
-    const modeMeta = POOL_META[mode];
-    const countOptions: MemoryCount[] = isWave2Only ? [10, 15] : [10, 15, 20];
-    const countBlock =
-      mode === "deep-rem"
-        ? '<div class="exp-subgroup" role="group" aria-label="Memory count">' +
-          '<div class="exp-subgroup__label"><span>Memory count</span><span class="exp-subgroup__hint">' +
-          (isWave2Only ? "Wave 2 Standalone caps at 15+15" : "Per side, bright and dark") +
-          "</span></div>" +
-          '<div class="exp-choice-grid exp-choice-grid--counts">' +
-          countOptions
-            .map((count) => {
-              const meta = MEMORY_META[count];
-              return (
-                `<button type="button" class="exp-choice exp-choice--compact" data-memory-count="${count}" aria-pressed="${memoryCount === count}">` +
-                `<span class="exp-choice__title">${escapeHtml(meta.name)}</span>` +
-                `<span class="exp-choice__summary">${escapeHtml(meta.short)}</span>` +
-                "</button>"
-              );
-            })
-            .join("") +
-          "</div>" +
-          "</div>"
-        : "";
+  private renderPoolStep(view: WizardView): string {
+    const mode = view.cfg.poolMode;
     return (
       '<div class="exp-choice-grid exp-choice-grid--pool" role="group" aria-label="Pool mode">' +
       (["dream-weave", "deep-rem"] as const)
@@ -468,34 +604,63 @@ export class ExpansionWizard {
             `<span class="exp-choice__tag">${escapeHtml(meta.tag)}</span>` +
             `<span class="exp-choice__title">${escapeHtml(meta.name)}</span>` +
             `<span class="exp-choice__summary">${escapeHtml(
-              modeId === "deep-rem" && isWave2Only ? DEEP_REM_WAVE2_SUMMARY : meta.summary,
+              modeId === "deep-rem" && view.isWave2Only ? DEEP_REM_WAVE2_SUMMARY : meta.summary,
             )}</span>` +
             "</button>"
           );
         })
         .join("") +
       "</div>" +
-      countBlock +
-      '<section class="exp-detail" aria-live="polite">' +
+      `<div class="exp-pool-counts" data-pool-counts>${this.poolCountsMarkup(view)}</div>` +
+      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.poolDetailMarkup(view)}</section>`
+    );
+  }
+
+  private poolCountsMarkup(view: WizardView): string {
+    if (view.cfg.poolMode !== "deep-rem") return "";
+    const countOptions: MemoryCount[] = view.isWave2Only ? [10, 15] : [10, 15, 20];
+    return (
+      '<div class="exp-subgroup" role="group" aria-label="Memory count">' +
+      '<div class="exp-subgroup__label"><span>Memory count</span><span class="exp-subgroup__hint">' +
+      (view.isWave2Only ? "Wave 2 Standalone caps at 15+15" : "Per side, bright and dark") +
+      "</span></div>" +
+      '<div class="exp-choice-grid exp-choice-grid--counts">' +
+      countOptions
+        .map((count) => {
+          const meta = MEMORY_META[count];
+          return (
+            `<button type="button" class="exp-choice exp-choice--compact" data-memory-count="${count}" aria-pressed="${view.memoryCount === count}">` +
+            `<span class="exp-choice__title">${escapeHtml(meta.name)}</span>` +
+            `<span class="exp-choice__summary">${escapeHtml(meta.short)}</span>` +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div>" +
+      "</div>"
+    );
+  }
+
+  private poolDetailMarkup(view: WizardView): string {
+    const mode = view.cfg.poolMode;
+    const modeMeta = POOL_META[mode];
+    return (
       `<p class="exp-detail__eyebrow">${
         mode === "deep-rem"
-          ? `Deep REM Marathon · ${escapeHtml(MEMORY_META[memoryCount].name)}`
+          ? `Deep REM Marathon · ${escapeHtml(MEMORY_META[view.memoryCount].name)}`
           : "Dream-Weave Draft (Mode A)"
       }</p>` +
       `<h3 class="exp-detail__title">${escapeHtml(modeMeta.name)}</h3>` +
       `<p class="exp-detail__text">${escapeHtml(
-        mode === "deep-rem" && isWave2Only ? DEEP_REM_WAVE2_DETAIL : modeMeta.detail,
+        mode === "deep-rem" && view.isWave2Only ? DEEP_REM_WAVE2_DETAIL : modeMeta.detail,
       )}</p>` +
       (mode === "deep-rem"
-        ? `<p class="exp-detail__text">${escapeHtml(MEMORY_META[memoryCount].text)}</p>`
-        : "") +
-      "</section>"
+        ? `<p class="exp-detail__text">${escapeHtml(MEMORY_META[view.memoryCount].text)}</p>`
+        : "")
     );
   }
 
-  private renderDepthStep(depth: LucidityDepth): string {
-    const current = LUCIDITY_DEPTHS[depth]!;
-    const activeDepths = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= depth);
+  private renderDepthStep(view: WizardView): string {
     const dial = cardArtUrl("dial:lucidity");
     return (
       '<div class="exp-depth-layout">' +
@@ -505,7 +670,7 @@ export class ExpansionWizard {
       '<div class="exp-depth-list" role="group" aria-label="Lucidity Depth">' +
       LUCIDITY_DEPTHS.map(
         (entry) =>
-          `<button type="button" class="exp-depth-rung" data-depth="${entry.depth}" aria-pressed="${depth === entry.depth}">` +
+          `<button type="button" class="exp-depth-rung" data-depth="${entry.depth}" aria-pressed="${view.cfg.depth === entry.depth}">` +
           `<span class="exp-depth-rung__numeral"><span class="exp-depth-rung__depth-word">Depth</span>${escapeHtml(entry.numeral)}</span>` +
           '<span class="exp-depth-rung__body">' +
           `<span class="exp-depth-rung__name">${escapeHtml(entry.name)}</span>` +
@@ -515,8 +680,14 @@ export class ExpansionWizard {
       ).join("") +
       "</div>" +
       "</div>" +
-      '<p class="exp-depth-legend">* Even Night Terror counts are stratified 1:1 between Enemy-contest and Memory-contest.</p>' +
-      '<section class="exp-detail" aria-live="polite">' +
+      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.depthDetailMarkup(view.cfg.depth)}</section>`
+    );
+  }
+
+  private depthDetailMarkup(depth: LucidityDepth): string {
+    const current = LUCIDITY_DEPTHS[depth]!;
+    const activeDepths = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= depth);
+    return (
       '<p class="exp-detail__eyebrow">Selected depth</p>' +
       `<h3 class="exp-detail__title">Depth ${escapeHtml(current.numeral)} · ${escapeHtml(current.name)}</h3>` +
       `<p class="exp-detail__text">${escapeHtml(current.summary)}</p>` +
@@ -526,21 +697,20 @@ export class ExpansionWizard {
           (entry) =>
             `<li><b>Depth ${escapeHtml(entry.numeral)}:</b> ${escapeHtml(entry.summary)}</li>`,
         )
-        .join("")}</ul>` +
-      "</section>"
+        .join("")}</ul>`
     );
   }
 
-  private renderBossStep(cfg: ExpansionConfig, isWave2Only: boolean): string {
+  private renderBossStep(view: WizardView): string {
+    const cfg = view.cfg;
     const activeBoss = cfg.bossId ?? "random";
-    const depthMeta = LUCIDITY_DEPTHS[cfg.depth]!;
-    const bossActive = cfg.depth >= 3;
-    const visibleBosses = isWave2Only
+    const visibleBosses = view.isWave2Only
       ? BOSS_ARCHETYPES.filter((boss) => WAVE2_BOSS_ARCHETYPE_IDS.includes(boss.id))
       : BOSS_ARCHETYPES;
-    const banner = bossActive
-      ? `Boss Fear is active at Depth ${depthMeta.numeral}: on appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V).`
-      : "Classic Fear appears at Depth 0–II. Your Boss Fear pick applies from Depth III+.";
+    const banner =
+      cfg.depth < 3
+        ? '<p class="exp-banner" data-boss-banner>Classic Fear appears at Depth 0–II. Your Boss Fear pick applies from Depth III+.</p>'
+        : "";
     const randomArt = cardBackUrl("vision", true);
     const cards = [
       '<button type="button" class="exp-choice exp-choice--portrait" data-boss-id="random" aria-pressed="' +
@@ -562,24 +732,27 @@ export class ExpansionWizard {
         );
       }),
     ].join("");
-    const selected =
-      activeBoss === "random"
-        ? null
-        : BOSS_ARCHETYPES.find((boss) => boss.id === activeBoss) ?? null;
     return (
-      `<p class="exp-banner${bossActive ? " exp-banner--active" : ""}" data-boss-banner>${escapeHtml(banner)}</p>` +
+      banner +
       `<div class="exp-choice-grid exp-choice-grid--boss" role="group" aria-label="Boss Archetype">${cards}</div>` +
-      '<section class="exp-detail" aria-live="polite">' +
-      '<p class="exp-detail__eyebrow">Selected boss</p>' +
-      `<h3 class="exp-detail__title">${escapeHtml(selected ? selected.name : "Random")}</h3>` +
-      `<p class="exp-detail__text">${escapeHtml(selected ? selected.text : RANDOM_BOSS_TEXT)}</p>` +
-      "</section>"
+      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.bossDetailMarkup(view)}</section>`
     );
   }
 
-  private renderSummaryStep(cfg: ExpansionConfig, memoryCount: MemoryCount): string {
-    const edition: ExpansionEdition = cfg.edition ?? "full";
-    const editionMeta = EDITION_META[edition];
+  private bossDetailMarkup(view: WizardView): string {
+    const activeBoss = view.cfg.bossId ?? "random";
+    const selected =
+      activeBoss === "random" ? null : BOSS_ARCHETYPES.find((boss) => boss.id === activeBoss) ?? null;
+    return (
+      '<p class="exp-detail__eyebrow">Selected boss</p>' +
+      `<h3 class="exp-detail__title">${escapeHtml(selected ? selected.name : "Random")}</h3>` +
+      `<p class="exp-detail__text">${escapeHtml(selected ? selected.text : RANDOM_BOSS_TEXT)}</p>`
+    );
+  }
+
+  private renderSummaryStep(view: WizardView): string {
+    const cfg = view.cfg;
+    const editionMeta = EDITION_META[view.edition];
     const poolMeta = POOL_META[cfg.poolMode];
     const depthMeta = LUCIDITY_DEPTHS[cfg.depth]!;
     const activeBoss = cfg.bossId ?? "random";
@@ -596,10 +769,7 @@ export class ExpansionWizard {
           : `Surprise boss at Depth ${depthMeta.numeral} (III+)`
         : "Classic Fear at Depth 0–II — boss pick applies from Depth III+";
     const poolValue = `${poolMeta.name} (${poolMeta.tag})`;
-    const poolNote =
-      cfg.poolMode === "deep-rem"
-        ? `${MEMORY_META[memoryCount].name} · ${MEMORY_META[memoryCount].review}`
-        : DREAM_WEAVE_REVIEW;
+    const poolNote = poolReview(cfg.poolMode, view.memoryCount);
     const depthValue = `Depth ${depthMeta.numeral} · ${depthMeta.name}`;
     const depthNote = `Night Terrors ${terrorCountText(depthMeta.modeATerrors)} (A) / ${terrorCountText(depthMeta.modeBTerrors)} (B)`;
     const activeNumerals = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= cfg.depth).map(
@@ -659,109 +829,5 @@ export class ExpansionWizard {
       primary +
       "</footer>"
     );
-  }
-
-  private bindEvents(): void {
-    const container = this.container;
-    if (!container) return;
-
-    container.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const index = WIZARD_STEPS.findIndex((step) => step.id === button.dataset.step);
-        if (index < 0 || !this.visited.has(index)) return;
-        this.callbacks?.onClickSound?.();
-        this.goToStep(index);
-      });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-review-step]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const index = WIZARD_STEPS.findIndex((step) => step.id === button.dataset.reviewStep);
-        if (index < 0) return;
-        this.callbacks?.onClickSound?.();
-        this.goToStep(index);
-      });
-    });
-
-    container
-      .querySelector<HTMLButtonElement>('[data-action="exp-close"]')
-      ?.addEventListener("click", () => {
-        this.callbacks?.onClickSound?.();
-        this.requestClose();
-      });
-
-    container
-      .querySelector<HTMLButtonElement>('[data-action="exp-back"]')
-      ?.addEventListener("click", () => {
-        this.callbacks?.onClickSound?.();
-        if (this.stepIndex === 0) this.requestClose();
-        else this.goToStep(this.stepIndex - 1);
-      });
-
-    container
-      .querySelector<HTMLButtonElement>('[data-action="exp-next"]')
-      ?.addEventListener("click", () => {
-        this.callbacks?.onClickSound?.();
-        this.advance();
-      });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-edition]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const nextEdition = button.dataset.edition;
-        if (nextEdition !== "full" && nextEdition !== "wave2") return;
-        this.callbacks?.onClickSound?.();
-        this.setEdition(nextEdition);
-        this.rerenderKeepingPosition(`[data-edition="${nextEdition}"]`);
-      });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-pool-mode]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const mode = button.dataset.poolMode;
-        if (mode !== "dream-weave" && mode !== "deep-rem") return;
-        this.callbacks?.onClickSound?.();
-        this.setPoolMode(mode);
-        this.rerenderKeepingPosition(`[data-pool-mode="${mode}"]`);
-      });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-memory-count]").forEach((button) => {
-      button.addEventListener("click", () => {
-        if (this.state.poolMode !== "deep-rem") return;
-        const count = Number(button.dataset.memoryCount) as MemoryCount;
-        if (count !== 10 && count !== 15 && count !== 20) return;
-        if (count === 20 && (this.state.edition ?? "full") === "wave2") return;
-        this.callbacks?.onClickSound?.();
-        this.state = { ...this.state, memoryCount: count, fullMemories: count > 10 };
-        this.rerenderKeepingPosition(`[data-memory-count="${count}"]`);
-      });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-depth]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const depth = Number(button.dataset.depth) as LucidityDepth;
-        if (!Number.isInteger(depth) || depth < 0 || depth > 5) return;
-        this.callbacks?.onClickSound?.();
-        this.state = { ...this.state, depth };
-        this.rerenderKeepingPosition(`[data-depth="${depth}"]`);
-      });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>("[data-boss-id]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const bossId = button.dataset.bossId as BossArchetypeId | "random" | undefined;
-        if (!bossId) return;
-        this.callbacks?.onClickSound?.();
-        this.state = { ...this.state, bossId };
-        this.rerenderKeepingPosition(`[data-boss-id="${bossId}"]`);
-      });
-    });
-
-    container
-      .querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')
-      ?.addEventListener("click", () => {
-        this.callbacks?.onClickSound?.();
-        this.begin();
-      });
   }
 }

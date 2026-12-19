@@ -9,24 +9,25 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 ### Player-facing
 
 - **Five-step start wizard.** Opening Shadows of the Subconscious from the sun-revealed Expansion entry now launches a full-screen wizard — **Edition → Pool Mode → Lucidity Depth → Boss Archetype → Summary & Begin** — with a visited-only progress rail, persistent Close, `Esc` to return to the title (keeping the Expansion entry revealed), and a focused step heading on each step. Reopening in the same session starts at Step 1 with previous selections retained; reloads restore the documented defaults (Full Collection, Dream-Weave Draft, Depth 0, Random, 10+10). Base setup and the memory-ranking hand-off are unchanged.
-- **Art and readable details on every step.** Choice cards keep concise titles and one-line summaries while the full rule text lives in a selected-option panel. Boss cards reuse their painted portraits (Random uses the Vision card back), the Depth ladder sits beside the Lucidity Dial, and the Summary shows review cards with a cumulative-depth capsule ("Active rules: 0 → I → …") that jump back to any visited step (including the "Next: rank your bright then dark memories" reminder before Begin). Closing the wizard restores focus to the Expansion entry; selecting an option preserves panel/page scroll.
+- **Art and readable details on every step.** Choice cards keep concise titles and one-line summaries while the full rule text lives in a selected-option panel. Boss cards reuse their painted portraits (Random uses the Vision card back), the Depth ladder sits beside the Lucidity Dial, the Classic Fear banner appears on the Boss step at Depth 0–II, and the Summary shows review cards with a cumulative-depth capsule ("Active rules: 0 → I → …") that jump back to any visited step (including the "Next: rank your bright then dark memories" reminder before Begin). Closing the wizard restores focus to the Expansion entry; selecting an option updates the step in place, so artwork, focus and panel/page scroll stay intact.
 - **Seven gflow illustrations.** Five 16:9 step backdrops (Edition archive, Pool Mode dream-loom, Lucidity Depth descent, Boss hall, Summary threshold door) and two Edition choice illustrations (Full Collection, Wave 2 Standalone) — raw `1376×768` JPGs tracked in `assets/wizard-raw/` with `batch.json` + `PROMPTS.md`, shipped as `1280×720` WebP `q=80` in `src/assets/backgrounds/wizard_*.webp` (1.00 MB total) and reproducible through `scripts/build-wizard-art.mjs`.
 - **Parity preserved.** All existing options, defaults and conditional rules stay identical, including Wave 2's 15+15 memory cap, its 4-boss filter and Wave 1 boss reset.
 - **Responsive layout.** Desktop uses a two-pane wizard (40% art + step title, 60% scrollable options/detail with fixed nav); below 760px it stacks into a 28vh art banner with a sticky bottom Back/Next bar.
 
 ### Engineering
 
-- `src/ui/expansion-config.ts`: `ExpansionConfigPanel` replaced by the `ExpansionWizard` controller (step state, visited rail, detail panels, scroll-preserving option re-render with focus restoration, Esc close, `onBegin`/`onClose` callbacks); `src/game/expansion.ts` adds `clampMemoryCountForEdition()` for the shared Wave 2 cap so the UI no longer re-derives edition limits.
+- `src/ui/expansion-config.ts`: `ExpansionConfigPanel` replaced by the `ExpansionWizard` controller (step state, visited rail, detail panels, delegated in-place option updates preserving artwork/focus/scroll, Esc close, `onBegin`/`onClose` callbacks); `src/game/expansion.ts` adds `clampMemoryCountForEdition()` for the shared Wave 2 cap so the UI no longer re-derives edition limits.
 - `src/ui/setup.ts`: `showIntro({ revealExpansion })` restores the revealed title entry on close; `openExpansionWizard()` hands off through `onBegin` to the existing ranking flow; `dispose()` resets the wizard.
 - `src/ui/card-art.ts`: `backgroundArtUrl()` resolves the generated wizard art alongside the stage backdrops.
-- `src/styles/expansion.css`: wizard, choice-card, Depth-ladder, review-card and responsive styles replace the inline configurator CSS.
-- Tests: `expansion-ui.test.ts` adds wizard navigation, focus, rail, detail-panel, Wave 2 parity, Summary jump-back, Esc/reopen and artwork coverage; `card-art.test.ts` pins all 7 wizard assets.
+- `src/styles/expansion.css`: wizard, choice-card, Depth-ladder, review-card and responsive styles replace the inline configurator CSS; palette additions live in `--exp-*` tokens.
+- `scripts/lib/art-pipeline.mjs`: shared gflow generation/WebP pipeline (CLI parsing, manifest validation, auth check, jitter, conversion) extracted from `build-expansion-art.mjs` and now used by `build-expansion-art.mjs`, `build-wave2-art.mjs` and `build-wizard-art.mjs`; a missing raw image exits non-zero in every mode, and a single-value `--jitter N` is a fixed pause.
+- Tests: `expansion-ui.test.ts` adds wizard navigation, focus, rail, detail-panel, in-place artwork preservation, Wave 2 parity, Summary jump-back, Esc/reopen and artwork coverage; `card-art.test.ts` pins all 7 wizard assets.
 - `README.md` module map and expansion section updated.
 
 ### Verification
 
 - **TypeScript / build:** `npm run typecheck` and `npm run build` pass (single-file `dist/index.html` 35.7 MB, 293 embedded images).
-- **Unit / DOM:** `npm test` passes **711 tests across 61 files**.
+- **Unit / DOM:** `npm test` passes **712 tests across 61 files**.
 - **Browser:** headless Chrome at 1440×1000 and 390×844 walked all five steps with zero console errors, zero horizontal overflow, all images loaded, Escape returning to the revealed title, and the sticky mobile nav visible.
 
 ## Unreleased — Real-engine balance pass
