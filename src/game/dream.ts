@@ -1103,6 +1103,10 @@ export class Dream implements DreamContext {
     ) {
       return;
     }
+    if (this.isTimeLoopActive()) {
+      this.log("timeloop_block", "Time Loop prevents opening the locked room.");
+      return;
+    }
     this.state.lockedRoomOpened = true;
     this.log("unlock_room", "You open the locked room.");
     await this.cue({ kind: "unlockRoom" });

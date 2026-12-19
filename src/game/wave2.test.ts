@@ -521,7 +521,10 @@ describe("Wave 2: locations, night terrors, and bosses", () => {
     dream.state.abilities.fight.rest = 2;
     await dream.refresh("Should be blocked");
     expect(dream.state.abilities.fight.rest).toBe(2);
+    const lockedBefore = dream.zones.lockedRoomIdsInOrder.length;
     await dream.openLockedRoom();
+    expect(dream.state.lockedRoomOpened).toBe(false);
+    expect(dream.zones.lockedRoomIdsInOrder).toHaveLength(lockedBefore);
     expect(dream.state.abilities.fight.rest).toBe(2);
 
     // Persistence alongside Toy Store hold into Round 2 (clean scene to isolate rule)

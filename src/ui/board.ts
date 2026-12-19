@@ -1,4 +1,4 @@
-import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
+import { FEAR_CARD_ID, terrorCardId, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
 import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
@@ -414,8 +414,10 @@ export class Board {
     const over = snapshot.outcome !== null;
     const disabled = this.busy || this.selectionIds !== null || over;
     const roomButton = this.roomBtnEl ?? byId<HTMLButtonElement>("bRoom");
+    const timeLoopBlocked = snapshot.zones.scene.includes(terrorCardId("timeloop"));
     roomButton.hidden = snapshot.lockedRoomOpened || snapshot.zones.lockedRoom.length === 0;
-    roomButton.disabled = disabled;
+    roomButton.disabled = disabled || timeLoopBlocked;
+    roomButton.title = timeLoopBlocked ? "Blocked by Time Loop" : "";
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
     this.renderTurnMeter(snapshot);
     for (const listener of this.syncListeners) listener(snapshot);

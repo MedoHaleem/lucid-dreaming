@@ -389,7 +389,7 @@ export const LUCIDITY_DIAL_REF: LucidityDialReference = {
   name: "the Lucidity Dial",
   value: 0,
   kind: "reference",
-  text: "Tracks active Lucidity Depth (0–V), Boss Fear archetype, Waking Dark Breach status, Run cooldown, and the 15-slot Uncut Memories rank multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10.",
+  text: "Tracks active Lucidity Depth (0–V), Boss Fear archetype, Waking Dark Breach status, Run cooldown, the 15-slot Extended rank multiset (1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; sum 83), and the 20+20 Uncut Memories double 1–10 set (sum 110).",
   isExpansion: true,
 };
 
