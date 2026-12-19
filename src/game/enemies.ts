@@ -2,7 +2,6 @@ import type { DreamContext } from "./contracts";
 import { EXPANSION_ENEMY_IDS } from "./expansion";
 import {
   enemyCardId,
-  freshAlterations,
   type Card,
   type EnemyId,
 } from "./types";
@@ -167,7 +166,7 @@ const ROOMMATE: EnemyRule = {
   async resolveDark(ctx) {
     ctx.zones.shuffleVisions();
     ctx.log("enemy_roommate_shuffle", "your Room Mate shuffles everything around.");
-    await ctx.cue({ kind: "deckShuffle" });
+    if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle(700);
   },
 };
@@ -176,18 +175,33 @@ const CRITIC: EnemyRule = {
   id: "critic",
   name: "your Inner Critic",
   value: 5,
-  text: "Turns the highest un-anchored bright memory into a dark memory, keeping its value.",
+  text: "Turn the highest unanchored bright memory worth 6 or less in the scene into a dark memory, keeping its value. If none is present, reduce the highest unanchored bright scene card's value by 3 (minimum 0).",
   async resolveDark(ctx) {
     const target = ctx.zones
       .sceneCards()
-      .filter((card) => card.kind === "bmem" && !card.altered.anchored)
+      .filter((card) => card.kind === "bmem" && !card.altered.anchored && card.v <= 6)
       .sort((a, b) => b.v - a.v)[0];
-    if (!target) return;
-    target.kind = "dmem";
-    target.text = "Turned bitter by your Inner Critic.";
-    target.altered.fragile = false;
-    await ctx.cue({ kind: "darkSinge", cardId: target.id });
-    ctx.log("enemy_critic_corrupt", `your Inner Critic turns ${target.name} into a dark memory.`);
+    if (target) {
+      target.kind = "dmem";
+      target.text = "Turned bitter by your Inner Critic.";
+      target.altered.fragile = false;
+      target.altered.transmuted = false;
+      await ctx.cue({ kind: "darkSinge", cardId: target.id });
+      ctx.log("enemy_critic_corrupt", `your Inner Critic turns ${target.name} into a dark memory.`);
+      await ctx.settle(600);
+      return;
+    }
+    const fallback = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (!fallback) return;
+    fallback.v = Math.max(0, fallback.v - 3);
+    await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
+    ctx.log(
+      "enemy_critic_corrupt",
+      `your Inner Critic wears down ${fallback.name} (value ${fallback.v}).`,
+    );
     await ctx.settle(600);
   },
 };
@@ -196,20 +210,26 @@ const LANDLORD: EnemyRule = {
   id: "landlord",
   name: "your Landlord",
   value: 4,
-  text: "Releases the highest dark card from the locked room; if none, turns a bright place uncertain.",
+  text: "Flip one random face-down locked-room card face-up, then release the highest face-up dark card from the locked room into the scene. If none is face-up, turn an active bright location uncertain.",
   async resolveDark(ctx) {
-    const darkInRoom = ctx.zones
-      .lockedRoomCards()
+    const room = ctx.zones.lockedRoomCards();
+    const faceDown = room.filter((card) => !card.seen);
+    if (faceDown.length > 0) {
+      const flip = ctx.rng.pick(faceDown);
+      flip.seen = true;
+      ctx.log("enemy_landlord_release", `your Landlord flips ${flip.name} face-up in the locked room.`);
+    }
+    const faceUpDark = room
       .filter((card) => {
+        if (!card.seen) return false;
         const align = ctx.zones.alignmentOf(card.id);
         return align === "dark" || align === "fear";
       })
       .sort((a, b) => b.v - a.v)[0];
-    if (darkInRoom) {
-      darkInRoom.seen = false;
-      ctx.zones.addToScene(darkInRoom.id);
-      ctx.log("enemy_landlord_release", `your Landlord releases ${darkInRoom.name} from the locked room.`);
-      await ctx.cue({ kind: "cardDeal", cardId: darkInRoom.id });
+    if (faceUpDark) {
+      ctx.zones.addToScene(faceUpDark.id);
+      await ctx.cue({ kind: "cardDeal", cardId: faceUpDark.id });
+      ctx.log("enemy_landlord_release", `your Landlord releases ${faceUpDark.name} from the locked room.`);
       await ctx.settle(600);
       return;
     }
@@ -223,31 +243,43 @@ const LANDLORD: EnemyRule = {
   },
 };
 
-let fallbackCollectorCopySeq = 0;
-
 const CYNIC: EnemyRule = {
   id: "cynic",
   name: "your Cynical Relative",
   value: 3,
-  text: "Reverts un-anchored embraced or transmuted cards back to dark, and restores pacified dark cards (+1 value).",
+  text: "Revert all unanchored transmuted scene cards to dark memories, and restore all unanchored pacified scene cards—plus the single highest-original-value pacified card in your memory worth 6 or less—to their original value (clearing pacified).",
   async resolveDark(ctx) {
     let changed = false;
     for (const card of ctx.zones.sceneCards()) {
       if (card.altered.anchored) continue;
-      if (card.altered.embraced || card.altered.transmuted) {
-        ctx.zones.resetCard(card.id);
+      if (card.altered.transmuted) {
+        card.kind = "dmem";
+        card.text = card.orig.kind === "dmem" ? card.orig.text : "Turned bitter by your Cynical Relative.";
+        card.altered.transmuted = false;
+        card.altered.fragile = false;
         await ctx.cue({ kind: "darkSinge", cardId: card.id });
         ctx.log("enemy_cynic_strip", `your Cynical Relative strips the light from ${card.name}.`);
         changed = true;
-      } else if (
-        card.altered.pacified &&
-        (card.orig.kind === "dmem" || card.orig.kind === "enemy" || card.orig.kind === "terror")
-      ) {
-        card.v = Math.max(card.v, card.orig.v) + 1;
+      } else if (card.altered.pacified) {
+        card.v = card.orig.v;
         card.altered.pacified = false;
         ctx.log("enemy_cynic_restore", `your Cynical Relative restores ${card.name} to value ${card.v}.`);
         changed = true;
       }
+    }
+    let memoryRestore: Card | undefined;
+    for (const card of ctx.zones.memoryCards()) {
+      if (!card.altered.pacified || card.orig.v > 6) continue;
+      if (!memoryRestore || card.orig.v > memoryRestore.orig.v) memoryRestore = card;
+    }
+    if (memoryRestore) {
+      memoryRestore.v = memoryRestore.orig.v;
+      memoryRestore.altered.pacified = false;
+      ctx.log(
+        "enemy_cynic_restore",
+        `your Cynical Relative restores ${memoryRestore.name} to value ${memoryRestore.v}.`,
+      );
+      changed = true;
     }
     if (changed) await ctx.settle(600);
   },
@@ -257,39 +289,24 @@ const COLLECTOR: EnemyRule = {
   id: "collector",
   name: "your Debt Collector",
   value: 2,
-  text: "Adds a +2 copy of itself (max 6) on top of visions and rests 1 ready ability for 1 round.",
+  text: "If Debt Collector's value is below 6, increase its value by 2 and place it two cards beneath the top of the visions (it does not push an ally or enter memory this round). Otherwise (at value 6), rest one random ready core ability for 1.",
   async resolveDark(ctx, selfCard) {
-    const sourceV = selfCard?.v ?? 2;
-    const copyV = Math.min(6, sourceV + 2);
-    const copyNum = ctx.expansion ? ++ctx.expansion.collectorCopies : ++fallbackCollectorCopySeq;
-    const copyId = `enemy:collector#copy${copyNum}`;
-    const copyCard: Card = {
-      id: copyId,
-      contentId: "collector",
-      kind: "enemy",
-      name: "your Debt Collector",
-      v: copyV,
-      text: COLLECTOR.text,
-      orig: { kind: "enemy", v: copyV, text: COLLECTOR.text },
-      seen: false,
-      altered: freshAlterations(),
-      isExpansion: true,
-    };
-    ctx.zones.addDynamicCard(copyCard);
-    ctx.zones.insertVisionAtTop(copyId);
-    await ctx.cue({
-      kind: "devilSummonTop",
-      sourceId: selfCard?.id ?? enemyCardId("collector"),
-      targetIds: [copyId],
-      zoneTo: "visions",
-    });
-    ctx.log("enemy_collector_copy", `your Debt Collector places a value-${copyV} copy on top of the visions.`);
-
-    const readyAbilities = ctx
-      .actorIds()
-      .filter((id) => id.startsWith("ability:") && ctx.actorRest(id) === 0);
-    if (readyAbilities.length > 0) {
-      const target = ctx.rng.pick(readyAbilities);
+    const cardId = selfCard?.id ?? enemyCardId("collector");
+    if (ctx.zones.zoneOf(cardId) !== "scene") return;
+    const card = selfCard ?? ctx.zones.card(cardId);
+    if (card.v < 6) {
+      card.v = Math.min(6, card.v + 2);
+      ctx.zones.tuckIntoVisions(card.id, 2);
+      ctx.log(
+        "enemy_collector_copy",
+        `your Debt Collector grows to value ${card.v} and tucks itself two cards beneath the top of the visions.`,
+      );
+      await ctx.settle(600);
+      return;
+    }
+    const ready = ctx.actorIds().filter((id) => id.startsWith("ability:") && ctx.actorRest(id) === 0);
+    if (ready.length > 0) {
+      const target = ctx.rng.pick(ready);
       ctx.setActorRest(target, 1);
       ctx.log("enemy_collector_rest", `your Debt Collector rests ${ctx.actorName(target)} for 1 round.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });

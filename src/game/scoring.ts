@@ -10,6 +10,8 @@ export interface ScoreOptions {
 export interface TallyOptions extends ScoreOptions {
   /** Card id whose value counts as 0 (used by Make Peace target previews). */
   zeroUid?: string | null;
+  /** Card ids whose values count as 0 (previewing multiple pacified cards). */
+  zeroUids?: readonly string[];
 }
 
 export interface ContestTally {
@@ -70,7 +72,8 @@ export function tallyContests(
   let darkValues = 0;
 
   for (const card of cards) {
-    const value = card.id === options.zeroUid ? 0 : card.v;
+    const value =
+      card.id === options.zeroUid || options.zeroUids?.includes(card.id) ? 0 : card.v;
     const alignment = cardAlignment(card);
     if (alignment === "bright") brightValues += value;
     else if (alignment === "dark" || alignment === "fear") darkValues += value;

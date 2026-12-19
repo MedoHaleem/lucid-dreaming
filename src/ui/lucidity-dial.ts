@@ -118,18 +118,22 @@ export class LucidityDial {
     let terrorTotal = 0;
     let terrorInScene = 0;
     let terrorInMemory = 0;
+    let pacifiedTerrors = 0;
     for (const [id, card] of Object.entries(snapshot.cards)) {
       if (card.kind !== "terror") continue;
+      const inScene = snapshot.zones.scene.includes(id);
+      const inMemory = snapshot.zones.memory.includes(id);
       if (
         snapshot.zones.visions.includes(id) ||
-        snapshot.zones.scene.includes(id) ||
-        snapshot.zones.memory.includes(id) ||
+        inScene ||
+        inMemory ||
         snapshot.zones.lockedRoom.includes(id)
       ) {
         terrorTotal += 1;
       }
-      if (snapshot.zones.scene.includes(id)) terrorInScene += 1;
-      if (snapshot.zones.memory.includes(id)) terrorInMemory += 1;
+      if (inScene) terrorInScene += 1;
+      if (inMemory) terrorInMemory += 1;
+      if (card.altered.pacified && (inScene || inMemory)) pacifiedTerrors += 1;
     }
 
     const sig = [
@@ -144,6 +148,13 @@ export class LucidityDial {
       terrorTotal,
       terrorInScene,
       terrorInMemory,
+      pacifiedTerrors,
+      exp.fullMemories ? 1 : 0,
+      exp.upgradesEarned,
+      exp.upgradeCap,
+      exp.fearCrumbleAt,
+      exp.darkPlaceFatigueUsed ? 1 : 0,
+      String(exp.breachLimit),
       this.depths.length,
     ].join("|");
 
@@ -181,9 +192,14 @@ export class LucidityDial {
       '<div class="lucidity-dial__meta">' +
       `<span class="lucidity-dial__chip">${escapeHtml(poolLabel)}</span>` +
       `<span class="lucidity-dial__chip">${escapeHtml(depthLabel)} · ${escapeHtml(exp.depthName)}</span>` +
+      (exp.fullMemories
+        ? '<span class="lucidity-dial__chip">15+15 Uncut · rank multiset</span>' +
+          '<span class="lucidity-dial__chip">Uncut ranks: 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10</span>'
+        : "") +
       (exp.bossName
         ? `<span class="lucidity-dial__chip lucidity-dial__chip--boss">Boss: ${escapeHtml(exp.bossName)}</span>`
         : "") +
+      `<span class="lucidity-dial__chip">Fear: crumbles on appearance ${exp.fearCrumbleAt} · upgrades ${exp.upgradesEarned}/${exp.upgradeCap}</span>` +
       "</div>" +
       rulesMarkup +
       "</div>";
@@ -211,7 +227,11 @@ export class LucidityDial {
           : exp.breachActive
             ? `Breached · ${lockedDarkCount} dark left`
             : lockedDarkCount > 0
-              ? `At risk · ${lockedDarkCount} dark locked`
+              ? `At risk · ${
+                  exp.breachLimit === "all"
+                    ? lockedDarkCount
+                    : Math.min(exp.breachLimit, lockedDarkCount)
+                } of ${lockedDarkCount} dark locked`
               : "Clear · 0 dark locked"
       }</span></div>` +
       `<div class="lucidity-dial__stat${runLocked ? " lucidity-dial__stat--alert" : ""}">` +
@@ -225,15 +245,15 @@ export class LucidityDial {
       }</span></div>` +
       `<div class="lucidity-dial__stat${terrorInScene > 0 ? " lucidity-dial__stat--alert" : ""}">` +
       '<span class="lucidity-dial__stat-label">Night Terrors</span>' +
-      `<span class="lucidity-dial__stat-value">${terrorTotal} active (${terrorInScene} scene · ${terrorInMemory} mem)</span></div>` +
+      `<span class="lucidity-dial__stat-value">${terrorTotal} active (${terrorInScene} scene · ${terrorInMemory} mem${
+        pacifiedTerrors > 0 ? ` · ${pacifiedTerrors} pacified` : ""
+      })</span></div>` +
       `<div class="lucidity-dial__stat${collapseActive ? " lucidity-dial__stat--alert" : ""}">` +
       '<span class="lucidity-dial__stat-label">Post-Dark Collapse</span>' +
-      `<span class="lucidity-dial__stat-value">${collapseActive ? "Active · enemies act first" : "Inactive (Depth III+)"}</span></div>` +
+      `<span class="lucidity-dial__stat-value">${collapseActive ? "Active · highest enemy acts first" : "Inactive (Depth III+)"}</span></div>` +
       "</div>" +
       '<div class="lucidity-dial__reminder">' +
-      (collapseActive
-        ? "Collapse reminder: surviving enemies act and push allies before the location is banished. Un-upgraded Collapse grants no Fear upgrade."
-        : "Depth II+: dark cards left in the Locked Room breach into Memory at waking. Depth III+: enemies act before Collapse.") +
+      `Depth II+: at waking, up to two highest-value dark cards left in the Locked Room breach into memory (every dark card at Depth V). Dark-Place Fatigue: first dark location this run (every dark location's first arrival at Depth V). Depth III+: before unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect — Reshape bypasses this. Fear crumbles on appearance ${exp.fearCrumbleAt}; upgrades earned ${exp.upgradesEarned}/${exp.upgradeCap}.` +
       "</div>" +
       "</div>";
   }

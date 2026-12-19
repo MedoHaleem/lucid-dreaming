@@ -78,25 +78,43 @@ The end of a dream, triggered by reaching memory, exhausting the visions, or run
 ## Expansion (Shadows of the Subconscious)
 
 **Night terror**:
-An expansion dark vision (`terror:*`, value 5) immune to Embrace and Transmute. Each Night terror counts toward either the Allies/Enemies contest (`Sleep Paralysis`, `Falling Forever`) or the Memories contest (`False Awakening`, `Crumbling Teeth`).
+An expansion dark vision (`terror:*`, value 5). Unupgraded **Embrace** cannot target a Night terror; upgraded **Embrace** (**Make Peace**) can, moving it to `your memory` pacified at value 0. A pacified Night terror still counts as 1 dark card toward its printed contest—Allies/Enemies for `Sleep Paralysis` and `Falling Forever`, Memories for `False Awakening` and `Crumbling Teeth`—unless banished. `Sleep Paralysis` blocks Run and taxes each core ability after the first each round by +1 action; `Crumbling Teeth` taxes only the first core ability each round to rest 3.
 
 **Worst Fear archetype (boss)**:
-One of four named expansion replacements for YOUR WORST FEAR (`The Void`, `The Doppelgänger`, `The Clock`, `The Warden`). Expansion UI and rules may refer to these as boss or nightmare cards.
+One of four named expansion replacements for YOUR WORST FEAR active at Depth III+ (`The Void`, `The Doppelgänger`, `The Clock`, `The Warden`). On appearance the player chooses 1 ready core ability to rest 1 (rest 2 at Depth V). The Doppelgänger gains +2 value per unpacified enemy in memory and copies the highest-value enemy's dark effect during the dark phase; The Void banishes the top non-Fear vision (draining 2 from the highest unanchored bright scene card if it was dark) and cannot be chosen by unupgraded Collapse; The Clock and The Warden keep their printed effects. Expansion UI and rules may refer to these as boss or nightmare cards.
+
+**Dream-Weave Draft (Mode A)**:
+The drafting expansion pool: 2 of 3 allies and enemies per value bracket (8+8), 7 bright + 7 dark + 1 uncertain locations (15 places), 10+10 memories ranked 1–10, 3 locked-room cards (4 at Depth II+), Night Terrors `0/1/2/3/4/4` across Depths 0–V, and Fear crumbling on its 4th appearance.
+
+**Deep REM Marathon (Mode B)**:
+The marathon expansion pool: all 12 allies, 12 enemies and 22 locations, 10+10 memories ranked 1–10 (or 15+15 Uncut Memories with the 15-slot rank multiset), 4 locked-room cards (5 at Depth II+, or 5/6 uncut), Night Terrors `0/2/3/4/4/4` across Depths 0–V, and Fear crumbling on its 5th appearance.
 
 **Lucidity depth**:
-Cumulative expansion difficulty tier from Depth 0 through Depth V, layering penalties such as Repressed/Fragile memories, Waking Dark Breach, Dark-Place Fatigue, Post-Dark Collapse, Heavy Recovery, Exhausted Resolve, and Enduring Nightmare.
+Cumulative expansion difficulty tier from Depth 0 (Lucid Threshold) through Depth V (Eclipse of the Mind). Depth I marks memories originally ranked 8–10 **Repressed** (dark) or **Fragile** (bright); Depth II adds a locked-room card, **Waking Dark Breach** and **Dark-Place Fatigue**; Depth III replaces Classic Fear with a **Boss Fear**, blocks Run in consecutive scenes and adds **Post-Dark Collapse**; Depth IV activates all four Night Terrors, **Heavy Recovery** (unupgraded Embrace and Collapse enter rest 3) and **Exhausted Resolve** (2 Fear upgrades per run); Depth V adds **Enduring Nightmare** (Boss Fear starts at 17 and rests the chosen ability 2 on appearance), total breach and fatigue, and Dark winning tied contests. Night Terrors scale `0/1/2/3/4/4` in Mode A and `0/2/3/4/4/4` in Mode B; Classic Fear crumbles on its 4th appearance (Mode A) or 5th (Mode B). Fear upgrades are capped at 3 per run (2 at Depth IV+).
 
 **Repressed**:
-A Depth I+ alteration on high-value dark memories (`orig.v >= 8`) that resists un-upgraded Embrace and Favorite Toy, and drains −2 from the highest un-anchored bright card during the dark phase.
+A Depth I+ alteration on dark memories originally ranked 8–10 (`orig.v >= 8`, including the 15-slot Rank Multiset in Uncut Mode B). It is immune to unupgraded Embrace and Favorite Toy, and in the dark phase drains −2 from the highest unanchored bright scene card before banishing a bright memory.
 
 **Fragile**:
-A Depth I+ alteration on high-value bright memories (`orig.v >= 8`) that loses −2 value (`drained = true`) whenever any enemy survives to act in the dark phase.
+A Depth I+ alteration on bright memories originally ranked 8–10 (`orig.v >= 8`, including the 15-slot Rank Multiset in Uncut Mode B). Unless anchored, it loses −2 value (`drained = true`) whenever at least one enemy survives to act in the dark phase.
 
 **Anchored**:
-A single-round protection granted by `your Weighted Blanket` (`altered.anchored = true`) that shields a bright card from corruption, dark-phase banishment, Run drift, Collapse banishment, and locked-room swaps.
+Protection granted by `your Weighted Blanket` to up to two bright scene cards for the scene (`altered.anchored = true`); each anchored card also gains +1 value. Anchored cards cannot be drained, flipped, locked, banished, or pushed away (including by Fight), and cannot be selected for Run, Collapse, Campfire banishment, or Older Sibling's swap.
+
+**Waking Dark Breach**:
+The Depth II+ rule: at waking, up to the two highest-value dark cards (enemies, dark memories, Night Terrors) still in the locked room move into memory. At Depth V every dark card left in the locked room breaches.
+
+**Dark-Place Fatigue**:
+The Depth II+ rule: the first time the dreamer arrives at a dark location this run, the player chooses 1 ready core ability to rest 1. At Depth V it triggers on the first arrival at every dark location.
+
+**Post-Dark Collapse**:
+The Depth III+ rule: before unupgraded Collapse resolves, the single highest-value surviving enemy resolves its dark effect. Upgraded Collapse (**Reshape**) bypasses it.
+
+**Uncut rank multiset**:
+The 15-slot rank set `1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10` used to rank all 15 bright and 15 dark memories in Mode B's 15+15 Uncut Memories (83 points per side). Each memory has a Quick-Start default rank (`1–10`, plus `2, 4, 5, 8, 9` on memories #11–15) shown during setup.
 
 **Lucidity dial**:
-The double-sided expansion reference card (`dial:lucidity`, value 0, outside playable decks) displayed beside the board to track active Lucidity depth, boss archetype, Waking Dark Breach status, Run cooldown, and active Night terrors.
+The double-sided expansion reference card (`dial:lucidity`, value 0, outside playable decks) displayed beside the board. Side A prints the active Pool Mode, Boss Fear archetype, cumulative Lucidity Depth 0–V rules, the 15-slot Uncut rank multiset, Fear crumble timing and the upgrade cap; Side B tracks Waking Dark Breach status, Run cooldown, active Night terrors and Post-Dark Collapse.
 
 ## Journal
 

@@ -108,6 +108,7 @@ export class Dream implements DreamContext {
         ABILITY_KEYS.map((key) => [key, { rest: 0, upgraded: false }]),
       ) as Record<AbilityKey, AbilityState>,
       bonus: 0,
+      roundBonus: 0,
       used: 0,
       uses: 0,
       challenged: false,
@@ -158,7 +159,7 @@ export class Dream implements DreamContext {
       locationIds = [...preset.locationIds];
       for (const card of cards) card.seen = false;
     } else {
-      const lockedRoomCount = this.expansion?.hasDeepVault ? 4 : 3;
+      const lockedRoomCount = this.expansion?.lockedRoomSize ?? 3;
       visionIds = this.rng.shuffle(built.visionIds);
       roomIds = visionIds.splice(0, lockedRoomCount);
       const half = Math.ceil(visionIds.length / 2);
@@ -184,9 +185,9 @@ export class Dream implements DreamContext {
     this.fear = new FearLifecycle(this.zones, {
       cardId: fearCardId,
       bossId,
-      baseOffset: this.expansion?.hasEnduringNightmare ? 11 : 13,
-      maxAppearances: this.expansion?.hasEnduringNightmare ? 5 : 4,
-      maxUpgrades: this.expansion?.hasExhaustedResolve ? 2 : Number.POSITIVE_INFINITY,
+      baseOffset: this.expansion?.hasEnduringNightmare ? 15 : 13,
+      maxAppearances: this.expansion ? this.expansion.fearCrumbleAt : 4,
+      maxUpgrades: this.expansion ? this.expansion.upgradeCap : Number.POSITIVE_INFINITY,
     });
   }
 
@@ -240,7 +241,7 @@ export class Dream implements DreamContext {
     const score = scoreDream(this.zones, {
       darkWinsTies: this.expansion?.darkWinsContestTies ?? false,
     });
-    const max = 3 + this.state.bonus;
+    const max = 3 + this.state.bonus + this.state.roundBonus;
 
     const snap: DreamSnapshot = {
       cards: cardViews,
@@ -253,6 +254,7 @@ export class Dream implements DreamContext {
         used: this.state.used,
         uses: this.state.uses,
         bonus: this.state.bonus,
+        roundBonus: this.state.roundBonus,
       },
       slots: this.state.slots,
       round: this.state.round,
@@ -266,6 +268,10 @@ export class Dream implements DreamContext {
         appearances: this.fear.appearances,
         momUsed: this.fear.momUsed,
         pendingUpgrades: this.fear.pendingUpgrades,
+        upgradesEarned: this.fear.upgradesEarned,
+        maxUpgrades:
+          this.fear.maxUpgrades === Number.POSITIVE_INFINITY ? null : this.fear.maxUpgrades,
+        maxAppearances: this.fear.maxAppearances,
       },
       score,
       outcome: this.state.over
@@ -273,7 +279,7 @@ export class Dream implements DreamContext {
         : null,
     };
     if (this.expansion) {
-      snap.expansion = this.expansion.toSnapshot(this.zones.lockedRoomCards());
+      snap.expansion = this.expansion.toSnapshot(this.fear.upgradesEarned);
     }
     return snap;
   }
@@ -438,9 +444,9 @@ export class Dream implements DreamContext {
 
     this.state.used = 0;
     this.state.uses = 0;
+    this.state.roundBonus = 0;
     this.abilityUsesThisRound = 0;
     this.state.challenged = false;
-    this.zones.shufflingBlocked = false;
     this.state.sceneLogStart = this.state.log.length;
     if (this.state.sceneLogStart > 0) this.state.marks.push(this.state.sceneLogStart);
 
@@ -480,19 +486,28 @@ export class Dream implements DreamContext {
 
   private async arrive(location: Card, firstVisit: boolean): Promise<void> {
     const rule = currentLocationRule(this);
-    if (rule?.announce) await this.spot(location.id, `${location.name}: ${location.text}`);
-    await rule?.enter?.(this, location);
-    if (this.expansion?.hasDeepVault && firstVisit && location.tone === "d") {
-      const readyAbilities = this.actorIds().filter(
-        (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
-      );
-      if (readyAbilities.length > 0) {
-        const drained = this.rng.pick(readyAbilities);
-        this.setActorRest(drained, 1);
-        await this.cue({ kind: "workDrain", sourceId: location.id, targetIds: [drained] });
-        this.log("dark_place_fatigue", `Dark-Place Fatigue rests ${this.actorName(drained)}.`);
-        await this.settle(350);
+    if (firstVisit) {
+      if (rule?.announce) await this.spot(location.id, `${location.name}: ${location.text}`);
+    }
+    await rule?.extraReveal?.(this, location);
+    if (firstVisit) {
+      if (
+        this.expansion?.hasDeepVault &&
+        location.tone === "d" &&
+        (this.expansion.hasEnduringNightmare || !this.expansion.darkPlaceFatigueUsed)
+      ) {
+        this.expansion.darkPlaceFatigueUsed = true;
+        const chosen = await this.restChosenReadyCoreAbility(
+          "Dark-Place Fatigue: choose a ready ability to rest 1.",
+          1,
+        );
+        if (chosen) {
+          await this.cue({ kind: "workDrain", sourceId: location.id, targetIds: [chosen] });
+          this.log("dark_place_fatigue", `Dark-Place Fatigue rests ${this.actorName(chosen)}.`);
+          await this.settle(350);
+        }
       }
+      await rule?.enter?.(this, location);
     }
     await this.unspot();
   }
@@ -577,9 +592,48 @@ export class Dream implements DreamContext {
     await this.settle();
   }
 
+  async refreshUpTo(
+    count: number,
+    title: string,
+    options: { excludeCardId?: string } = {},
+  ): Promise<number> {
+    let refreshed = 0;
+    for (let step = 0; step < count; step++) {
+      const resting = this.actorIds().filter(
+        (id) => id !== options.excludeCardId && this.actorRest(id) > 0,
+      );
+      if (resting.length === 0) break;
+      const prompt = count === 1 ? title : `${title} (${step + 1} of ${count})`;
+      const chosen = await this.pickOnBoard(prompt, resting, true);
+      if (!chosen) break;
+      this.setActorRest(chosen, 0);
+      this.log("actor_ready", `${this.actorName(chosen)} is ready again.`);
+      await this.cue({ kind: "abilityRefresh", actorId: chosen });
+      await this.settle();
+      refreshed += 1;
+    }
+    return refreshed;
+  }
+
+  async restChosenReadyCoreAbility(title: string, restTurns: number): Promise<string | null> {
+    const candidates = this.actorIds().filter(
+      (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
+    );
+    if (candidates.length === 0) return null;
+    const chosen = await this.pickOnBoard(title, candidates, false);
+    if (!chosen) return null;
+    this.setActorRest(chosen, restTurns);
+    return chosen;
+  }
+
+  grantRoundActionBonus(amount = 1): void {
+    this.state.roundBonus += amount;
+  }
+
   private async resolveEndTurn(): Promise<void> {
     this.state.phase = "dark";
     await this.cue({ kind: "turnEnd" });
+    this.fear.syncDynamicValue(this.zones);
     const activeRule = currentLocationRule(this);
     if (activeRule?.blocksDarkTurn) {
       const blockedIds = this.zones
@@ -591,27 +645,34 @@ export class Dream implements DreamContext {
         await this.settle(320);
       }
     } else {
-      const done: string[] = [];
+      // Snapshot acting queue once: dmem, enemy, and the Doppelganger Fear.
+      // Ties: dmem before enemy before doppel-fear, then scene order.
+      const queue = this.zones
+        .sceneCards()
+        .map((card, index) => ({ card, index }))
+        .filter(
+          ({ card }) =>
+            card.kind === "dmem" ||
+            card.kind === "enemy" ||
+            (card.kind === "fear" && this.isDoppelActing(card)),
+        )
+        .sort((a, b) => {
+          const pa = a.card.kind === "dmem" ? 0 : a.card.kind === "enemy" ? 1 : 2;
+          const pb = b.card.kind === "dmem" ? 0 : b.card.kind === "enemy" ? 1 : 2;
+          return b.card.v - a.card.v || pa - pb || a.index - b.index;
+        })
+        .map(({ card }) => card);
       let enemyActed = false;
-      for (;;) {
-        const darkCard = this.zones
-          .sceneCards()
-          .filter(
-            (card) =>
-              (this.zones.alignmentOf(card.id) === "dark" || this.isDoppelActing(card)) &&
-              !done.includes(card.id),
-          )
-          .sort((a, b) => b.v - a.v)[0];
-        if (!darkCard) break;
-        done.push(darkCard.id);
-        if (darkCard.kind === "terror") continue;
+      for (const darkCard of queue) {
+        if (!this.zones.hasInScene(darkCard.id)) continue;
+        const isEnemy = darkCard.kind === "enemy";
         await this.spot(
           darkCard.id,
           `${darkCard.name}: ${darkCard.text}`,
           darkCard.contentId === "devil" || darkCard.kind === "fear" ? "fear" : "threat",
         );
-        if (darkCard.kind === "enemy") enemyActed = true;
         await this.resolveDarkCard(darkCard);
+        if (isEnemy) enemyActed = true;
         await this.unspot();
       }
 
@@ -647,11 +708,7 @@ export class Dream implements DreamContext {
   }
 
   private isDoppelActing(card: Card): boolean {
-    return (
-      this.fear.bossId === "doppel" &&
-      this.fear.isFear(card.id) &&
-      Boolean(this.expansion?.doppelCopiedEnemyId)
-    );
+    return this.fear.bossId === "doppel" && this.fear.isFear(card.id);
   }
 
   private async drainFragileMemories(): Promise<void> {
@@ -670,29 +727,18 @@ export class Dream implements DreamContext {
     }
   }
 
-  /** Used by Depth III+ Post-Dark Collapse: surviving Enemies (and Doppel) act & push allies. */
-  async runSurvivingEnemies(): Promise<void> {
+  /** Used by Depth III+ Post-Dark Collapse: the highest surviving Enemy acts. */
+  async runHighestSurvivingEnemy(): Promise<void> {
     if (currentLocationRule(this)?.blocksDarkTurn) return;
-    const done: string[] = [];
-    let enemyActed = false;
-    for (;;) {
-      const actor = this.zones
-        .sceneCards()
-        .filter((card) => (card.kind === "enemy" || this.isDoppelActing(card)) && !done.includes(card.id))
-        .sort((a, b) => b.v - a.v)[0];
-      if (!actor) break;
-      done.push(actor.id);
-      if (actor.kind === "enemy") enemyActed = true;
-      await this.spot(
-        actor.id,
-        `${actor.name}: ${actor.text}`,
-        actor.kind === "fear" ? "fear" : "threat",
-      );
-      await this.resolveDarkCard(actor);
-      await this.unspot();
-    }
-    if (enemyActed) await this.drainFragileMemories();
-    await this.runEnemyShoves();
+    const enemy = this.zones
+      .sceneCards()
+      .filter((card) => card.kind === "enemy")
+      .sort((a, b) => b.v - a.v)[0];
+    if (!enemy) return;
+    await this.spot(enemy.id, `${enemy.name}: ${enemy.text}`, "threat");
+    await this.resolveDarkCard(enemy);
+    await this.unspot();
+    await this.drainFragileMemories();
   }
 
   private async runEnemyShoves(): Promise<void> {
@@ -711,7 +757,7 @@ export class Dream implements DreamContext {
       await this.cue({ kind: "enemyShove", enemyId, victimId: victim.id });
       this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
       this.log("ally_drifts_away", `${victim.name} drifts away, back into the dream.`);
-      await this.cue({ kind: "deckShuffle" });
+      if (!this.zones.shufflingBlocked) await this.cue({ kind: "deckShuffle" });
       await this.unspot();
     }
   }
@@ -753,13 +799,32 @@ export class Dream implements DreamContext {
     if (
       card.kind === "fear" &&
       this.fear.bossId === "doppel" &&
-      this.expansion?.doppelCopiedEnemyId
+      this.fear.isFear(card.id)
     ) {
-      const copied = ENEMY_RULES[this.expansion.doppelCopiedEnemyId];
-      if (copied) {
-        this.log("doppel_echo", `The Doppelgänger echoes ${copied.name}.`);
-        await copied.resolveDark(this, card);
+      const chosen = [...this.zones.sceneCards(), ...this.zones.memoryCards()]
+        .filter((entry) => entry.kind === "enemy")
+        .sort((a, b) => b.v - a.v)[0];
+      if (!chosen) return;
+      if (chosen.contentId === "collector") {
+        this.log("doppel_echo", "The Doppelgänger echoes your Debt Collector.");
+        const readyAbilities = this.actorIds().filter(
+          (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
+        );
+        if (readyAbilities.length > 0) {
+          const target = this.rng.pick(readyAbilities);
+          this.setActorRest(target, 1);
+          this.log(
+            "enemy_collector_rest",
+            `your Debt Collector rests ${this.actorName(target)} for 1 round.`,
+          );
+          await this.cue({ kind: "bossSlam", actorIds: [target] });
+        }
+        await this.settle(600);
+        return;
       }
+      this.log("doppel_echo", `The Doppelgänger echoes ${chosen.name}.`);
+      const rule = ENEMY_RULES[chosen.contentId as EnemyId];
+      if (rule) await rule.resolveDark(this, card);
     }
   }
 
@@ -815,11 +880,20 @@ export class Dream implements DreamContext {
 
   private finish(kind: JournalFinishKind, why: string): void {
     if (this.state.over) return;
+    const woken = this.zones.wakeRecruitedAlliesToMemory();
+    if (woken.length > 0) {
+      this.log("ally_retreat_room", "Recruited allies join your memory (value 0).");
+    }
     if (this.expansion?.hasDeepVault) {
-      const breachCards = this.zones.lockedRoomCards().filter((card) => isBreachCard(card));
-      if (breachCards.length > 0) {
+      const breachCards = this.zones
+        .lockedRoomCards()
+        .filter((card) => isBreachCard(card))
+        .sort((a, b) => b.v - a.v);
+      const limit = this.expansion.breachLimit;
+      const escaping = limit === "all" ? breachCards : breachCards.slice(0, limit);
+      if (escaping.length > 0) {
         this.expansion.breachTriggered = true;
-        for (const card of breachCards) {
+        for (const card of escaping) {
           card.seen = false;
           this.zones.moveToMemory(card.id);
           this.log("waking_dark_breach", `Waking Dark Breach: ${card.name} escapes the locked room into memory.`);
@@ -943,18 +1017,29 @@ export class Dream implements DreamContext {
       actor.kind === "ability"
         ? ABILITY_RULES[actor.key].cost(actor.upgraded)
         : ALLY_POWER_COST;
+    const actionPoints =
+      actor.kind === "ability" &&
+      this.zones.hasInScene(terrorCardId("paralysis")) &&
+      this.abilityUsesThisRound >= 1
+        ? base.actionPoints + 1
+        : base.actionPoints;
     let restTurns = base.restTurns;
     if (
       actor.kind === "ability" &&
       this.expansion?.hasHeavyRecovery &&
+      !actor.upgraded &&
       (actor.key === "embrace" || actor.key === "collapse")
     ) {
       restTurns = Math.max(restTurns, 3);
     }
-    if (actor.kind === "ability" && this.zones.hasInScene(terrorCardId("teeth"))) {
+    if (
+      actor.kind === "ability" &&
+      this.zones.hasInScene(terrorCardId("teeth")) &&
+      this.abilityUsesThisRound === 0
+    ) {
       restTurns = Math.max(restTurns, 3);
     }
-    return { ...base, restTurns };
+    return { ...base, actionPoints, restTurns };
   }
 
   private applyCost(actor: ActorRef, cost: AbilityCost = this.costFor(actor)): void {
@@ -992,7 +1077,10 @@ export class Dream implements DreamContext {
     if (actor.rest > 0) return { playable: false, whyNot: "resting" };
 
     const cost = this.costFor(actor);
-    if (cost.actionPoints > 0 && this.state.used >= 3 + this.state.bonus) {
+    if (
+      cost.actionPoints > 0 &&
+      this.state.used + cost.actionPoints > 3 + this.state.bonus + this.state.roundBonus
+    ) {
       return { playable: false, whyNot: "no actions left" };
     }
 
@@ -1003,14 +1091,13 @@ export class Dream implements DreamContext {
     const locationBlock = locationRestriction(this, action);
     if (locationBlock) return { playable: false, whyNot: locationBlock };
 
-    // Both Sleep Paralysis and Crumbling Teeth scope strictly to the 6 core abilities (matching GLOSSARY.md / Hospital).
-    if (this.zones.hasInScene(terrorCardId("paralysis")) && action.kind === "ability") {
-      if (action.key === "run") {
-        return { playable: false, whyNot: "blocked by Sleep Paralysis" };
-      }
-      if (this.abilityUsesThisRound >= 1) {
-        return { playable: false, whyNot: "only 1 ability while Sleep Paralysis is here" };
-      }
+    // Sleep Paralysis blocks Run and surcharges core abilities after the first each round (see costFor).
+    if (
+      this.zones.hasInScene(terrorCardId("paralysis")) &&
+      action.kind === "ability" &&
+      action.key === "run"
+    ) {
+      return { playable: false, whyNot: "blocked by Sleep Paralysis" };
     }
 
     if (
@@ -1186,7 +1273,7 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
     }
   }
 
-  const baseFearV = exp?.expansion.hasEnduringNightmare ? 13 : 15;
+  const baseFearV = exp?.expansion.hasEnduringNightmare ? 17 : 15;
   if (exp?.pool.bossId) {
     const boss = bossArchetypeMeta(exp.pool.bossId);
     add({

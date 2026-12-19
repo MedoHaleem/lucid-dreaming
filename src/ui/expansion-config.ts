@@ -95,7 +95,7 @@ export class ExpansionConfigPanel {
     slot.innerHTML =
       '<div class="exp-config" role="region" aria-label="Shadows of the Subconscious setup">' +
       '<header class="exp-config__head">' +
-      '<p class="exp-config__eyebrow">Expansion · 34 new cards &amp; 5 Lucidity Depths</p>' +
+      '<p class="exp-config__eyebrow">Expansion · 34-card print manifest &amp; Lucidity Depths 0–V</p>' +
       "<h2>Shadows of the Subconscious</h2>" +
       '<p class="exp-config__lede">Choose how the subconscious deck is woven, how deep you descend, and which Boss Fear stalks the dream.</p>' +
       "</header>" +
@@ -104,11 +104,11 @@ export class ExpansionConfigPanel {
       '<div class="exp-pill-group">' +
       `<button type="button" class="exp-pill" data-pool-mode="dream-weave" aria-pressed="${cfg.poolMode === "dream-weave"}">` +
       "<span>Dream-Weave Draft (Mode A)</span>" +
-      "<small>2/3 allies &amp; enemies per tier · 15 places · 10/15 memories · depth-scaled Terrors</small>" +
+      "<small>2 of 3 allies &amp; enemies per bracket (8+8) · 15 places · 10/15 memories · 3–4 locked-room cards · Night Terrors 0/1/2/3/4/4 · Fear crumbles on the 4th appearance</small>" +
       "</button>" +
       `<button type="button" class="exp-pill" data-pool-mode="deep-rem" aria-pressed="${cfg.poolMode === "deep-rem"}">` +
       "<span>Deep REM Marathon (Mode B)</span>" +
-      "<small>All 12 allies, 12 enemies, 22 places · 0 Terrors at Depth 0, 4 at Depth I+</small>" +
+      "<small>All 12 allies, 12 enemies, 22 places · 10+10 or 15+15 memories · 4–5 locked-room cards (5–6 uncut) · Night Terrors 0/2/3/4/4/4 · Fear crumbles on the 5th appearance</small>" +
       "</button>" +
       "</div>" +
       (cfg.poolMode === "deep-rem"
@@ -116,7 +116,7 @@ export class ExpansionConfigPanel {
           `<button type="button" class="exp-pill exp-pill--toggle" data-action="toggle-full-memories" aria-pressed="${fullMemories}">` +
           `<span class="exp-pill__check" aria-hidden="true">${fullMemories ? "✓" : ""}</span>` +
           "<span><span>15+15 Uncut Memories</span>" +
-          "<small>Rank all 15 bright and 15 dark memories (uncut 59-vision marathon)</small></span>" +
+          "<small>Rank all 15 bright and 15 dark memories with the 15-slot rank multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (83 points per side; uncut 59-vision marathon)</small></span>" +
           "</button>" +
           "</div>"
         : "") +
@@ -146,11 +146,11 @@ export class ExpansionConfigPanel {
       `<div class="exp-config__label"><span>Boss Archetype</span><span class="exp-config__hint">${
         cfg.depth >= 3
           ? "Active this run (Depth III+)"
-          : "Auto-active at Depth III+ — pick one to preview early"
+          : "Boss Fear replaces Classic Fear at Depth III+ — pick one to preview"
       }</span></div>` +
       '<div class="exp-pill-group">' +
       `<button type="button" class="exp-pill" data-boss-id="random" aria-pressed="${activeBoss === "random"}">` +
-      "<span>Random</span><small>Surprise boss at Depth III+ (classic Fear at 0–II)</small></button>" +
+      "<span>Random</span><small>Surprise boss at Depth III+ (Classic Fear at 0–II)</small></button>" +
       BOSS_ARCHETYPES.map(
         (boss) =>
           `<button type="button" class="exp-pill" data-boss-id="${boss.id}" aria-pressed="${activeBoss === boss.id}">` +

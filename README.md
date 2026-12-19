@@ -12,7 +12,7 @@ npm run dev       # Vite development server
 npm run build     # type-check, inline everything -> dist/index.html + zip-ready release/
 npm run build:single # standard release + standalone release/Lucid-Dreaming.html
 npm run build:single-only # only the standalone release/Lucid-Dreaming.html file
-npm test          # 551 unit / DOM tests (Vitest)
+npm test          # full Vitest suite (game rules + DOM UI modules)
 npm run test:e2e  # build + headless Chrome smoke and autoplay test
 npm run test:tutorial # build + headless Chrome 14-step Guided Tutorial playthrough and screenshots
 npm run test:media # build + verify embedded art and music decode/start offline
@@ -62,10 +62,11 @@ src/
     contracts.ts             internal DreamContext shared by rule modules
     zones.ts                 card zones, moves, freshness, face-up, finality, alignment
     abilities.ts             Ask for Help, Fight, Embrace, Challenge, Run, Collapse
-    powers.ts                the eight ally powers
-    locations.ts             the fifteen location rules and their restrictions
-    enemies.ts               the eight enemy dark-phase rules
-    fear.ts                  YOUR WORST FEAR's whole lifecycle
+    powers.ts                ally powers (8 base + 4 expansion)
+    locations.ts             location rules and their restrictions (15 base + 7 expansion)
+    enemies.ts               enemy dark-phase rules (8 base + 4 expansion)
+    fear.ts                  YOUR WORST FEAR and Boss Fear lifecycle
+    expansion.ts             dual-mode pools, Lucidity Depths 0–V, expansion metadata/runtime
     scoring.ts               values and the three +5 contests
     preview.ts               pure end-turn consequence + target-delta selectors
     headless-host.ts         DreamHost adapter for tests and tools
@@ -74,7 +75,8 @@ src/
     app.ts                   setup/game screen coordination and input gating
     browser-host.ts          implements DreamHost: highlights, dialogs, animations
     board.ts                 stage geometry, card states and DOM card elements
-    card-art.ts              generated Starry Night card / backdrop registry
+    card-art.ts              Starry Night card / backdrop registry (base + expansion faces/backs)
+    card-tooltip.ts          floating reading-text tooltip for board cards
     ornaments.ts             sun, crescent, cypress and impasto vector ornaments
     flow-field.ts            DOM-free ambient current + canvas pointer reaction
     particles-config.ts      tsParticles sky profiles and event-burst blueprints
@@ -86,8 +88,11 @@ src/
     audio.ts, sound-assets.ts adaptive trio, sound effects and mute control
     dream-audio-engine.ts    low-pass filter graph, subconscious modes, procedural micro-synths
     dream-synth.ts           zero-asset DreamSynth chimes, bonus triad and noise whooshes
+    expansion-audio.ts       six expansion tracks, scene-threat selection and waking stingers
+    lucidity-dial.ts         double-sided Lucidity Dial reference/status card
     dialogs.ts               option, fan, order, summary, journal, pile and ending overlays
-    setup.ts                 intro and memory-ranking screens
+    setup.ts                 intro, memory-ranking and expansion setup screens
+    expansion-config.ts      inline expansion configurator: Pool Mode, Depth 0–V, Boss Fear
     tutorial/                Guided Tutorial: script, director, overlay, HUD, preview, prompts, preset
       script.ts              the 14 steps: spotlight selectors, coach copy, allowed input, triggers
       director.ts            strict gating state machine, nudge events and completion
@@ -104,6 +109,7 @@ src/
     styles.css               base Starry Night sheet with the 3D-safe leaf compositing pass
     setup.test.ts            tap/drag ranking, undo history, focus restoration
   styles/tutorial.css        tutorial backdrop, spotlight rings, coach panel and HUD anchors
+  styles/expansion.css       expansion cards, configurator, Lucidity Dial and expansion overlays
   styles/spec-*.css          layer stylesheets, loaded after the base Starry Night sheet
     spec-typography.css      self-hosted Cinzel / Cinzel Decorative typography
     spec-materiality.css     typed @property tilt math + triple-layer collector foil
@@ -172,9 +178,25 @@ The Title screen carries two top-level modes side by side: **Start Dream** and t
 - **Guidance on the real board.** The overlay dims the table (`.tutorial-backdrop`), rings every active target (`.tutorial-focus`, lifted to z-index 960 above the dimmer) and adds tutorial-only HUD anchors (`#score-hud`, `#memory-zone`, `#locked-room-zone`, `#contest-hud`, `#ap-counter`). A glass coach panel reports `Step X of 14`, optional `Continue →` and an always-available `Exit Tutorial`; it repositions horizontally and, on phones, flips between the top and bottom edges. While a dialog is open the panel moves to `<body>` above the veil (z-index 5100) so its copy and Exit stay readable and clickable. Off-target clicks shake the panel (`.tutorial-coach-nudge`) and never mutate state. At the Step 3 picker only the allowed `bmem:5` candidate carries the `.score-preview-badge` (`+6 Bright`, `Memories Contest: 0 → +5`, `+11 Bright total`); forbidden candidates no longer show misleading score totals, while free play and general previews keep badging every candidate.
 - **Strict gating, then free play.** Steps 1–13 accept only the scripted actor, card, option or chrome control: Escape and empty-space clicks cannot cancel a strict picker or option dialog, and the off-script `Dream journal`, `Sound`, `Speed` and `Preview scene end` controls nudge the coach without opening the journal, muting, changing pace or opening the preview. The Step 6 bright-reveal refresh and every summary dialog are answered automatically (summaries stay open for a readable 1200ms beat at 1×, halve at 2×, and are immediate under `?fast`), Step 8 asks for `your Guardian Angel` then the `recruit` option, Step 9 banishes `dmem:3`, and Step 13 spotlights `.upgrade-modal` on both dialogs (`You grow stronger` → `Upgrade which ability?`) and allows any upgrade the offer lists — evolve an ability, add an ally slot or gain +1 action. Step 14 removes the dimmer and all focus rings and restores the chrome controls and leaves the board ungated for the final turn. The player can still choose a different ending in free play, so the score is read dynamically rather than hard-coded.
 - **Waking, completion and replay.** The standard Waking Score & Contest Breakdown opens with tutorial CTAs: `Start Your First Real Dream` (normal setup, ranking and an ungated board), `Replay Tutorial` (a fresh deterministic run), `Main Menu` (Title) and `Read the dream journal`. Completion stores `ld_tutorial_completed = "1"`; it is the only key the tutorial touches and is also set on a defeat by YOUR WORST FEAR, so the `First Time?` badge stays gone after any wake. `Exit Tutorial` — mid-pick, mid-dialog or mid-summary — aborts the run cleanly, strips every `.tutorial-*` node/class and temporary HUD anchor, hides the veil and returns to Title with `Start Dream` fully ungated. Replays from Title or the ending CTA restart at Step 1 with 3 AP, 0/0 and the same opening deal.
-- **Known product limits.** The preset has no Locked Room card or ally swap, so Step 10 rings the empty `#locked-room-zone` and `#contest-hud` while the coach explains the rule and the three Contests; there is no interactive unlock to perform. `dmem:3` and the recruited Guardian Angel do not score, and the final memory order depends on the path. If storage is blocked the badge may reappear after completion (the run itself still completes normally).
+- **Known product limits.** The preset has no Locked Room card or ally swap, so Step 10 rings the empty `#locked-room-zone` and `#contest-hud` while the coach explains the rule and the three Contests; there is no interactive unlock to perform. `dmem:3` is banished and does not score; the recruited Guardian Angel wakes into memory at value 0 (adds 0 Bright value) but still counts as an ally body in the Allies/Enemies contest (4 allies, 1 enemy), and the final memory order depends on the path. If storage is blocked the badge may reappear after completion (the run itself still completes normally).
 
 `npm run test:tutorial` builds `dist/index.html` and plays the whole 14-step tutorial in headless Chrome from a clean profile: top-level entry and badge, every step's spotlight selectors (present, non-zero box, in viewport, lifted above the backdrop, not covered by the coach panel), the single allowed Step 3 preview badge on `bmem:5`, auto-refresh/auto-dismissed summaries, both upgrade dialogs, free play, the 51/11 waking sheet, `ld_tutorial_completed`, Main Menu persistence, deterministic replay, the Replay Tutorial CTA, Escape/outside-click picker resilience, a real-mouse Exit Tutorial click while a picker is open, same-tick double-clicks on Embrace/Challenge/End Turn/Run, and a normal ungated Start Dream afterwards. A dedicated 390×844 mobile pass goes Title → Guided Tutorial → Step 1 Continue → Step 2 Embrace → Step 3 picker and asserts the coach panel, all three candidate cards and the single badge are visible in the viewport with 0px² panel overlap. It writes screenshots plus `steps.json`/`report.json` evidence to `%TEMP%/lucid-tutorial-smoke-shots` (`TUTORIAL_SHOTS_DIR` overrides the folder; `TUTORIAL_HTML` points at a built or extracted `index.html`).
+
+### Expansion — Shadows of the Subconscious
+
+**Shadows of the Subconscious** is the modular expansion, launched from the setup screen's **Expansion** entry. The inline configurator (`src/ui/expansion-config.ts`) chooses a Pool Mode, a cumulative Lucidity Depth 0–V and an optional Boss Fear archetype; base-mode setup is unchanged. It prints as **34 cards with zero token cards** (`src/game/expansion.ts`): 5 bright and 5 dark memories, 4 allies, 4 enemies, 7 locations, 4 Night Terrors, 4 Boss Fear archetypes and the double-sided **Lucidity Dial** / Uncut Multiset reference card. Card copy sits beside its rule in `powers.ts`, `enemies.ts`, `locations.ts` and `expansion.ts`; the board uses distinct expansion card faces and backs, a floating reading-text tooltip (`card-tooltip.ts`), an adaptive six-track expansion soundtrack (`expansion-audio.ts`) and a dedicated stylesheet (`src/styles/expansion.css`). Flipping the Lucidity Dial shows the active Depth rules on Side A and live breach, Run cooldown, Night Terror and Post-Dark Collapse status on Side B (`lucidity-dial.ts`).
+
+- **Mode A — Dream-Weave Draft.** Each ally and enemy value bracket keeps 2 of its 3 cards (8 allies, 8 enemies); locations draft 7 bright + 7 dark + 1 uncertain (15 places); 10 of 15 bright and 10 of 15 dark memories are sampled and ranked 1–10; the Locked Room starts with 3 cards (4 at Depth II+, first card face-up); Night Terrors scale `0 / 1 / 2 / 3 / 4 / 4` across Depths 0–V; and Classic Fear crumbles on its 4th appearance.
+- **Mode B — Deep REM Marathon.** All 12 allies, 12 enemies and 22 locations are in play. Rank 10+10 sampled memories (`1–10`, 4 Locked Room cards; 5 at Depth II+) or enable **15+15 Uncut Memories**: rank all 15 memories per side with the printed 15-slot Rank Multiset `1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10` (83 points per side; Quick-Start defaults fill `1–10` and `2, 4, 5, 8, 9` on #11–15) and start with 5 Locked Room cards (6 at Depth II+). Night Terrors scale `0 / 2 / 3 / 4 / 4 / 4`, and Fear — Classic or Boss — crumbles on its 5th appearance.
+- **Lucidity Depths 0–V (cumulative).** Upgrades are capped at 3 per run (2 at Depth IV+), and the rules stack from Depth 0 through the chosen Depth; the full text lives in `LUCIDITY_DEPTHS` (`src/game/expansion.ts`).
+  - **Depth 0 — Lucid Threshold.** Expansion pools only; 0 Night Terrors; Classic Fear (`15 → 17 → 19`, or `→ 21` in Mode B); no penalties.
+  - **Depth I — Subconscious Drift.** Memories originally ranked 8–10 gain **Repressed** (dark) or **Fragile** (bright), including memories ranked 8–10 on the Uncut multiset; 1 Night Terror in Mode A, 2 in Mode B.
+  - **Depth II — Deep Vault.** +1 Locked Room card at setup; **Waking Dark Breach** moves up to the two highest-value dark cards still locked into memory at waking; **Dark-Place Fatigue** rests a chosen ready core ability 1 the first time the run arrives at a dark location; 2 / 3 Night Terrors.
+  - **Depth III — Lucid Fracture.** Classic Fear is replaced by a Boss Fear: on appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V). Run is blocked in two consecutive scenes. **Post-Dark Collapse** makes the single highest-value surviving enemy resolve its dark effect before unupgraded Collapse (Reshape bypasses it); 3 / 4 Night Terrors.
+  - **Depth IV — Remnant Exhaustion.** All 4 Night Terrors are active. **Heavy Recovery** makes unupgraded Embrace and Collapse enter rest 3 (Make Peace and Reshape still rest 2). **Exhausted Resolve** caps Fear upgrades at 2 per run, awarded on the first two successful Fear escapes (even after an earlier appearance drifted via Run).
+  - **Depth V — Eclipse of the Mind.** **Enduring Nightmare** starts the Boss Fear at 17 (`17 → 19 → 21`, or `→ 23` in Mode B) and rests the chosen ability 2 on appearance. **Total Breach & Fatigue** breaches every dark card left locked at waking, triggers Dark-Place Fatigue on every dark location's first arrival, and makes Dark win all tied contests.
+- **Revised cards.** **Allies:** Older Sibling reveals the whole Locked Room before an optional swap of one unanchored non-Fear scene card, pacifying any dark card it locks at value 0; Therapist is modal (swap bright/non-Fear dark values, clearing Fragile and, below 8, Repressed — or give a bright card +3 and clear Fragile); Favorite Teacher refreshes up to two other resting actors and grants +1 action this round while Fear or a Night Terror is in the scene; Weighted Blanket anchors up to two bright scene cards for the scene (+1 value each). **Enemies:** Inner Critic turns only a bright memory worth 6 or less, falling back to −3 on the highest unanchored bright scene card; Landlord flips one random face-down locked card face-up before releasing the highest face-up dark card; Cynical Relative reverts only unanchored *transmuted* scene cards to dark and restores unanchored pacified scene cards plus at most one pacified memory worth 6 or less; Debt Collector self-escalates (+2, max 6) and tucks itself two cards beneath the top of the visions instead of creating token copies, then rests one random ready core ability at value 6. **Locations:** Courtroom blocks Embrace and Ask for Help (including borrowed ones) while recruited allies keep their powers; Empty Subway checks after dark cards act and turns the lowest unanchored bright memory worth 5 or less; Locked Attic, Infinite Library, Campfire, Quiet Rooftop and Mirror Hall keep their roles. **Night Terrors and Boss Fears:** Make Peace can target Night Terrors (value 0, pacified, still counting toward its printed contest); unupgraded Embrace cannot; Sleep Paralysis blocks Run and taxes each core ability after the first by +1 action while Crumbling Teeth taxes only the first core ability each round to rest 3; Void banishes the top non-Fear vision (and drains 2 from the highest unanchored bright scene card if dark) and resists unupgraded Collapse; Doppelgänger gains +2 value per unpacified enemy in memory and copies the highest-value enemy's dark effect in the dark phase; Clock and Warden are unchanged apart from the shared chosen-rest appearance trigger. **Cross-compatibility:** Tree house falls back from Favorite Toy to any value-2 ally in the visions; Childhood Home counts Weighted Blanket and Stargazing On A Clear Night as hearth cards; Favorite Toy cannot target Repressed cards; Make Peace can also save Repressed dark memories at value 0 (pacified).
+- **Errata carried with the expansion.** The draw phase resolves vision reveals one at a time (immediate On Reveal / On Appearance triggers), then passive extra reveals, then first-visit Dark-Place Fatigue followed by On Arrival. The dark phase snapshots its acting queue once — dark memories, enemies and a Doppelgänger Fear, highest current value first, with dark memories before enemies on ties — so cards converted or dragged into the scene mid-phase do not act until the next turn, though enemies still present at Step 4 shove one random unanchored ally. While shuffling is blocked at the Infinite Library, shuffles are skipped with bookmarks intact and any card shuffled into the visions is inserted face-down in the middle. At waking, recruited allies move into memory at value 0 and still count in the Allies/Enemies contest; pacified Night Terrors remain in their printed contest; a Doppelgänger copying Debt Collector stays in the scene and resolves Debt Collector's rest-1 clause before the scene-end waking check.
 
 ### Starry Night visual system
 
@@ -196,7 +218,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 ## Tests
 
-`npm test` runs 551 tests across 54 files. Coverage is by module seam rather than mock-heavy unit tests:
+`npm test` runs the full Vitest suite across the game and UI modules. Coverage is by module seam rather than mock-heavy unit tests:
 
 - `zones.test.ts` — ownership, reset, finality, held cards, recruitment and alignment.
 - `fear.test.ts` — growth, crumble, escape credit, banishment routing, Mom's once-per-appearance lock.
@@ -204,11 +226,13 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 - `powers.test.ts` — all eight ally powers, including Best Friend's borrowed ability list and Pet's bright-card set.
 - `locations.test.ts` — arrivals, Store hold/return, dynamic Dormitory tone, and other location effects.
 - `enemies.test.ts` — all enemy dark rules that change zones, values or actors.
+- `expansion.test.ts` — dual-mode pool setup and Night Terror scaling, the 15-slot Uncut rank multiset, Lucidity Depths 0–V, the revised expansion allies/enemies/locations/Night Terrors/Boss Fears and errata (timing, breach, waking disposition and Make Peace interactions).
 - `dream.test.ts` — full round transitions, locked room, upgrade offers, final scene and waking.
 - `scoring.test.ts` — card values, contests, ties and uncertain places.
 - `cues.test.ts`, `card-enrichment.test.ts`, `vision-knowledge.test.ts`, `preview.test.ts` — resolver cue timing/payloads, `origV`/`altered` flags, bookmark knowledge rules, and the pure end-turn/target-delta selectors.
 - `dialogs.test.ts` — browser overlay markup and interactions in happy-dom.
 - `setup.test.ts` — tap-to-rank, drag-to-swap/move, undo history, focus restoration and weight tiers.
+- `expansion-ui.test.ts` — the inline expansion setup modes, Depth and Boss selectors, 15+15 Uncut ranking with the 15-slot multiset and Quick-Start defaults, Repressed/Fragile badges, distinct expansion card backs/faces, board tooltips, the Lucidity Dial and expansion audio switching.
 - `audio.test.ts`, `effects.test.ts` — adaptive music selection, sound cue mapping, procedural chimes/whooshes/limiter, tiered hit-stops, every visual cue, actual-card SVG displacement dissolve and stage atmosphere.
 - `feel-canvas.test.ts`, `feel-integration.test.ts` — clamped-DPR pooled canvas, ring-buffer/idle-sleep/cooldown behavior, 36px magnetic snapping, ally/tether ordering, named-card View Transitions with rejection handling, organic rest angles and flip-hook semantics.
 - `reel.test.ts`, `pacing.test.ts` — slot-reel numeric updates that keep `textContent` exact, and 1×/2× pacing with persistence.
@@ -232,10 +256,12 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 The refactor keeps the prototype's wording, costs, values, seeded identities, and oddities, including:
 
-- the original memory names and card rules (only the Home card's rule was tightened from 108 to 68 characters, with the same meaning, so it fits a card reading plate);
+- the original memory names and base card rules (the Home card's rule was tightened for its reading plate and now also names the expansion hearth cards Weighted Blanket and Stargazing On A Clear Night, which leaves base play unchanged);
 - Upgraded Ask for Help (Open Heart) costing no action but still counting as the one use in the Hospital Room;
 - Best Friend borrowing an ability at its current upgraded mode without resting the borrowed ability;
 - Pet returning only bright vision cards from the banished pile, not bright locations;
 - the previously Google-hosted Caveat face is bundled locally as a latin WOFF2 subset, alongside Cinzel 600/700 and Cinzel Decorative 700 (`src/assets/fonts`, SIL Open Font License with license files), so the build still makes no external requests while the Dream Journal, title and ritual banners keep their intended voices.
 
-No game rules were intentionally changed. If you spot a difference from the prototype, add a failing scenario test and compare against the original commit.
+The Shadows of the Subconscious expansion was rebalanced under the expansion balance revision: its 34-card manifest (zero tokens), both pool modes, Lucidity Depths 0–V and every expansion card text/behavior follow the revised specification, while base 1.0 rules, values and seeded identities stay intact apart from the shared errata clarifications. The base-game behavior changes from those errata are that recruited allies wake into memory at value 0 while still counting in the Allies/Enemies contest, alongside the draw/dark-phase timing clarifications; Make Peace targeting Night Terrors is expansion-only.
+
+No other game rules were intentionally changed. If you spot a difference from the prototype, add a failing scenario test and compare against the original commit.

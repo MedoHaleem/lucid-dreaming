@@ -103,28 +103,37 @@ const FIGHT: AbilityRule = {
   upgradedText: "Push up to 2 cards in the scene farthest from you.",
   cost: (upgraded) => standardCost(upgraded, "fight"),
   possible(ctx) {
-    return ctx.zones.sceneIdsInOrder.length > 0;
+    return ctx.zones.sceneCards().some((card) => !card.altered.anchored);
   },
   whyNot: () => "no card in the scene",
   async resolve(ctx, upgraded) {
     const first = await ctx.pickOnBoard(
       "Push which card farthest from you?",
-      ctx.zones.sceneIdsInOrder,
+      ctx.zones
+        .sceneCards()
+        .filter((card) => !card.altered.anchored)
+        .map((card) => card.id),
       true,
     );
     if (!first) return false;
     if (!ctx.fear.isFear(first)) await ctx.cue({ kind: "fightPush", cardId: first });
     await ctx.pushAway(first);
 
-    if (upgraded && ctx.zones.sceneIdsInOrder.length > 0) {
-      const second = await ctx.pickOnBoard(
-        "Push a second card?",
-        ctx.zones.sceneIdsInOrder,
-        true,
-      );
-      if (second) {
-        if (!ctx.fear.isFear(second)) await ctx.cue({ kind: "fightPush", cardId: second });
-        await ctx.pushAway(second);
+    if (upgraded) {
+      const secondCandidates = ctx.zones
+        .sceneCards()
+        .filter((card) => !card.altered.anchored)
+        .map((card) => card.id);
+      if (secondCandidates.length > 0) {
+        const second = await ctx.pickOnBoard(
+          "Push a second card?",
+          secondCandidates,
+          true,
+        );
+        if (second) {
+          if (!ctx.fear.isFear(second)) await ctx.cue({ kind: "fightPush", cardId: second });
+          await ctx.pushAway(second);
+        }
       }
     }
     return true;
@@ -136,7 +145,11 @@ function canEmbraceCard(
   card: { id: string; kind: string; altered: { repressed: boolean } },
   upgraded: boolean,
 ): boolean {
-  return !ctx.fear.isFear(card.id) && card.kind !== "terror" && (upgraded || !card.altered.repressed);
+  return (
+    !ctx.fear.isFear(card.id) &&
+    (card.kind !== "terror" || upgraded) &&
+    (upgraded || !card.altered.repressed)
+  );
 }
 
 const EMBRACE: AbilityRule = {
@@ -144,7 +157,8 @@ const EMBRACE: AbilityRule = {
   name: "Embrace",
   upgradedName: "Make Peace",
   text: "Save a card from the scene straight to your memory.",
-  upgradedText: "Save a card from the scene straight to your memory. A dark card counts 0.",
+  upgradedText:
+    "Save a card from the scene straight to your memory. A dark card or Night Terror counts 0 and is pacified.",
   cost: (upgraded) => standardCost(upgraded, "embrace"),
   possible(ctx) {
     const upgraded = ctx.state.abilities.embrace.upgraded;
@@ -271,15 +285,15 @@ const COLLAPSE: AbilityRule = {
   name: "Collapse",
   upgradedName: "Reshape",
   text: "Banish the location and 1 random card. The rest goes to your memory.",
-  upgradedText: "Banish the location and 1 card you choose. The rest goes to your memory.",
+  upgradedText:
+    "Banish the location and 1 card you choose. The rest goes to your memory. Bypasses Post-Dark Collapse.",
   cost: (upgraded) => standardCost(upgraded, "collapse"),
   possible: () => true,
   whyNot: () => "blocked by the Grave",
   async resolve(ctx, upgraded) {
     ctx.log("ability_collapse", "The scene collapses.");
-    const postDark = Boolean(ctx.expansion?.hasPostDarkCollapse);
-    if (postDark) {
-      await ctx.runSurvivingEnemies();
+    if (ctx.expansion?.hasPostDarkCollapse && !upgraded) {
+      await ctx.runHighestSurvivingEnemy();
     }
 
     const voidProtected = !upgraded && ctx.fear.bossId === "void";
@@ -302,14 +316,10 @@ const COLLAPSE: AbilityRule = {
       await ctx.cue({ kind: "collapseCrumble", cardIds: crumbleIds });
     }
     if (chosen) {
-      if (ctx.fear.isFear(chosen) && postDark && !upgraded) {
-        await ctx.fear.escape(ctx, chosen, { grantUpgrade: false });
-      } else {
-        const escaped = await ctx.banishFromScene(chosen);
-        if (!escaped) {
-          ctx.log("collapse_banish", `${ctx.zones.card(chosen).name} is banished.`);
-          await ctx.settle();
-        }
+      const escaped = await ctx.banishFromScene(chosen);
+      if (!escaped) {
+        ctx.log("collapse_banish", `${ctx.zones.card(chosen).name} is banished.`);
+        await ctx.settle();
       }
     }
     await ctx.leaveLocation(false);

@@ -78,11 +78,6 @@ export class DreamZones {
     this.resetCardHook = hook;
   }
 
-  /** Register a dynamically created card (e.g. Debt Collector copy). */
-  addDynamicCard(card: Card): void {
-    this.byId.set(card.id, card);
-  }
-
   /** Clear end-of-round anchored protection from every card. */
   clearAnchored(): void {
     for (const card of this.byId.values()) {
@@ -282,8 +277,9 @@ export class DreamZones {
       const index = this.rng.int(this.visionIds.length + 1);
       this.visionIds.splice(index, 0, cardId);
     } else if (options.shuffle && this.shufflingBlocked) {
-      // Library blocks shuffling: append deterministically without disturbing order or bookmarks.
-      this.visionIds.push(cardId);
+      // Library blocks shuffling: insert face-down midway down the pile without disturbing bookmarks.
+      const index = Math.floor(this.visionIds.length / 2);
+      this.visionIds.splice(index, 0, cardId);
     } else {
       this.visionIds.push(cardId);
       // A deterministic push to the bottom is public knowledge.
@@ -308,11 +304,22 @@ export class DreamZones {
     if (kept) this.knownVisions.set(kept.id, kept.bookmark);
   }
 
-  /** Place a card (such as a Debt Collector copy) directly on top of visions and mark known. */
-  insertVisionAtTop(cardId: string): void {
+  /** Tuck a card `depth` cards beneath the top of the visions (clamped) and mark it known. */
+  tuckIntoVisions(cardId: string, depth: number): void {
     this.detach(cardId);
-    this.visionIds.unshift(cardId);
+    const index = Math.max(0, Math.min(depth, this.visionIds.length));
+    this.visionIds.splice(index, 0, cardId);
     this.markKnown(cardId);
+  }
+
+  /** Banish a card straight from the visions pile; emptying the pile marks the final scene. */
+  banishVision(cardId: string): void {
+    const index = this.visionIds.indexOf(cardId);
+    if (index < 0) throw new Error(`Card is not in the visions: ${cardId}`);
+    this.visionIds.splice(index, 1);
+    this.knownVisions.delete(cardId);
+    if (this.visionIds.length === 0) this._finalScene = true;
+    this.banishedIds.push(cardId);
   }
 
   /** The Warden + Mom: move a vision exactly `depth` cards from the top (or bottom if shorter). */
@@ -392,6 +399,7 @@ export class DreamZones {
     const id = this.takeNextLocation();
     this.card(id).rounds = 0;
     this.activePlaceId = id;
+    this.shufflingBlocked = false;
     return id;
   }
 
@@ -450,6 +458,20 @@ export class DreamZones {
     this.alliedSlots.push({ cardId, rest: 0 });
   }
 
+  /** Waking: all recruited allies move into memory at value 0 (matching replaced allies). */
+  wakeRecruitedAlliesToMemory(): string[] {
+    const ids = this.alliedSlots.map((slot) => slot.cardId);
+    this.alliedSlots = [];
+    for (const id of ids) {
+      this.resetCard(id);
+      const card = this.card(id);
+      card.v = 0;
+      card.seen = true;
+      this.memoryIds.push(id);
+    }
+    return ids;
+  }
+
   setAllyRest(cardId: string, rest: number): void {
     const slot = this.allySlot(cardId);
     if (!slot) throw new Error(`Ally is not recruited: ${cardId}`);
@@ -466,6 +488,7 @@ export class DreamZones {
     const id = this.activePlaceId;
     if (!id) throw new Error("There is no active location to remove");
     this.activePlaceId = null;
+    this.shufflingBlocked = false;
     if (destination === "memory") this.memoryIds.push(id);
     else this.banishedIds.push(id);
     return id;

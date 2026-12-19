@@ -709,7 +709,7 @@ describe("mobile gyroscope shimmer", () => {
 });
 
 describe("3.2 two-stage rest visuals", () => {
-  it("marks rest-2 and rest-1 with eyes, pills and awake pips without duplicates", async () => {
+  it("marks rest-3, rest-2 and rest-1 with eyes, pills and awake pips without duplicates", async () => {
     const { dream, sync } = await mountBoard();
     const fightId = "ability:fight";
     const helpId = "ability:help";
@@ -765,12 +765,18 @@ describe("3.2 two-stage rest visuals", () => {
     expect(fight.querySelectorAll(".actor-rest-pill")).toHaveLength(1);
     expect(fight.querySelectorAll(".actor-ready-pip")).toHaveLength(0);
 
-    // Any rest >= 2 uses the deep-sleep tier.
+    // Rest 3 has its own deepest tier, class and label.
     dream.setActorRest("ability:run", 3);
     sync();
     const run = cardEl("ability:run");
-    expect(run.classList.contains("actor--rest-2")).toBe(true);
-    expect(run.querySelector(".actor-rest-pill")!.textContent).toBe("Rests 2");
+    expect(run.classList.contains("actor--rest-3")).toBe(true);
+    expect(run.classList.contains("actor--rest-2")).toBe(false);
+    expect(run.dataset.rest).toBe("3");
+    expect(run.getAttribute("aria-label")).toContain("Resting for 3 more rounds.");
+    const runStatus = run.querySelector<HTMLElement>(".actor-status")!;
+    expect(runStatus.dataset.restStage).toBe("3");
+    expect(runStatus.classList.contains("actor-status--rest-3")).toBe(true);
+    expect(runStatus.querySelector(".actor-rest-pill")!.textContent).toBe("Rests 3");
 
     // Waking restores the ready pip and removes all stale overlays/classes.
     dream.setActorRest(fightId, 0);
@@ -779,6 +785,7 @@ describe("3.2 two-stage rest visuals", () => {
     sync();
     expect(fight.classList.contains("actor--rest-2")).toBe(false);
     expect(fight.classList.contains("actor--rest-1")).toBe(false);
+    expect(run.classList.contains("actor--rest-3")).toBe(false);
     expect(fight.classList.contains("actor--awake")).toBe(true);
     expect(fight.querySelector(".actor-status")).toBeNull();
     expect(fight.querySelector(".actor-ready-pip")).not.toBeNull();

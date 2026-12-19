@@ -155,14 +155,24 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   const fearInScene = Boolean(fearCard);
   const fearUid = fearCard?.id ?? null;
 
-  // 1. Execution order of dark resolvers: dmem/enemy only (fear never acts in
-  // the dark loop), descending by value, scene order breaking ties.
+  // 1. Execution order of dark resolvers: dmem, enemy, and the Doppelgänger
+  // Fear; descending by value, dmem before enemy before doppel-fear on ties,
+  // then scene order.
   const executionOrder: EndTurnPreview["executionOrder"] = [];
   if (!heavenActive) {
     const darkResolvers = sceneCards
       .map((card, index) => ({ card, index }))
-      .filter(({ card }) => card.kind === "dmem" || card.kind === "enemy")
-      .sort((a, b) => b.card.v - a.card.v || a.index - b.index);
+      .filter(
+        ({ card }) =>
+          card.kind === "dmem" ||
+          card.kind === "enemy" ||
+          (snapshot.expansion?.bossId === "doppel" && card.kind === "fear"),
+      )
+      .sort((a, b) => {
+        const pa = a.card.kind === "dmem" ? 0 : a.card.kind === "enemy" ? 1 : 2;
+        const pb = b.card.kind === "dmem" ? 0 : b.card.kind === "enemy" ? 1 : 2;
+        return b.card.v - a.card.v || pa - pb || a.index - b.index;
+      });
     darkResolvers.forEach(({ card }, index) => {
       executionOrder.push({ uid: card.id, step: index + 1 });
     });
@@ -242,7 +252,7 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
 function tallyCards(
   snapshot: DreamSnapshot,
   ids: readonly string[],
-  zeroUid: string | null,
+  zeroUids: readonly string[],
   darkWinsTies: boolean,
 ): ContestTally {
   const cards: CardView[] = [];
@@ -250,7 +260,7 @@ function tallyCards(
     const card = snapshot.cards[id];
     if (card) cards.push(card);
   }
-  return tallyContests(cards, { zeroUid, darkWinsTies });
+  return tallyContests(cards, { zeroUids, darkWinsTies });
 }
 
 function projectContests(snapshot: DreamSnapshot, tally: ContestTally): ContestProjection[] {
@@ -291,15 +301,17 @@ export function simulateMemoryDelta(
   const target = snapshot.cards[hoveredCardId];
   if (!target || !snapshot.zones.scene.includes(hoveredCardId)) return null;
 
+  const allySlotIds = snapshot.zones.allies.map((slot) => slot.cardId);
   let projectedBefore: string[];
   let projectedAfter: string[];
-  let zeroUid: string | null = null;
+  let zeroUidsAfter: string[] = [...allySlotIds];
 
   if (mode === "embrace") {
     // The card locks into memory right now. Other scene cards, dark-turn
     // losses and any location drift are not part of the immediate gain.
-    projectedBefore = [...snapshot.zones.memory];
-    projectedAfter = [...snapshot.zones.memory, hoveredCardId];
+    // Recruited allies wake into memory at value 0.
+    projectedBefore = [...snapshot.zones.memory, ...allySlotIds];
+    projectedAfter = [...snapshot.zones.memory, ...allySlotIds, hoveredCardId];
   } else {
     const preview = baselinePreview ?? computeEndTurnPreview(snapshot);
     const active = preview.locationId ? snapshot.cards[preview.locationId] ?? null : null;
@@ -307,8 +319,10 @@ export function simulateMemoryDelta(
     // Baseline: what end of turn would put into memory without this action.
     // A neighbor-banish or a stay never adds the location; only a drift does.
     // A staying Toy Store holds the highest bright card out of memory until next round.
+    // Recruited allies wake into memory at value 0.
     projectedBefore = [
       ...snapshot.zones.memory,
+      ...allySlotIds,
       ...(preview.heldByToyStoreUid
         ? snapshot.zones.scene.filter((id) => id !== preview.heldByToyStoreUid)
         : snapshot.zones.scene),
@@ -321,11 +335,12 @@ export function simulateMemoryDelta(
         // Make Peace locks the card into memory right now (zeroing a dark target).
         // Because it leaves the scene before STORE.afterDark, a staying Toy Store
         // holds the highest remaining bright card in the scene instead.
-        if (viewAlignment(target) === "dark") zeroUid = hoveredCardId;
+        if (viewAlignment(target) === "dark") zeroUidsAfter.push(hoveredCardId);
         const remainingScene = snapshot.zones.scene.filter((id) => id !== hoveredCardId);
         const heldAfter = toyStoreStays ? toyStoreHeldUid(snapshot, remainingScene) : null;
         projectedAfter = [
           ...snapshot.zones.memory,
+          ...allySlotIds,
           hoveredCardId,
           ...(heldAfter ? remainingScene.filter((id) => id !== heldAfter) : remainingScene),
         ];
@@ -339,16 +354,21 @@ export function simulateMemoryDelta(
         // turn and STORE.afterDark so all remaining scene cards enter memory.
         projectedAfter = [
           ...snapshot.zones.memory,
+          ...allySlotIds,
           ...snapshot.zones.scene.filter((id) => id !== hoveredCardId),
         ];
         break;
       case "recruit": {
-        // A recruited ally becomes an actor and stops counting for score.
+        // A recruited ally becomes an actor, and at waking it joins memory at
+        // value 0 while still counting as an ally body.
         // If Toy Store stays, it holds the highest remaining bright card in the scene.
+        zeroUidsAfter = [...allySlotIds, hoveredCardId];
         const remainingScene = snapshot.zones.scene.filter((id) => id !== hoveredCardId);
         const heldAfter = toyStoreStays ? toyStoreHeldUid(snapshot, remainingScene) : null;
         projectedAfter = [
           ...snapshot.zones.memory,
+          ...allySlotIds,
+          hoveredCardId,
           ...(heldAfter ? remainingScene.filter((id) => id !== heldAfter) : remainingScene),
         ];
         if (preview.locTransition === "DRIFT_TO_MEMORY" && preview.locationId) {
@@ -360,8 +380,8 @@ export function simulateMemoryDelta(
   }
 
   const darkWinsTies = snapshot.expansion?.depth === 5;
-  const beforeTally = tallyCards(snapshot, projectedBefore, null, darkWinsTies);
-  const afterTally = tallyCards(snapshot, projectedAfter, zeroUid, darkWinsTies);
+  const beforeTally = tallyCards(snapshot, projectedBefore, allySlotIds, darkWinsTies);
+  const afterTally = tallyCards(snapshot, projectedAfter, zeroUidsAfter, darkWinsTies);
   const beforeContests = projectContests(snapshot, beforeTally);
   const afterContests = projectContests(snapshot, afterTally);
 

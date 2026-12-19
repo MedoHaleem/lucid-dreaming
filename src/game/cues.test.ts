@@ -502,7 +502,7 @@ describe("new resolver cues", () => {
     expect(harness.dream.snapshot.zones.scene).toHaveLength(7);
   });
 
-  it("Hell restarts its step counter at 1 when its enter loop runs again", async () => {
+  it("Hell restarts its step counter at 1 when its extra reveal loop runs again", async () => {
     const harness = createHarness();
     for (const id of ["bmem:0", "bmem:1", enemyCardId("boss"), enemyCardId("ex")]) {
       harness.dream.zones.addToScene(id);
@@ -512,7 +512,10 @@ describe("new resolver cues", () => {
     harness.dream.zones.moveVisionToTop(next);
     const captured = captureCueSnapshots(harness);
 
-    await LOCATION_RULES.hell.enter!(harness.dream, harness.dream.zones.card(locationCardId("hell")));
+    await LOCATION_RULES.hell.extraReveal!(
+      harness.dream,
+      harness.dream.zones.card(locationCardId("hell")),
+    );
 
     const hits = cuesOfKind(captured, "hellEscalationFlip");
     expect(hits.map((hit) => hit.cue)).toEqual([
@@ -538,7 +541,7 @@ describe("new resolver cues", () => {
     stackKnownTop(harness.dream, tail);
     const captured = captureCueSnapshots(harness);
 
-    await LOCATION_RULES.hell.enter!(
+    await LOCATION_RULES.hell.extraReveal!(
       harness.dream,
       harness.dream.zones.card(locationCardId("hell")),
     );

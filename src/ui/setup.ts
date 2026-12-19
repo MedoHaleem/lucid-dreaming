@@ -4,6 +4,9 @@ import {
   BRIGHT_MEMORIES,
   DARK_MEMORIES,
   LUCIDITY_DEPTHS,
+  QUICK_START_MEMORY_RANKS,
+  UNCUT_RANK_MULTISET,
+  isUncutRankMultiset,
   type SampledMemories,
 } from "../game/expansion";
 import type { ExpansionConfig, MemoryRanks, RandomSource } from "../game/types";
@@ -368,6 +371,15 @@ export class SetupScreen {
     return base.map((memory, memoryIndex) => ({ memory, memoryIndex, isExp: false }));
   }
 
+  private isUncutRanking(): boolean {
+    const cfg = this.configPanel.config;
+    return (
+      this.expansionMode &&
+      cfg.poolMode === "deep-rem" &&
+      Boolean(cfg.fullMemories)
+    );
+  }
+
   private depthRankBadgeKind(rank: number | undefined): "fragile" | "repressed" | null {
     if (!this.expansionMode || this.configPanel.config.depth < 1) return null;
     if (rank === undefined || rank < 8) return null;
@@ -410,6 +422,8 @@ export class SetupScreen {
     this.resetDrag();
     const entries = this.activeMemoryEntries();
     const total = entries.length;
+    const uncut = this.isUncutRanking();
+    const maxWeight = uncut ? 10 : total;
     const selectedCount = this.selected.size;
     const canUndo = this.history.length > 0;
     const refs = this.rankRefs;
@@ -426,7 +440,7 @@ export class SetupScreen {
         const rank = this.selected.get(index);
         const tier = weightTierFor(rank);
         const badge = this.depthRankBadgeKind(rank);
-        const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${total}`;
+        const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${maxWeight}`;
         if (rank === undefined) button.removeAttribute("data-weight");
         else button.dataset.weight = String(rank);
         if (tier) {
@@ -457,17 +471,20 @@ export class SetupScreen {
     const depthBanner = depthMeta
       ? `<div class="rk-depth-banner"><span>${escapeHtml(poolLabel)}</span><span>·</span><span>Depth ${escapeHtml(depthMeta.numeral)}: ${escapeHtml(depthMeta.name)}</span>${
           cfg.depth >= 1
-            ? `<span>·</span><span>Weights 8–${total} become ${this.side === "b" ? "Fragile" : "Repressed"}</span>`
+            ? `<span>·</span><span>Weights 8–10 become ${this.side === "b" ? "Fragile" : "Repressed"}</span>`
             : ""
         }</div>`
       : "";
+    const rankNote = uncut
+      ? 'Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Uncut Memories use the 15-slot rank set 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.'
+      : `Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (${maxWeight}). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.`;
 
     this.root.innerHTML =
       `<section class="setup setup-rank setup-rank--${this.side}">` +
       '<header class="rank-head">' +
       `<p class="eyebrow">Before you sleep · ${this.side === "b" ? "bright memories" : "dark memories"}${this.expansionMode ? " · expansion" : ""}</p>` +
       `<h2>${this.side === "b" ? "Your bright memories" : "Your dark memories"}</h2>` +
-      `<p class="rank-note">Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (${total}). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.</p>` +
+      `<p class="rank-note">${rankNote}</p>` +
       depthBanner +
       "</header>" +
       `<div class="grid">${entries
@@ -481,17 +498,26 @@ export class SetupScreen {
           const badge = this.depthRankBadgeKind(rank);
           const badgeAttr = badge ? ` data-exp-status="${badge}"` : "";
           const badgeNote = badge ? ` ${badge === "fragile" ? "Fragile" : "Repressed"}.` : "";
-          const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${total}`;
+          const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${maxWeight}`;
           const rankAttr = rank === undefined ? "" : ` data-weight="${rank}"`;
+          const defaultRank = this.expansionMode
+            ? QUICK_START_MEMORY_RANKS[memoryIndex]
+            : undefined;
+          const defaultAttr =
+            defaultRank !== undefined ? ` data-default-rank="${defaultRank}"` : "";
           const statusSlot = this.expansionMode
             ? `<div class="rk-badges">${
                 isExp ? '<span class="rk-exp-badge" title="Expansion memory">EXP</span>' : ""
               }<span class="status-badge${badge ? ` status-badge--${badge}` : ""}" data-rank-status${badge ? "" : " hidden"}>${
                 badge === "fragile" ? "Fragile" : badge === "repressed" ? "Repressed" : ""
-              }</span></div>`
+              }</span>${
+                defaultRank !== undefined
+                  ? `<span class="rk-default" title="Quick-Start default rank">${defaultRank}</span>`
+                  : ""
+              }</div>`
             : "";
           return (
-            `<button type="button" class="rk ${this.side}${isExp ? " is-exp" : ""}" data-rank-index="${index}" data-memory-index="${memoryIndex}"${rankAttr}${tierAttr}${badgeAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.${badgeNote}">` +
+            `<button type="button" class="rk ${this.side}${isExp ? " is-exp" : ""}" data-rank-index="${index}" data-memory-index="${memoryIndex}"${rankAttr}${tierAttr}${badgeAttr}${defaultAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.${badgeNote}">` +
             artMarkup +
             '<span class="rk-shade" aria-hidden="true"></span>' +
             `<span class="rk-sigil" aria-hidden="true">${motif}</span>` +
@@ -505,7 +531,11 @@ export class SetupScreen {
       `<div class="row setup-actions"><button type="button" class="go" data-action="done" ${selectedCount < total ? "disabled" : ""}>` +
       `${this.side === "b" ? "Next: dark memories" : "Fall asleep"}</button>` +
       `<button type="button" class="ghost" data-action="undo" aria-label="Undo last ranking action" ${canUndo ? "" : "disabled"}>Undo</button>` +
-      `<button type="button" class="ghost" data-action="clear">Clear weights</button></div>` +
+      `<button type="button" class="ghost" data-action="clear">Clear weights</button>` +
+      (uncut
+        ? '<button type="button" class="ghost" data-action="quick-start">Quick-start ranks</button>'
+        : "") +
+      "</div>" +
       "</section>";
 
     const cards: RankDomRefs["cards"] = [];
@@ -537,6 +567,11 @@ export class SetupScreen {
       this.onClickSound?.();
       this.clearRanks();
     });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="quick-start"]')
+      ?.addEventListener("click", () => {
+        this.applyQuickStartRanks();
+      });
     const section = this.root.querySelector<HTMLElement>(`.setup-rank--${this.side}`);
     this.rankRefs =
       section && doneBtn && undoBtn && cards.length === entries.length
@@ -569,17 +604,50 @@ export class SetupScreen {
   }
 
   private tapRank(index: number): void {
-    this.pushHistory();
     if (this.selected.has(index)) {
+      this.pushHistory();
       this.selected.delete(index);
     } else {
-      const used = new Set(this.selected.values());
-      let value = 1;
-      while (used.has(value)) value += 1;
+      let value: number;
+      if (this.isUncutRanking()) {
+        const used = new Map<number, number>();
+        for (const assigned of this.selected.values()) {
+          used.set(assigned, (used.get(assigned) ?? 0) + 1);
+        }
+        const limits = new Map<number, number>();
+        for (const rank of UNCUT_RANK_MULTISET) {
+          limits.set(rank, (limits.get(rank) ?? 0) + 1);
+        }
+        const next = UNCUT_RANK_MULTISET.find(
+          (rank) => (used.get(rank) ?? 0) < (limits.get(rank) ?? 0),
+        );
+        if (next === undefined) return;
+        value = next;
+      } else {
+        const used = new Set(this.selected.values());
+        let candidate = 1;
+        while (used.has(candidate)) candidate += 1;
+        value = candidate;
+      }
+      this.pushHistory();
       this.selected.set(index, value);
       this.onRank?.(value, this.side === "b" ? "bright" : "dark");
     }
     this.transitionDraw({ index });
+  }
+
+  /** Fill every memory with its printed/Quick-Start default rank (Uncut only). */
+  private applyQuickStartRanks(): void {
+    const entries = this.activeMemoryEntries();
+    this.pushHistory();
+    this.selected = new Map(
+      entries.map((entry, index) => {
+        const rank = QUICK_START_MEMORY_RANKS[entry.memoryIndex] ?? 1;
+        return [index, rank] as const;
+      }),
+    );
+    this.onClickSound?.();
+    this.transitionDraw();
   }
 
   private undoRank(): void {
@@ -759,6 +827,10 @@ export class SetupScreen {
     const values = entries.map((_, index) => this.selected.get(index));
     if (values.some((value) => value === undefined)) return;
     const complete = values as number[];
+    const validRanks = this.isUncutRanking()
+      ? isUncutRankMultiset(complete)
+      : isRankPermutation(complete, entries.length);
+    if (!validRanks) return;
     if (this.side === "b") {
       this.bright = complete;
       this.rank("d");

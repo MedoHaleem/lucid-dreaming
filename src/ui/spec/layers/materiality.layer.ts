@@ -506,9 +506,9 @@ const FEAR_OVERLAY_INNER =
   ).join("") +
   "</svg>";
 
-function actorStatusMarkup(tier: 1 | 2): string {
-  const eye = tier === 2 ? CLOSED_EYE_SVG : HALF_OPEN_EYE_SVG;
-  const label = tier === 2 ? "Rests 2" : "Wakes Next";
+function actorStatusMarkup(tier: 1 | 2 | 3): string {
+  const eye = tier === 1 ? HALF_OPEN_EYE_SVG : CLOSED_EYE_SVG;
+  const label = tier === 3 ? "Rests 3" : tier === 2 ? "Rests 2" : "Wakes Next";
   return (
     `<span class="actor-eye" aria-hidden="true">${eye}</span>` +
     `<span class="actor-rest-pill" aria-hidden="true">${label}</span>`
@@ -653,7 +653,7 @@ function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined):
   const rest = actor.rest;
   if (rest >= 1) {
     pip?.remove();
-    const tier: 1 | 2 = rest >= 2 ? 2 : 1;
+    const tier: 1 | 2 | 3 = rest >= 3 ? 3 : rest >= 2 ? 2 : 1;
     if (!status) {
       status = document.createElement("div");
       status.className = "actor-status";
@@ -663,6 +663,7 @@ function reconcileActorStatus(inner: HTMLElement, actor: ActorView | undefined):
     const tierKey = String(tier);
     if (status.dataset.restStage !== tierKey) {
       status.dataset.restStage = tierKey;
+      status.classList.toggle("actor-status--rest-3", tier === 3);
       status.classList.toggle("actor-status--rest-2", tier === 2);
       status.classList.toggle("actor-status--rest-1", tier === 1);
       status.innerHTML = actorStatusMarkup(tier);
@@ -708,7 +709,8 @@ function reconcileCard(
   const upgraded = actor?.upgraded === true;
   element.classList.toggle("actor--upgraded", upgraded);
   const rest = actor?.rest ?? 0;
-  element.classList.toggle("actor--rest-2", Boolean(actor) && rest >= 2);
+  element.classList.toggle("actor--rest-3", Boolean(actor) && rest >= 3);
+  element.classList.toggle("actor--rest-2", Boolean(actor) && rest === 2);
   element.classList.toggle("actor--rest-1", Boolean(actor) && rest === 1);
   element.classList.toggle("actor--awake", Boolean(actor) && rest === 0 && actor?.playable === true);
 

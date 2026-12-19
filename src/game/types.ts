@@ -20,6 +20,13 @@ export interface ExpansionSnapshot {
   bossName: string | null;
   ranLastScene: boolean;
   breachActive: boolean;
+  fullMemories: boolean;
+  lockedRoomSize: number;
+  fearCrumbleAt: 4 | 5;
+  upgradeCap: number;
+  upgradesEarned: number;
+  darkPlaceFatigueUsed: boolean;
+  breachLimit: number | "all";
   memoryBrightIndices: number[];
   memoryDarkIndices: number[];
 }
@@ -355,6 +362,7 @@ export interface DreamSnapshot {
     used: number;
     uses: number;
     bonus: number;
+    roundBonus: number;
   };
   slots: number;
   round: number;
@@ -368,6 +376,10 @@ export interface DreamSnapshot {
     appearances: number;
     momUsed: boolean;
     pendingUpgrades: number;
+    upgradesEarned: number;
+    /** Upgrade cap for this run, or null when uncapped (base mode). */
+    maxUpgrades: number | null;
+    maxAppearances: number;
   };
   score: ScoreView;
   outcome: OutcomeView | null;
@@ -522,6 +534,7 @@ export interface AbilityState {
 export interface DreamState {
   abilities: Record<AbilityKey, AbilityState>;
   bonus: number;
+  roundBonus: number;
   used: number;
   uses: number;
   challenged: boolean;
@@ -615,9 +628,7 @@ export const EXPANSION_CARD_ID_SET: ReadonlySet<string> = new Set([
   DIAL_CARD_ID,
 ]);
 
-/** True for all 33 playable expansion card IDs (including Collector copies) + dial:lucidity. */
+/** True for all 33 playable expansion card IDs + dial:lucidity (34-card manifest). */
 export function isExpansionCardId(id: string): boolean {
-  const hash = id.indexOf("#");
-  const baseId = hash >= 0 ? id.slice(0, hash) : id;
-  return EXPANSION_CARD_ID_SET.has(baseId);
+  return EXPANSION_CARD_ID_SET.has(id);
 }

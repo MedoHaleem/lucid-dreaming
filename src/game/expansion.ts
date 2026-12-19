@@ -54,55 +54,68 @@ export interface LucidityDepthMeta {
   name: string;
   summary: string;
   modeATerrors: number;
+  modeBTerrors: number;
 }
 
 /**
  * Single source of truth for cumulative Lucidity Depths (0–V).
- * Mode B (Deep REM Marathon) always includes all 4 Night Terrors regardless of
- * depth; Depth 0 adds zero penalty modifiers.
+ * Night Terrors scale 0 / 1 / 2 / 3 / 4 / 4 in Mode A and 0 / 2 / 3 / 4 / 4 / 4 in
+ * Mode B (Deep REM Marathon); Depth 0 adds zero penalty modifiers.
  */
 export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
   {
     depth: 0,
     numeral: "0",
     name: "Lucid Threshold",
-    summary: "Expansion pools active. 0 Night Terrors in both Mode A and Mode B (no depth penalties).",
+    summary:
+      "Expansion card pools active; no Depth penalties. Mode A and Mode B use 0 Night Terrors and Classic Fear (15 → 17 → 19, or → 21 in Mode B).",
     modeATerrors: 0,
+    modeBTerrors: 0,
   },
   {
     depth: 1,
     numeral: "I",
     name: "Subconscious Drift",
-    summary: "Memories ranked 8–10 become Repressed (dark) or Fragile (bright). +1 Night Terror in Mode A.",
+    summary:
+      "Memories originally ranked 8–10 gain Repressed (dark) or Fragile (bright). Night Terrors active: 1 (Mode A) / 2 (Mode B).",
     modeATerrors: 1,
+    modeBTerrors: 2,
   },
   {
     depth: 2,
     numeral: "II",
     name: "Deep Vault",
-    summary: "4 hidden locked-room cards, Waking Dark Breach before scoring, Dark-Place Fatigue. 2 Night Terrors in Mode A.",
+    summary:
+      "Deal +1 extra card to the locked room at setup. Waking Dark Breach: at waking, up to two highest-value dark cards still in the locked room move into memory. Dark-Place Fatigue: the first time you arrive at a dark location this run, choose one ready core ability to rest for 1. Night Terrors: 2 (Mode A) / 3 (Mode B).",
     modeATerrors: 2,
+    modeBTerrors: 3,
   },
   {
     depth: 3,
     numeral: "III",
     name: "Lucid Fracture",
-    summary: "No consecutive Run, Post-Dark Collapse, Named Boss Fear. 3 Night Terrors in Mode A.",
+    summary:
+      "Replace Classic Fear with a Boss Fear (on appearance, choose 1 ready core ability to rest 1). You cannot Run in two consecutive scenes. Post-Dark Collapse: before resolving unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect (Reshape bypasses this). Night Terrors: 3 (Mode A) / 4 (Mode B).",
     modeATerrors: 3,
+    modeBTerrors: 4,
   },
   {
     depth: 4,
     numeral: "IV",
     name: "Remnant Exhaustion",
-    summary: "All 4 Night Terrors, Heavy Recovery (Embrace & Collapse rest 3), max 2 Fear upgrades.",
+    summary:
+      "All 4 Night Terrors active. Heavy Recovery: unupgraded Embrace and unupgraded Collapse enter rest 3 instead of rest 2 (upgrading to Make Peace / Reshape restores rest 2). Exhausted Resolve: maximum 2 Fear upgrades per run (awarded on your first two successful Fear escapes, even if an earlier appearance drifted via Run).",
     modeATerrors: 4,
+    modeBTerrors: 4,
   },
   {
     depth: 5,
     numeral: "V",
     name: "Eclipse of the Mind",
-    summary: "Enduring Nightmare (13/15/17/19, crumbles on 5th) and Dark wins contest ties.",
+    summary:
+      "Enduring Nightmare: Boss Fear starts at 17 (17 → 19 → 21, or → 23 in Mode B) and its appearance exhaust sets your chosen ready core ability to rest 2. Total Breach & Fatigue: every dark card left in the locked room breaches at waking, Dark-Place Fatigue triggers on every dark location's first arrival, and Dark wins all tied contests.",
     modeATerrors: 4,
+    modeBTerrors: 4,
   },
 ];
 
@@ -126,29 +139,33 @@ export const BOSS_ARCHETYPES: readonly BossArchetypeMeta[] = [
     id: "void",
     cardId: bossCardId("void"),
     name: "The Void",
-    summary: "Exhausts 1 ready ability and banishes the bottom vision. Un-upgraded Collapse cannot banish it.",
-    text: "On appearance: rests 1 ready ability (2) and banishes the bottom vision. Un-upgraded Collapse cannot banish The Void.",
+    summary:
+      "Choose 1 ready core ability to rest 1 (rest 2 at Depth V), banish the top non-Fear vision, and if it was dark drain 2 from the highest unanchored bright scene card. Unupgraded Collapse cannot banish it.",
+    text: "On appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V), then banish the top non-Fear vision; if that banished card is dark, also reduce the highest unanchored bright scene card's value by 2 (minimum 0). Unupgraded Collapse cannot select The Void for banishment.",
   },
   {
     id: "doppel",
     cardId: bossCardId("doppel"),
     name: "The Doppelgänger",
-    summary: "Copies the highest Enemy's dark effect and gains +1 value per embraced or transmuted memory.",
-    text: "On appearance: rests 1 ready ability (2) and copies the highest Enemy's dark effect. +1 value per embraced or transmuted memory.",
+    summary:
+      "Choose 1 ready core ability to rest 1 (rest 2 at Depth V). In the dark phase, copies the highest-value enemy's dark effect and gains +2 value per unpacified enemy in memory.",
+    text: "On appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V). During the dark phase, acts at its value to copy the dark effect of the highest-value enemy in the scene or your memory. Gains +2 value for each unpacified enemy (value > 0) in your memory.",
   },
   {
     id: "clock",
     cardId: bossCardId("clock"),
     name: "The Clock",
-    summary: "Pulls 2 farthest visions forward and forces the location's final round. Run banishes 1 bright card.",
-    text: "On appearance: rests 1 ready ability (2), pulls the 2 farthest visions forward, and forces this place's final round. Run banishes 1 random bright card left behind.",
+    summary:
+      "Choose 1 ready core ability to rest 1 (rest 2 at Depth V), move the two farthest visions to the top, and force the current location into its final round. Running while it is present banishes 1 random unanchored bright card left behind.",
+    text: "On appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V), move the two farthest visions to the top, and force the current location into its final round. If you Run while it is present, one random unanchored bright card left behind is banished.",
   },
   {
     id: "warden",
     cardId: bossCardId("warden"),
     name: "The Warden",
-    summary: "Locks the highest un-anchored Ally into the locked room. Mom pushes it only 5 cards deep.",
-    text: "On appearance: rests 1 ready ability (2) and locks the highest un-anchored Ally here into the locked room. Mom pushes it only 5 cards deep.",
+    summary:
+      "Choose 1 ready core ability to rest 1 (rest 2 at Depth V) and lock the highest unanchored ally in the scene face-up into the locked room. Mom pushes The Warden only five cards deep rather than to the bottom.",
+    text: "On appearance, choose 1 ready core ability to rest 1 (rest 2 at Depth V), and lock the highest unanchored ally in the scene face-up into the locked room. Mom pushes The Warden only five cards deep rather than to the bottom.",
   },
 ];
 
@@ -188,7 +205,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
     name: "Sleep Paralysis",
     value: 5,
     contestIndex: 0,
-    text: "While here, Run is blocked and you may use only 1 ability this round. Immune to Embrace.",
+    text: "While present, Run is blocked, and each core ability you use after your first each round costs +1 additional action.",
   },
   falling: {
     id: "falling",
@@ -196,7 +213,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
     name: "Falling Forever",
     value: 5,
     contestIndex: 0,
-    text: "On reveal, draw +1 vision. After Dark Phase, if still here, banishes the highest un-anchored bright card. Immune to Embrace.",
+    text: "On reveal, draw one additional vision. After the dark phase, if still present, banish the highest unanchored bright scene card.",
   },
   awakening: {
     id: "awakening",
@@ -204,7 +221,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
     name: "False Awakening",
     value: 5,
     contestIndex: 1,
-    text: "On reveal, draw +1 vision and forget all Lucid Bookmarks except top-stacked Fear. Immune to Embrace.",
+    text: "On reveal, draw one additional vision and erase all Lucid Bookmarks except a Fear known to be on top of the visions.",
   },
   teeth: {
     id: "teeth",
@@ -212,7 +229,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
     name: "Crumbling Teeth",
     value: 5,
     contestIndex: 1,
-    text: "While here, any core ability you use enters rest 3 instead of 2. Immune to Embrace.",
+    text: "While present, the first core ability you use each round enters rest 3 instead of rest 2.",
   },
 };
 
@@ -258,7 +275,7 @@ export const LUCIDITY_DIAL_REF: LucidityDialReference = {
   name: "the Lucidity Dial",
   value: 0,
   kind: "reference",
-  text: "Tracks active Lucidity Depth (0–V), Boss Fear archetype, Waking Dark Breach status, and Run cooldown.",
+  text: "Tracks active Lucidity Depth (0–V), Boss Fear archetype, Waking Dark Breach status, Run cooldown, and the 15-slot Uncut Memories rank multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10.",
   isExpansion: true,
 };
 
@@ -330,6 +347,20 @@ export const UNCERTAIN_LOCATION_POOL: readonly LocationId[] = ["dorm", "mirror"]
 
 export const EXPANSION_MEMORY_COUNT = 10;
 
+export const UNCUT_RANK_MULTISET = [
+  1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10,
+] as const;
+
+export const QUICK_START_MEMORY_RANKS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 4, 5, 8, 9,
+] as const;
+
+export function isUncutRankMultiset(values: readonly number[]): boolean {
+  if (values.length !== UNCUT_RANK_MULTISET.length) return false;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.every((value, index) => value === UNCUT_RANK_MULTISET[index]);
+}
+
 export interface SampledMemories {
   brightIndices: number[];
   darkIndices: number[];
@@ -369,9 +400,11 @@ export interface ExpansionPoolSelection {
 /**
  * Dual-mode expansion pool builder:
  * - Mode A (`dream-weave`): 2 of 3 allies/enemies per bracket [5,4,3,2],
- *   10B/10D memories, 7B/7D/1? locations (15), 0/1/2/3/4/4 Night Terrors by depth, 1 Fear.
- * - Mode B (`deep-rem`): all 12 allies, 12 enemies, 22 locations, 0 Night Terrors at Depth 0
- *   and all 4 at Depth I+, 10B/10D memories (or 15B/15D when `fullMemories` is true), 1 Fear.
+ *   10B/10D memories, 7B/7D/1? locations (15), 0/1/2/3/4/4 Night Terrors by depth,
+ *   Classic Fear at Depth 0–II or 1 Boss Fear at Depth III+.
+ * - Mode B (`deep-rem`): all 12 allies, 12 enemies, 22 locations, 0/2/3/4/4/4 Night Terrors
+ *   by depth, 10B/10D memories (or 15B/15D when `fullMemories` is true),
+ *   Classic Fear at Depth 0–II or 1 Boss Fear at Depth III+.
  */
 export function buildExpansionPool(
   config: ExpansionConfig,
@@ -383,10 +416,11 @@ export function buildExpansionPool(
     : sampleExpansionMemories(rng, config.poolMode, config.fullMemories);
 
   let bossId: BossArchetypeId | null = null;
-  if (config.bossId && config.bossId !== "random") {
-    bossId = config.bossId;
-  } else if (config.depth >= 3) {
-    bossId = rng.pick(BOSS_ARCHETYPE_IDS);
+  if (config.depth >= 3) {
+    bossId =
+      config.bossId && config.bossId !== "random"
+        ? config.bossId
+        : rng.pick(BOSS_ARCHETYPE_IDS);
   }
 
   if (config.poolMode === "deep-rem") {
@@ -397,11 +431,13 @@ export function buildExpansionPool(
       ...DARK_LOCATION_POOL,
       ...UNCERTAIN_LOCATION_POOL,
     ] as LocationId[];
+    const terrorCount = lucidityDepthMeta(config.depth).modeBTerrors;
+    const terrorIds = rng.shuffle([...TERROR_IDS]).slice(0, terrorCount);
     return {
       allyIds,
       enemyIds,
       locationIds,
-      terrorIds: config.depth === 0 ? [] : [...TERROR_IDS],
+      terrorIds,
       bossId,
       brightIndices: sampled.brightIndices,
       darkIndices: sampled.darkIndices,
@@ -429,6 +465,7 @@ export function buildExpansionPool(
   };
 }
 
+/** True for dark cards (enemies, dark memories, Night Terrors) that can breach from the locked room at waking. */
 export function isBreachCard(card: Pick<Card, "kind">): boolean {
   return card.kind === "enemy" || card.kind === "dmem" || card.kind === "terror";
 }
@@ -438,13 +475,13 @@ export class ExpansionRuntime {
   readonly poolMode: PoolMode;
   readonly depth: LucidityDepth;
   readonly bossId: BossArchetypeId | null;
+  readonly fullMemories: boolean;
   readonly memoryBrightIndices: number[];
   readonly memoryDarkIndices: number[];
 
   ranLastScene = false;
   breachTriggered = false;
-  collectorCopies = 0;
-  doppelCopiedEnemyId: EnemyId | null = null;
+  darkPlaceFatigueUsed = false;
   /** True during the current scene when Run was executed, cleared after the next non-run scene ends. */
   ranThisScene = false;
 
@@ -457,6 +494,8 @@ export class ExpansionRuntime {
     this.poolMode = config.poolMode;
     this.depth = config.depth;
     this.bossId = bossId;
+    this.fullMemories =
+      config.poolMode === "deep-rem" && memoryBrightIndices.length > 10;
     this.memoryBrightIndices = [...memoryBrightIndices];
     this.memoryDarkIndices = [...memoryDarkIndices];
   }
@@ -493,11 +532,28 @@ export class ExpansionRuntime {
     return this.depth >= 5;
   }
 
-  toSnapshot(lockedRoomCards: readonly Card[]): ExpansionSnapshot {
+  get lockedRoomSize(): number {
+    const deep = this.depth >= 2;
+    if (this.poolMode === "dream-weave") return deep ? 4 : 3;
+    if (this.fullMemories) return deep ? 6 : 5;
+    return deep ? 5 : 4;
+  }
+
+  get fearCrumbleAt(): 4 | 5 {
+    return this.poolMode === "deep-rem" ? 5 : 4;
+  }
+
+  get upgradeCap(): number {
+    return this.depth >= 4 ? 2 : 3;
+  }
+
+  get breachLimit(): number | "all" {
+    return this.depth >= 5 ? "all" : 2;
+  }
+
+  toSnapshot(upgradesEarned = 0): ExpansionSnapshot {
     const depthMeta = lucidityDepthMeta(this.depth);
     const bossMeta = this.bossId ? bossArchetypeMeta(this.bossId) : null;
-    const breachActive =
-      this.breachTriggered || (this.hasDeepVault && lockedRoomCards.some((card) => isBreachCard(card)));
 
     return {
       poolMode: this.poolMode,
@@ -506,7 +562,14 @@ export class ExpansionRuntime {
       bossId: this.bossId,
       bossName: bossMeta?.name ?? null,
       ranLastScene: this.ranLastScene,
-      breachActive,
+      breachActive: this.breachTriggered,
+      fullMemories: this.fullMemories,
+      lockedRoomSize: this.lockedRoomSize,
+      fearCrumbleAt: this.fearCrumbleAt,
+      upgradeCap: this.upgradeCap,
+      upgradesEarned,
+      darkPlaceFatigueUsed: this.darkPlaceFatigueUsed,
+      breachLimit: this.breachLimit,
       memoryBrightIndices: [...this.memoryBrightIndices],
       memoryDarkIndices: [...this.memoryDarkIndices],
     };

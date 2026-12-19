@@ -14,7 +14,7 @@ import { TUTORIAL_STEPS } from "./script";
  * of the exploration harness (the explore branch is not a runtime dependency).
  */
 
-/** Direct End Turn at Step 14: afterScene() appends ally:mom then bmem:7. */
+/** Direct End Turn at Step 14: afterScene() appends ally:mom then bmem:7; waking appends recruited ally:angel at value 0. */
 const FINAL_MEMORY_END_TURN = [
   "bmem:5",
   "dmem:2",
@@ -26,8 +26,9 @@ const FINAL_MEMORY_END_TURN = [
   "ally:mom",
   "bmem:7",
   "loc:home",
+  "ally:angel",
 ];
-/** Make Peace on bmem:7 at Step 14: bmem:7 enters memory early, then ally:mom. */
+/** Make Peace on bmem:7 at Step 14: bmem:7 enters memory early, then ally:mom; waking appends ally:angel. */
 const FINAL_MEMORY_MAKE_PEACE = [
   "bmem:5",
   "dmem:2",
@@ -39,6 +40,7 @@ const FINAL_MEMORY_MAKE_PEACE = [
   "bmem:7",
   "ally:mom",
   "loc:home",
+  "ally:angel",
 ];
 /** Memory when the final home scene opens (after the Run upgrade and home draw). */
 const S14_MEMORY = [
@@ -159,7 +161,7 @@ function expectEndedAtPeace(flow: TutorialFlow, finalMemory: string[]): void {
   expect(snapshot.outcome).toEqual(FINAL_OUTCOME);
   expect(snapshot.score).toMatchObject(FINAL_SCORE);
   expect(snapshot.score.contests.map((contest) => contest.bonusLine)).toEqual([
-    "Allies and enemies: 3 allies, 1 enemies. Bright +5",
+    "Allies and enemies: 4 allies, 1 enemies. Bright +5",
     "Memories: 2 bright memories, 1 dark memories. Bright +5",
     "Places: 2 bright places, 1 dark places. Bright +5",
   ]);
@@ -170,8 +172,15 @@ function expectEndedAtPeace(flow: TutorialFlow, finalMemory: string[]): void {
   expect(snapshot.zones.visions).toEqual(["enemy:roommate", "fear:worst"]);
   expect(snapshot.zones.banished).toEqual(["dmem:3"]);
   expect(snapshot.zones.lockedRoom).toEqual([]);
-  expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
-  expect(snapshot.fear).toEqual({ appearances: 2, momUsed: false, pendingUpgrades: 0 });
+  expect(snapshot.zones.allies).toEqual([]);
+  expect(snapshot.fear).toEqual({
+    appearances: 2,
+    momUsed: false,
+    pendingUpgrades: 0,
+    upgradesEarned: 1,
+    maxUpgrades: null,
+    maxAppearances: 4,
+  });
   expect(snapshot.cards["fear:worst"]?.v).toBe(15);
   // Exactly one finished event, emitted last; four summaries in total.
   expect(flow.host.events.at(-1)).toEqual({ type: "finished" });
@@ -237,9 +246,16 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.scene).toEqual(["bmem:5", "enemy:roommate", "dmem:2"]);
     expect(snapshot.zones.visions).toEqual(VISION_STACK.slice(3));
     expect(snapshot.zones.memory).toEqual([]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 });
     expect(snapshot.score).toMatchObject({ bright: 0, dark: 0, title: "You wake unsure" });
-    expect(snapshot.fear).toEqual({ appearances: 0, momUsed: false, pendingUpgrades: 0 });
+    expect(snapshot.fear).toEqual({
+      appearances: 0,
+      momUsed: false,
+      pendingUpgrades: 0,
+      upgradesEarned: 0,
+      maxUpgrades: null,
+      maxAppearances: 4,
+    });
     expect(cuesAt(flow, "start")).toEqual([
       { kind: "locationArrive", cardId: "loc:tree", tone: "b" },
       { kind: "cardDeal", cardId: "bmem:5" },
@@ -324,7 +340,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     snapshot = dream.snapshot;
     expect(snapshot.zones.scene).toEqual(["enemy:roommate", "dmem:2"]);
     expect(snapshot.zones.memory).toEqual(["bmem:5"]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
     expect(snapshot.score).toMatchObject({ bright: 11, dark: 0, title: "You wake at peace" });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 2, playable: false });
     expect(cuesAt(flow, "step2-embrace")).toEqual([{ kind: "embraceGlow", cardId: "bmem:5" }]);
@@ -363,7 +379,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       "ally:mom",
       "enemy:roommate",
     ]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 1, used: 2, uses: 2, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 1, used: 2, uses: 2, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 2, playable: false });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 2, playable: false });
     expect(cuesAt(flow, "step4-fight")).toEqual([{ kind: "fightPush", cardId: "enemy:roommate" }]);
@@ -406,7 +422,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       "ally:mom",
       "enemy:roommate",
     ]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 0, used: 3, uses: 3, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 0, used: 3, uses: 3, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 0 });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 2 });
     expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 2 });
@@ -439,7 +455,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     ]);
     expect(snapshot.zones.memory).toEqual(["bmem:5", "dmem:2", "ally:pet"]);
     expect(snapshot.zones.banished).toEqual([]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 0, playable: true });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 1, playable: false });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 0, playable: true });
@@ -514,7 +530,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.scene).toEqual(["ally:dad", "dmem:3"]);
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
     expect(snapshot.zones.memory).toEqual(["bmem:5", "dmem:2", "ally:pet"]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 2, playable: false });
     expect(actorOf(snapshot, "ally:angel")).toMatchObject({ rest: 0, playable: true });
     expect(snapshot.log).toContain("your Guardian Angel joins you.");
@@ -553,7 +569,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.scene).toEqual(["ally:dad"]);
     expect(snapshot.zones.banished).toEqual(["dmem:3"]);
     expect(snapshot.zones.memory).toEqual(["bmem:5", "dmem:2", "ally:pet"]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 1, used: 2, uses: 2, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 1, used: 2, uses: 2, bonus: 0, roundBonus: 0 });
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 2 }]);
     expect(actorOf(snapshot, "ally:angel")).toMatchObject({ rest: 2, playable: false });
     expect(snapshot.log).toContain("your Guardian Angel banishes your Health Issues.");
@@ -583,8 +599,15 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     ]);
     expect(snapshot.zones.banished).toEqual(["dmem:3"]);
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 1 }]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
-    expect(snapshot.fear).toEqual({ appearances: 1, momUsed: false, pendingUpgrades: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 });
+    expect(snapshot.fear).toEqual({
+      appearances: 1,
+      momUsed: false,
+      pendingUpgrades: 0,
+      upgradesEarned: 0,
+      maxUpgrades: null,
+      maxAppearances: 4,
+    });
     expect(snapshot.cards["fear:worst"]?.v).toBe(15);
     expect(snapshot.zones.finalScene).toBe(false);
     expect(snapshot.score).toMatchObject({ bright: 29, dark: 3, title: "You wake at peace" });
@@ -670,8 +693,15 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       "enemy:roommate",
       "bmem:7",
     ]);
-    expect(atUpgradeOffer.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0 });
-    expect(atUpgradeOffer.fear).toEqual({ appearances: 1, momUsed: false, pendingUpgrades: 0 });
+    expect(atUpgradeOffer.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
+    expect(atUpgradeOffer.fear).toEqual({
+      appearances: 1,
+      momUsed: false,
+      pendingUpgrades: 0,
+      upgradesEarned: 1,
+      maxUpgrades: null,
+      maxAppearances: 4,
+    });
     expect(atUpgradeOffer.score).toMatchObject({ bright: 24, dark: 7, title: "You wake at peace" });
 
     expect(prompts[7]).toMatchObject({
@@ -811,9 +841,16 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.banished).toEqual(["dmem:3"]);
     expect(snapshot.zones.lockedRoom).toEqual([]);
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 });
     expect(snapshot.slots).toBe(1);
-    expect(snapshot.fear).toEqual({ appearances: 2, momUsed: false, pendingUpgrades: 0 });
+    expect(snapshot.fear).toEqual({
+      appearances: 2,
+      momUsed: false,
+      pendingUpgrades: 0,
+      upgradesEarned: 1,
+      maxUpgrades: null,
+      maxAppearances: 4,
+    });
     expect(snapshot.cards["fear:worst"]?.v).toBe(15);
     expect(snapshot.score).toMatchObject({ bright: 24, dark: 11, title: "You wake at peace" });
     expect(snapshot.outcome).toBeNull();
@@ -858,8 +895,8 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.scene).toEqual([]);
     expect(snapshot.zones.visions).toEqual(["enemy:roommate", "fear:worst"]);
     expect(snapshot.zones.finalScene).toBe(true);
-    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0 });
-    expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
+    expect(snapshot.actions).toEqual({ max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 });
+    expect(snapshot.zones.allies).toEqual([]);
     expectEndedAtPeace(flow, FINAL_MEMORY_END_TURN);
     expectFinishedAtStep14(flow);
     expect(flow.directorEvents.filter((event) => event.type === "nudge")).toHaveLength(3);
@@ -913,7 +950,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.scene).toEqual(["ally:mom"]);
     expect(snapshot.zones.memory).toEqual([...S14_MEMORY, "bmem:7"]);
     expect(snapshot.zones.visions).toEqual(["enemy:roommate", "fear:worst"]);
-    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 2, playable: false });
     // Make Peace on a bright card behaves like Embrace: value 8 is not zeroed.
     expect(snapshot.cards["bmem:7"]).toMatchObject({ v: 8, altered: { pacified: false } });
@@ -929,7 +966,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(promptTitles(flow)).toHaveLength(9);
     snapshot = dream.snapshot;
     expect(snapshot.zones.memory).toEqual(FINAL_MEMORY_MAKE_PEACE);
-    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0 });
+    expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
     expect(snapshot.zones.visions).toEqual(["enemy:roommate", "fear:worst"]);
     expectEndedAtPeace(flow, FINAL_MEMORY_MAKE_PEACE);
     expectFinishedAtStep14(flow);
@@ -1047,14 +1084,14 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(dream.snapshot.round).toBe(4);
     expect(dream.snapshot.zones.finalScene).toBe(true);
     expect(dream.snapshot.zones.scene).toEqual(["ally:mom", "bmem:7"]);
-    expect(dream.snapshot.actions).toEqual({ max: 4, left: 4, used: 0, uses: 0, bonus: 1 });
+    expect(dream.snapshot.actions).toEqual({ max: 4, left: 4, used: 0, uses: 0, bonus: 1, roundBonus: 0 });
     expect(dream.snapshot.slots).toBe(1);
     expect(dream.snapshot.score).toMatchObject({ bright: 24, dark: 11, title: "You wake at peace" });
 
     flow.setAt("step14-end-turn");
     await flow.clickEndTurn();
     expect(promptTitles(flow)).toHaveLength(7);
-    expect(dream.snapshot.actions).toEqual({ max: 4, left: 4, used: 0, uses: 0, bonus: 1 });
+    expect(dream.snapshot.actions).toEqual({ max: 4, left: 4, used: 0, uses: 0, bonus: 1, roundBonus: 0 });
     expectEndedAtPeace(flow, FINAL_MEMORY_END_TURN);
     expectFinishedAtStep14(flow);
     expectNoUnexpectedPromptKinds(flow);

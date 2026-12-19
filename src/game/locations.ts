@@ -12,6 +12,8 @@ export interface LocationRule {
   /** Show the location's rule as the arrival caption. */
   announce?: boolean;
   enter?(ctx: DreamContext, location: Card): Promise<void>;
+  /** Extra reveal loop resolved after normal draws, before Dark-Place Fatigue / enter. */
+  extraReveal?(ctx: DreamContext, location: Card): Promise<void>;
   /** A reason this place blocks an action, before the ability's own requirement is checked. */
   restrict?(ctx: DreamContext, action: ActionDescriptor): string | null;
   /** A location-owned step after dark cards and enemy pushes, before the scene is cleaned up. */
@@ -75,7 +77,9 @@ const HOME: LocationRule = {
       ctx.log("loc_home_sweep", `Home sends away ${card.name}.`);
       await ctx.settle();
     }
-    if (darkCards.length > 0) await ctx.cue({ kind: "deckShuffle" });
+    if (darkCards.length > 0 && !ctx.zones.shufflingBlocked) {
+      await ctx.cue({ kind: "deckShuffle" });
+    }
   },
 };
 
@@ -124,19 +128,30 @@ const TREE: LocationRule = {
   draw: 3,
   value: 4,
   announce: true,
-  text: "your Favorite Toy comes out of the visions into the scene.",
+  text: "Search the visions for Favorite Toy, or any value-2 ally if Favorite Toy is not in the visions. Put it into the scene and shuffle the visions.",
   async enter(ctx) {
     const toyId = ctx.zones.visionIdsInOrder.find(
       (id) => ctx.zones.card(id).contentId === "toy",
     );
-    if (!toyId) return;
-
-    ctx.takeVision(toyId);
+    const targetId =
+      toyId ??
+      ctx.zones.visionIdsInOrder.find((id) => {
+        const card = ctx.zones.card(id);
+        return card.kind === "ally" && card.orig.v === 2;
+      });
+    if (!targetId) return;
+    const target = ctx.zones.card(targetId);
+    const isToy = target.contentId === "toy";
+    ctx.takeVision(targetId);
     ctx.checkFinalScene();
-    ctx.zones.addToScene(toyId);
+    ctx.zones.addToScene(targetId);
     ctx.zones.shuffleVisions();
-    ctx.log("loc_tree_toy", "your Favorite Toy is waiting in the tree house.");
-    await ctx.cue({ kind: "deckShuffle" });
+    if (isToy) {
+      ctx.log("loc_tree_toy", "your Favorite Toy is waiting in the tree house.");
+    } else {
+      ctx.log("loc_tree_toy", `${target.name} is waiting in the tree house.`);
+    }
+    if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   },
 };
@@ -182,7 +197,7 @@ const HELL: LocationRule = {
   value: 4,
   announce: true,
   text: "Reveals until most cards are dark (3 to 7 cards).",
-  async enter(ctx) {
+  async extraReveal(ctx) {
     let step = 0;
     while (ctx.zones.sceneIdsInOrder.length < 7 && ctx.zones.visionCount() > 0) {
       const scene = ctx.zones.sceneCards();
@@ -349,11 +364,11 @@ const COURT: LocationRule = {
   tone: "d",
   draw: 4,
   value: 4,
-  text: "Embrace and ally or borrowed powers are blocked here.",
+  text: "Embrace and Ask for Help are blocked. Borrowed abilities cannot perform Embrace or Ask for Help. (Recruited allies may still use their powers.)",
   restrict(_ctx, action) {
-    if (action.kind === "ability" && action.key === "embrace") return "blocked by the Courtroom";
-    if (action.kind === "ally") return "blocked by the Courtroom";
-    if (action.borrowed) return "blocked by the Courtroom";
+    if (action.kind === "ability" && (action.key === "embrace" || action.key === "help")) {
+      return "blocked by the Courtroom";
+    }
     return null;
   },
 };
@@ -365,19 +380,20 @@ const SUBWAY: LocationRule = {
   draw: 5,
   value: 4,
   announce: true,
-  text: "On arrival, if dark cards equal or outnumber bright cards here, the lowest un-anchored bright memory turns dark.",
-  async enter(ctx) {
+  text: "After dark cards act, if dark scene cards equal or outnumber bright scene cards, the lowest unanchored bright memory worth 5 or less turns into a dark memory.",
+  async afterDark(ctx) {
     const scene = ctx.zones.sceneCards();
     const darkCount = scene.filter((card) => ctx.zones.alignmentOf(card.id) !== "bright").length;
     const brightCount = scene.length - darkCount;
     if (darkCount < brightCount) return;
     const target = scene
-      .filter((card) => card.kind === "bmem" && !card.altered.anchored)
+      .filter((card) => card.kind === "bmem" && !card.altered.anchored && card.v <= 5)
       .sort((a, b) => a.v - b.v)[0];
     if (!target) return;
     target.kind = "dmem";
     target.text = "Turned hollow in the Empty Subway.";
     target.altered.fragile = false;
+    target.altered.transmuted = false;
     await ctx.cue({ kind: "darkSinge", cardId: target.id });
     ctx.log("loc_subway_corrupt", `the Empty Subway turns ${target.name} into a dark memory.`);
     await ctx.settle(500);
@@ -391,7 +407,7 @@ const ATTIC: LocationRule = {
   draw: 3,
   value: 4,
   announce: true,
-  text: "Collapse is blocked here. On arrival, 1 random card escapes the locked room into the scene.",
+  text: "Collapse is blocked. On arrival, one random locked-room card escapes face-up into the scene (resolving reveal effects).",
   restrict(_ctx, action) {
     if (action.kind === "ability" && action.key === "collapse") return "blocked by the Locked Attic";
     return null;
@@ -400,10 +416,12 @@ const ATTIC: LocationRule = {
     const roomIds = ctx.zones.lockedRoomIdsInOrder;
     if (roomIds.length === 0) return;
     const escapedId = ctx.rng.pick(roomIds);
-    ctx.zones.card(escapedId).seen = false;
-    ctx.zones.addToScene(escapedId);
-    await ctx.cue({ kind: "cardDeal", cardId: escapedId });
-    ctx.log("loc_attic_escape", `${ctx.zones.card(escapedId).name} escapes from the locked room into the attic.`);
+    const escaped = ctx.zones.card(escapedId);
+    escaped.seen = true;
+    await ctx.revealVision(escapedId);
+    if (ctx.zones.hasInScene(escapedId)) {
+      ctx.log("loc_attic_escape", `${escaped.name} escapes from the locked room into the attic.`);
+    }
     await ctx.settle(500);
   },
 };
@@ -415,7 +433,7 @@ const LIBRARY: LocationRule = {
   draw: 5,
   value: 4,
   announce: true,
-  text: "Reveals the top 3 and bottom 2 visions in your Lucid Bookmarks. Shuffling is blocked this round.",
+  text: "On arrival, reveal the top three and bottom two visions face-up in place as Lucid Bookmarks. Shuffling is blocked while at this location.",
   async enter(ctx) {
     const ids = ctx.zones.visionIdsInOrder;
     const top = ids.slice(0, 3);
@@ -423,7 +441,7 @@ const LIBRARY: LocationRule = {
     const revealed = [...new Set([...top, ...bottom])];
     ctx.zones.markVisionsKnown(revealed);
     ctx.zones.shufflingBlocked = true;
-    ctx.log("loc_library_reveal", "the Infinite Library reveals your nearest and farthest visions. Shuffling is blocked this round.");
+    ctx.log("loc_library_reveal", "the Infinite Library reveals your nearest and farthest visions. Shuffling is blocked while at this location.");
     await ctx.settle(400);
   },
 };
@@ -435,15 +453,15 @@ const CAMPFIRE: LocationRule = {
   draw: 4,
   value: 4,
   announce: true,
-  text: "On arrival, you may banish 1 bright memory here to refresh up to 2 resting abilities.",
+  text: "On arrival, you may banish one bright memory from the scene to refresh up to two resting abilities or recruited allies.",
   async enter(ctx) {
     const bmems = ctx.zones
       .sceneCards()
-      .filter((card) => card.kind === "bmem")
+      .filter((card) => card.kind === "bmem" && !card.altered.anchored)
       .map((card) => card.id);
     if (bmems.length === 0) return;
     const chosen = await ctx.pickOnBoard(
-      "the Campfire: banish 1 bright memory to refresh up to 2 abilities?",
+      "the Campfire: banish 1 bright memory to refresh up to 2 resting abilities or recruited allies?",
       bmems,
       true,
     );
@@ -452,10 +470,7 @@ const CAMPFIRE: LocationRule = {
     await ctx.cue({ kind: "sunbeamDissolve", sourceId: ctx.zones.activeLocationId ?? chosen, targetIds: [chosen] });
     ctx.zones.moveToBanished(chosen);
     ctx.log("loc_campfire_consume", `the Campfire consumes ${name}.`);
-    for (let step = 0; step < 2; step++) {
-      if (!ctx.actorIds().some((id) => ctx.actorRest(id) > 0)) break;
-      await ctx.refresh(`the Campfire refreshes an ability (${step + 1} of 2).`);
-    }
+    await ctx.refreshUpTo(2, "the Campfire refreshes which resting ability or recruited ally?");
     await ctx.settle(400);
   },
 };
@@ -466,7 +481,7 @@ const ROOFTOP: LocationRule = {
   tone: "b",
   draw: 3,
   value: 4,
-  text: "After dark cards act, if no enemies remain here, boost 1 bright memory here by +3.",
+  text: "After dark cards act, if no enemies remain in the scene, choose one bright memory in the scene to gain +3 value.",
   async afterDark(ctx) {
     const scene = ctx.zones.sceneCards();
     if (scene.some((card) => card.kind === "enemy")) return;
@@ -491,7 +506,7 @@ const MIRROR: LocationRule = {
   tone: "?",
   draw: 4,
   value: 4,
-  text: "At round end, becomes bright or dark matching the single highest-value card here (ties stay uncertain).",
+  text: "After dark cards act, becomes bright or dark to match the single highest-value scene card. A tie for highest (or empty scene) leaves it uncertain.",
   async afterDark(ctx, location) {
     const scene = ctx.zones.sceneCards();
     let tone: Tone = "?";

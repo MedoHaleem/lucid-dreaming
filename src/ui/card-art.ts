@@ -30,9 +30,9 @@ export function isExpansionCard(
   return Boolean(card?.isExpansion) || isExpansionCardId(cardId);
 }
 
-/** Resolves the Starry Night artwork URL for a card or ability actor id (e.g. `bmem:0`, `ability:fight`, `enemy:collector#copy1`). */
+/** Resolves the Starry Night artwork URL for a card or ability actor id (e.g. `bmem:0`, `ability:fight`, `enemy:collector`). */
 export function cardArtUrl(id: string): string | null {
-  const stem = id.replace(/#.*$/, "").replaceAll(":", "_");
+  const stem = id.replaceAll(":", "_");
   return ART_BY_STEM.get(stem) ?? null;
 }
 

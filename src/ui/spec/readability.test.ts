@@ -593,7 +593,7 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     expect(q('[data-score="dark"]').textContent).toBe("11");
   });
 
-  it("warns on the Companions pill when recruiting an ally would lose the +5, marks it conditional, and clears cleanly", async () => {
+  it("keeps the Companions +5 when recruiting an ally and raises no warning or pill delta", async () => {
     const fx = await mountGame();
     arrangeContest(fx.dream);
     syncLayers(fx);
@@ -603,34 +603,37 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
 
     const companions = q('.contest-pill[data-contest="companions"]');
     const memories = q('.contest-pill[data-contest="memories"]');
+    const places = q('.contest-pill[data-contest="places"]');
     const note = q(".contest-delta-note");
     const row = q('.contest-drawer__row[data-contest="companions"]');
     const before = JSON.stringify(fx.dream.snapshot);
+    const ariaBefore = companions.getAttribute("aria-label");
+    const titleBefore = companions.getAttribute("title");
     expect(note.classList.contains("is-active")).toBe(false);
     expect(companions.classList.contains("contest-pill--warning")).toBe(false);
 
     const ally = fx.board.elementFor("ally:pet")!;
     ally.dispatchEvent(new Event("pointerover", { bubbles: true }));
 
-    expect(companions.classList.contains("contest-pill--warning")).toBe(true);
-    expect(companions.classList.contains("contest-pill--gain")).toBe(false);
-    expect(companions.dataset.delta).toBe("Allies Contest: +5 → 0 (if recruited)");
-    expect(companions.getAttribute("aria-label")).toContain(
-      "Preview: Allies Contest: +5 → 0 (if recruited)",
-    );
-    expect(companions.getAttribute("title")).toContain(
-      "preview Allies Contest: +5 → 0 (if recruited)",
-    );
-    expect(memories.classList.contains("contest-pill--warning")).toBe(false);
-    expect(memories.classList.contains("contest-pill--gain")).toBe(false);
-    expect(note.classList.contains("is-active")).toBe(true);
-    expect(note.dataset.tone).toBe("warning");
-    expect(note.textContent).toContain("Allies Contest: +5 → 0 (if recruited)");
-    expect(qa(".contest-delta-note__item--warning")).toHaveLength(1);
-    expect(row.classList.contains("contest-drawer__row--warning")).toBe(true);
-    expect(row.querySelector(".contest-drawer__delta")!.textContent).toBe(
-      "Allies Contest: +5 → 0 (if recruited)",
-    );
+    // Errata 4: a recruited ally wakes into memory at value 0 and still counts
+    // as an ally body, so the projected Allies Contest remains 4 : 3 (+5) and
+    // the preview produces no contest delta at all.
+    for (const pill of [companions, memories, places]) {
+      expect(pill.classList.contains("contest-pill--warning")).toBe(false);
+      expect(pill.classList.contains("contest-pill--gain")).toBe(false);
+      expect(pill.classList.contains("contest-pill--preview")).toBe(false);
+      expect(pill.dataset.delta).toBeUndefined();
+    }
+    expect(companions.getAttribute("aria-label")).toBe(ariaBefore);
+    expect(companions.getAttribute("title")).toBe(titleBefore);
+    expect(companions.getAttribute("aria-label")).toContain("Dark wins +5");
+    expect(companions.getAttribute("aria-label")).not.toContain("Preview:");
+    expect(note.classList.contains("is-active")).toBe(false);
+    expect(note.textContent).toBe("");
+    expect(qa(".contest-delta-note__item")).toHaveLength(0);
+    expect(row.classList.contains("contest-drawer__row--warning")).toBe(false);
+    expect(row.classList.contains("contest-drawer__row--gain")).toBe(false);
+    expect(row.querySelector(".contest-drawer__delta")!.textContent).toBe("");
     // Pure preview: memory, zones and totals are untouched.
     expect(JSON.stringify(fx.dream.snapshot)).toBe(before);
     expect(fx.dream.snapshot.zones.memory).toEqual([
@@ -641,24 +644,27 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
       "enemy:neighbor",
     ]);
 
-    // pointerout clears every warning surface.
+    // pointerout leaves every surface clean and the snapshot untouched.
     ally.dispatchEvent(new Event("pointerout", { bubbles: true }));
     expect(companions.classList.contains("contest-pill--warning")).toBe(false);
+    expect(companions.classList.contains("contest-pill--preview")).toBe(false);
     expect(companions.dataset.delta).toBeUndefined();
-    expect(companions.getAttribute("aria-label")).not.toContain("Preview:");
+    expect(companions.getAttribute("aria-label")).toBe(ariaBefore);
     expect(note.classList.contains("is-active")).toBe(false);
     expect(note.textContent).toBe("");
     expect(row.classList.contains("contest-drawer__row--warning")).toBe(false);
     expect(row.querySelector(".contest-drawer__delta")!.textContent).toBe("");
     expect(JSON.stringify(fx.dream.snapshot)).toBe(before);
 
-    // A selection sync (leaving targeting mode) clears an active preview too.
+    // Hovering again and leaving targeting mode also leaves no delta behind.
     ally.dispatchEvent(new Event("pointerover", { bubbles: true }));
-    expect(companions.classList.contains("contest-pill--warning")).toBe(true);
+    expect(companions.classList.contains("contest-pill--warning")).toBe(false);
+    expect(companions.classList.contains("contest-pill--preview")).toBe(false);
     fx.board.selectionTitle = null;
     fx.board.selectionIds = null;
     syncLayers(fx);
     expect(companions.classList.contains("contest-pill--warning")).toBe(false);
+    expect(companions.dataset.delta).toBeUndefined();
     expect(note.classList.contains("is-active")).toBe(false);
     expect(JSON.stringify(fx.dream.snapshot)).toBe(before);
   });

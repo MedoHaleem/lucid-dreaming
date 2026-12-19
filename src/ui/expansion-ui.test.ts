@@ -41,7 +41,7 @@ function baseSnapshot(overrides: Partial<DreamSnapshot> = {}): DreamSnapshot {
     },
     visionKnowledge: { known: {}, topThreat: null },
     actors: [],
-    actions: { max: 3, left: 3, used: 0, uses: 0, bonus: 0 },
+    actions: { max: 3, left: 3, used: 0, uses: 0, bonus: 0, roundBonus: 0 },
     slots: 1,
     round: 1,
     phase: "player",
@@ -50,7 +50,14 @@ function baseSnapshot(overrides: Partial<DreamSnapshot> = {}): DreamSnapshot {
     journal: [],
     marks: [],
     sceneLogStart: 0,
-    fear: { appearances: 0, momUsed: false, pendingUpgrades: 0 },
+    fear: {
+      appearances: 0,
+      momUsed: false,
+      pendingUpgrades: 0,
+      upgradesEarned: 0,
+      maxUpgrades: null,
+      maxAppearances: 4,
+    },
     score: { bright: 0, dark: 0, title: "Still Asleep", contests: [], bonusLines: [] },
     outcome: null,
     ...overrides,
@@ -133,7 +140,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     expect(root.querySelector(".exp-config")).toBeNull();
   });
 
-  it("supports Mode B 15+15 Uncut Memories ranking with Fragile/Repressed badges on 8–15 at Depth I+", () => {
+  it("supports Mode B 15+15 Uncut Memories ranking with the 15-slot Rank Multiset and badges on rank 8+ at Depth I+", () => {
     document.body.innerHTML = '<main id="app"></main>';
     const root = document.getElementById("app") as HTMLElement;
     const onStartExpansion = vi.fn();
@@ -154,6 +161,8 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
+    expect(root.querySelector('[data-action="quick-start"]')?.textContent).toBe("Quick-start ranks");
+    const multiset = [1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10];
     const brightCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
     expect(brightCards).toHaveLength(15);
     for (let i = 0; i < 14; i += 1) {
@@ -162,10 +171,18 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(true);
     root.querySelector<HTMLButtonElement>('[data-rank-index="14"]')?.click();
     expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(false);
-    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(8);
-    expect(root.querySelector('[data-rank-index="14"]')?.getAttribute("aria-label")).toContain(
-      "Weight 15 of 15. Fragile.",
+    // Tapping in order assigns the 15-slot multiset, while labels cap at Weight N of 10.
+    const brightWeights = Array.from({ length: 15 }, (_, i) =>
+      Number(root.querySelector(`[data-rank-index="${i}"]`)?.getAttribute("data-weight")),
     );
+    expect(brightWeights).toEqual(multiset);
+    expect(root.querySelector('[data-rank-index="0"] .rk-state')?.textContent).toBe("Weight 1 of 10");
+    expect(root.querySelector('[data-rank-index="14"] .rk-state')?.textContent).toBe("Weight 10 of 10");
+    expect(root.querySelector('[data-rank-index="14"]')?.getAttribute("aria-label")).toContain(
+      "Weight 10 of 10. Fragile.",
+    );
+    // Ranks 8, 8, 9, 9, 10 (five slots) carry Fragile at Depth I+.
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(5);
 
     root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
     const darkCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
@@ -173,13 +190,17 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     for (let i = 0; i < 15; i += 1) {
       root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
     }
-    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(8);
+    const darkWeights = Array.from({ length: 15 }, (_, i) =>
+      Number(root.querySelector(`[data-rank-index="${i}"]`)?.getAttribute("data-weight")),
+    );
+    expect(darkWeights).toEqual(multiset);
+    expect(root.querySelectorAll(".status-badge--repressed:not([hidden])")).toHaveLength(5);
     root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
 
     expect(onStartExpansion).toHaveBeenCalledTimes(1);
     const [ranks, config, memoryIndices] = onStartExpansion.mock.calls[0]!;
-    expect(ranks.bright).toHaveLength(15);
-    expect(ranks.dark).toHaveLength(15);
+    expect(ranks.bright).toEqual(multiset);
+    expect(ranks.dark).toEqual(multiset);
     expect(config).toEqual({
       poolMode: "deep-rem",
       depth: 1,
@@ -188,6 +209,64 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     });
     expect(memoryIndices.bright).toHaveLength(15);
     expect(memoryIndices.dark).toHaveLength(15);
+  });
+
+  it("fills all 15 Uncut rank slots instantly with Quick-start ranks", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const root = document.getElementById("app") as HTMLElement;
+    const onStartExpansion = vi.fn();
+    const screen = new SetupScreen(
+      root,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      onStartExpansion,
+      createRandom(11),
+    );
+    screen.showIntro();
+    root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="toggle-full-memories"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
+
+    const quickStart = root.querySelector<HTMLButtonElement>('[data-action="quick-start"]');
+    expect(quickStart?.textContent).toBe("Quick-start ranks");
+    quickStart?.click();
+    const expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 4, 5, 8, 9];
+    expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(false);
+    expect(
+      Array.from({ length: 15 }, (_, i) =>
+        Number(root.querySelector(`[data-rank-index="${i}"]`)?.getAttribute("data-weight")),
+      ),
+    ).toEqual(expected);
+    expect(root.querySelector('[data-rank-index="9"] .rk-state')?.textContent).toBe("Weight 10 of 10");
+    expect(root.querySelector('[data-rank-index="14"] .rk-state')?.textContent).toBe("Weight 9 of 10");
+    expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(5);
+
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+    // Dark side starts unranked and Quick-start fills it too.
+    expect(root.querySelectorAll("[data-weight]")).toHaveLength(0);
+    root.querySelector<HTMLButtonElement>('[data-action="quick-start"]')?.click();
+    expect(root.querySelector<HTMLButtonElement>('[data-action="done"]')?.disabled).toBe(false);
+    expect(
+      Array.from({ length: 15 }, (_, i) =>
+        Number(root.querySelector(`[data-rank-index="${i}"]`)?.getAttribute("data-weight")),
+      ),
+    ).toEqual(expected);
+    root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
+
+    expect(onStartExpansion).toHaveBeenCalledTimes(1);
+    const [ranks, config] = onStartExpansion.mock.calls[0]!;
+    expect(ranks.bright).toEqual(expected);
+    expect(ranks.dark).toEqual(expected);
+    expect(config).toEqual({
+      poolMode: "deep-rem",
+      depth: 1,
+      bossId: "random",
+      fullMemories: true,
+    });
   });
 
   it("shows Fragile/Repressed badges on rank slots 8–10 at Depth I+ only and passes sampled indices", () => {
@@ -208,6 +287,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     root.querySelector<HTMLButtonElement>('[data-depth="0"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
+    expect(root.querySelector('[data-action="quick-start"]')).toBeNull();
     // Depth 0: NO Fragile badges even at weights 8, 9, 10.
     for (let i = 0; i < 10; i += 1) {
       root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
@@ -310,8 +390,8 @@ describe("Shadows of the Subconscious — distinct card backs & faces", () => {
     expect(backEl.querySelector(".k.is-exp-back")).not.toBeNull();
   });
 
-  it("strips #copyN suffix when resolving collector copy artwork and shares isExpansionCard", () => {
-    expect(cardArtUrl("enemy:collector#copy1")).toBe(cardArtUrl("enemy:collector"));
+  it("resolves expansion card artwork and shares isExpansionCard", () => {
+    expect(cardArtUrl("enemy:collector")).toBeTruthy();
     expect(isExpansionCard(undefined, "enemy:critic")).toBe(true);
     expect(isExpansionCard({ isExpansion: true }, "custom:card")).toBe(true);
     expect(isExpansionCard({ isExpansion: false }, "enemy:boss")).toBe(false);
@@ -729,7 +809,7 @@ describe("CardTooltip — hidden inline descriptions on board", () => {
       id: "ally:blanket",
       kind: "ally",
       name: "your Weighted Blanket",
-      text: "Anchor 1 bright card in the scene this round so it cannot be drained, reverted, or pushed.",
+      text: "Anchor up to two bright scene cards for the scene, and each gains +1 value. (Anchored cards cannot be drained, flipped, locked, banished, or pushed away, and cannot be selected for Run, Collapse, or Older Sibling's swap.)",
       isExpansion: true,
       altered: { ...freshAlterations(), anchored: true },
     });
@@ -744,7 +824,7 @@ describe("CardTooltip — hidden inline descriptions on board", () => {
       id: "enemy:critic",
       kind: "enemy",
       name: "your Inner Critic",
-      text: "Turns the highest un-anchored bright memory into a dark memory.",
+      text: "Turn the highest unanchored bright memory worth 6 or less in the scene into a dark memory, keeping its value. If none is present, reduce the highest unanchored bright scene card's value by 3 (minimum 0).",
       seen: false,
       isExpansion: true,
     });
@@ -772,7 +852,7 @@ describe("CardTooltip — hidden inline descriptions on board", () => {
     expect(blanketEl.dataset.longDesc).toBe("true");
     expect(blanketEl.querySelector(".bd")?.getAttribute("data-long-desc")).toBe("true");
     expect(blanketEl.querySelector(".desc-hint")).not.toBeNull();
-    expect(blanketEl.querySelector(".tx")?.textContent).toContain("Anchor 1 bright card");
+    expect(blanketEl.querySelector(".tx")?.textContent).toContain("Anchor up to two bright scene cards");
     expect(blanketEl.hasAttribute("title")).toBe(false);
 
     // Empty-text memory stays spotless with no tooltip/hint.
@@ -827,7 +907,7 @@ describe("CardTooltip — hidden inline descriptions on board", () => {
     expect(Number.parseInt(tip.style.left, 10)).toBeGreaterThanOrEqual(12);
     expect(Number.parseInt(tip.style.top, 10)).toBeGreaterThanOrEqual(12);
     expect(tip.textContent).toContain("your Weighted Blanket");
-    expect(tip.textContent).toContain("Anchor 1 bright card");
+    expect(tip.textContent).toContain("Anchor up to two bright scene cards");
     expect(tip.textContent).toContain("ANCHORED");
 
     // pointerout dismisses tooltip.
@@ -849,7 +929,7 @@ describe("CardTooltip — hidden inline descriptions on board", () => {
     // Reading-scale static face still renders full .tx inline.
     const reading = staticFaceElement(snap, blanket.id, 300);
     expect(reading.dataset.scale).toBe("reading");
-    expect(reading.querySelector(".tx")?.textContent).toContain("Anchor 1 bright card");
+    expect(reading.querySelector(".tx")?.textContent).toContain("Anchor up to two bright scene cards");
 
     board.stopAmbient();
     board.destroyTooltip();
@@ -895,6 +975,13 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
         bossName: "The Warden",
         ranLastScene: true,
         breachActive: true,
+        fullMemories: false,
+        lockedRoomSize: 4,
+        fearCrumbleAt: 4,
+        upgradeCap: 3,
+        upgradesEarned: 0,
+        darkPlaceFatigueUsed: false,
+        breachLimit: 2,
         memoryBrightIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         memoryDarkIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
       },

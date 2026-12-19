@@ -440,7 +440,7 @@ describe("simulateMemoryDelta", () => {
     expect(simulateMemoryDelta(snapshot, "recruit", "bmem:5")).toBeNull();
   });
 
-  it("recruiting an ally can drop the Allies Contest from +5 to 0 and raises a warning", () => {
+  it("recruiting an ally keeps its ally body in the Allies Contest and removes only its value", () => {
     const harness = setupAlliesBoard();
     const snapshot = harness.dream.snapshot;
     const raw = JSON.stringify(snapshot);
@@ -463,14 +463,14 @@ describe("simulateMemoryDelta", () => {
       label: "Allies Contest",
       brightBefore: 4,
       darkBefore: 3,
-      brightAfter: 3,
+      brightAfter: 4,
       darkAfter: 3,
       bonusBefore: 5,
-      bonusAfter: 0,
-      changed: true,
-      text: "Allies Contest: +5 → 0",
+      bonusAfter: 5,
+      changed: false,
+      text: "Allies Contest: +5 → +5",
     });
-    expect(delta.warnings).toEqual([companions]);
+    expect(delta.warnings).toEqual([]);
     expect(delta.gains).toEqual([]);
 
     const memories = delta.contests[1]!;
@@ -500,11 +500,13 @@ describe("simulateMemoryDelta", () => {
       text: "Places Contest: 0 → 0",
     });
 
-    // Bright values 5+5+3+4 = 17 plus the +5 bonus -> 22; after recruit 14.
+    // Bright values 5+5+3+4 = 17 plus the +5 bonus -> 22; recruiting BFF
+    // wakes it into memory at value 0 (still counting as an ally body), so the
+    // projected bright total drops by its value only.
     // Dark values 4+5+3 = 12 with no bonus; unchanged by recruiting.
     expect(delta.baseBrightDelta).toBe(-3);
     expect(delta.baseDarkDelta).toBe(0);
-    expect(delta.brightDelta).toBe(-8);
+    expect(delta.brightDelta).toBe(-3);
     expect(delta.darkDelta).toBe(0);
 
     // The snapshot was not mutated and a repeat call gives equal fresh objects.
@@ -517,7 +519,7 @@ describe("simulateMemoryDelta", () => {
     expect(again.warnings).not.toBe(delta.warnings);
   });
 
-  it("does not mark a contest changed when the counts change but the bonus does not", () => {
+  it("does not mark the Allies Contest changed when recruiting keeps the ally count", () => {
     const { dream } = createHarness();
     const { zones } = dream;
     for (const id of [
@@ -536,7 +538,7 @@ describe("simulateMemoryDelta", () => {
     expect(delta.contests[0]).toMatchObject({
       brightBefore: 6,
       darkBefore: 1,
-      brightAfter: 5,
+      brightAfter: 6,
       darkAfter: 1,
       bonusBefore: 5,
       bonusAfter: 5,
@@ -951,18 +953,22 @@ describe("simulateMemoryDelta", () => {
     zones.addToScene(dad);
     zones.addToScene(boss);
 
-    // Recruiting Dad removes the only ally entering memory (Mom is held by Store),
-    // flipping the Allies Contest from tie (1 vs 1) to dark (-5: 0 vs 1).
+    // Recruiting Dad wakes him into memory at value 0 while still counting as an
+    // ally body; Mom stays held by Toy Store. The Allies Contest stays tied
+    // (1 vs 1), so only Dad's value leaves the projection.
     const recruitDad = simulateMemoryDelta(dream.snapshot, "recruit", dad)!;
     expect(recruitDad.baseBrightDelta).toBe(-5);
+    expect(recruitDad.brightDelta).toBe(-5);
     expect(recruitDad.contests[0]).toMatchObject({
       brightBefore: 1,
       darkBefore: 1,
-      brightAfter: 0,
+      brightAfter: 1,
       darkAfter: 1,
       bonusBefore: 0,
-      bonusAfter: -5,
+      bonusAfter: 0,
+      changed: false,
     });
+    expect(recruitDad.warnings).toEqual([]);
 
     // Collapsing Boss banishes Toy Store and skips afterDark, so Mom is no longer held
     // and both Mom and Dad enter memory while Boss is banished.

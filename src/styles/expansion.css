@@ -313,6 +313,20 @@ button.exp-begin:hover:not(:disabled) {
   pointer-events: none;
 }
 
+.rk-default {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  padding: 1px 5px;
+  border: 1px solid rgba(212, 218, 239, 0.24);
+  border-radius: 999px;
+  background: rgba(14, 10, 26, 0.72);
+  color: var(--exp-silver-dim);
+  font: 600 9.5px/1.15 var(--sans);
+  letter-spacing: 0.04em;
+}
+
 .rk-exp-badge {
   display: inline-flex;
   align-items: center;

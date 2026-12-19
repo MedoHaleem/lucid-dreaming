@@ -47,6 +47,9 @@ export interface DreamContext {
   showCards(title: string, cardIds: readonly string[], settings?: ShowCardsSettings): Promise<void>;
 
   refresh(title: string): Promise<void>;
+  refreshUpTo(count: number, title: string, options?: { excludeCardId?: string }): Promise<number>;
+  restChosenReadyCoreAbility(title: string, restTurns: number): Promise<string | null>;
+  grantRoundActionBonus(amount?: number): void;
   takeVision(cardId?: string): string | null;
   checkFinalScene(): void;
   revealVision(cardId: string): Promise<void>;
@@ -59,8 +62,8 @@ export interface DreamContext {
   usePower(cardId: string): Promise<Resolution>;
   canUsePower(cardId: string): boolean;
 
-  /** Run surviving enemies' dark effects and ally shoves (used by Post-Dark Collapse). */
-  runSurvivingEnemies(): Promise<void>;
+  /** Run the highest-value surviving enemy's dark effect (used by unupgraded Post-Dark Collapse). */
+  runHighestSurvivingEnemy(): Promise<void>;
 
   actorIds(): string[];
   actorName(actorId: string): string;

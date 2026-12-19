@@ -398,7 +398,7 @@
   box-shadow: 0 2px 8px rgba(5, 6, 20, 0.4), 0 0 12px rgba(196, 181, 253, 0.55);
 }
 
-/* ── 3.2 Two-stage rest visuals ───────────────────────────────────────────── */
+/* ── 3.2 Rest visuals (stages 1–3) ───────────────────────────────────────── */
 
 /* Rest dimming is painted on the leaf faces only. `opacity`/`filter` on
    `.card` would flatten `.in`'s preserve-3d flip and dim the eye glyph / pill
@@ -409,6 +409,21 @@
 #stage .card.actor--rest-1:not(.dim) {
   opacity: 1;
   filter: none;
+}
+
+#stage .card.actor--rest-3:not(.dim) {
+  opacity: 1;
+  filter: none;
+}
+
+#stage .card.actor--rest-3:not(.dim) > .in > .f,
+#stage .card.actor--rest-3:not(.dim) > .in > .k {
+  opacity: 0.36;
+  filter: saturate(0.22) drop-shadow(0 6px 8px rgba(5, 7, 25, 0.5));
+}
+
+#stage .card.actor--rest-3:not(.dim) > .in > .f {
+  border-color: rgba(165, 180, 252, 0.46);
 }
 
 #stage .card.actor--rest-2:not(.dim) > .in > .f,
@@ -443,8 +458,8 @@
   pointer-events: none;
 }
 
-/* Closed-eye / half-open eye glyphs plus the "Rests 2" / "Wakes Next" pill
-   live above the face content and rotate with the card. */
+/* Closed-eye / half-open eye glyphs plus the "Rests 3" / "Rests 2" / "Wakes
+   Next" pill live above the face content and rotate with the card. */
 .actor-status {
   position: absolute;
   top: 44%;
@@ -478,6 +493,11 @@
   opacity: 1;
 }
 
+.actor--rest-3 .actor-eye {
+  color: #c7d2fe;
+  opacity: 0.95;
+}
+
 .actor-rest-pill {
   display: inline-block;
   padding: 2px 7px;
@@ -488,6 +508,13 @@
   text-transform: uppercase;
   white-space: nowrap;
   box-shadow: 0 2px 7px rgba(5, 6, 20, 0.5);
+}
+
+.actor-status--rest-3 .actor-rest-pill {
+  border-color: rgba(165, 180, 252, 0.65);
+  background: rgba(22, 19, 48, 0.94);
+  color: #d5dcff;
+  box-shadow: 0 2px 7px rgba(5, 6, 20, 0.5), 0 0 12px rgba(129, 140, 248, 0.3);
 }
 
 .actor-status--rest-2 .actor-rest-pill {

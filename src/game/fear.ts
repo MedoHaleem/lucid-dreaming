@@ -1,5 +1,5 @@
 import type { DreamContext } from "./contracts";
-import { FEAR_CARD_ID, bossCardId, powerCardId, type BossArchetypeId, type EnemyId } from "./types";
+import { FEAR_CARD_ID, bossCardId, powerCardId, type BossArchetypeId } from "./types";
 import type { DreamZones } from "./zones";
 
 export interface FearLifecycleOptions {
@@ -19,25 +19,29 @@ const BOSS_ENTRY_EFFECTS: Record<
   (ctx: DreamContext, fear: FearLifecycle) => Promise<void>
 > = {
   async void(ctx) {
-    const bottomId = ctx.zones.visionIdsInOrder.at(-1);
-    if (!bottomId) return;
-    const bottomName = ctx.zones.card(bottomId).name;
-    ctx.zones.moveToBanished(bottomId);
-    ctx.log("boss_void_banish", `The Void banishes ${bottomName} from the bottom of the visions.`);
-    if (ctx.zones.visionCount() === 0) ctx.checkFinalScene();
+    const topId = ctx.zones.visionIdsInOrder.find((id) => !ctx.fear.isFear(id));
+    if (!topId) return;
+    const banished = ctx.zones.card(topId);
+    const isDark = ctx.zones.alignmentOf(topId) === "dark";
+    ctx.zones.banishVision(topId);
+    ctx.log("boss_void_banish", `The Void banishes ${banished.name} from the top of the visions.`);
+    if (isDark) {
+      const target = ctx.zones
+        .sceneCards()
+        .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+        .sort((a, b) => b.v - a.v)[0];
+      if (target) {
+        target.v = Math.max(0, target.v - 2);
+        target.altered.drained = true;
+        await ctx.cue({ kind: "partnerDrain", cardIds: [target.id] });
+        ctx.log("boss_void_banish", `The Void drains 2 from ${target.name}.`);
+      }
+    }
+    ctx.checkFinalScene();
     await ctx.settle(300);
   },
-  async doppel(ctx, fear) {
-    const pool = [...ctx.zones.sceneCards(), ...ctx.zones.memoryCards()].filter(
-      (entry) => entry.kind === "enemy",
-    );
-    const highest = pool.sort((a, b) => b.v - a.v)[0] ?? null;
-    if (ctx.expansion) {
-      ctx.expansion.doppelCopiedEnemyId = highest ? (highest.contentId as EnemyId) : null;
-    }
-    if (highest) ctx.log("boss_doppel_mimic", `The Doppelgänger mimics ${highest.name}.`);
-    fear.syncDynamicValue(ctx.zones);
-    await ctx.settle(300);
+  async doppel() {
+    // Appearance only triggers the shared exhaustion; copying resolves in the Dark Phase.
   },
   async clock(ctx) {
     if (ctx.zones.visionCount() > 2) {
@@ -108,7 +112,7 @@ export class FearLifecycle {
     return zones.hasInScene(this.cardId);
   }
 
-  /** Sync dynamic boss value (The Doppelgänger gains +1 per embraced/transmuted memory). */
+  /** Sync dynamic boss value (The Doppelgänger gains +2 per unpacified enemy in memory). */
   syncDynamicValue(zones: DreamZones = this.zones): void {
     if (this.bossId !== "doppel") return;
     let card;
@@ -117,9 +121,12 @@ export class FearLifecycle {
     } catch {
       return;
     }
-    const bonus = zones
-      .memoryCards()
-      .filter((entry) => entry.altered.embraced || entry.altered.transmuted).length;
+    const bonus =
+      2 *
+      zones
+        .memoryCards()
+        .filter((entry) => entry.kind === "enemy" && entry.v > 0 && !entry.altered.pacified)
+        .length;
     card.v = this.baseValue + bonus;
   }
 
@@ -153,14 +160,15 @@ export class FearLifecycle {
     if (!this.isFear(cardId) || !this.bossId) return;
     const card = ctx.zones.card(cardId);
 
-    // Every named boss exhausts 1 ready ability (rest = 2) on appearance.
-    const readyAbilities = ctx
-      .actorIds()
-      .filter((id) => id.startsWith("ability:") && ctx.actorRest(id) === 0);
-    if (readyAbilities.length > 0) {
-      const target = ctx.rng.pick(readyAbilities);
-      ctx.setActorRest(target, 2);
-      ctx.log("fear_boss_exhaust", `${card.name} exhausts ${ctx.actorName(target)}.`);
+    // Every named boss makes the player choose 1 ready core ability to rest
+    // (rest 2 at Depth V) on appearance.
+    const restTurns = ctx.expansion?.hasEnduringNightmare ? 2 : 1;
+    const target = await ctx.restChosenReadyCoreAbility(
+      `${card.name}: choose a ready ability to rest ${restTurns}.`,
+      restTurns,
+    );
+    if (target) {
+      ctx.log("fear_boss_exhaust", `${card.name} rests ${ctx.actorName(target)}.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });
       await ctx.settle(350);
     }
@@ -180,9 +188,7 @@ export class FearLifecycle {
     this.baseValue = this.baseOffset + 2;
     this.syncDynamicValue(ctx.zones);
 
-    const allowedByExhaustion =
-      this.maxUpgrades === Number.POSITIVE_INFINITY ||
-      (this.upgradesEarned < this.maxUpgrades && this.appearances < 3);
+    const allowedByExhaustion = this.upgradesEarned < this.maxUpgrades;
 
     if (grantUpgrade && allowedByExhaustion) {
       this.pendingUpgrades += 1;
@@ -191,7 +197,7 @@ export class FearLifecycle {
 
     const name = ctx.zones.card(cardId).name;
     ctx.log("fear_escape", `You escape ${name}. It slips back into the depths of the dream.`);
-    await ctx.cue({ kind: "deckShuffle" });
+    if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
     await ctx.settle();
   }
 
