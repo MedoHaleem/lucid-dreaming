@@ -37,6 +37,20 @@ export interface EndTurnPreview {
   heldByToyStoreUid: string | null;
   /** True when a dark resolution can change/push the projected Toy Store hold first. */
   heldByToyStoreProjected: boolean;
+  /** Projected Falling Forever banish target (highest unanchored bright scene card), if active. */
+  fallingBanishUid: string | null;
+  /** Active expansion location with an after-dark effect. */
+  afterDarkEffect:
+    | "subway"
+    | "rooftop"
+    | "mirror"
+    | "aquarium"
+    | "studio"
+    | "basement"
+    | "waxmuseum"
+    | "crossroads"
+    | "poolrooms"
+    | null;
   locationId: string | null;
 }
 
@@ -179,10 +193,11 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   }
 
   // 2. Threat arcs: every potential pair. Both rules pick a target at random.
+  // Anchored cards are protected; Debt Collector below value 6 tucks instead of shoving.
   const threatArcs: EndTurnPreview["threatArcs"] = [];
   if (!heavenActive) {
     const dmems = sceneCards.filter((card) => card.kind === "dmem");
-    const bmems = sceneCards.filter((card) => card.kind === "bmem");
+    const bmems = sceneCards.filter((card) => card.kind === "bmem" && !card.altered.anchored);
     for (const dark of dmems) {
       for (const bright of bmems) {
         threatArcs.push({
@@ -193,8 +208,10 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
         });
       }
     }
-    const enemies = sceneCards.filter((card) => card.kind === "enemy");
-    const allies = sceneCards.filter((card) => card.kind === "ally");
+    const enemies = sceneCards.filter(
+      (card) => card.kind === "enemy" && !(card.contentId === "collector" && card.v < 6),
+    );
+    const allies = sceneCards.filter((card) => card.kind === "ally" && !card.altered.anchored);
     for (const enemy of enemies) {
       for (const ally of allies) {
         threatArcs.push({
@@ -234,6 +251,26 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     heldByToyStoreUid !== null &&
     (executionOrder.length > 0 || sceneCards.some((card) => card.kind === "enemy"));
 
+  // 5. Expansion end-of-dark triggers (Falling Forever & afterDark locations).
+  const fallingBanishUid =
+    !heavenActive && sceneCards.some((card) => card.kind === "terror" && card.contentId === "falling")
+      ? (sceneCards
+          .filter((card) => viewAlignment(card) === "bright" && !card.altered.anchored)
+          .sort((a, b) => b.v - a.v)[0]?.id ?? null)
+      : null;
+  const afterDarkEffect: EndTurnPreview["afterDarkEffect"] =
+    active?.contentId === "subway" ||
+    active?.contentId === "rooftop" ||
+    active?.contentId === "mirror" ||
+    active?.contentId === "aquarium" ||
+    active?.contentId === "studio" ||
+    active?.contentId === "basement" ||
+    active?.contentId === "waxmuseum" ||
+    active?.contentId === "crossroads" ||
+    active?.contentId === "poolrooms"
+      ? active.contentId
+      : null;
+
   return {
     heavenActive,
     fearInScene,
@@ -244,6 +281,8 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     locationRound,
     heldByToyStoreUid,
     heldByToyStoreProjected,
+    fallingBanishUid,
+    afterDarkEffect,
     locationId: active ? active.id : null,
   };
 }

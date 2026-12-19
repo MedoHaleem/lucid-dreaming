@@ -74,6 +74,76 @@ const BOSS_ENTRY_EFFECTS: Record<
     ctx.log("boss_warden_lock", `The Warden locks ${ally.name} in the locked room.`);
     await ctx.settle(350);
   },
+  async labyrinth(ctx) {
+    ctx.zones.shuffleVisions();
+    ctx.zones.shuffleLocations();
+    if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
+    ctx.log("enemy_roommate_shuffle", "The Labyrinth scrambles the visions and remaining places.");
+    await ctx.settle(300);
+  },
+  async mask(ctx) {
+    const target = ctx.zones
+      .sceneCards()
+      .filter((card) => card.kind === "bmem" && !card.altered.anchored && card.v <= 4)
+      .sort((a, b) => a.v - b.v)[0];
+    if (target) {
+      target.kind = "dmem";
+      target.text = "Hidden behind The Mask.";
+      target.altered.fragile = false;
+      target.altered.transmuted = false;
+      await ctx.cue({ kind: "darkSinge", cardId: target.id });
+      ctx.log("enemy_critic_corrupt", `The Mask turns ${target.name} into a dark memory.`);
+      await ctx.settle(350);
+      return;
+    }
+    const fallback = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (!fallback) return;
+    fallback.v = Math.max(0, fallback.v - 2);
+    fallback.altered.drained = true;
+    await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
+    ctx.log("enemy_partner_drain", `The Mask drains 2 from ${fallback.name} (value ${fallback.v}).`);
+    await ctx.settle(350);
+  },
+  async leviathan(ctx) {
+    const room = ctx.zones.lockedRoomCards();
+    const faceDown = room.filter((card) => !card.seen);
+    if (faceDown.length > 0) {
+      const flipped = ctx.rng.pick(faceDown);
+      flipped.seen = true;
+      ctx.log("enemy_landlord_release", `The Leviathan flips ${flipped.name} face-up in the locked room.`);
+    }
+    const faceUpDark = ctx.zones
+      .lockedRoomCards()
+      .filter((card) => {
+        if (!card.seen) return false;
+        const align = ctx.zones.alignmentOf(card.id);
+        return align === "dark" || align === "fear";
+      })
+      .sort((a, b) => b.v - a.v)[0];
+    if (faceUpDark) {
+      ctx.zones.takeFromLockedRoom(faceUpDark.id);
+      ctx.log("enemy_landlord_release", `The Leviathan drags ${faceUpDark.name} out of the locked room.`);
+      await ctx.revealVision(faceUpDark.id);
+      await ctx.settle(350);
+      return;
+    }
+    const fallback = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (!fallback) return;
+    fallback.v = Math.max(0, fallback.v - 2);
+    fallback.altered.drained = true;
+    await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
+    ctx.log("enemy_partner_drain", `The Leviathan drains 2 from ${fallback.name} (value ${fallback.v}).`);
+    await ctx.settle(350);
+  },
+  async marionette() {
+    // Appearance only triggers the shared exhaustion; AP tax and escape push apply passively/on escape.
+  },
 };
 
 /**
@@ -112,22 +182,29 @@ export class FearLifecycle {
     return zones.hasInScene(this.cardId);
   }
 
-  /** Sync dynamic boss value (The Doppelgänger gains +2 per unpacified enemy in memory). */
+  /** Sync dynamic boss value (Doppelgänger +2/unpacified enemy; Leviathan +1/dark location in memory). */
   syncDynamicValue(zones: DreamZones = this.zones): void {
-    if (this.bossId !== "doppel") return;
+    if (this.bossId !== "doppel" && this.bossId !== "leviathan") return;
     let card;
     try {
       card = zones.card(this.cardId);
     } catch {
       return;
     }
-    const bonus =
-      2 *
-      zones
-        .memoryCards()
-        .filter((entry) => entry.kind === "enemy" && entry.v > 0 && !entry.altered.pacified)
-        .length;
-    card.v = this.baseValue + bonus;
+    if (this.bossId === "doppel") {
+      const bonus =
+        2 *
+        zones
+          .memoryCards()
+          .filter((entry) => entry.kind === "enemy" && entry.v > 0 && !entry.altered.pacified)
+          .length;
+      card.v = this.baseValue + bonus;
+      return;
+    }
+    const darkLocBonus = zones
+      .memoryCards()
+      .filter((entry) => entry.kind === "loc" && entry.tone === "d").length;
+    card.v = this.baseValue + darkLocBonus;
   }
 
   /** Returns true when the revealed fear survives into the scene. */
@@ -142,7 +219,12 @@ export class FearLifecycle {
       await ctx.settle(260);
       await ctx.cue({ kind: "fearCrumble", cardId });
       ctx.zones.moveToBanished(cardId);
-      const ordinal = this.maxAppearances === 5 ? "fifth" : "fourth";
+      const ordinal =
+        this.maxAppearances === 6
+          ? "sixth"
+          : this.maxAppearances === 5
+            ? "fifth"
+            : "fourth";
       ctx.log("fear_crumble", `${card.name} appears a ${ordinal} time and crumbles away.`);
       await ctx.settle();
       return false;
@@ -198,6 +280,15 @@ export class FearLifecycle {
     const name = ctx.zones.card(cardId).name;
     ctx.log("fear_escape", `You escape ${name}. It slips back into the depths of the dream.`);
     if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
+    if (this.bossId === "marionette") {
+      const bright = ctx.zones
+        .sceneCards()
+        .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+        .sort((a, b) => b.v - a.v)[0];
+      if (bright) {
+        await ctx.pushAway(bright.id);
+      }
+    }
     await ctx.settle();
   }
 

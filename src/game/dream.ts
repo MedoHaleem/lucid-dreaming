@@ -99,6 +99,8 @@ export class Dream implements DreamContext {
   private _busy = false;
   /** Core ability uses this round (excludes recruited ally powers, matching GLOSSARY.md). */
   private abilityUsesThisRound = 0;
+  /** Remembers Infinite Library's shuffle-block while Travel Companion blanks it for the round. */
+  private suppressedShuffleBlock = false;
 
   constructor(private readonly options: DreamOptions) {
     const preset = options.tutorialPreset;
@@ -112,6 +114,10 @@ export class Dream implements DreamContext {
       used: 0,
       uses: 0,
       challenged: false,
+      allyPushBlocked: false,
+      locationTextBlanked: false,
+      cloudscapeRefreshUsed: false,
+      abilitiesUsedThisRound: [],
       round: 0,
       phase: "draw",
       lockedRoomOpened: false,
@@ -209,6 +215,7 @@ export class Dream implements DreamContext {
 
     await this.runFlow(async () => {
       const cost = this.costFor(actor);
+      const wasCloudscapeActive = this.isCloudscapeActive();
       let result: Resolution;
       if (actor.kind === "ability") {
         result = await ABILITY_RULES[actor.key].resolve(this, actor.upgraded);
@@ -217,8 +224,22 @@ export class Dream implements DreamContext {
       }
       if (!result) return;
 
+      if (actor.kind === "ability") this.recordAbilityUsed(actor.key);
       this.applyCost(actor, cost);
       await this.settle();
+      if (
+        actor.kind === "ability" &&
+        (actor.key === "fight" || actor.key === "run") &&
+        wasCloudscapeActive &&
+        !this.state.cloudscapeRefreshUsed
+      ) {
+        this.state.cloudscapeRefreshUsed = true;
+        await this.refreshUpTo(
+          1,
+          "the Floating Cloudscape: refresh 1 other resting ability or recruited ally?",
+          { excludeCardId: actor.id },
+        );
+      }
       await this.offerUpgrade();
       if (result === "end") await this.afterScene();
     });
@@ -447,6 +468,16 @@ export class Dream implements DreamContext {
     this.state.roundBonus = 0;
     this.abilityUsesThisRound = 0;
     this.state.challenged = false;
+    this.state.allyPushBlocked = false;
+    this.state.locationTextBlanked = false;
+    if (this.suppressedShuffleBlock) {
+      this.suppressedShuffleBlock = false;
+      if (this.zones.activeLocation()?.contentId === "library") {
+        this.zones.shufflingBlocked = true;
+      }
+    }
+    this.state.cloudscapeRefreshUsed = false;
+    this.state.abilitiesUsedThisRound = [];
     this.state.sceneLogStart = this.state.log.length;
     if (this.state.sceneLogStart > 0) this.state.marks.push(this.state.sceneLogStart);
 
@@ -494,14 +525,14 @@ export class Dream implements DreamContext {
       if (
         this.expansion?.hasDeepVault &&
         location.tone === "d" &&
-        (this.expansion.hasEnduringNightmare || !this.expansion.darkPlaceFatigueUsed)
+        this.expansion.hasRemainingDarkPlaceFatigue
       ) {
-        this.expansion.darkPlaceFatigueUsed = true;
         const chosen = await this.restChosenReadyCoreAbility(
           "Dark-Place Fatigue: choose a ready ability to rest 1.",
           1,
         );
         if (chosen) {
+          this.expansion.darkPlaceFatigueCount += 1;
           await this.cue({ kind: "workDrain", sourceId: location.id, targetIds: [chosen] });
           this.log("dark_place_fatigue", `Dark-Place Fatigue rests ${this.actorName(chosen)}.`);
           await this.settle(350);
@@ -544,6 +575,8 @@ export class Dream implements DreamContext {
         log: (kind, text) => this.log(kind, text),
         drawVision: () => this.drawVision(),
         clearKnownVisions: (options) => this.zones.clearKnownVisions(options),
+        moveLastVisionsToFront: (count) => this.zones.moveLastVisionsToFront(count),
+        visionCount: () => this.zones.visionCount(),
       });
     }
   }
@@ -555,13 +588,24 @@ export class Dream implements DreamContext {
     return cardId;
   }
 
-  async pushAway(cardId: string): Promise<void> {
+  async pushAway(cardId: string, options?: { fromFightOrRun?: boolean }): Promise<void> {
     if (this.fear.isFear(cardId)) {
       await this.fear.escape(this, cardId);
       return;
     }
-    this.zones.returnToVisions(cardId, { shuffle: false, fresh: true });
-    this.log("vision_drifts_farthest", `${this.zones.card(cardId).name} drifts farthest from you.`);
+    const activeLoc = this.zones.activeLocation();
+    const labyrinthShuffle =
+      Boolean(options?.fromFightOrRun) &&
+      activeLoc?.contentId === "labyrinth" &&
+      !this.isLocationTextBlanked() &&
+      !this.zones.shufflingBlocked;
+    this.zones.returnToVisions(cardId, { shuffle: labyrinthShuffle, fresh: true });
+    this.log(
+      "vision_drifts_farthest",
+      labyrinthShuffle
+        ? `${this.zones.card(cardId).name} is shuffled into the visions.`
+        : `${this.zones.card(cardId).name} drifts farthest from you.`,
+    );
     await this.settle();
   }
 
@@ -581,13 +625,65 @@ export class Dream implements DreamContext {
     await this.settle();
   }
 
+  recordAbilityUsed(key: AbilityKey): void {
+    if (!this.state.abilitiesUsedThisRound.includes(key)) {
+      this.state.abilitiesUsedThisRound.push(key);
+    }
+  }
+
+  isLocationTextBlanked(): boolean {
+    return this.state.locationTextBlanked;
+  }
+
+  blankLocationTextForRound(): void {
+    this.state.locationTextBlanked = true;
+    if (this.zones.shufflingBlocked) {
+      this.suppressedShuffleBlock = true;
+      this.zones.shufflingBlocked = false;
+    }
+  }
+
+  blockAllyPushesForRound(): void {
+    this.state.allyPushBlocked = true;
+  }
+
+  isAllyPushBlocked(): boolean {
+    if (this.state.allyPushBlocked) return true;
+    const activeLoc = this.zones.activeLocation();
+    return activeLoc?.contentId === "aquarium" && !this.isLocationTextBlanked();
+  }
+
+  isTimeLoopActive(): boolean {
+    return this.zones.hasInScene(terrorCardId("timeloop"));
+  }
+
+  private isCloudscapeActive(): boolean {
+    const activeLoc = this.zones.activeLocation();
+    return activeLoc?.contentId === "cloudscape" && !this.isLocationTextBlanked();
+  }
+
+  private isStairwellActive(): boolean {
+    const activeLoc = this.zones.activeLocation();
+    return activeLoc?.contentId === "stairwell" && !this.isLocationTextBlanked();
+  }
+
   async refresh(title: string): Promise<void> {
+    if (this.isTimeLoopActive()) {
+      this.log("actor_ready", "Time Loop blocks refreshing resting abilities and allies.");
+      return;
+    }
     const resting = this.actorIds().filter((id) => this.actorRest(id) > 0);
     if (resting.length === 0) return;
     const chosen = await this.pickOnBoard(title, resting, false);
     if (!chosen) return;
-    this.setActorRest(chosen, 0);
-    this.log("actor_ready", `${this.actorName(chosen)} is ready again.`);
+    const targetRest = this.isStairwellActive() ? 1 : 0;
+    this.setActorRest(chosen, targetRest);
+    this.log(
+      "actor_ready",
+      targetRest === 1
+        ? `${this.actorName(chosen)} drops to rest 1 (Endless Stairwell).`
+        : `${this.actorName(chosen)} is ready again.`,
+    );
     await this.cue({ kind: "abilityRefresh", actorId: chosen });
     await this.settle();
   }
@@ -597,7 +693,12 @@ export class Dream implements DreamContext {
     title: string,
     options: { excludeCardId?: string } = {},
   ): Promise<number> {
+    if (this.isTimeLoopActive()) {
+      this.log("actor_ready", "Time Loop blocks refreshing resting abilities and allies.");
+      return 0;
+    }
     let refreshed = 0;
+    const targetRest = this.isStairwellActive() ? 1 : 0;
     for (let step = 0; step < count; step++) {
       const resting = this.actorIds().filter(
         (id) => id !== options.excludeCardId && this.actorRest(id) > 0,
@@ -606,8 +707,13 @@ export class Dream implements DreamContext {
       const prompt = count === 1 ? title : `${title} (${step + 1} of ${count})`;
       const chosen = await this.pickOnBoard(prompt, resting, true);
       if (!chosen) break;
-      this.setActorRest(chosen, 0);
-      this.log("actor_ready", `${this.actorName(chosen)} is ready again.`);
+      this.setActorRest(chosen, targetRest);
+      this.log(
+        "actor_ready",
+        targetRest === 1
+          ? `${this.actorName(chosen)} drops to rest 1 (Endless Stairwell).`
+          : `${this.actorName(chosen)} is ready again.`,
+      );
       await this.cue({ kind: "abilityRefresh", actorId: chosen });
       await this.settle();
       refreshed += 1;
@@ -696,8 +802,58 @@ export class Dream implements DreamContext {
           await this.unspot();
         }
       }
+
+      if (this.zones.hasInScene(terrorCardId("undertow"))) {
+        const drainedIds: string[] = [];
+        for (const card of this.zones.sceneCards()) {
+          if (this.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored) {
+            card.v = Math.max(0, card.v - 2);
+            card.altered.drained = true;
+            drainedIds.push(card.id);
+          }
+        }
+        if (drainedIds.length > 0) {
+          await this.spot(terrorCardId("undertow"), "Drowning Undertow pulls bright cards under.", "fear");
+          await this.cue({ kind: "partnerDrain", cardIds: drainedIds });
+          this.log("enemy_partner_drain", "Drowning Undertow reduces every unanchored bright card by 2.");
+          await this.settle(400);
+          await this.unspot();
+        }
+        if (!this.isAllyPushBlocked()) {
+          const allyPool = this.zones
+            .sceneCards()
+            .filter((card) => card.kind === "ally" && !card.altered.anchored);
+          if (allyPool.length > 0) {
+            const victim = this.rng.pick(allyPool);
+            await this.spot(terrorCardId("undertow"), "Drowning Undertow sweeps an ally away.", "fear");
+            this.zones.returnToVisions(victim.id, { shuffle: true, fresh: true });
+            this.log("ally_drifts_away", `Drowning Undertow pushes ${victim.name} back into the visions.`);
+            if (!this.zones.shufflingBlocked) await this.cue({ kind: "deckShuffle" });
+            await this.settle(400);
+            await this.unspot();
+          }
+        }
+      }
+
+      if (this.zones.hasInScene(terrorCardId("intruder"))) {
+        const target = this.zones
+          .sceneCards()
+          .filter(
+            (card) => this.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored,
+          )
+          .sort((a, b) => b.v - a.v)[0];
+        if (target) {
+          await this.spot(terrorCardId("intruder"), "Shadow Intruder locks a bright card away.", "fear");
+          await this.cue({ kind: "exLock", cardIds: [target.id] });
+          this.zones.lockInRoom(target.id, true);
+          this.log("enemy_ex_lock", `Shadow Intruder locks ${target.name} face-up in the locked room.`);
+          await this.settle(400);
+          await this.unspot();
+        }
+      }
     }
 
+    this.fear.syncDynamicValue(this.zones);
     const location = this.zones.activeLocation();
     const locationRule = currentLocationRule(this);
     if (location && locationRule?.afterDark) {
@@ -742,6 +898,7 @@ export class Dream implements DreamContext {
   }
 
   private async runEnemyShoves(): Promise<void> {
+    if (this.isAllyPushBlocked()) return;
     const enemies = this.zones
       .sceneCards()
       .filter((card) => card.kind === "enemy")
@@ -764,7 +921,11 @@ export class Dream implements DreamContext {
 
   private async resolveDarkCard(card: Card): Promise<void> {
     if (card.kind === "dmem") {
-      if (card.altered.repressed) {
+      const poolroomsSuppress =
+        this.zones.activeLocation()?.contentId === "poolrooms" &&
+        this.zones.activeLocation()?.tone === "?" &&
+        !this.isLocationTextBlanked();
+      if (card.altered.repressed && !poolroomsSuppress) {
         const drainTarget = this.zones
           .sceneCards()
           .filter(
@@ -832,7 +993,19 @@ export class Dream implements DreamContext {
     const caught = this.fear.inScene();
     await this.settle(300);
 
+    const activeLocation = this.zones.activeLocation();
+    const stayingForRound2 =
+      Boolean(activeLocation) &&
+      (activeLocation!.rounds ?? 0) < 2 &&
+      !this.zones.finalScene &&
+      !caught;
+    const timeLoopId = terrorCardId("timeloop");
     for (const cardId of this.zones.sceneIdsInOrder) {
+      if (stayingForRound2 && cardId === timeLoopId) {
+        this.zones.persistForNextRound(cardId);
+        this.log("loc_store_hold", "Time Loop stays on the active location into Round 2.");
+        continue;
+      }
       this.zones.moveToMemory(cardId);
       await this.settle(170);
     }
@@ -1017,12 +1190,44 @@ export class Dream implements DreamContext {
       actor.kind === "ability"
         ? ABILITY_RULES[actor.key].cost(actor.upgraded)
         : ALLY_POWER_COST;
-    const actionPoints =
-      actor.kind === "ability" &&
-      this.zones.hasInScene(terrorCardId("paralysis")) &&
-      this.abilityUsesThisRound >= 1
-        ? base.actionPoints + 1
-        : base.actionPoints;
+    let actionPoints = base.actionPoints;
+    const blanked = this.isLocationTextBlanked();
+    const activeLocId = blanked ? null : this.zones.activeLocation()?.contentId ?? null;
+
+    if (actor.kind === "ability") {
+      if (this.zones.hasInScene(terrorCardId("paralysis")) && this.abilityUsesThisRound >= 1) {
+        actionPoints += 1;
+      }
+      if (this.zones.hasInScene(terrorCardId("scream")) && actor.key === "help") {
+        actionPoints += 1;
+      }
+      if (activeLocId === "labyrinth" && (actor.key === "fight" || actor.key === "run")) {
+        actionPoints += 1;
+      }
+      if (
+        activeLocId === "stage" &&
+        (actor.key === "help" || (actor.key === "embrace" && !actor.upgraded))
+      ) {
+        actionPoints += 1;
+      }
+      if (activeLocId === "stairwell" && actor.key === "run") {
+        actionPoints += 1;
+      }
+      if (
+        this.fear.bossId === "labyrinth" &&
+        this.fear.inScene() &&
+        (actor.key === "run" || actor.key === "collapse")
+      ) {
+        actionPoints += 1;
+      }
+      if (this.fear.bossId === "mask" && this.fear.inScene() && actor.key === "help") {
+        actionPoints += 1;
+      }
+    } else {
+      if (this.zones.hasInScene(terrorCardId("scream"))) actionPoints += 1;
+      if (this.fear.bossId === "marionette" && this.fear.inScene()) actionPoints += 1;
+    }
+
     let restTurns = base.restTurns;
     if (
       actor.kind === "ability" &&
@@ -1103,6 +1308,7 @@ export class Dream implements DreamContext {
     if (
       this.expansion?.hasNoConsecutiveRun &&
       this.expansion.ranLastScene &&
+      !this.isCloudscapeActive() &&
       action.kind === "ability" &&
       action.key === "run"
     ) {

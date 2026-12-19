@@ -187,21 +187,24 @@ function hasCue(events: DreamEvent[], kind: string): boolean {
 }
 
 describe("expansion metadata & card ID routing", () => {
-  it("keeps base memory arrays intact and exports all 15 bright/dark memories", () => {
+  it("keeps base memory arrays intact and exports all 20 bright/dark memories", () => {
     expect(BRIGHT_MEMORIES).toHaveLength(10);
     expect(DARK_MEMORIES).toHaveLength(10);
     expect(EXPANSION_BRIGHT_MEMORIES).toHaveLength(5);
     expect(EXPANSION_DARK_MEMORIES).toHaveLength(5);
-    expect(ALL_BRIGHT_MEMORIES).toHaveLength(15);
-    expect(ALL_DARK_MEMORIES).toHaveLength(15);
+    expect(ALL_BRIGHT_MEMORIES).toHaveLength(20);
+    expect(ALL_DARK_MEMORIES).toHaveLength(20);
     expect(EXPANSION_BRIGHT_MEMORIES[0]).toBe("Stargazing On A Clear Night");
     expect(EXPANSION_DARK_MEMORIES[4]).toBe("your Burnout");
+    expect(ALL_BRIGHT_MEMORIES[15]).toBe("Learning To Fly");
+    expect(ALL_BRIGHT_MEMORIES[16]).toBe("Sunday Morning Pancakes");
+    expect(ALL_DARK_MEMORIES[19]).toBe("your Sleepless Nights");
   });
 
-  it("keeps the 34-card print manifest (33 playable + dial) with zero collector copies", () => {
-    expect(EXPANSION_CARD_ID_SET.size).toBe(34);
+  it("keeps the 74-component expansion manifest (33 Wave 1 + 40 Wave 2 + dial) with zero collector copies", () => {
+    expect(EXPANSION_CARD_ID_SET.size).toBe(74);
     const playable = [...EXPANSION_CARD_ID_SET].filter((id) => id !== DIAL_CARD_ID);
-    expect(playable).toHaveLength(33);
+    expect(playable).toHaveLength(73);
     expect(playable.some((id) => id.includes("#") || id.includes("copy"))).toBe(false);
     expect(LUCIDITY_DIAL_REF.id).toBe(DIAL_CARD_ID);
     expect(LUCIDITY_DIAL_REF.value).toBe(0);
@@ -235,20 +238,20 @@ describe("expansion metadata & card ID routing", () => {
   it("exports revised LUCIDITY_DEPTHS metadata with Mode A/B Night Terror counts and summaries", () => {
     expect(LUCIDITY_DEPTHS.map((entry) => entry.depth)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(LUCIDITY_DEPTHS.map((entry) => entry.modeATerrors)).toEqual([0, 1, 2, 3, 4, 4]);
-    expect(LUCIDITY_DEPTHS.map((entry) => entry.modeBTerrors)).toEqual([0, 2, 3, 4, 4, 4]);
+    expect(LUCIDITY_DEPTHS.map((entry) => entry.modeBTerrors)).toEqual([0, 2, 4, 5, 6, 8]);
     const summary = (depth: LucidityDepth) =>
       LUCIDITY_DEPTHS.find((entry) => entry.depth === depth)!.summary;
     expect(summary(0)).toContain("0 Night Terrors");
-    expect(summary(0)).toContain("Classic Fear (15 → 17 → 19, or → 21 in Mode B)");
+    expect(summary(0)).toContain("Classic Fear (15 → 17 → 19, or → 21 in Mode B");
     expect(summary(1)).toContain("Repressed");
     expect(summary(1)).toContain("Fragile");
-    expect(summary(2)).toContain("up to two highest-value dark cards");
-    expect(summary(2)).toContain("first time");
+    expect(summary(2)).toContain("Waking Dark Breach");
+    expect(summary(2)).toContain("Dark-Place Fatigue");
     expect(summary(3)).toContain("choose 1 ready core ability to rest 1");
     expect(summary(3)).toContain("cannot Run in two consecutive scenes");
     expect(summary(3)).toContain("single highest-value surviving enemy");
     expect(summary(3)).toContain("Reshape bypasses");
-    expect(summary(4)).toContain("All 4 Night Terrors active");
+    expect(summary(4)).toContain("4* (Mode A) / 6* (Mode B)");
     expect(summary(4)).toContain("unupgraded Embrace and unupgraded Collapse enter rest 3");
     expect(summary(4)).toContain("maximum 2 Fear upgrades");
     expect(summary(5)).toContain("Boss Fear starts at 17");
@@ -258,9 +261,9 @@ describe("expansion metadata & card ID routing", () => {
     expect(summary(5)).toContain("Dark wins all tied contests");
   });
 
-  it("exports 4 revised Boss archetypes with the shared chosen-rest trigger", () => {
+  it("exports all 8 Boss archetypes (4 Wave 1 + 4 Wave 2) with the shared chosen-rest trigger", () => {
     expect(BOSS_ARCHETYPES.map((boss) => boss.id)).toEqual([...BOSS_ARCHETYPE_IDS]);
-    expect(BOSS_ARCHETYPES).toHaveLength(4);
+    expect(BOSS_ARCHETYPES).toHaveLength(8);
     const byId = Object.fromEntries(BOSS_ARCHETYPES.map((boss) => [boss.id, boss]));
     expect(byId.void!.text).toContain("top non-Fear vision");
     expect(byId.void!.text).toContain("minimum 0");
@@ -269,6 +272,10 @@ describe("expansion metadata & card ID routing", () => {
     expect(byId.doppel!.text).toContain("During the dark phase");
     expect(byId.clock!.text).toContain("choose 1 ready core ability to rest 1");
     expect(byId.warden!.text).toContain("five cards deep");
+    expect(byId.labyrinth!.text).toContain("shuffle the remaining location deck");
+    expect(byId.mask!.text).toContain("Ask for Help costs +1 additional action");
+    expect(byId.leviathan!.text).toContain("dark location in your memory");
+    expect(byId.marionette!.text).toContain("drifts farthest from you");
   });
 
   it("exports the canonical Uncut rank multiset and Quick-Start ranks", () => {
@@ -311,7 +318,7 @@ describe("expansion metadata & card ID routing", () => {
     expect(exp.dream.snapshot.cards[powerCardId("dad")]?.isExpansion).toBeUndefined();
   });
 
-  it("sampleExpansionMemories returns 10 distinct indices in 0..14 or all 15 for uncut Mode B", () => {
+  it("sampleExpansionMemories returns 10 distinct indices in 0..19 or all 15/20 for uncut Mode B", () => {
     const sampled = sampleExpansionMemories(createRandom(7), "dream-weave");
     expect(sampled.brightIndices).toHaveLength(10);
     expect(sampled.darkIndices).toHaveLength(10);
@@ -319,12 +326,16 @@ describe("expansion metadata & card ID routing", () => {
     expect(new Set(sampled.darkIndices).size).toBe(10);
     for (const idx of [...sampled.brightIndices, ...sampled.darkIndices]) {
       expect(idx).toBeGreaterThanOrEqual(0);
-      expect(idx).toBeLessThanOrEqual(14);
+      expect(idx).toBeLessThanOrEqual(19);
     }
 
-    const uncut = sampleExpansionMemories(createRandom(7), "deep-rem", true);
-    expect(uncut.brightIndices).toEqual(Array.from({ length: 15 }, (_, i) => i));
-    expect(uncut.darkIndices).toEqual(Array.from({ length: 15 }, (_, i) => i));
+    const uncut15 = sampleExpansionMemories(createRandom(7), "deep-rem", 15);
+    expect(uncut15.brightIndices).toHaveLength(15);
+    expect(uncut15.darkIndices).toHaveLength(15);
+
+    const uncut20 = sampleExpansionMemories(createRandom(7), "deep-rem", true);
+    expect(uncut20.brightIndices).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    expect(uncut20.darkIndices).toEqual(Array.from({ length: 20 }, (_, i) => i));
 
     const modeACannotUncut = sampleExpansionMemories(createRandom(7), "dream-weave", true);
     expect(modeACannotUncut.brightIndices).toHaveLength(10);
@@ -371,18 +382,24 @@ describe("dual-mode pool builder & locked room", () => {
     ).toBe("clock");
   });
 
-  it("Mode B (deep-rem) uses all 12/12/22 cards, terrors 0/2/3/4/4/4, and 15+15 uncut memories", () => {
-    const expectedTerrors = [0, 2, 3, 4, 4, 4];
+  it("Mode B (deep-rem) uses all 16/16/36 cards, terrors 0/2/4/5/6/8 (stratified 1:1), and 15+15 / 20+20 memories", () => {
+    const expectedTerrors = [0, 2, 4, 5, 6, 8];
     for (const depth of [0, 1, 2, 3, 4, 5] as LucidityDepth[]) {
       const pool = buildExpansionPool({ poolMode: "deep-rem", depth }, createRandom(9 + depth));
-      expect(pool.allyIds).toHaveLength(12);
-      expect(pool.enemyIds).toHaveLength(12);
-      expect(pool.locationIds).toHaveLength(22);
+      expect(pool.allyIds).toHaveLength(16);
+      expect(pool.enemyIds).toHaveLength(16);
+      expect(pool.locationIds).toHaveLength(36);
       expect(pool.terrorIds).toHaveLength(expectedTerrors[depth]!);
       expect(new Set(pool.terrorIds).size).toBe(expectedTerrors[depth]);
+      if (expectedTerrors[depth]! % 2 === 0 && expectedTerrors[depth]! > 0) {
+        const enemyContest = pool.terrorIds.filter((id) => TERROR_RULES[id].contestIndex === 0);
+        const memContest = pool.terrorIds.filter((id) => TERROR_RULES[id].contestIndex === 1);
+        expect(enemyContest).toHaveLength(expectedTerrors[depth]! / 2);
+        expect(memContest).toHaveLength(expectedTerrors[depth]! / 2);
+      }
       expect(pool.brightIndices).toHaveLength(10);
       expect(pool.darkIndices).toHaveLength(10);
-      if (depth >= 4) expect([...pool.terrorIds].sort()).toEqual([...TERROR_IDS].sort());
+      if (depth === 5) expect([...pool.terrorIds].sort()).toEqual([...TERROR_IDS].sort());
       if (depth < 3) expect(pool.bossId).toBeNull();
       else expect(pool.bossId).not.toBeNull();
     }
@@ -394,15 +411,15 @@ describe("dual-mode pool builder & locked room", () => {
     expect(ignoredBoss.bossId).toBeNull();
 
     const uncut = buildExpansionPool(
-      { poolMode: "deep-rem", depth: 4, fullMemories: true, bossId: "warden" },
+      { poolMode: "deep-rem", depth: 5, fullMemories: true, bossId: "warden" },
       createRandom(9),
     );
-    expect(uncut.brightIndices).toEqual(Array.from({ length: 15 }, (_, i) => i));
-    expect(uncut.darkIndices).toEqual(Array.from({ length: 15 }, (_, i) => i));
-    expect(uncut.allyIds).toHaveLength(12);
-    expect(uncut.enemyIds).toHaveLength(12);
-    expect(uncut.locationIds).toHaveLength(22);
-    expect(uncut.terrorIds).toHaveLength(4);
+    expect(uncut.brightIndices).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    expect(uncut.darkIndices).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    expect(uncut.allyIds).toHaveLength(16);
+    expect(uncut.enemyIds).toHaveLength(16);
+    expect(uncut.locationIds).toHaveLength(36);
+    expect(uncut.terrorIds).toHaveLength(8);
     expect(uncut.bossId).toBe("warden");
     const visionCount =
       uncut.brightIndices.length +
@@ -411,10 +428,10 @@ describe("dual-mode pool builder & locked room", () => {
       uncut.enemyIds.length +
       uncut.terrorIds.length +
       1;
-    expect(visionCount).toBe(59);
+    expect(visionCount).toBe(81);
   });
 
-  it("deals locked-room cards of the revised sizes with only the first card face-up", () => {
+  it("deals locked-room cards of the Wave 2 sizes with only the first card face-up", () => {
     const cases: {
       label: string;
       config: ExpansionConfig;
@@ -443,19 +460,31 @@ describe("dual-mode pool builder & locked room", () => {
         label: "Mode B 10+10 Depth II",
         config: { poolMode: "deep-rem", depth: 2 },
         opts: { ranks: BASE_RANKS, memoryIndices: TEN_MEM_INDICES },
-        expected: 5,
-      },
-      {
-        label: "Mode B Uncut Depth 0",
-        config: { poolMode: "deep-rem", depth: 0, fullMemories: true },
-        opts: { ranks: UNCUT_RANKS },
-        expected: 5,
-      },
-      {
-        label: "Mode B Uncut Depth II",
-        config: { poolMode: "deep-rem", depth: 2, fullMemories: true },
-        opts: { ranks: UNCUT_RANKS },
         expected: 6,
+      },
+      {
+        label: "Mode B 15+15 Depth 0",
+        config: { poolMode: "deep-rem", depth: 0, memoryCount: 15 },
+        opts: { ranks: UNCUT_RANKS },
+        expected: 5,
+      },
+      {
+        label: "Mode B 15+15 Depth II",
+        config: { poolMode: "deep-rem", depth: 2, memoryCount: 15 },
+        opts: { ranks: UNCUT_RANKS },
+        expected: 7,
+      },
+      {
+        label: "Mode B 20+20 Uncut Depth 0",
+        config: { poolMode: "deep-rem", depth: 0, fullMemories: true },
+        opts: {},
+        expected: 6,
+      },
+      {
+        label: "Mode B 20+20 Uncut Depth II",
+        config: { poolMode: "deep-rem", depth: 2, fullMemories: true },
+        opts: {},
+        expected: 8,
       },
     ];
 
@@ -650,12 +679,13 @@ describe("Depth I & II modifiers", () => {
     expect(dream.actorAvailability(abilityActorId("embrace")).playable).toBe(true);
   });
 
-  it("Depth I uncut Mode B marks 5 Repressed and 5 Fragile from the 15-rank multiset", () => {
+  it("Depth I extended 15+15 Mode B marks 5 Repressed and 5 Fragile from the 15-rank multiset", () => {
     const { dream } = createExpansionDream(
-      { poolMode: "deep-rem", depth: 1, fullMemories: true },
+      { poolMode: "deep-rem", depth: 1, memoryCount: 15 },
       { ranks: UNCUT_RANKS },
     );
     expect(dream.snapshot.expansion?.fullMemories).toBe(true);
+    expect(dream.snapshot.expansion?.memoryCount).toBe(15);
     expect(dream.snapshot.expansion?.memoryBrightIndices).toHaveLength(15);
     expect(dream.snapshot.expansion?.memoryDarkIndices).toHaveLength(15);
     const bright = dream.zones.allCards().filter((card) => card.kind === "bmem");
@@ -670,8 +700,8 @@ describe("Depth I & II modifiers", () => {
 
   it("Repressed drains 2 from the highest unanchored bright card, then banishes a bright memory", async () => {
     const { dream } = createExpansionDream(
-      { poolMode: "dream-weave", depth: 1 },
-      { ranks: BASE_RANKS },
+      { poolMode: "deep-rem", depth: 1 },
+      { ranks: BASE_RANKS, memoryIndices: TEN_MEM_INDICES },
     );
     const dark = dream.zones.allCards().find((card) => card.kind === "dmem" && card.altered.repressed)!;
     const brights = dream.zones
@@ -748,8 +778,8 @@ describe("Depth I & II modifiers", () => {
       finishVisions(dream);
       await dream.start();
 
-      const limit = depth >= 5 ? 5 : 2;
-      expect(dream.expansion?.breachLimit).toBe(depth >= 5 ? "all" : 2);
+      const limit = depth >= 5 ? 5 : 3;
+      expect(dream.expansion?.breachLimit).toBe(depth >= 5 ? "all" : 3);
       expect(dream.snapshot.expansion?.breachActive).toBe(true);
       expect(dream.zones.hasInMemory("dmem:12")).toBe(true);
       expect(dream.zones.hasInMemory(ally.id)).toBe(false);
@@ -762,11 +792,11 @@ describe("Depth I & II modifiers", () => {
         expect(dream.zones.lockedRoomIdsInOrder).toEqual([ally.id]);
       } else {
         expect(dream.zones.hasInMemory("dmem:10")).toBe(true);
+        expect(dream.zones.hasInMemory(terror.id)).toBe(true);
         expect(dream.zones.hasInMemory("dmem:11")).toBe(false);
-        expect(dream.zones.hasInMemory(terror.id)).toBe(false);
         expect(dream.zones.hasInMemory(enemy.id)).toBe(false);
         expect(dream.zones.zoneOf("dmem:11")).toBe("lockedRoom");
-        expect(dream.zones.zoneOf(terror.id)).toBe("lockedRoom");
+        expect(dream.zones.zoneOf(enemy.id)).toBe("lockedRoom");
       }
       expect(journalKinds(dream).filter((kind) => kind === "waking_dark_breach")).toHaveLength(
         limit,
@@ -774,7 +804,7 @@ describe("Depth I & II modifiers", () => {
     }
   });
 
-  it("Dark-Place Fatigue triggers on the first dark location only at Depth II–IV and never on bright or uncertain arrivals", async () => {
+  it("Dark-Place Fatigue triggers on the first dark location in Mode A (first 2 in Mode B) at Depth II–IV and never on bright or uncertain arrivals", async () => {
     const darkDream = createExpansionDream(
       { poolMode: "deep-rem", depth: 2 },
       {
@@ -807,7 +837,8 @@ describe("Depth I & II modifiers", () => {
     const fatigueTitles = darkDream.choices.filter(
       (choice) => choice.kind === "pickOnBoard" && choice.title.includes("Dark-Place Fatigue"),
     );
-    expect(fatigueTitles).toHaveLength(1);
+    expect(fatigueTitles).toHaveLength(2);
+    expect(darkDream.dream.expansion?.darkPlaceFatigueCount).toBe(2);
 
     const brightDream = createExpansionDream(
       { poolMode: "deep-rem", depth: 2 },
@@ -2348,20 +2379,24 @@ describe("night terrors", () => {
     expect(restOf(roundReset.dream, abilityActorId("challenge"))).toBe(3);
   });
 
-  it("scores paralysis/falling in Enemies contest and awakening/teeth in Memories contest", () => {
+  it("scores paralysis/falling/undertow/intruder in Enemies contest and awakening/teeth/scream/timeloop in Memories contest", () => {
     const { dream } = createExpansionDream(
-      { poolMode: "deep-rem", depth: 4, bossId: "warden" },
+      { poolMode: "deep-rem", depth: 5, bossId: "warden" },
       { memoryIndices: TEN_MEM_INDICES },
     );
     for (const id of TERROR_IDS) dream.zones.moveToMemory(terrorCardId(id));
     expect(TERROR_RULES.paralysis.contestIndex).toBe(0);
     expect(TERROR_RULES.falling.contestIndex).toBe(0);
+    expect(TERROR_RULES.undertow.contestIndex).toBe(0);
+    expect(TERROR_RULES.intruder.contestIndex).toBe(0);
     expect(TERROR_RULES.awakening.contestIndex).toBe(1);
     expect(TERROR_RULES.teeth.contestIndex).toBe(1);
+    expect(TERROR_RULES.scream.contestIndex).toBe(1);
+    expect(TERROR_RULES.timeloop.contestIndex).toBe(1);
     const score = scoreDream(dream.zones);
-    expect(score.contests[0]?.darkCount).toBe(2);
-    expect(score.contests[1]?.darkCount).toBe(2);
-    expect(score.dark).toBe(20 + 10);
+    expect(score.contests[0]?.darkCount).toBe(4);
+    expect(score.contests[1]?.darkCount).toBe(4);
+    expect(score.dark).toBe(40 + 10);
   });
 });
 

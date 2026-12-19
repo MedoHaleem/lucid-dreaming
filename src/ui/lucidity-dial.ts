@@ -150,10 +150,13 @@ export class LucidityDial {
       terrorInMemory,
       pacifiedTerrors,
       exp.fullMemories ? 1 : 0,
+      exp.memoryCount,
       exp.upgradesEarned,
       exp.upgradeCap,
       exp.fearCrumbleAt,
       exp.darkPlaceFatigueUsed ? 1 : 0,
+      exp.darkPlaceFatigueCount,
+      String(exp.darkPlaceFatigueLimit),
       String(exp.breachLimit),
       this.depths.length,
     ].join("|");
@@ -193,8 +196,11 @@ export class LucidityDial {
       `<span class="lucidity-dial__chip">${escapeHtml(poolLabel)}</span>` +
       `<span class="lucidity-dial__chip">${escapeHtml(depthLabel)} · ${escapeHtml(exp.depthName)}</span>` +
       (exp.fullMemories
-        ? '<span class="lucidity-dial__chip">15+15 Uncut · rank multiset</span>' +
-          '<span class="lucidity-dial__chip">Uncut ranks: 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10</span>'
+        ? exp.memoryCount === 20
+          ? '<span class="lucidity-dial__chip">20+20 Uncut · two 1–10 sets</span>' +
+            '<span class="lucidity-dial__chip">Uncut ranks: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10 (sum 110)</span>'
+          : '<span class="lucidity-dial__chip">15+15 Extended · rank multiset</span>' +
+            '<span class="lucidity-dial__chip">Uncut ranks: 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (sum 83 · Quick-Start: 1–10, 2, 4, 5, 8, 9)</span>'
         : "") +
       (exp.bossName
         ? `<span class="lucidity-dial__chip lucidity-dial__chip--boss">Boss: ${escapeHtml(exp.bossName)}</span>`

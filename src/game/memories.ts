@@ -40,5 +40,29 @@ export const EXPANSION_DARK_MEMORIES = [
   "your Burnout",
 ] as const;
 
-export const ALL_BRIGHT_MEMORIES = [...BRIGHT_MEMORIES, ...EXPANSION_BRIGHT_MEMORIES] as const;
-export const ALL_DARK_MEMORIES = [...DARK_MEMORIES, ...EXPANSION_DARK_MEMORIES] as const;
+export const WAVE2_BRIGHT_MEMORIES = [
+  "Learning To Fly",
+  "Sunday Morning Pancakes",
+  "Reuniting With An Old Friend",
+  "Breathing Underwater",
+  "Watching The Sunrise Alone",
+] as const;
+
+export const WAVE2_DARK_MEMORIES = [
+  "your Wasted Years",
+  "your Broken Promise",
+  "your Fear Of Being Forgotten",
+  "your Public Breakdown",
+  "your Sleepless Nights",
+] as const;
+
+export const ALL_BRIGHT_MEMORIES = [
+  ...BRIGHT_MEMORIES,
+  ...EXPANSION_BRIGHT_MEMORIES,
+  ...WAVE2_BRIGHT_MEMORIES,
+] as const;
+export const ALL_DARK_MEMORIES = [
+  ...DARK_MEMORIES,
+  ...EXPANSION_DARK_MEMORIES,
+  ...WAVE2_DARK_MEMORIES,
+] as const;

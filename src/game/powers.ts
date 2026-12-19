@@ -1,6 +1,6 @@
 import { ABILITY_KEYS, ABILITY_RULES } from "./abilities";
 import type { ActionDescriptor, DreamContext } from "./contracts";
-import { EXPANSION_ALLY_IDS } from "./expansion";
+import { ALL_EXPANSION_ALLY_IDS, EXPANSION_ALLY_IDS } from "./expansion";
 import { locationRestriction } from "./locations";
 import {
   abilityActorId,
@@ -44,8 +44,13 @@ function borrowedAction(key: AbilityKey): ActionDescriptor {
  * ability requirements).
  */
 function bestFriendChoices(ctx: DreamContext, selfCardId: string): AbilityKey[] {
+  if (ctx.zones.hasInScene(terrorCardId("scream"))) return [];
   const paralysisActive = ctx.zones.hasInScene(terrorCardId("paralysis"));
-  const noConsecutiveRun = Boolean(ctx.expansion?.hasNoConsecutiveRun && ctx.expansion.ranLastScene);
+  const activeLoc = ctx.zones.activeLocation();
+  const cloudscapeActive = activeLoc?.contentId === "cloudscape" && !ctx.isLocationTextBlanked();
+  const noConsecutiveRun =
+    !cloudscapeActive &&
+    Boolean(ctx.expansion?.hasNoConsecutiveRun && ctx.expansion.ranLastScene);
   return ABILITY_KEYS.filter((key) => {
     if (key === "run" && (paralysisActive || noConsecutiveRun)) return false;
     if (key === "help") {
@@ -137,6 +142,7 @@ const BFF: PowerRule = {
   value: 3,
   text: "Does any one of your 6 abilities.",
   available(ctx, selfCardId) {
+    if (ctx.zones.hasInScene(terrorCardId("scream"))) return no("blocked by Silent Scream");
     return bestFriendChoices(ctx, selfCardId).length > 0 ? ok() : no("nothing to do right now");
   },
   async resolve(ctx, selfCardId) {
@@ -154,11 +160,13 @@ const BFF: PowerRule = {
       targetIds: [abilityActorId(key)],
       meta: { upgraded: ctx.state.abilities[key].upgraded },
     });
-    return ABILITY_RULES[key].resolve(
+    const res = await ABILITY_RULES[key].resolve(
       ctx,
       ctx.state.abilities[key].upgraded,
       key === "help" ? { excludeCardId: selfCardId } : undefined,
     );
+    if (res) ctx.recordAbilityUsed(key);
+    return res;
   },
 };
 
@@ -510,6 +518,233 @@ const BLANKET: PowerRule = {
   },
 };
 
+const FUTURE: PowerRule = {
+  id: "future",
+  name: "your Future Self",
+  value: 5,
+  text: "Choose one non-Fear card in the scene: either push a dark card farthest from you and refresh one other resting ability or recruited ally, or move a bright card directly into your memory with +2 value (clearing Fragile).",
+  available(ctx) {
+    return ctx.zones
+      .sceneCards()
+      .some((card) => {
+        if (card.kind === "fear" || card.altered.anchored) return false;
+        const align = ctx.zones.alignmentOf(card.id);
+        return align === "dark" || align === "bright";
+      })
+      ? ok()
+      : no("no non-Fear card in the scene");
+  },
+  async resolve(ctx, selfCardId) {
+    const candidates = ctx.zones
+      .sceneCards()
+      .filter((card) => {
+        if (card.kind === "fear" || card.altered.anchored) return false;
+        const align = ctx.zones.alignmentOf(card.id);
+        return align === "dark" || align === "bright";
+      })
+      .map((card) => card.id);
+    const chosen = await ctx.pickOnBoard(
+      "your Future Self: choose a dark card to push away or a bright card to save with +2.",
+      candidates,
+      true,
+    );
+    if (!chosen) return false;
+    const card = ctx.zones.card(chosen);
+    if (ctx.zones.alignmentOf(chosen) === "dark") {
+      await ctx.cue({ kind: "fightPush", cardId: chosen });
+      await ctx.pushAway(chosen);
+      await ctx.refreshUpTo(1, "your Future Self: refresh 1 other resting ability or recruited ally?", {
+        excludeCardId: selfCardId,
+      });
+      return true;
+    }
+    card.v += 2;
+    card.altered.fragile = false;
+    await ctx.cue({ kind: "embraceGlow", cardId: chosen });
+    ctx.zones.moveToMemory(chosen);
+    ctx.log("ally_therapist_cure", `your Future Self carries ${card.name} into your memory (+2, value ${card.v}).`);
+    await ctx.settle();
+    return true;
+  },
+};
+
+const COMPANION: PowerRule = {
+  id: "companion",
+  name: "your Travel Companion",
+  value: 4,
+  text: "If the active location is dark, turn it uncertain and ignore its location text this round; if it is uncertain, turn it bright (value 4) and ignore its location text this round. If it is already bright, give one bright card in the scene +2 value and refresh one other resting ability or recruited ally.",
+  available(ctx, selfCardId) {
+    const location = ctx.zones.activeLocation();
+    if (!location) return no("no active location");
+    if (location.tone !== "b") return ok();
+    const hasBright = ctx.zones
+      .sceneCards()
+      .some((card) => ctx.zones.alignmentOf(card.id) === "bright");
+    const hasResting = ctx
+      .actorIds()
+      .some((id) => id !== selfCardId && ctx.actorRest(id) > 0);
+    return hasBright || hasResting
+      ? ok()
+      : no("no bright card here or resting actor to refresh");
+  },
+  async resolve(ctx, selfCardId) {
+    const location = ctx.zones.activeLocation();
+    if (!location) return false;
+    if (location.tone === "d") {
+      location.tone = "?";
+      ctx.blankLocationTextForRound();
+      await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "?" } });
+      ctx.log("loc_dorm_uncertain", `your Travel Companion turns ${location.name} uncertain and hushes its rules this round.`);
+      await ctx.settle();
+      return true;
+    }
+    if (location.tone === "?") {
+      location.tone = "b";
+      location.v = 4;
+      ctx.blankLocationTextForRound();
+      await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "b" } });
+      ctx.log("loc_dorm_bright", `your Travel Companion turns ${location.name} bright (value 4) and hushes its rules this round.`);
+      await ctx.settle();
+      return true;
+    }
+    let didSomething = false;
+    const brightIds = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright")
+      .map((card) => card.id);
+    if (brightIds.length > 0) {
+      const targetId = await ctx.pickOnBoard(
+        "your Travel Companion: choose a bright card to gain +2 value.",
+        brightIds,
+        true,
+      );
+      if (targetId) {
+        const card = ctx.zones.card(targetId);
+        card.v += 2;
+        didSomething = true;
+        ctx.log("ally_therapist_cure", `your Travel Companion lifts ${card.name} to value ${card.v}.`);
+      }
+    }
+    const refreshed = await ctx.refreshUpTo(1, "your Travel Companion: refresh 1 other resting ability or recruited ally?", {
+      excludeCardId: selfCardId,
+    });
+    if (refreshed > 0) didSomething = true;
+    if (!didSomething) return false;
+    await ctx.settle();
+    return true;
+  },
+};
+
+const INNERCHILD: PowerRule = {
+  id: "innerchild",
+  name: "your Inner Child",
+  value: 3,
+  text: "Choose one: if YOUR WORST FEAR is in the scene, it escapes (granting an upgrade as normal); otherwise, pacify one non-Fear dark card in the scene to value 0 (clearing Repressed) and give one bright card in the scene +2 value.",
+  available(ctx) {
+    if (ctx.fear.inScene()) return ok();
+    const scene = ctx.zones.sceneCards();
+    const hasDark = scene.some(
+      (card) => ctx.zones.alignmentOf(card.id) === "dark" && card.kind !== "fear",
+    );
+    const hasBright = scene.some((card) => ctx.zones.alignmentOf(card.id) === "bright");
+    return hasDark || hasBright ? ok() : no("no Fear, dark card, or bright card in the scene");
+  },
+  async resolve(ctx) {
+    if (ctx.fear.inScene()) {
+      await ctx.fear.escape(ctx, ctx.fear.cardId);
+      return true;
+    }
+    let didSomething = false;
+    const darkIds = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "dark" && card.kind !== "fear")
+      .map((card) => card.id);
+    if (darkIds.length > 0) {
+      const chosenDark = await ctx.pickOnBoard(
+        "your Inner Child: choose a dark card to pacify to 0 (clearing Repressed).",
+        darkIds,
+        true,
+      );
+      if (chosenDark) {
+        const card = ctx.zones.card(chosenDark);
+        const from = card.v;
+        card.v = 0;
+        card.altered.pacified = true;
+        card.altered.repressed = false;
+        didSomething = true;
+        await ctx.cue({ kind: "toyZero", items: [{ cardId: chosenDark, from }] });
+        ctx.log("ally_toy_light", `your Inner Child pacifies ${card.name} to value 0.`);
+      }
+    }
+    const brightIds = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright")
+      .map((card) => card.id);
+    if (brightIds.length > 0) {
+      const chosenBright = await ctx.pickOnBoard(
+        "your Inner Child: choose a bright card to gain +2 value.",
+        brightIds,
+        true,
+      );
+      if (chosenBright) {
+        const card = ctx.zones.card(chosenBright);
+        card.v += 2;
+        didSomething = true;
+        ctx.log("ally_therapist_cure", `your Inner Child brightens ${card.name} to value ${card.v}.`);
+      }
+    }
+    if (!didSomething) return false;
+    await ctx.settle();
+    return true;
+  },
+};
+
+const NIGHTLIGHT: PowerRule = {
+  id: "nightlight",
+  name: "your Nightlight",
+  value: 2,
+  text: "Look at the top 3 visions: you may banish up to one non-Fear dark card among them, then return the rest in any order. This round, enemies and Night Terrors cannot push allies out of the scene.",
+  available() {
+    return ok();
+  },
+  async resolve(ctx) {
+    ctx.blockAllyPushesForRound();
+    const top = ctx.zones.visionIdsInOrder.slice(0, 3);
+    if (top.length > 0) {
+      ctx.zones.markVisionsKnown(top);
+      const darkTop = top.filter(
+        (id) =>
+          ctx.zones.card(id).kind !== "fear" && ctx.zones.alignmentOf(id) === "dark",
+      );
+      let remaining = [...top];
+      if (darkTop.length > 0) {
+        const banishId = await ctx.pickFromFan(
+          "your Nightlight: banish up to 1 dark card from the top 3 visions (cancel to keep all).",
+          darkTop,
+          true,
+        );
+        if (banishId) {
+          const banishedName = ctx.zones.card(banishId).name;
+          ctx.zones.banishVision(banishId);
+          ctx.checkFinalScene();
+          ctx.log("ally_angel_banish", `your Nightlight banishes ${banishedName} from the upcoming visions.`);
+          remaining = remaining.filter((id) => id !== banishId);
+        }
+      }
+      if (remaining.length > 1) {
+        const ordered = await ctx.orderCards(
+          "your Nightlight: put the remaining visions back on top in any order.",
+          remaining,
+        );
+        if (ordered) ctx.zones.reorderTopVisions(ordered);
+      }
+    }
+    ctx.log("ally_teacher_light", "your Nightlight keeps allies steady against pushes this round.");
+    await ctx.settle();
+    return true;
+  },
+};
+
 export const POWER_IDS: readonly AllyId[] = [
   "dad",
   "mom",
@@ -521,9 +756,9 @@ export const POWER_IDS: readonly AllyId[] = [
   "pet",
 ];
 
-export { EXPANSION_ALLY_IDS };
+export { ALL_EXPANSION_ALLY_IDS, EXPANSION_ALLY_IDS };
 
-export const ALL_ALLY_IDS: readonly AllyId[] = [...POWER_IDS, ...EXPANSION_ALLY_IDS];
+export const ALL_ALLY_IDS: readonly AllyId[] = [...POWER_IDS, ...ALL_EXPANSION_ALLY_IDS];
 
 export const POWER_RULES: Record<AllyId, PowerRule> = {
   dad: DAD,
@@ -538,4 +773,8 @@ export const POWER_RULES: Record<AllyId, PowerRule> = {
   therapist: THERAPIST,
   teacher: TEACHER,
   blanket: BLANKET,
+  future: FUTURE,
+  companion: COMPANION,
+  innerchild: INNERCHILD,
+  nightlight: NIGHTLIGHT,
 };

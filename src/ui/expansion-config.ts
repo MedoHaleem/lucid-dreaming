@@ -1,6 +1,7 @@
 import {
   BOSS_ARCHETYPES,
   LUCIDITY_DEPTHS,
+  resolveMemoryCount,
   sampleExpansionMemories,
   type SampledMemories,
 } from "../game/expansion";
@@ -9,6 +10,7 @@ import type {
   BossArchetypeId,
   ExpansionConfig,
   LucidityDepth,
+  MemoryCount,
   PoolMode,
   RandomSource,
 } from "../game/types";
@@ -88,15 +90,16 @@ export class ExpansionConfigPanel {
     const cfg = this.state;
     const activeDepths = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= cfg.depth);
     const activeBoss = cfg.bossId ?? "random";
-    const fullMemories = cfg.poolMode === "deep-rem" && Boolean(cfg.fullMemories);
+    const memoryCount = resolveMemoryCount(cfg);
+    const fullMemories = cfg.poolMode === "deep-rem" && memoryCount > 10;
     const currentDepthMeta = LUCIDITY_DEPTHS.find((entry) => entry.depth === cfg.depth);
 
     slot.hidden = false;
     slot.innerHTML =
       '<div class="exp-config" role="region" aria-label="Shadows of the Subconscious setup">' +
       '<header class="exp-config__head">' +
-      '<p class="exp-config__eyebrow">Expansion · 34-card print manifest &amp; Lucidity Depths 0–V</p>' +
-      "<h2>Shadows of the Subconscious</h2>" +
+      '<p class="exp-config__eyebrow">Expansion · 126-component collection (Waves 1 + 2) &amp; Lucidity Depths 0–V</p>' +
+      "<h2>Shadows of the Subconscious · Architects of the Liminal</h2>" +
       '<p class="exp-config__lede">Choose how the subconscious deck is woven, how deep you descend, and which Boss Fear stalks the dream.</p>' +
       "</header>" +
       '<div class="exp-config__group" role="group" aria-label="Pool mode">' +
@@ -104,19 +107,23 @@ export class ExpansionConfigPanel {
       '<div class="exp-pill-group">' +
       `<button type="button" class="exp-pill" data-pool-mode="dream-weave" aria-pressed="${cfg.poolMode === "dream-weave"}">` +
       "<span>Dream-Weave Draft (Mode A)</span>" +
-      "<small>2 of 3 allies &amp; enemies per bracket (8+8) · 15 places · 10/15 memories · 3–4 locked-room cards · Night Terrors 0/1/2/3/4/4 · Fear crumbles on the 4th appearance</small>" +
+      "<small>2 of 4 allies &amp; enemies per bracket (8+8) · 15 places · 10+10 sampled memories · 3–4 locked-room cards · Night Terrors 0/1/2*/3/4*/4* · Fear crumbles on the 4th appearance</small>" +
       "</button>" +
       `<button type="button" class="exp-pill" data-pool-mode="deep-rem" aria-pressed="${cfg.poolMode === "deep-rem"}">` +
       "<span>Deep REM Marathon (Mode B)</span>" +
-      "<small>All 12 allies, 12 enemies, 22 places · 10+10 or 15+15 memories · 4–5 locked-room cards (5–6 uncut) · Night Terrors 0/2/3/4/4/4 · Fear crumbles on the 5th appearance</small>" +
+      "<small>All 16 allies, 16 enemies, 36 places · 10+10, 15+15, or 20+20 memories · 4–8 locked-room cards · Night Terrors 0/2*/4*/5/6*/8* · Fear crumbles on the 5th (6th at 20+20) appearance</small>" +
       "</button>" +
       "</div>" +
       (cfg.poolMode === "deep-rem"
         ? '<div class="exp-pill-group">' +
-          `<button type="button" class="exp-pill exp-pill--toggle" data-action="toggle-full-memories" aria-pressed="${fullMemories}">` +
-          `<span class="exp-pill__check" aria-hidden="true">${fullMemories ? "✓" : ""}</span>` +
-          "<span><span>15+15 Uncut Memories</span>" +
-          "<small>Rank all 15 bright and 15 dark memories with the 15-slot rank multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (83 points per side; uncut 59-vision marathon)</small></span>" +
+          `<button type="button" class="exp-pill" data-memory-count="10" aria-pressed="${memoryCount === 10}">` +
+          "<span>10+10 Sampled</span><small>52–60 visions · ranks 1–10 (sum 55) · crumble on 5th</small></button>" +
+          `<button type="button" class="exp-pill" data-memory-count="15" aria-pressed="${memoryCount === 15}">` +
+          "<span>15+15 Extended</span><small>62–70 visions · 15-slot multiset (sum 83) · crumble on 5th</small></button>" +
+          `<button type="button" class="exp-pill exp-pill--toggle" data-action="toggle-full-memories" data-memory-count="20" aria-pressed="${memoryCount === 20}">` +
+          `<span class="exp-pill__check" aria-hidden="true">${memoryCount === 20 ? "✓" : ""}</span>` +
+          "<span><span>20+20 Uncut Memories</span>" +
+          "<small>All 20 bright &amp; 20 dark memories · two 1–10 sets (sum 110; 72–80 visions) · crumble on 6th</small></span>" +
           "</button>" +
           "</div>"
         : "") +
@@ -174,23 +181,29 @@ export class ExpansionConfigPanel {
         this.state = {
           ...this.state,
           poolMode: mode,
-          fullMemories: mode === "deep-rem" ? Boolean(this.state.fullMemories) : false,
+          fullMemories: mode === "deep-rem" ? fullMemories : false,
+          memoryCount: mode === "deep-rem" ? memoryCount : 10,
         };
         this.render();
       });
     });
 
-    slot
-      .querySelector<HTMLButtonElement>('[data-action="toggle-full-memories"]')
-      ?.addEventListener("click", () => {
+    slot.querySelectorAll<HTMLButtonElement>("[data-memory-count]").forEach((button) => {
+      button.addEventListener("click", () => {
         if (this.state.poolMode !== "deep-rem") return;
+        const count = Number(button.dataset.memoryCount) as MemoryCount;
+        if (count !== 10 && count !== 15 && count !== 20) return;
         this.callbacks?.onClickSound?.();
+        const isToggle = button.dataset.action === "toggle-full-memories";
+        const nextCount: MemoryCount = isToggle && memoryCount === 20 ? 10 : count;
         this.state = {
           ...this.state,
-          fullMemories: !this.state.fullMemories,
+          memoryCount: nextCount,
+          fullMemories: nextCount > 10,
         };
         this.render();
       });
+    });
 
     slot.querySelectorAll<HTMLButtonElement>("[data-depth]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -222,12 +235,19 @@ export class ExpansionConfigPanel {
       .querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')
       ?.addEventListener("click", () => {
         this.callbacks?.onClickSound?.();
+        const resolvedCount = resolveMemoryCount(this.state);
         const cfgToRun: ExpansionConfig = {
           ...this.state,
-          fullMemories: this.state.poolMode === "deep-rem" && Boolean(this.state.fullMemories),
+          memoryCount: resolvedCount,
+          fullMemories: this.state.poolMode === "deep-rem" && resolvedCount > 10,
         };
         const rng = this.rng ?? createRandom();
-        const sampled = sampleExpansionMemories(rng, cfgToRun.poolMode, cfgToRun.fullMemories);
+        const sampled = sampleExpansionMemories(
+          rng,
+          cfgToRun.poolMode,
+          resolvedCount,
+          cfgToRun.edition ?? "full",
+        );
         this.callbacks?.onBegin(cfgToRun, sampled);
       });
   }

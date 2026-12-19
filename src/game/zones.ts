@@ -51,6 +51,8 @@ export class DreamZones {
   private alliedSlots: AllySlot[] = [];
   private activePlaceId: string | null = null;
   private heldPlaceId: string | null = null;
+  /** Cards kept on the active location into Round 2 (e.g. Time Loop). */
+  private persistingSceneIds: string[] = [];
   private _finalScene = false;
   /** When true (the Infinite Library), vision shuffling is blocked for the round. */
   shufflingBlocked = false;
@@ -293,6 +295,21 @@ export class DreamZones {
     this.knownVisions.clear();
   }
 
+  /** The Labyrinth: shuffle the remaining location draw deck. */
+  shuffleLocations(): void {
+    if (this.locationIds.length <= 1) return;
+    this.rng.shuffle(this.locationIds);
+  }
+
+  /** Remove a specific card from the locked room (e.g. The Leviathan release). */
+  takeFromLockedRoom(cardId: string): string {
+    const index = this.roomIds.indexOf(cardId);
+    if (index < 0) throw new Error(`Card is not in the locked room: ${cardId}`);
+    const [taken] = this.roomIds.splice(index, 1) as [string];
+    this.card(taken).seen = false;
+    return taken;
+  }
+
   /** False Awakening: clear Lucid Bookmarks while optionally preserving a top-stacked Fear. */
   clearKnownVisions(options?: { preserveTopFear?: boolean }): void {
     const top = this.visionIds[0];
@@ -436,10 +453,25 @@ export class DreamZones {
     this.heldPlaceId = cardId;
   }
 
-  /** Start a fresh scene with only the card held by the Favorite Toy store. */
+  /** Keep a card (e.g. Time Loop) in the scene into Round 2 alongside any held card. */
+  persistForNextRound(cardId: string): void {
+    if (!this.sceneIds.includes(cardId)) throw new Error(`Only a scene card can persist: ${cardId}`);
+    this.detach(cardId);
+    if (!this.persistingSceneIds.includes(cardId)) {
+      this.persistingSceneIds.push(cardId);
+    }
+  }
+
+  /** Start a fresh scene with any Toy Store held card plus persisting cards (e.g. Time Loop). */
   beginSceneFromHeld(): void {
-    this.sceneIds = this.heldPlaceId ? [this.heldPlaceId] : [];
+    const next: string[] = [];
+    if (this.heldPlaceId) next.push(this.heldPlaceId);
+    for (const id of this.persistingSceneIds) {
+      if (!next.includes(id)) next.push(id);
+    }
+    this.sceneIds = next;
     this.heldPlaceId = null;
+    this.persistingSceneIds = [];
   }
 
   recruitAllyFromScene(cardId: string, replaceCardId: string | null): void {

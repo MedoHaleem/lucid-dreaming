@@ -1,19 +1,42 @@
 export type GameMode = "base" | "expansion";
 export type PoolMode = "dream-weave" | "deep-rem";
+export type ExpansionEdition = "full" | "wave2";
+export type MemoryCount = 10 | 15 | 20;
 export type LucidityDepth = 0 | 1 | 2 | 3 | 4 | 5;
-export type BossArchetypeId = "void" | "doppel" | "clock" | "warden";
-export type TerrorId = "paralysis" | "falling" | "awakening" | "teeth";
+export type BossArchetypeId =
+  | "void"
+  | "doppel"
+  | "clock"
+  | "warden"
+  | "labyrinth"
+  | "mask"
+  | "leviathan"
+  | "marionette";
+export type TerrorId =
+  | "paralysis"
+  | "falling"
+  | "awakening"
+  | "teeth"
+  | "undertow"
+  | "intruder"
+  | "scream"
+  | "timeloop";
 
 export interface ExpansionConfig {
   poolMode: PoolMode;
   depth: LucidityDepth;
   bossId?: BossArchetypeId | "random";
-  /** Mode B (`deep-rem`) only: include all 15 bright + 15 dark memories (59-vision uncut pool). */
+  /** Mode B (`deep-rem`) only: include all 20 bright + 20 dark memories (or 15+15 when memoryCount=15). */
   fullMemories?: boolean;
+  /** Mode B (`deep-rem`) memory count per side: 10 (default), 15, or 20 (uncut 20+20). */
+  memoryCount?: MemoryCount;
+  /** Optional edition filter: `"full"` (Base + W1 + W2, default) or `"wave2"` (Base + W2 standalone). */
+  edition?: ExpansionEdition;
 }
 
 export interface ExpansionSnapshot {
   poolMode: PoolMode;
+  edition: ExpansionEdition;
   depth: LucidityDepth;
   depthName: string;
   bossId: BossArchetypeId | null;
@@ -21,11 +44,14 @@ export interface ExpansionSnapshot {
   ranLastScene: boolean;
   breachActive: boolean;
   fullMemories: boolean;
+  memoryCount: MemoryCount;
   lockedRoomSize: number;
-  fearCrumbleAt: 4 | 5;
+  fearCrumbleAt: 4 | 5 | 6;
   upgradeCap: number;
   upgradesEarned: number;
   darkPlaceFatigueUsed: boolean;
+  darkPlaceFatigueCount: number;
+  darkPlaceFatigueLimit: number | "all";
   breachLimit: number | "all";
   memoryBrightIndices: number[];
   memoryDarkIndices: number[];
@@ -45,7 +71,11 @@ export type AllyId =
   | "sibling"
   | "therapist"
   | "teacher"
-  | "blanket";
+  | "blanket"
+  | "future"
+  | "companion"
+  | "innerchild"
+  | "nightlight";
 
 export type EnemyId =
   | "boss"
@@ -59,7 +89,11 @@ export type EnemyId =
   | "critic"
   | "landlord"
   | "cynic"
-  | "collector";
+  | "collector"
+  | "pursuer"
+  | "rival"
+  | "saboteur"
+  | "backseat";
 
 export type LocationId =
   | "home"
@@ -83,7 +117,21 @@ export type LocationId =
   | "library"
   | "campfire"
   | "rooftop"
-  | "mirror";
+  | "mirror"
+  | "observatory"
+  | "greenhouse"
+  | "aquarium"
+  | "secretroom"
+  | "cloudscape"
+  | "studio"
+  | "terminal"
+  | "basement"
+  | "labyrinth"
+  | "stage"
+  | "waxmuseum"
+  | "stairwell"
+  | "crossroads"
+  | "poolrooms";
 
 export type CardKind = "bmem" | "dmem" | "ally" | "enemy" | "loc" | "fear" | "terror";
 export type Tone = "b" | "d" | "?";
@@ -538,6 +586,14 @@ export interface DreamState {
   used: number;
   uses: number;
   challenged: boolean;
+  /** True while Nightlight protects allies from enemy/Night Terror pushes this round. */
+  allyPushBlocked: boolean;
+  /** True while Travel Companion suppresses the active location's text this round. */
+  locationTextBlanked: boolean;
+  /** True after Floating Cloudscape grants its first Fight/Run refresh this round. */
+  cloudscapeRefreshUsed: boolean;
+  /** Core abilities executed this round (used by Hypnagogic Crossroads). */
+  abilitiesUsedThisRound: AbilityKey[];
   round: number;
   phase: TurnPhase;
   lockedRoomOpened: boolean;
@@ -583,7 +639,7 @@ export function bossCardId(id: BossArchetypeId): string {
 export const FEAR_CARD_ID = "fear:worst";
 export const DIAL_CARD_ID = "dial:lucidity";
 
-export const EXPANSION_CARD_ID_SET: ReadonlySet<string> = new Set([
+export const WAVE1_CARD_ID_SET: ReadonlySet<string> = new Set([
   // Enemies (4)
   "enemy:critic",
   "enemy:landlord",
@@ -628,7 +684,67 @@ export const EXPANSION_CARD_ID_SET: ReadonlySet<string> = new Set([
   DIAL_CARD_ID,
 ]);
 
-/** True for all 33 playable expansion card IDs + dial:lucidity (34-card manifest). */
+export const WAVE2_CARD_ID_SET: ReadonlySet<string> = new Set([
+  // Enemies (4)
+  "enemy:pursuer",
+  "enemy:rival",
+  "enemy:saboteur",
+  "enemy:backseat",
+  // Allies (4)
+  "ally:future",
+  "ally:companion",
+  "ally:innerchild",
+  "ally:nightlight",
+  // Locations (14)
+  "loc:observatory",
+  "loc:greenhouse",
+  "loc:aquarium",
+  "loc:secretroom",
+  "loc:cloudscape",
+  "loc:studio",
+  "loc:terminal",
+  "loc:basement",
+  "loc:labyrinth",
+  "loc:stage",
+  "loc:waxmuseum",
+  "loc:stairwell",
+  "loc:crossroads",
+  "loc:poolrooms",
+  // Bright Memories (5)
+  "bmem:15",
+  "bmem:16",
+  "bmem:17",
+  "bmem:18",
+  "bmem:19",
+  // Dark Memories (5)
+  "dmem:15",
+  "dmem:16",
+  "dmem:17",
+  "dmem:18",
+  "dmem:19",
+  // Night Terrors (4)
+  "terror:undertow",
+  "terror:intruder",
+  "terror:scream",
+  "terror:timeloop",
+  // Bosses (4)
+  "fear:labyrinth",
+  "fear:mask",
+  "fear:leviathan",
+  "fear:marionette",
+]);
+
+export const EXPANSION_CARD_ID_SET: ReadonlySet<string> = new Set([
+  ...WAVE1_CARD_ID_SET,
+  ...WAVE2_CARD_ID_SET,
+]);
+
+/** True for all 73 playable expansion card IDs (Wave 1 + Wave 2) + dial:lucidity (74-component expansion set). */
 export function isExpansionCardId(id: string): boolean {
   return EXPANSION_CARD_ID_SET.has(id);
+}
+
+/** True for all 40 playable Wave 2 (Architects of the Liminal) card IDs. */
+export function isWave2CardId(id: string): boolean {
+  return WAVE2_CARD_ID_SET.has(id);
 }

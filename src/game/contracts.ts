@@ -55,12 +55,25 @@ export interface DreamContext {
   revealVision(cardId: string): Promise<void>;
   /** Draw and reveal the top vision; returns the drawn card id (or null when the pile is empty). */
   drawVision(): Promise<string | null>;
-  pushAway(cardId: string): Promise<void>;
+  pushAway(cardId: string, options?: { fromFightOrRun?: boolean }): Promise<void>;
   /** Returns true when the card was YOUR WORST FEAR and escaped instead of being banished. */
   banishFromScene(cardId: string): Promise<boolean>;
   leaveLocation(keep: boolean): Promise<void>;
   usePower(cardId: string): Promise<Resolution>;
   canUsePower(cardId: string): boolean;
+
+  /** Record a core ability used this round (for Hypnagogic Crossroads & Cloudscape). */
+  recordAbilityUsed(key: AbilityKey): void;
+  /** True while Nightlight or the Sunken Aquarium blocks ally pushes this round. */
+  isAllyPushBlocked(): boolean;
+  /** Block enemy and Night Terror ally pushes for the remainder of the current round. */
+  blockAllyPushesForRound(): void;
+  /** True while Travel Companion suppresses the active location's text this round. */
+  isLocationTextBlanked(): boolean;
+  /** Suppress the active location's passive/AP/after-dark text for the current round. */
+  blankLocationTextForRound(): void;
+  /** True while Time Loop is active in the scene (blocks all refreshes). */
+  isTimeLoopActive(): boolean;
 
   /** Run the highest-value surviving enemy's dark effect (used by unupgraded Post-Dark Collapse). */
   runHighestSurvivingEnemy(): Promise<void>;

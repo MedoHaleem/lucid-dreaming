@@ -156,8 +156,8 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     screen.showIntro();
     root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
-    root.querySelector<HTMLButtonElement>('[data-action="toggle-full-memories"]')?.click();
-    expect(root.querySelector('[data-action="toggle-full-memories"]')?.getAttribute("aria-pressed")).toBe("true");
+    root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
+    expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
@@ -206,12 +206,13 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
       depth: 1,
       bossId: "random",
       fullMemories: true,
+      memoryCount: 15,
     });
     expect(memoryIndices.bright).toHaveLength(15);
     expect(memoryIndices.dark).toHaveLength(15);
   });
 
-  it("fills all 15 Uncut rank slots instantly with Quick-start ranks", () => {
+  it("fills all 15 Extended rank slots instantly with Quick-start ranks", () => {
     document.body.innerHTML = '<main id="app"></main>';
     const root = document.getElementById("app") as HTMLElement;
     const onStartExpansion = vi.fn();
@@ -227,7 +228,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     screen.showIntro();
     root.querySelector<HTMLButtonElement>('[data-action="expansion"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
-    root.querySelector<HTMLButtonElement>('[data-action="toggle-full-memories"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-memory-count="15"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-depth="1"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
@@ -243,6 +244,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     ).toEqual(expected);
     expect(root.querySelector('[data-rank-index="9"] .rk-state')?.textContent).toBe("Weight 10 of 10");
     expect(root.querySelector('[data-rank-index="14"] .rk-state')?.textContent).toBe("Weight 9 of 10");
+    expect(root.querySelectorAll(".rk-default")).toHaveLength(15);
     expect(root.querySelectorAll(".status-badge--fragile:not([hidden])")).toHaveLength(5);
 
     root.querySelector<HTMLButtonElement>('[data-action="done"]')?.click();
@@ -266,6 +268,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
       depth: 1,
       bossId: "random",
       fullMemories: true,
+      memoryCount: 15,
     });
   });
 
@@ -288,6 +291,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     expect(root.querySelector('[data-action="quick-start"]')).toBeNull();
+    expect(root.querySelectorAll(".rk-default")).toHaveLength(0);
     // Depth 0: NO Fragile badges even at weights 8, 9, 10.
     for (let i = 0; i < 10; i += 1) {
       root.querySelector<HTMLButtonElement>(`[data-rank-index="${i}"]`)?.click();
@@ -969,6 +973,7 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
       },
       expansion: {
         poolMode: "dream-weave",
+        edition: "full",
         depth: 3,
         depthName: "Lucid Fracture",
         bossId: "warden",
@@ -976,11 +981,14 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
         ranLastScene: true,
         breachActive: true,
         fullMemories: false,
+        memoryCount: 10,
         lockedRoomSize: 4,
         fearCrumbleAt: 4,
         upgradeCap: 3,
         upgradesEarned: 0,
         darkPlaceFatigueUsed: false,
+        darkPlaceFatigueCount: 0,
+        darkPlaceFatigueLimit: 1,
         breachLimit: 2,
         memoryBrightIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         memoryDarkIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],

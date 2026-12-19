@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createHarness, setActiveLocation } from "../test/helpers";
+import { DEFAULT_RANKS, createHarness, setActiveLocation } from "../test/helpers";
+import { Dream } from "./dream";
+import { HeadlessHost } from "./headless-host";
+import { createRandom } from "./random";
 import {
   computeEndTurnPreview,
   simulateMemoryDelta,
@@ -70,6 +73,8 @@ describe("computeEndTurnPreview", () => {
       locationRound: 0,
       heldByToyStoreUid: null,
       heldByToyStoreProjected: false,
+      fallingBanishUid: null,
+      afterDarkEffect: null,
       locationId: null,
     });
 
@@ -402,6 +407,52 @@ describe("computeEndTurnPreview", () => {
     const third = computeEndTurnPreview(frozen);
     expect(third.executionOrder[0]!.step).toBe(1);
     expect(third.threatArcs.length).toBeGreaterThan(0);
+  });
+
+  it("excludes anchored targets and sub-6 Debt Collector from threatArcs, and surfaces Falling Forever and afterDark location effects", () => {
+    let dream!: Dream;
+    const host = new HeadlessHost(() => dream.snapshot, (request) => {
+      throw new Error(`Unexpected choice: ${request.title}`);
+    });
+    dream = new Dream({
+      ranks: DEFAULT_RANKS,
+      host,
+      rng: createRandom(42),
+      expansion: { poolMode: "deep-rem", depth: 4, bossId: "void", fullMemories: false },
+    });
+    const { zones } = dream;
+    const bright = "bmem:4";
+    const dark = "dmem:3";
+    const ally = powerCardId("dad");
+    const collector = enemyCardId("collector");
+    zones.card(bright).v = 8;
+    zones.addToScene(bright);
+    zones.addToScene(dark);
+    zones.addToScene(ally);
+    zones.card(collector).v = 4;
+    zones.addToScene(collector);
+    zones.card(bright).altered.anchored = true;
+    zones.card(ally).altered.anchored = true;
+
+    let preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.threatArcs).toEqual([]);
+
+    zones.card(bright).altered.anchored = false;
+    zones.card(ally).altered.anchored = false;
+    preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.threatArcs.filter((arc) => arc.kind === "shove-risk")).toEqual([]);
+    expect(preview.threatArcs.filter((arc) => arc.kind === "corrupt-risk")).toHaveLength(1);
+
+    zones.card(collector).v = 6;
+    preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.threatArcs.filter((arc) => arc.kind === "shove-risk")).toHaveLength(1);
+
+    const falling = "terror:falling";
+    zones.addToScene(falling);
+    setActiveLocation(dream, "subway");
+    preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.fallingBanishUid).toBe(bright);
+    expect(preview.afterDarkEffect).toBe("subway");
   });
 });
 

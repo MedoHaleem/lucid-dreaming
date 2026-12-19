@@ -1,5 +1,6 @@
 import type { DreamContext } from "./contracts";
-import { abilityActorId, type AbilityKey, type ChoiceOption, type Resolution } from "./types";
+import { resolveCrossroadsTransition } from "./locations";
+import { abilityActorId, terrorCardId, type AbilityKey, type ChoiceOption, type Resolution } from "./types";
 
 export interface AbilityCost {
   actionPoints: number;
@@ -40,9 +41,16 @@ const HELP: AbilityRule = {
   upgradedText: "Recruit an ally from the scene, or use its power once. Costs no action.",
   cost: (upgraded) => standardCost(upgraded, "help"),
   possible(ctx) {
-    return ctx.zones.sceneCards().some((card) => card.kind === "ally");
+    const intruderActive = ctx.zones.hasInScene(terrorCardId("intruder"));
+    return ctx.zones
+      .sceneCards()
+      .some((card) => card.kind === "ally" && (!intruderActive || ctx.canUsePower(card.id)));
   },
-  whyNot: () => "no ally in the scene",
+  whyNot: (ctx) =>
+    ctx.zones.hasInScene(terrorCardId("intruder")) &&
+    ctx.zones.sceneCards().some((card) => card.kind === "ally")
+      ? "recruiting blocked by Shadow Intruder and no usable ally power"
+      : "no ally in the scene",
   async resolve(ctx, _upgraded, resolveOptions) {
     const excludeCardId = resolveOptions?.excludeCardId;
     const helperId = await ctx.pickOnBoard(
@@ -62,12 +70,16 @@ const HELP: AbilityRule = {
     if (ctx.canUsePower(helper.id)) {
       options.push({ id: "use", label: `Use its power once. ${helper.name} stays in the scene` });
     }
-    options.push({
-      id: "recruit",
-      label: full
-        ? "Recruit it in place of an ally you have"
-        : "Recruit it as a lasting ability (it stops counting for score)",
-    });
+    const intruderActive = ctx.zones.hasInScene(terrorCardId("intruder"));
+    if (!intruderActive) {
+      options.push({
+        id: "recruit",
+        label: full
+          ? "Recruit it in place of an ally you have"
+          : "Recruit it as a lasting ability (it stops counting for score)",
+      });
+    }
+    if (options.length === 0) return false;
 
     const choice = await ctx.ask(helper.name, options, { cancelable: true, note: helper.text });
     if (!choice) return false;
@@ -117,7 +129,7 @@ const FIGHT: AbilityRule = {
     );
     if (!first) return false;
     if (!ctx.fear.isFear(first)) await ctx.cue({ kind: "fightPush", cardId: first });
-    await ctx.pushAway(first);
+    await ctx.pushAway(first, { fromFightOrRun: true });
 
     if (upgraded) {
       const secondCandidates = ctx.zones
@@ -132,7 +144,7 @@ const FIGHT: AbilityRule = {
         );
         if (second) {
           if (!ctx.fear.isFear(second)) await ctx.cue({ kind: "fightPush", cardId: second });
-          await ctx.pushAway(second);
+          await ctx.pushAway(second, { fromFightOrRun: true });
         }
       }
     }
@@ -260,9 +272,10 @@ const RUN: AbilityRule = {
     }
 
     const clockInScene = ctx.fear.bossId === "clock" && ctx.fear.inScene();
+    ctx.recordAbilityUsed("run");
     ctx.log("ability_run", "You run.");
     await ctx.cue({ kind: "runWind", cardIds: drift });
-    for (const cardId of drift) await ctx.pushAway(cardId);
+    for (const cardId of drift) await ctx.pushAway(cardId, { fromFightOrRun: true });
     if (clockInScene) {
       const remainingBright = ctx.zones
         .sceneCards()
@@ -273,6 +286,10 @@ const RUN: AbilityRule = {
         ctx.zones.moveToBanished(lost.id);
         ctx.log("clock_banish_flee", `The Clock banishes ${lost.name} as you flee.`);
       }
+    }
+    const activeLoc = ctx.zones.activeLocation();
+    if (activeLoc?.contentId === "crossroads") {
+      await resolveCrossroadsTransition(ctx, activeLoc);
     }
     if (ctx.expansion) ctx.expansion.ranThisScene = true;
     await ctx.leaveLocation(true);

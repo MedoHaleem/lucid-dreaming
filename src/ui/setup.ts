@@ -4,9 +4,10 @@ import {
   BRIGHT_MEMORIES,
   DARK_MEMORIES,
   LUCIDITY_DEPTHS,
-  QUICK_START_MEMORY_RANKS,
-  UNCUT_RANK_MULTISET,
-  isUncutRankMultiset,
+  isRankMultisetForCount,
+  quickStartRanksForCount,
+  rankMultisetForCount,
+  resolveMemoryCount,
   type SampledMemories,
 } from "../game/expansion";
 import type { ExpansionConfig, MemoryRanks, RandomSource } from "../game/types";
@@ -47,6 +48,13 @@ interface DragState {
 /** Pointer travel (px) before a press on a numbered card becomes a drag. */
 const DRAG_THRESHOLD_PX = 8;
 const HISTORY_LIMIT = 50;
+function buildRankLimits(multiset: readonly number[]): Map<number, number> {
+  const limits = new Map<number, number>();
+  for (const rank of multiset) {
+    limits.set(rank, (limits.get(rank) ?? 0) + 1);
+  }
+  return limits;
+}
 
 const rankArtMarkupCache = new Map<string, string>();
 
@@ -373,11 +381,11 @@ export class SetupScreen {
 
   private isUncutRanking(): boolean {
     const cfg = this.configPanel.config;
-    return (
-      this.expansionMode &&
-      cfg.poolMode === "deep-rem" &&
-      Boolean(cfg.fullMemories)
-    );
+    return this.expansionMode && resolveMemoryCount(cfg) > 10;
+  }
+
+  private activeMemoryCount(): 10 | 15 | 20 {
+    return this.expansionMode ? resolveMemoryCount(this.configPanel.config) : 10;
   }
 
   private depthRankBadgeKind(rank: number | undefined): "fragile" | "repressed" | null {
@@ -475,8 +483,12 @@ export class SetupScreen {
             : ""
         }</div>`
       : "";
+    const memCount = this.activeMemoryCount();
+    const multiset = rankMultisetForCount(memCount);
     const rankNote = uncut
-      ? 'Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Uncut Memories use the 15-slot rank set 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.'
+      ? memCount === 20
+        ? `Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). 20+20 Uncut Memories use two 1–10 rank sets (${multiset.join(", ")}; sum 110 per side); each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.`
+        : 'Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Uncut Memories use the 15-slot rank set 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.'
       : `Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (${maxWeight}). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.`;
 
     this.root.innerHTML =
@@ -500,8 +512,9 @@ export class SetupScreen {
           const badgeNote = badge ? ` ${badge === "fragile" ? "Fragile" : "Repressed"}.` : "";
           const state = rank === undefined ? "Tap to rank" : `Weight ${rank} of ${maxWeight}`;
           const rankAttr = rank === undefined ? "" : ` data-weight="${rank}"`;
-          const defaultRank = this.expansionMode
-            ? QUICK_START_MEMORY_RANKS[memoryIndex]
+          const quickStartRanks = quickStartRanksForCount(memCount);
+          const defaultRank = uncut
+            ? quickStartRanks[index]
             : undefined;
           const defaultAttr =
             defaultRank !== undefined ? ` data-default-rank="${defaultRank}"` : "";
@@ -510,12 +523,12 @@ export class SetupScreen {
                 isExp ? '<span class="rk-exp-badge" title="Expansion memory">EXP</span>' : ""
               }<span class="status-badge${badge ? ` status-badge--${badge}` : ""}" data-rank-status${badge ? "" : " hidden"}>${
                 badge === "fragile" ? "Fragile" : badge === "repressed" ? "Repressed" : ""
-              }</span>${
-                defaultRank !== undefined
-                  ? `<span class="rk-default" title="Quick-Start default rank">${defaultRank}</span>`
-                  : ""
-              }</div>`
+              }</span></div>`
             : "";
+          const defaultBadge =
+            defaultRank !== undefined
+              ? `<span class="rk-default" title="Quick-Start default rank">${defaultRank}</span>`
+              : "";
           return (
             `<button type="button" class="rk ${this.side}${isExp ? " is-exp" : ""}" data-rank-index="${index}" data-memory-index="${memoryIndex}"${rankAttr}${tierAttr}${badgeAttr}${defaultAttr} style="view-transition-name: rk-${this.side}-${index}; view-transition-class: dream-rk;" aria-label="${escapeHtml(memory)}. ${state}.${badgeNote}">` +
             artMarkup +
@@ -524,6 +537,7 @@ export class SetupScreen {
             `<span class="v"${tierAttr}>${rank ?? "·"}</span>` +
             statusSlot +
             `<span class="rk-body"><span class="rk-nm">${escapeHtml(memory)}</span><span class="rk-state">${state}</span></span>` +
+            defaultBadge +
             "</button>"
           );
         })
@@ -610,15 +624,13 @@ export class SetupScreen {
     } else {
       let value: number;
       if (this.isUncutRanking()) {
+        const multiset = rankMultisetForCount(this.activeMemoryCount());
+        const limits = buildRankLimits(multiset);
         const used = new Map<number, number>();
         for (const assigned of this.selected.values()) {
           used.set(assigned, (used.get(assigned) ?? 0) + 1);
         }
-        const limits = new Map<number, number>();
-        for (const rank of UNCUT_RANK_MULTISET) {
-          limits.set(rank, (limits.get(rank) ?? 0) + 1);
-        }
-        const next = UNCUT_RANK_MULTISET.find(
+        const next = multiset.find(
           (rank) => (used.get(rank) ?? 0) < (limits.get(rank) ?? 0),
         );
         if (next === undefined) return;
@@ -639,10 +651,11 @@ export class SetupScreen {
   /** Fill every memory with its printed/Quick-Start default rank (Uncut only). */
   private applyQuickStartRanks(): void {
     const entries = this.activeMemoryEntries();
+    const quickStartRanks = quickStartRanksForCount(this.activeMemoryCount());
     this.pushHistory();
     this.selected = new Map(
-      entries.map((entry, index) => {
-        const rank = QUICK_START_MEMORY_RANKS[entry.memoryIndex] ?? 1;
+      entries.map((_, index) => {
+        const rank = quickStartRanks[index] ?? 1;
         return [index, rank] as const;
       }),
     );
@@ -773,7 +786,7 @@ export class SetupScreen {
       this.selected.delete(sourceIndex);
       this.selected.set(targetIndex, sourceWeight);
     } else {
-      // Swapping two numbered cards keeps every weight 1..10 intact.
+      // Swapping two numbered cards keeps the assigned rank set intact.
       this.selected.set(sourceIndex, targetWeight);
       this.selected.set(targetIndex, sourceWeight);
     }
@@ -828,7 +841,7 @@ export class SetupScreen {
     if (values.some((value) => value === undefined)) return;
     const complete = values as number[];
     const validRanks = this.isUncutRanking()
-      ? isUncutRankMultiset(complete)
+      ? isRankMultisetForCount(complete, this.activeMemoryCount())
       : isRankPermutation(complete, entries.length);
     if (!validRanks) return;
     if (this.side === "b") {

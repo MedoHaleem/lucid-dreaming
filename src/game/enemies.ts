@@ -1,5 +1,5 @@
 import type { DreamContext } from "./contracts";
-import { EXPANSION_ENEMY_IDS } from "./expansion";
+import { ALL_EXPANSION_ENEMY_IDS, EXPANSION_ENEMY_IDS } from "./expansion";
 import {
   enemyCardId,
   type Card,
@@ -197,6 +197,7 @@ const CRITIC: EnemyRule = {
       .sort((a, b) => b.v - a.v)[0];
     if (!fallback) return;
     fallback.v = Math.max(0, fallback.v - 3);
+    fallback.altered.drained = true;
     await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
     ctx.log(
       "enemy_critic_corrupt",
@@ -315,6 +316,170 @@ const COLLECTOR: EnemyRule = {
   },
 };
 
+const PURSUER: EnemyRule = {
+  id: "pursuer",
+  name: "The Pursuer",
+  value: 5,
+  text: "Drag the highest-value banished dark vision (not location) into the scene and reduce the highest unanchored bright scene card's value by 1 (min 0). If no dark vision is banished, pull the top non-Fear dark vision from the visions pile into the scene and reduce the highest unanchored bright scene card's value by 2 (min 0).",
+  async resolveDark(ctx) {
+    const banishedDark = ctx.zones.banishedIdsInOrder
+      .map((id) => ctx.zones.card(id))
+      .filter((card) => card.kind === "dmem" || card.kind === "enemy" || card.kind === "terror")
+      .sort((a, b) => b.v - a.v)[0];
+
+    let drainAmount = 1;
+    if (banishedDark) {
+      ctx.zones.addToScene(banishedDark.id);
+      await ctx.cue({
+        kind: "bullyYankEnemy",
+        sourceId: enemyCardId("pursuer"),
+        targetIds: [banishedDark.id],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      });
+      ctx.log("enemy_bully_drag", `The Pursuer drags ${banishedDark.name} back from the banished zone.`);
+    } else {
+      drainAmount = 2;
+      const topDark = ctx.zones.visionIdsInOrder.find((id) => {
+        const card = ctx.zones.card(id);
+        return card.kind !== "fear" && ctx.zones.alignmentOf(id) === "dark";
+      });
+      if (topDark) {
+        ctx.takeVision(topDark);
+        ctx.checkFinalScene();
+        ctx.zones.addToScene(topDark);
+        await ctx.cue({
+          kind: "bullyYankEnemy",
+          sourceId: enemyCardId("pursuer"),
+          targetIds: [topDark],
+          zoneFrom: "visions",
+          zoneTo: "scene",
+        });
+        ctx.log("enemy_bully_drag", `The Pursuer pulls ${ctx.zones.card(topDark).name} from the visions.`);
+      }
+    }
+
+    const bright = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (bright) {
+      bright.v = Math.max(0, bright.v - drainAmount);
+      bright.altered.drained = true;
+      await ctx.cue({ kind: "partnerDrain", cardIds: [bright.id] });
+      ctx.log("enemy_partner_drain", `The Pursuer wears down ${bright.name} by ${drainAmount} (value ${bright.v}).`);
+    }
+    await ctx.settle(600);
+  },
+};
+
+const RIVAL: EnemyRule = {
+  id: "rival",
+  name: "your Rival",
+  value: 4,
+  text: "Banish the highest-value unanchored ally in the scene, and reduce the highest-value unanchored bright memory in the scene by 2 (minimum 0).",
+  async resolveDark(ctx) {
+    const ally = ctx.zones
+      .sceneCards()
+      .filter((card) => card.kind === "ally" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (ally) {
+      await ctx.cue({ kind: "darkSinge", cardId: ally.id });
+      ctx.zones.moveToBanished(ally.id);
+      ctx.log("enemy_neighbor_ruin", `your Rival banishes ${ally.name}.`);
+    }
+    const bmem = ctx.zones
+      .sceneCards()
+      .filter((card) => card.kind === "bmem" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (bmem) {
+      bmem.v = Math.max(0, bmem.v - 2);
+      bmem.altered.drained = true;
+      await ctx.cue({ kind: "partnerDrain", cardIds: [bmem.id] });
+      ctx.log("enemy_partner_drain", `your Rival drains 2 from ${bmem.name} (value ${bmem.v}).`);
+    }
+    await ctx.settle(600);
+  },
+};
+
+const SABOTEUR: EnemyRule = {
+  id: "saboteur",
+  name: "your Saboteur",
+  value: 3,
+  text: "Reveal the top vision: if it is bright, lock it face-up in the locked room; if it is dark (and at least 2 visions remain), move the farthest vision to the top of the pile. Then rest one random ready ability or recruited ally for 1 round.",
+  async resolveDark(ctx) {
+    const topId = ctx.zones.visionIdsInOrder[0];
+    if (topId) {
+      const align = ctx.zones.alignmentOf(topId);
+      if (align === "bright") {
+        ctx.takeVision(topId);
+        ctx.checkFinalScene();
+        ctx.zones.lockInRoom(topId, true);
+        await ctx.cue({ kind: "exLock", cardIds: [topId] });
+        ctx.log("enemy_ex_lock", `your Saboteur locks ${ctx.zones.card(topId).name} face-up in the locked room.`);
+      } else if (align === "dark") {
+        ctx.zones.markVisionsKnown([topId]);
+        if (ctx.zones.visionCount() >= 2) {
+          const moved = ctx.zones.visionIdsInOrder.slice(-1);
+          ctx.zones.moveLastVisionsToFront(1);
+          await ctx.cue({
+            kind: "dentistPullFront",
+            targetIds: moved,
+            zoneFrom: "visions",
+            zoneTo: "visions",
+            meta: { count: moved.length },
+          });
+          ctx.log("enemy_dentist_drag", "your Saboteur pulls the farthest vision to the top.");
+        }
+      } else {
+        ctx.zones.markVisionsKnown([topId]);
+      }
+    }
+    const ready = ctx.actorIds().filter((id) => ctx.actorRest(id) === 0);
+    if (ready.length > 0) {
+      const target = ctx.rng.pick(ready);
+      ctx.setActorRest(target, 1);
+      ctx.log("enemy_boss_exhaust", `your Saboteur rests ${ctx.actorName(target)} for 1 round.`);
+      await ctx.cue({ kind: "bossSlam", actorIds: [target] });
+    }
+    await ctx.settle(600);
+  },
+};
+
+const BACKSEAT: EnemyRule = {
+  id: "backseat",
+  name: "your Backseat Driver",
+  value: 2,
+  text: "If the active location is bright, force it into its final round and turn it uncertain unless an ally is in the scene; otherwise, reduce the highest-value unanchored bright card in the scene by 3 (minimum 0).",
+  async resolveDark(ctx) {
+    const location = ctx.zones.activeLocation();
+    if (location && location.tone === "b") {
+      location.rounds = Math.max(location.rounds ?? 0, 2);
+      const hasAlly = ctx.zones.sceneCards().some((card) => card.kind === "ally");
+      if (!hasAlly) {
+        location.tone = "?";
+        await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "?" } });
+        ctx.log("enemy_landlord_obscure", `your Backseat Driver forces ${location.name} into its final round and turns it uncertain.`);
+      } else {
+        ctx.log("enemy_landlord_obscure", `your Backseat Driver forces ${location.name} into its final round.`);
+      }
+      await ctx.settle(500);
+      return;
+    }
+    const bright = ctx.zones
+      .sceneCards()
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
+      .sort((a, b) => b.v - a.v)[0];
+    if (bright) {
+      bright.v = Math.max(0, bright.v - 3);
+      bright.altered.drained = true;
+      await ctx.cue({ kind: "partnerDrain", cardIds: [bright.id] });
+      ctx.log("enemy_partner_drain", `your Backseat Driver drains 3 from ${bright.name} (value ${bright.v}).`);
+    }
+    await ctx.settle(600);
+  },
+};
+
 export const ENEMY_IDS: readonly EnemyId[] = [
   "boss",
   "ex",
@@ -326,9 +491,9 @@ export const ENEMY_IDS: readonly EnemyId[] = [
   "roommate",
 ];
 
-export { EXPANSION_ENEMY_IDS };
+export { ALL_EXPANSION_ENEMY_IDS, EXPANSION_ENEMY_IDS };
 
-export const ALL_ENEMY_IDS: readonly EnemyId[] = [...ENEMY_IDS, ...EXPANSION_ENEMY_IDS];
+export const ALL_ENEMY_IDS: readonly EnemyId[] = [...ENEMY_IDS, ...ALL_EXPANSION_ENEMY_IDS];
 
 export const ENEMY_RULES: Record<EnemyId, EnemyRule> = {
   boss: BOSS,
@@ -343,4 +508,8 @@ export const ENEMY_RULES: Record<EnemyId, EnemyRule> = {
   landlord: LANDLORD,
   cynic: CYNIC,
   collector: COLLECTOR,
+  pursuer: PURSUER,
+  rival: RIVAL,
+  saboteur: SABOTEUR,
+  backseat: BACKSEAT,
 };
