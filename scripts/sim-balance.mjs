@@ -1,0 +1,230 @@
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+
+/**
+ * Real-engine Monte Carlo balance simulator for Lucid Dreaming (Waves 1 + 2).
+ *
+ * Usage:
+ *   node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare]
+ *                                [--policy greedy|lookahead] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json path]
+ */
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function parseArgs(argv) {
+  const opts = {
+    mode: "all",
+    policy: "greedy",
+    runs: 500,
+    depths: [0, 1, 2, 3, 4, 5],
+    seed: 20261219,
+    json: null,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--mode") opts.mode = argv[++i] ?? "all";
+    else if (arg === "--policy") opts.policy = argv[++i] ?? "greedy";
+    else if (arg === "--runs") opts.runs = Number(argv[++i]);
+    else if (arg === "--seed") opts.seed = Number(argv[++i]);
+    else if (arg === "--depths") {
+      opts.depths = (argv[++i] ?? "0,1,2,3,4,5")
+        .split(",")
+        .map((n) => Number(n.trim()))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 5);
+    } else if (arg === "--json") opts.json = argv[++i] ?? null;
+    else if (arg === "--help" || arg === "-h") {
+      console.log(
+        "Usage: node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare] [--policy greedy|lookahead] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json out.json]",
+      );
+      process.exit(0);
+    } else {
+      throw new Error(`Unknown flag: ${arg}`);
+    }
+  }
+  if (!Number.isInteger(opts.runs) || opts.runs <= 0) {
+    throw new Error(`Invalid --runs: ${opts.runs}`);
+  }
+  return opts;
+}
+
+function fmtRow(s) {
+  const c = s.contestBrightRates.map((v) => `${v.toFixed(0)}%`).join("/");
+  return [
+    s.label.padEnd(20),
+    `D${s.depth}`,
+    String(s.runs).padStart(5),
+    `${s.winRate.toFixed(1)}%`.padStart(6),
+    `${s.meanMargin >= 0 ? "+" : ""}${s.meanMargin.toFixed(1)}`.padStart(6),
+    `${s.fearCaughtRate.toFixed(1)}%`.padStart(6),
+    s.meanRounds.toFixed(1).padStart(5),
+    s.meanApPerRound.toFixed(2).padStart(5),
+    c.padStart(12),
+    s.aborted > 0 ? `(${s.aborted} aborted)` : "",
+  ].join(" | ");
+}
+
+function fmtDiag(s) {
+  return [
+    `unspentAP_cooldownLocked=${s.unspentAP_cooldownLocked.toFixed(2)}`,
+    `avgUpgradesEarned=${s.avgUpgradesEarned.toFixed(2)}`,
+    `avgAlliesRecruited=${s.avgAlliesRecruited.toFixed(2)}`,
+    `brightPtsBanishedByDarkMem=${s.brightPtsBanishedByDarkMem.toFixed(2)}`,
+    `brightPtsDrainedOrFlipped=${s.brightPtsDrainedOrFlipped.toFixed(2)}`,
+    `lockedRoomNetBreachPts=${s.lockedRoomNetBreachPts.toFixed(2)}`,
+  ].join(" | ");
+}
+
+function printHeader() {
+  console.log(
+    [
+      "Mode / Boss".padEnd(20),
+      "Dp",
+      " Runs",
+      "  Win%",
+      "Margin",
+      " Fear%",
+      "  Rnd",
+      " AP/R",
+      "    A/M/P B%",
+    ].join(" | "),
+  );
+  console.log("-".repeat(98));
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const t0 = Date.now();
+  const server = await createServer({
+    root,
+    appType: "custom",
+    server: { middlewareMode: true, hmr: false, ws: false },
+    logLevel: "error",
+  });
+
+  try {
+    const sim = await server.ssrLoadModule("/src/game/sim.ts");
+    const payload = { mode: opts.mode, runs: opts.runs, seed: opts.seed, tables: {} };
+
+    const MODE_SPECS = {
+      "full-a": { label: "Full Mode A", poolMode: "dream-weave", edition: "full", memoryCount: 10 },
+      "wave2-a": { label: "Wave 2 Mode A", poolMode: "dream-weave", edition: "wave2", memoryCount: 10 },
+      "full-b10": { label: "Full Mode B 10+10", poolMode: "deep-rem", edition: "full", memoryCount: 10 },
+      "full-b15": { label: "Full Mode B 15+15", poolMode: "deep-rem", edition: "full", memoryCount: 15 },
+      "full-b20": { label: "Full Mode B 20+20", poolMode: "deep-rem", edition: "full", memoryCount: 20 },
+    };
+
+    if (opts.mode === "compare") {
+      console.log(`\n=== Policy Comparison: Greedy vs 1-Turn EV Lookahead (Full Mode A, ${opts.runs} runs/depth, seed=${opts.seed}) ===`);
+      console.log("Dp |  Greedy% | Lookahd% | Delta pp | G.Margin | L.Margin |  G.Fear% |  L.Fear% | L.RawDiff | L.AP/R | L.A/M/P B%");
+      console.log("-".repeat(114));
+      const rows = [];
+      for (const depth of opts.depths) {
+        const cfg = { poolMode: "dream-weave", edition: "full", depth, memoryCount: 10, fullMemories: false };
+        const cellSeed = opts.seed + depth * 10_000_000;
+        const { summary: g } = await sim.runSimBatch("Greedy", cfg, opts.runs, cellSeed, "greedy");
+        const { summary: l } = await sim.runSimBatch("Lookahead", cfg, opts.runs, cellSeed, "lookahead");
+        const c = l.contestBrightRates.map((v) => `${v.toFixed(0)}%`).join("/");
+        console.log(
+          [
+            `D${depth}`,
+            `${g.winRate.toFixed(1)}%`.padStart(8),
+            `${l.winRate.toFixed(1)}%`.padStart(8),
+            `${l.winRate - g.winRate >= 0 ? "+" : ""}${(l.winRate - g.winRate).toFixed(1)}`.padStart(8),
+            `${g.meanMargin >= 0 ? "+" : ""}${g.meanMargin.toFixed(1)}`.padStart(8),
+            `${l.meanMargin >= 0 ? "+" : ""}${l.meanMargin.toFixed(1)}`.padStart(8),
+            `${g.fearCaughtRate.toFixed(1)}%`.padStart(8),
+            `${l.fearCaughtRate.toFixed(1)}%`.padStart(8),
+            `${l.meanRawDiff >= 0 ? "+" : ""}${l.meanRawDiff.toFixed(1)}`.padStart(9),
+            l.meanApPerRound.toFixed(2).padStart(6),
+            c.padStart(10),
+          ].join(" | "),
+        );
+        console.log(`  G diag: ${fmtDiag(g)}`);
+        console.log(`  L diag: ${fmtDiag(l)}`);
+        rows.push({ depth, greedy: g, lookahead: l });
+      }
+      payload.tables.compare = rows;
+    } else if (opts.mode === "bosses") {
+      for (const depth of [3, 5]) {
+        console.log(`\n=== 8-Boss Convergence (Full Mode A, Depth ${depth}, ${opts.runs} runs/boss, policy=${opts.policy}) ===`);
+        printHeader();
+        const rows = await sim.runBossSweep(opts.runs, depth, opts.seed + depth * 100_000, opts.policy);
+        for (const r of rows) {
+          console.log(fmtRow(r));
+          console.log(`  diag: ${fmtDiag(r)}`);
+        }
+        const wins = rows.map((r) => r.winRate);
+        console.log(
+          `Band spread: ${(Math.max(...wins) - Math.min(...wins)).toFixed(1)} pp (${Math.min(...wins).toFixed(1)}% – ${Math.max(...wins).toFixed(1)}%)`,
+        );
+        payload.tables[`bosses_d${depth}`] = rows;
+      }
+    } else if (opts.mode === "cards") {
+      console.log(`\n=== Per-Card Marginal Impact (Full Mode A Depth II, ${opts.runs} runs) ===`);
+      const { baseline, cards } = await sim.runCardMarginalAudit(opts.runs, opts.seed, opts.policy);
+      printHeader();
+      console.log(fmtRow(baseline));
+      console.log(`  diag: ${fmtDiag(baseline)}`);
+      console.log("\nKind   | Card ID             | Name                           | Bracket    | Runs |   Win% | Delta pp | B.Mean | Margin | Flag");
+      console.log("-".repeat(124));
+      for (const c of cards) {
+        console.log(
+          `${c.kind.padEnd(6)} | ${c.cardId.padEnd(19)} | ${c.name.padEnd(30)} | ${c.valueBracket.padEnd(10)} | ${String(c.draftedRuns).padStart(4)} | ${`${c.winRate.toFixed(1)}%`.padStart(6)} | ${`${c.winDeltaPp >= 0 ? "+" : ""}${c.winDeltaPp.toFixed(1)}`.padStart(8)} | ${`${c.bracketMeanWinDeltaPp >= 0 ? "+" : ""}${c.bracketMeanWinDeltaPp.toFixed(1)}`.padStart(6)} | ${`${c.meanMargin >= 0 ? "+" : ""}${c.meanMargin.toFixed(1)}`.padStart(6)} | ${c.outlier ? "OUTLIER" : ""}`,
+        );
+      }
+      const outliers = cards.filter((c) => c.outlier);
+      console.log(`\nBracket outliers beyond ±3.5 pp: ${outliers.length}`);
+      for (const c of outliers) {
+        console.log(
+          `  ${c.cardId} (${c.valueBracket}): ${c.winDeltaPp >= 0 ? "+" : ""}${c.winDeltaPp.toFixed(1)} pp vs bracket ${c.bracketMeanWinDeltaPp >= 0 ? "+" : ""}${c.bracketMeanWinDeltaPp.toFixed(1)} pp`,
+        );
+      }
+      payload.tables.cards = { baseline, cards };
+    } else {
+      const keys =
+        opts.mode === "all" ? ["full-a", "wave2-a", "full-b15", "full-b20"] : [opts.mode];
+      for (const key of keys) {
+        const spec = MODE_SPECS[key];
+        if (!spec) throw new Error(`Unknown --mode: ${key}`);
+        console.log(`\n=== ${spec.label} (${opts.runs} runs/depth, policy=${opts.policy}, seed=${opts.seed}) ===`);
+        printHeader();
+        const rows = [];
+        for (const depth of opts.depths) {
+          const { summary } = await sim.runSimBatch(
+            spec.label,
+            {
+              poolMode: spec.poolMode,
+              edition: spec.edition,
+              depth,
+              memoryCount: spec.memoryCount,
+              fullMemories: spec.poolMode === "deep-rem" && spec.memoryCount > 10,
+            },
+            opts.runs,
+            opts.seed + depth * 10_000_000 + key.length * 100_000,
+            opts.policy,
+          );
+          rows.push(summary);
+          console.log(fmtRow(summary));
+          console.log(`  diag: ${fmtDiag(summary)}`);
+        }
+        payload.tables[key] = rows;
+      }
+    }
+
+    if (opts.json) {
+      const outPath = path.resolve(root, opts.json);
+      writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      console.log(`\nSaved JSON report to ${outPath}`);
+    }
+    console.log(`\nElapsed: ${((Date.now() - t0) / 1000).toFixed(2)}s`);
+  } finally {
+    await server.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
