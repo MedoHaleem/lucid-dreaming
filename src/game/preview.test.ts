@@ -453,6 +453,11 @@ describe("computeEndTurnPreview", () => {
     preview = computeEndTurnPreview(dream.snapshot);
     expect(preview.fallingBanishUid).toBe(bright);
     expect(preview.afterDarkEffect).toBe("subway");
+
+    dream.state.locationTextBlanked = true;
+    preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.afterDarkEffect).toBeNull();
+    expect(preview.heldByToyStoreUid).toBeNull();
   });
 });
 

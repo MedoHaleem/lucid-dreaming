@@ -138,6 +138,17 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     root.querySelector<HTMLButtonElement>('[data-boss-id="clock"]')?.click();
     expect(root.querySelector('[data-boss-id="clock"]')?.getAttribute("aria-pressed")).toBe("true");
 
+    // Switching to Wave 2 Standalone hides 20+20, filters to Wave 2 bosses, and resets Wave 1 boss choice.
+    root.querySelector<HTMLButtonElement>('[data-memory-count="20"]')?.click();
+    expect(root.querySelector('[data-memory-count="20"]')?.getAttribute("aria-pressed")).toBe("true");
+    root.querySelector<HTMLButtonElement>('[data-edition="wave2"]')?.click();
+    expect(root.querySelector('[data-edition="wave2"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-memory-count="20"]')).toBeNull();
+    expect(root.querySelector('[data-memory-count="15"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector('[data-boss-id="clock"]')).toBeNull();
+    expect(root.querySelector('[data-boss-id="random"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelectorAll('[data-boss-id]')).toHaveLength(5); // random + 4 Wave 2 bosses
+
     root.querySelector<HTMLButtonElement>('[data-action="exp-back"]')?.click();
     expect(root.querySelector(".setup-intro")).not.toBeNull();
     expect(root.querySelector(".exp-config")).toBeNull();
@@ -165,6 +176,8 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
     root.querySelector<HTMLButtonElement>('[data-action="begin-expansion"]')?.click();
 
     expect(root.querySelector('[data-action="quick-start"]')?.textContent).toBe("Quick-start ranks");
+    expect(root.querySelector(".rank-note")?.textContent).toContain("15+15 Extended memories");
+    expect(root.querySelector(".rank-note")?.textContent).not.toContain("Uncut Memories");
     const multiset = [1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10];
     const brightCards = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rank-index]"));
     expect(brightCards).toHaveLength(15);
@@ -210,6 +223,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
       bossId: "random",
       fullMemories: true,
       memoryCount: 15,
+      edition: "full",
     });
     expect(memoryIndices.bright).toHaveLength(15);
     expect(memoryIndices.dark).toHaveLength(15);
@@ -272,6 +286,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
       bossId: "random",
       fullMemories: true,
       memoryCount: 15,
+      edition: "full",
     });
   });
 
@@ -350,6 +365,7 @@ describe("Shadows of the Subconscious — SetupScreen", () => {
       depth: 1,
       bossId: "void",
       fullMemories: false,
+      edition: "full",
     });
     expect(memoryIndices.bright).toHaveLength(10);
     expect(memoryIndices.dark).toHaveLength(10);
@@ -1051,5 +1067,38 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
     for (const key of WAVE2_TRACK_KEYS) {
       expect(wave2TrackUrl(key), `Expected Wave 2 Lyria 4 track for ${key}`).toBeTruthy();
     }
+  });
+
+  it("switches expansion fetch URL cleanly when toggling setPreferWave2Music", async () => {
+    setStudioManifestForTest(TEST_AUDIO_MANIFEST);
+    const fake = makeTrackedAudioContext();
+    vi.stubGlobal("AudioContext", function FakeCtor() {
+      return fake.ctx;
+    });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const audio = new DreamAudio(false);
+    audio.setSoundtrackMode("expansion");
+    document.dispatchEvent(new Event("pointerdown"));
+    await flushMicrotasks();
+    const firstUrl = String(fetchMock.mock.calls.at(-1)?.[0] ?? "");
+    expect(firstUrl).toBe(expansionTrackUrl("exp_core", false));
+
+    audio.setPreferWave2Music(true);
+    await flushMicrotasks();
+    const secondUrl = String(fetchMock.mock.calls.at(-1)?.[0] ?? "");
+    expect(secondUrl).toBe(expansionTrackUrl("exp_core", true));
+    expect(secondUrl).not.toBe(firstUrl);
+
+    audio.setPreferWave2Music(false);
+    await flushMicrotasks();
+    const thirdUrl = String(fetchMock.mock.calls.at(-1)?.[0] ?? "");
+    expect(thirdUrl).toBe(expansionTrackUrl("exp_core", false));
+
+    audio.dispose();
   });
 });

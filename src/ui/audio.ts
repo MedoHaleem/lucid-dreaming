@@ -271,7 +271,7 @@ export class DreamAudio {
     },
   );
   private soundtrackMode: "base" | "expansion" = "base";
-  private preferWave2Music = true;
+  private preferWave2Music = false;
   private targetExpTrack: ExpansionTrackKey = "exp_core";
   private cachedManifest: StudioManifest | null = null;
   private unlocked = false;
@@ -480,6 +480,23 @@ export class DreamAudio {
     }
     if (this.unlocked && !this.stemMixer?.isActive && !this.stemBooted) {
       void this.transitionTo(nextMood);
+    }
+  }
+
+  /**
+   * Switches between Wave 1 (Shadows of the Subconscious) and Wave 2
+   * (Architects of the Liminal, Lyria 4) expansion music loops and stingers.
+   */
+  setPreferWave2Music(prefer: boolean): void {
+    if (this.preferWave2Music === prefer) return;
+    this.preferWave2Music = prefer;
+    this.expSlot.buffers.clear();
+    this.expSlot.loading.clear();
+    if (this.isExpansionAudioActive()) {
+      this.cancelSlot(this.expSlot);
+      if (this.unlocked && !this.wakingActive) {
+        void this.transitionExpansionTo(this.targetExpTrack);
+      }
     }
   }
 
@@ -1270,7 +1287,7 @@ export class DreamAudio {
         const raw = await urlToArrayBuffer(url);
         if (this.disposed || this.ctx !== ctx) return null;
         const decoded = await ctx.decodeAudioData(raw);
-        if (this.disposed || this.ctx !== ctx) return null;
+        if (this.disposed || this.ctx !== ctx || slot.resolveUrl(key) !== url) return null;
         slot.buffers.set(key, decoded);
         return decoded;
       } catch {

@@ -18,6 +18,8 @@ export interface LocationRule {
   restrict?(ctx: DreamContext, action: ActionDescriptor): string | null;
   /** A location-owned step after dark cards and enemy pushes, before the scene is cleaned up. */
   afterDark?(ctx: DreamContext, location: Card): Promise<void>;
+  /** A location-owned step when the dreamer leaves this place via Run. */
+  onLeaveByRun?(ctx: DreamContext, location: Card): Promise<void>;
   /** Heaven: neither dark cards nor enemy pushes act this turn. */
   blocksDarkTurn?: boolean;
 }
@@ -529,7 +531,7 @@ const MIRROR: LocationRule = {
   },
 };
 
-export function resolveCrossroadsTransition(
+function resolveCrossroadsTransition(
   ctx: DreamContext,
   location: Card,
 ): Promise<void> {
@@ -542,7 +544,7 @@ export function resolveCrossroadsTransition(
   const tone: Tone = soft && !hard ? "b" : hard && !soft ? "d" : "?";
   location.tone = tone;
   ctx.log(
-    tone === "b" ? "loc_dorm_bright" : tone === "d" ? "loc_dorm_dark" : "loc_dorm_uncertain",
+    tone === "b" ? "loc_crossroads_bright" : tone === "d" ? "loc_crossroads_dark" : "loc_crossroads_uncertain",
     `the Hypnagogic Crossroads turns ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertain"}.`,
   );
   return ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone } });
@@ -572,7 +574,7 @@ const OBSERVATORY: LocationRule = {
       );
       if (pushId) {
         ctx.zones.moveVisionToBottom(pushId);
-        ctx.log("vision_drifts_farthest", `the Starlit Observatory sends ${ctx.zones.card(pushId).name} farthest away.`);
+        ctx.log("loc_observatory_push", `the Starlit Observatory sends ${ctx.zones.card(pushId).name} farthest away.`);
         remaining = remaining.filter((id) => id !== pushId);
       }
     }
@@ -583,7 +585,7 @@ const OBSERVATORY: LocationRule = {
       );
       if (ordered) ctx.zones.reorderTopVisions(ordered);
     }
-    ctx.log("loc_library_reveal", "the Starlit Observatory charts the nearest visions.");
+    ctx.log("loc_observatory_chart", "the Starlit Observatory charts the nearest visions.");
     await ctx.settle(350);
   },
 };
@@ -611,11 +613,11 @@ const GREENHOUSE: LocationRule = {
     if (lowestBright) {
       lowestBright.v += 2;
       ctx.log(
-        "loc_rooftop_lift",
+        "loc_greenhouse_bloom",
         `the Greenhouse Conservatory lifts ${lowestBright.name} to value ${lowestBright.v}${cleared > 0 ? " and steadies Fragile memories" : ""}.`,
       );
     } else if (cleared > 0) {
-      ctx.log("ally_therapist_cure", "the Greenhouse Conservatory clears Fragile from bright memories here.");
+      ctx.log("loc_greenhouse_bloom", "the Greenhouse Conservatory clears Fragile from bright memories here.");
     }
     await ctx.settle(350);
   },
@@ -649,7 +651,7 @@ const SECRETROOM: LocationRule = {
     if (faceDown.length > 0) {
       const flipped = ctx.rng.pick(faceDown);
       flipped.seen = true;
-      ctx.log("ally_sibling_swap", `the Secret Room reveals ${flipped.name} in the locked room.`);
+      ctx.log("loc_secretroom_reveal", `the Secret Room reveals ${flipped.name} in the locked room.`);
     }
     const faceUpBright = ctx.zones
       .lockedRoomCards()
@@ -676,7 +678,7 @@ const SECRETROOM: LocationRule = {
     const roomName = ctx.zones.card(roomPick).name;
     ctx.zones.lockInRoom(scenePick, true);
     ctx.zones.addToScene(roomPick);
-    ctx.log("ally_sibling_swap", `the Secret Room swaps ${sceneName} with ${roomName}.`);
+    ctx.log("loc_secretroom_swap", `the Secret Room swaps ${sceneName} with ${roomName}.`);
     await ctx.settle(350);
   },
 };
@@ -708,7 +710,7 @@ const STUDIO: LocationRule = {
       .sort((a, b) => b.v - a.v || b.orig.v - a.orig.v)[0];
     if (!candidate) return;
     ctx.zones.moveToMemory(candidate.id);
-    ctx.log("ally_pet_return", `the Sunlit Studio restores ${candidate.name} directly into your memory.`);
+    ctx.log("loc_studio_restore", `the Sunlit Studio restores ${candidate.name} directly into your memory.`);
     await ctx.cue({ kind: "petReturn", cardId: candidate.id });
     await ctx.settle(350);
   },
@@ -724,7 +726,7 @@ const TERMINAL: LocationRule = {
   text: "Arrival & Clock: This location lasts only 1 round (immediately entering its final round on arrival). On arrival, the highest-value unanchored ally in the scene drifts farthest from you.",
   async enter(ctx, location) {
     location.rounds = Math.max(location.rounds ?? 0, 2);
-    ctx.log("boss_clock_final_round", "the Departing Terminal enters its final round immediately.");
+    ctx.log("loc_terminal_final", "the Departing Terminal enters its final round immediately.");
     const ally = ctx.zones
       .sceneCards()
       .filter((card) => card.kind === "ally" && !card.altered.anchored)
@@ -757,7 +759,7 @@ const BASEMENT: LocationRule = {
     }
     if (drainedIds.length > 0) {
       await ctx.cue({ kind: "partnerDrain", cardIds: drainedIds });
-      ctx.log("enemy_partner_drain", "the Flooded Basement drains 2 from every unanchored bright card here.");
+      ctx.log("loc_basement_drain", "the Flooded Basement drains 2 from every unanchored bright card here.");
       await ctx.settle(400);
     }
   },
@@ -788,7 +790,7 @@ const STAGE: LocationRule = {
     );
     if (chosen) {
       await ctx.cue({ kind: "workDrain", sourceId: location.id, targetIds: [chosen] });
-      ctx.log("dark_place_fatigue", `the Unprepared Stage rests ${ctx.actorName(chosen)} for 2 rounds.`);
+      ctx.log("loc_stage_fatigue", `the Unprepared Stage rests ${ctx.actorName(chosen)} for 2 rounds.`);
       await ctx.settle(350);
     }
   },
@@ -814,7 +816,7 @@ const WAXMUSEUM: LocationRule = {
     if (!bright) return;
     await ctx.cue({ kind: "exLock", cardIds: [bright.id] });
     ctx.zones.lockInRoom(bright.id, true);
-    ctx.log("enemy_ex_lock", `the Wax Museum locks ${bright.name} face-up in the locked room.`);
+    ctx.log("loc_waxmuseum_lock", `the Wax Museum locks ${bright.name} face-up in the locked room.`);
     await ctx.settle(400);
   },
 };
@@ -838,7 +840,7 @@ const STAIRWELL: LocationRule = {
         zoneTo: "visions",
         meta: { count: moved.length },
       });
-      ctx.log("enemy_dentist_drag", "the Endless Stairwell pulls the 2 farthest visions to the top.");
+      ctx.log("loc_stairwell_pull", "the Endless Stairwell pulls the 2 farthest visions to the top.");
       await ctx.settle(350);
     }
   },
@@ -852,6 +854,9 @@ const CROSSROADS: LocationRule = {
   value: 4,
   text: "Transition: After dark cards act each round (or when leaving via Run), if you used Embrace or Ask for Help that round and neither Fight nor Run, this location becomes bright; if you used Fight or Run and neither Embrace nor Ask for Help, it becomes dark; else uncertain.",
   async afterDark(ctx, location) {
+    await resolveCrossroadsTransition(ctx, location);
+  },
+  async onLeaveByRun(ctx, location) {
     await resolveCrossroadsTransition(ctx, location);
   },
 };
@@ -875,7 +880,7 @@ const POOLROOMS: LocationRule = {
     location.tone = tone;
     await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone } });
     ctx.log(
-      tone === "b" ? "loc_mirror_bright" : tone === "d" ? "loc_mirror_dark" : "loc_mirror_uncertain",
+      tone === "b" ? "loc_poolrooms_bright" : tone === "d" ? "loc_poolrooms_dark" : "loc_poolrooms_uncertain",
       `the Indoor Poolrooms settles as ${tone === "b" ? "bright" : tone === "d" ? "dark" : "uncertain"}.`,
     );
   },

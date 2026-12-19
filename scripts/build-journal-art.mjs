@@ -68,6 +68,23 @@ const JOURNAL_STEM_ALLOWLIST = new Set([
   "ally_dad_order", "ally_imag_transmute", "ally_mate_look", "ally_toy_light",
   "ally_angel_banish", "ally_pet_return", "ally_sibling_swap", "ally_therapist_cure",
   "ally_therapist_swap", "ally_teacher_light", "ally_blanket_anchor",
+  // Wave 2: Architects of the Liminal (44)
+  "timeloop_block", "undertow_drain", "undertow_push", "intruder_lock",
+  "loc_labyrinth_shuffle", "loc_stairwell_rest",
+  "enemy_pursuer_drag", "enemy_pursuer_drain", "enemy_rival_banish", "enemy_rival_drain",
+  "enemy_saboteur_lock", "enemy_saboteur_pull", "enemy_saboteur_rest",
+  "enemy_backseat_obscure", "enemy_backseat_drain",
+  "terror_undertow_draw", "terror_timeloop_draw",
+  "boss_labyrinth_scramble", "boss_mask_corrupt", "boss_leviathan_release",
+  "loc_observatory_push", "loc_observatory_chart", "loc_greenhouse_bloom",
+  "loc_secretroom_reveal", "loc_secretroom_swap", "loc_studio_restore",
+  "loc_terminal_final", "loc_basement_drain", "loc_stage_fatigue",
+  "loc_waxmuseum_lock", "loc_stairwell_pull",
+  "loc_crossroads_bright", "loc_crossroads_dark", "loc_crossroads_uncertain",
+  "loc_poolrooms_bright", "loc_poolrooms_dark", "loc_poolrooms_uncertain",
+  "ally_future_save", "ally_companion_shift", "ally_companion_lift",
+  "ally_innerchild_pacify", "ally_innerchild_brighten",
+  "ally_nightlight_banish", "ally_nightlight_steady",
 ]);
 
 const QUOTA_OR_THROTTLE_RE = /\b429\b|rate[- ]?limit|too many requests|quota|daily limit|throttl/i;

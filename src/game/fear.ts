@@ -78,7 +78,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     ctx.zones.shuffleVisions();
     ctx.zones.shuffleLocations();
     if (!ctx.zones.shufflingBlocked) await ctx.cue({ kind: "deckShuffle" });
-    ctx.log("enemy_roommate_shuffle", "The Labyrinth scrambles the visions and remaining places.");
+    ctx.log("boss_labyrinth_scramble", "The Labyrinth scrambles the visions and remaining places.");
     await ctx.settle(300);
   },
   async mask(ctx) {
@@ -92,7 +92,7 @@ const BOSS_ENTRY_EFFECTS: Record<
       target.altered.fragile = false;
       target.altered.transmuted = false;
       await ctx.cue({ kind: "darkSinge", cardId: target.id });
-      ctx.log("enemy_critic_corrupt", `The Mask turns ${target.name} into a dark memory.`);
+      ctx.log("boss_mask_corrupt", `The Mask turns ${target.name} into a dark memory.`);
       await ctx.settle(350);
       return;
     }
@@ -104,7 +104,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     fallback.v = Math.max(0, fallback.v - 2);
     fallback.altered.drained = true;
     await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
-    ctx.log("enemy_partner_drain", `The Mask drains 2 from ${fallback.name} (value ${fallback.v}).`);
+    ctx.log("boss_mask_corrupt", `The Mask drains 2 from ${fallback.name} (value ${fallback.v}).`);
     await ctx.settle(350);
   },
   async leviathan(ctx) {
@@ -113,7 +113,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     if (faceDown.length > 0) {
       const flipped = ctx.rng.pick(faceDown);
       flipped.seen = true;
-      ctx.log("enemy_landlord_release", `The Leviathan flips ${flipped.name} face-up in the locked room.`);
+      ctx.log("boss_leviathan_release", `The Leviathan flips ${flipped.name} face-up in the locked room.`);
     }
     const faceUpDark = ctx.zones
       .lockedRoomCards()
@@ -125,7 +125,7 @@ const BOSS_ENTRY_EFFECTS: Record<
       .sort((a, b) => b.v - a.v)[0];
     if (faceUpDark) {
       ctx.zones.takeFromLockedRoom(faceUpDark.id);
-      ctx.log("enemy_landlord_release", `The Leviathan drags ${faceUpDark.name} out of the locked room.`);
+      ctx.log("boss_leviathan_release", `The Leviathan drags ${faceUpDark.name} out of the locked room.`);
       await ctx.revealVision(faceUpDark.id);
       await ctx.settle(350);
       return;
@@ -138,7 +138,7 @@ const BOSS_ENTRY_EFFECTS: Record<
     fallback.v = Math.max(0, fallback.v - 2);
     fallback.altered.drained = true;
     await ctx.cue({ kind: "partnerDrain", cardIds: [fallback.id] });
-    ctx.log("enemy_partner_drain", `The Leviathan drains 2 from ${fallback.name} (value ${fallback.v}).`);
+    ctx.log("boss_leviathan_release", `The Leviathan drains 2 from ${fallback.name} (value ${fallback.v}).`);
     await ctx.settle(350);
   },
   async marionette() {

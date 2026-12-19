@@ -242,8 +242,9 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   }
 
   // 4. Toy Store keeps the highest bright scene card (ties: first in scene).
+  const locationTextBlanked = Boolean(snapshot.locationTextBlanked);
   const heldByToyStoreUid =
-    active?.contentId === "store" && locTransition === "STAY_ROUND_2"
+    !locationTextBlanked && active?.contentId === "store" && locTransition === "STAY_ROUND_2"
       ? toyStoreHeldUid(snapshot, snapshot.zones.scene)
       : null;
   // Dark cards resolve (and can banish/push bright cards) before STORE.afterDark.
@@ -259,15 +260,16 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
           .sort((a, b) => b.v - a.v)[0]?.id ?? null)
       : null;
   const afterDarkEffect: EndTurnPreview["afterDarkEffect"] =
-    active?.contentId === "subway" ||
-    active?.contentId === "rooftop" ||
-    active?.contentId === "mirror" ||
-    active?.contentId === "aquarium" ||
-    active?.contentId === "studio" ||
-    active?.contentId === "basement" ||
-    active?.contentId === "waxmuseum" ||
-    active?.contentId === "crossroads" ||
-    active?.contentId === "poolrooms"
+    !locationTextBlanked &&
+    (active?.contentId === "subway" ||
+      active?.contentId === "rooftop" ||
+      active?.contentId === "mirror" ||
+      active?.contentId === "aquarium" ||
+      active?.contentId === "studio" ||
+      active?.contentId === "basement" ||
+      active?.contentId === "waxmuseum" ||
+      active?.contentId === "crossroads" ||
+      active?.contentId === "poolrooms")
       ? active.contentId
       : null;
 

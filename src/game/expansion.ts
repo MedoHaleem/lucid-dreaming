@@ -358,11 +358,11 @@ export const TERROR_REVEAL_EFFECTS: Partial<
     actions.clearKnownVisions({ preserveTopFear: true });
   },
   async undertow(actions) {
-    actions.log("terror_falling_draw", "Drowning Undertow pulls another vision into the scene.");
+    actions.log("terror_undertow_draw", "Drowning Undertow pulls another vision into the scene.");
     await actions.drawVision();
   },
   async timeloop(actions) {
-    actions.log("terror_awakening_draw", "Time Loop drags another vision and loops the farthest back to the top.");
+    actions.log("terror_timeloop_draw", "Time Loop drags another vision and loops the farthest back to the top.");
     await actions.drawVision();
     if (actions.visionCount() > 1) actions.moveLastVisionsToFront(1);
   },
@@ -680,10 +680,16 @@ export function buildExpansionPool(
 
   let bossId: BossArchetypeId | null = null;
   if (config.depth >= 3) {
-    bossId =
-      config.bossId && config.bossId !== "random"
-        ? config.bossId
-        : rng.pick(bossPool);
+    if (config.bossId && config.bossId !== "random") {
+      if (!bossPool.includes(config.bossId)) {
+        throw new Error(
+          `Boss archetype "${config.bossId}" is not available in edition "${edition}".`,
+        );
+      }
+      bossId = config.bossId;
+    } else {
+      bossId = rng.pick(bossPool);
+    }
   }
 
   const filterEdition = <T extends string>(ids: readonly T[], kindPrefix: string): T[] =>

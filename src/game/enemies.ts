@@ -334,10 +334,10 @@ const PURSUER: EnemyRule = {
         kind: "bullyYankEnemy",
         sourceId: enemyCardId("pursuer"),
         targetIds: [banishedDark.id],
-        zoneFrom: "visions",
+        zoneFrom: "banished",
         zoneTo: "scene",
       });
-      ctx.log("enemy_bully_drag", `The Pursuer drags ${banishedDark.name} back from the banished zone.`);
+      ctx.log("enemy_pursuer_drag", `The Pursuer drags ${banishedDark.name} back from the banished zone.`);
     } else {
       drainAmount = 2;
       const topDark = ctx.zones.visionIdsInOrder.find((id) => {
@@ -355,7 +355,7 @@ const PURSUER: EnemyRule = {
           zoneFrom: "visions",
           zoneTo: "scene",
         });
-        ctx.log("enemy_bully_drag", `The Pursuer pulls ${ctx.zones.card(topDark).name} from the visions.`);
+        ctx.log("enemy_pursuer_drag", `The Pursuer pulls ${ctx.zones.card(topDark).name} from the visions.`);
       }
     }
 
@@ -367,7 +367,7 @@ const PURSUER: EnemyRule = {
       bright.v = Math.max(0, bright.v - drainAmount);
       bright.altered.drained = true;
       await ctx.cue({ kind: "partnerDrain", cardIds: [bright.id] });
-      ctx.log("enemy_partner_drain", `The Pursuer wears down ${bright.name} by ${drainAmount} (value ${bright.v}).`);
+      ctx.log("enemy_pursuer_drain", `The Pursuer wears down ${bright.name} by ${drainAmount} (value ${bright.v}).`);
     }
     await ctx.settle(600);
   },
@@ -386,7 +386,7 @@ const RIVAL: EnemyRule = {
     if (ally) {
       await ctx.cue({ kind: "darkSinge", cardId: ally.id });
       ctx.zones.moveToBanished(ally.id);
-      ctx.log("enemy_neighbor_ruin", `your Rival banishes ${ally.name}.`);
+      ctx.log("enemy_rival_banish", `your Rival banishes ${ally.name}.`);
     }
     const bmem = ctx.zones
       .sceneCards()
@@ -396,7 +396,7 @@ const RIVAL: EnemyRule = {
       bmem.v = Math.max(0, bmem.v - 2);
       bmem.altered.drained = true;
       await ctx.cue({ kind: "partnerDrain", cardIds: [bmem.id] });
-      ctx.log("enemy_partner_drain", `your Rival drains 2 from ${bmem.name} (value ${bmem.v}).`);
+      ctx.log("enemy_rival_drain", `your Rival drains 2 from ${bmem.name} (value ${bmem.v}).`);
     }
     await ctx.settle(600);
   },
@@ -416,7 +416,7 @@ const SABOTEUR: EnemyRule = {
         ctx.checkFinalScene();
         ctx.zones.lockInRoom(topId, true);
         await ctx.cue({ kind: "exLock", cardIds: [topId] });
-        ctx.log("enemy_ex_lock", `your Saboteur locks ${ctx.zones.card(topId).name} face-up in the locked room.`);
+        ctx.log("enemy_saboteur_lock", `your Saboteur locks ${ctx.zones.card(topId).name} face-up in the locked room.`);
       } else if (align === "dark") {
         ctx.zones.markVisionsKnown([topId]);
         if (ctx.zones.visionCount() >= 2) {
@@ -429,7 +429,7 @@ const SABOTEUR: EnemyRule = {
             zoneTo: "visions",
             meta: { count: moved.length },
           });
-          ctx.log("enemy_dentist_drag", "your Saboteur pulls the farthest vision to the top.");
+          ctx.log("enemy_saboteur_pull", "your Saboteur pulls the farthest vision to the top.");
         }
       } else {
         ctx.zones.markVisionsKnown([topId]);
@@ -439,7 +439,7 @@ const SABOTEUR: EnemyRule = {
     if (ready.length > 0) {
       const target = ctx.rng.pick(ready);
       ctx.setActorRest(target, 1);
-      ctx.log("enemy_boss_exhaust", `your Saboteur rests ${ctx.actorName(target)} for 1 round.`);
+      ctx.log("enemy_saboteur_rest", `your Saboteur rests ${ctx.actorName(target)} for 1 round.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });
     }
     await ctx.settle(600);
@@ -459,9 +459,9 @@ const BACKSEAT: EnemyRule = {
       if (!hasAlly) {
         location.tone = "?";
         await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "?" } });
-        ctx.log("enemy_landlord_obscure", `your Backseat Driver forces ${location.name} into its final round and turns it uncertain.`);
+        ctx.log("enemy_backseat_obscure", `your Backseat Driver forces ${location.name} into its final round and turns it uncertain.`);
       } else {
-        ctx.log("enemy_landlord_obscure", `your Backseat Driver forces ${location.name} into its final round.`);
+        ctx.log("enemy_backseat_obscure", `your Backseat Driver forces ${location.name} into its final round.`);
       }
       await ctx.settle(500);
       return;
@@ -474,7 +474,7 @@ const BACKSEAT: EnemyRule = {
       bright.v = Math.max(0, bright.v - 3);
       bright.altered.drained = true;
       await ctx.cue({ kind: "partnerDrain", cardIds: [bright.id] });
-      ctx.log("enemy_partner_drain", `your Backseat Driver drains 3 from ${bright.name} (value ${bright.v}).`);
+      ctx.log("enemy_backseat_drain", `your Backseat Driver drains 3 from ${bright.name} (value ${bright.v}).`);
     }
     await ctx.settle(600);
   },

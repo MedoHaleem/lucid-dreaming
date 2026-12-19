@@ -1,6 +1,7 @@
 import {
   BOSS_ARCHETYPES,
   LUCIDITY_DEPTHS,
+  WAVE2_BOSS_ARCHETYPE_IDS,
   resolveMemoryCount,
   sampleExpansionMemories,
   type SampledMemories,
@@ -9,6 +10,7 @@ import { createRandom } from "../game/random";
 import type {
   BossArchetypeId,
   ExpansionConfig,
+  ExpansionEdition,
   LucidityDepth,
   MemoryCount,
   PoolMode,
@@ -35,6 +37,7 @@ export class ExpansionConfigPanel {
     depth: 0,
     bossId: "random",
     fullMemories: false,
+    edition: "full",
   };
 
   constructor(private readonly rng?: RandomSource) {}
@@ -88,20 +91,47 @@ export class ExpansionConfigPanel {
     const slot = this.slot;
     if (!slot || !this.openState) return;
     const cfg = this.state;
+    const edition: ExpansionEdition = cfg.edition ?? "full";
+    const isWave2Only = edition === "wave2";
     const activeDepths = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= cfg.depth);
     const activeBoss = cfg.bossId ?? "random";
-    const memoryCount = resolveMemoryCount(cfg);
+    const rawMemoryCount = resolveMemoryCount(cfg);
+    const memoryCount: MemoryCount = isWave2Only && rawMemoryCount === 20 ? 15 : rawMemoryCount;
     const fullMemories = cfg.poolMode === "deep-rem" && memoryCount > 10;
     const currentDepthMeta = LUCIDITY_DEPTHS.find((entry) => entry.depth === cfg.depth);
+    const visibleBosses = isWave2Only
+      ? BOSS_ARCHETYPES.filter((boss) => WAVE2_BOSS_ARCHETYPE_IDS.includes(boss.id))
+      : BOSS_ARCHETYPES;
 
     slot.hidden = false;
     slot.innerHTML =
       '<div class="exp-config" role="region" aria-label="Shadows of the Subconscious setup">' +
       '<header class="exp-config__head">' +
-      '<p class="exp-config__eyebrow">Expansion · 126-component collection (Waves 1 + 2) &amp; Lucidity Depths 0–V</p>' +
-      "<h2>Shadows of the Subconscious · Architects of the Liminal</h2>" +
+      `<p class="exp-config__eyebrow">${
+        isWave2Only
+          ? "Wave 2 Standalone · Architects of the Liminal &amp; Lucidity Depths 0–V"
+          : "Expansion · 126-component collection (Waves 1 + 2) &amp; Lucidity Depths 0–V"
+      }</p>` +
+      `<h2>${
+        isWave2Only
+          ? "Architects of the Liminal"
+          : "Shadows of the Subconscious · Architects of the Liminal"
+      }</h2>` +
       '<p class="exp-config__lede">Choose how the subconscious deck is woven, how deep you descend, and which Boss Fear stalks the dream.</p>' +
       "</header>" +
+      '<div class="exp-config__group" role="group" aria-label="Edition">' +
+      '<div class="exp-config__label"><span>Edition</span><span class="exp-config__hint">Card pool &amp; expansion soundtrack</span></div>' +
+      '<div class="exp-pill-group">' +
+      `<button type="button" class="exp-pill" data-edition="full" aria-pressed="${!isWave2Only}">` +
+      "<span>Full Collection (Waves 1 + 2)</span>" +
+      "<small>All 16 allies, 16 enemies, 36 places, 8 Night Terrors &amp; 8 Boss Fears · Wave 1 soundtrack</small>" +
+      "</button>" +
+      `<button type="button" class="exp-pill" data-edition="wave2" aria-pressed="${isWave2Only}">` +
+      "<span>Wave 2 Standalone</span>" +
+      "<small>Base + Architects of the Liminal (8+8, 15 places, 4 Night Terrors &amp; 4 Boss Fears) · Wave 2 Lyria 4 soundtrack</small>" +
+      "</button>" +
+      "</div>" +
+      "</div>" +
       '<div class="exp-config__group" role="group" aria-label="Pool mode">' +
       '<div class="exp-config__label"><span>Pool Mode</span><span class="exp-config__hint">Deck draft &amp; replay length</span></div>' +
       '<div class="exp-pill-group">' +
@@ -120,11 +150,13 @@ export class ExpansionConfigPanel {
           "<span>10+10 Sampled</span><small>52–60 visions · ranks 1–10 (sum 55) · crumble on 5th</small></button>" +
           `<button type="button" class="exp-pill" data-memory-count="15" aria-pressed="${memoryCount === 15}">` +
           "<span>15+15 Extended</span><small>62–70 visions · 15-slot multiset (sum 83) · crumble on 5th</small></button>" +
-          `<button type="button" class="exp-pill exp-pill--toggle" data-action="toggle-full-memories" data-memory-count="20" aria-pressed="${memoryCount === 20}">` +
-          `<span class="exp-pill__check" aria-hidden="true">${memoryCount === 20 ? "✓" : ""}</span>` +
-          "<span><span>20+20 Uncut Memories</span>" +
-          "<small>All 20 bright &amp; 20 dark memories · two 1–10 sets (sum 110; 72–80 visions) · crumble on 6th</small></span>" +
-          "</button>" +
+          (isWave2Only
+            ? ""
+            : `<button type="button" class="exp-pill exp-pill--toggle" data-action="toggle-full-memories" data-memory-count="20" aria-pressed="${memoryCount === 20}">` +
+              `<span class="exp-pill__check" aria-hidden="true">${memoryCount === 20 ? "✓" : ""}</span>` +
+              "<span><span>20+20 Uncut Memories</span>" +
+              "<small>All 20 bright &amp; 20 dark memories · two 1–10 sets (sum 110; 72–80 visions) · crumble on 6th</small></span>" +
+              "</button>") +
           "</div>"
         : "") +
       "</div>" +
@@ -158,7 +190,7 @@ export class ExpansionConfigPanel {
       '<div class="exp-pill-group">' +
       `<button type="button" class="exp-pill" data-boss-id="random" aria-pressed="${activeBoss === "random"}">` +
       "<span>Random</span><small>Surprise boss at Depth III+ (Classic Fear at 0–II)</small></button>" +
-      BOSS_ARCHETYPES.map(
+      visibleBosses.map(
         (boss) =>
           `<button type="button" class="exp-pill" data-boss-id="${boss.id}" aria-pressed="${activeBoss === boss.id}">` +
           `<span>${escapeHtml(boss.name)}</span>` +
@@ -172,6 +204,32 @@ export class ExpansionConfigPanel {
       '<button type="button" class="ghost" data-action="exp-back">Back</button>' +
       "</div>" +
       "</div>";
+
+    slot.querySelectorAll<HTMLButtonElement>("[data-edition]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const nextEdition = button.dataset.edition as ExpansionEdition | undefined;
+        if (nextEdition !== "full" && nextEdition !== "wave2") return;
+        this.callbacks?.onClickSound?.();
+        const curBoss = this.state.bossId ?? "random";
+        const nextBoss =
+          nextEdition === "wave2" &&
+          curBoss !== "random" &&
+          !WAVE2_BOSS_ARCHETYPE_IDS.includes(curBoss)
+            ? "random"
+            : curBoss;
+        const curCount = resolveMemoryCount(this.state);
+        const nextCount: MemoryCount =
+          nextEdition === "wave2" && curCount === 20 ? 15 : curCount;
+        this.state = {
+          ...this.state,
+          edition: nextEdition,
+          bossId: nextBoss,
+          memoryCount: this.state.poolMode === "deep-rem" ? nextCount : 10,
+          fullMemories: this.state.poolMode === "deep-rem" && nextCount > 10,
+        };
+        this.render();
+      });
+    });
 
     slot.querySelectorAll<HTMLButtonElement>("[data-pool-mode]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -236,17 +294,21 @@ export class ExpansionConfigPanel {
       ?.addEventListener("click", () => {
         this.callbacks?.onClickSound?.();
         const resolvedCount = resolveMemoryCount(this.state);
+        const editionToRun: ExpansionEdition = this.state.edition ?? "full";
+        const clampedCount: MemoryCount =
+          editionToRun === "wave2" && resolvedCount === 20 ? 15 : resolvedCount;
         const cfgToRun: ExpansionConfig = {
           ...this.state,
-          memoryCount: resolvedCount,
-          fullMemories: this.state.poolMode === "deep-rem" && resolvedCount > 10,
+          edition: editionToRun,
+          memoryCount: clampedCount,
+          fullMemories: this.state.poolMode === "deep-rem" && clampedCount > 10,
         };
         const rng = this.rng ?? createRandom();
         const sampled = sampleExpansionMemories(
           rng,
           cfgToRun.poolMode,
-          resolvedCount,
-          cfgToRun.edition ?? "full",
+          clampedCount,
+          editionToRun,
         );
         this.callbacks?.onBegin(cfgToRun, sampled);
       });

@@ -1,0 +1,16 @@
+{
+  "id": "48b8fb03-1e19-4fdd-9076-f64c5270072b",
+  "title": "Liminal Dark",
+  "duration_s": 221.6,
+  "sound_prompt": "This is a purely instrumental melancholic and eerie ambient score piece with no vocals, characterized by a haunting sense of nostalgic unease and designed as seamless background music. The track is driven by a delicate, muted felt piano playing sparse, unresolved chords and lingering melodic fragments, underpinned by a continuous, low bowed cello drone. Hollow reverberant glass chimes gently drift through the arrangement, layered over a subtle, continuous distant rain texture, completely free of drums or percussion. The track's structure is dynamic yet hypnotic, shifting gradually between quiet, reverberant felt piano phrases, deep cello swells, and sparse glassy textures. The production is clean, polished, and atmospheric, featuring a focused, centered mix with deep, cavernous reverb and delicate stereo panning on the glass chimes.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "c887cbd6-22e9-4fee-9b2a-bcc080d8ec92",
+  "source_clip_id": null,
+  "created_at": "2026-12-19T17:06:32.204141Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/48b8fb03-1e19-4fdd-9076-f64c5270072b.wav",
+  "audio_url": "https://media.flowmusic.app/clips/48b8fb03-1e19-4fdd-9076-f64c5270072b.m4a",
+  "image_url": "https://media.flowmusic.app/assets/819feacf-a0a1-5ce4-9fc9-edfa1f0a0a45.jpg",
+  "web_url": "https://www.flowmusic.app/song/48b8fb03-1e19-4fdd-9076-f64c5270072b"
+}

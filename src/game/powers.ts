@@ -562,7 +562,7 @@ const FUTURE: PowerRule = {
     card.altered.fragile = false;
     await ctx.cue({ kind: "embraceGlow", cardId: chosen });
     ctx.zones.moveToMemory(chosen);
-    ctx.log("ally_therapist_cure", `your Future Self carries ${card.name} into your memory (+2, value ${card.v}).`);
+    ctx.log("ally_future_save", `your Future Self carries ${card.name} into your memory (+2, value ${card.v}).`);
     await ctx.settle();
     return true;
   },
@@ -594,7 +594,7 @@ const COMPANION: PowerRule = {
       location.tone = "?";
       ctx.blankLocationTextForRound();
       await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "?" } });
-      ctx.log("loc_dorm_uncertain", `your Travel Companion turns ${location.name} uncertain and hushes its rules this round.`);
+      ctx.log("ally_companion_shift", `your Travel Companion turns ${location.name} uncertain and hushes its rules this round.`);
       await ctx.settle();
       return true;
     }
@@ -603,7 +603,7 @@ const COMPANION: PowerRule = {
       location.v = 4;
       ctx.blankLocationTextForRound();
       await ctx.cue({ kind: "toneShift", sourceId: location.id, meta: { tone: "b" } });
-      ctx.log("loc_dorm_bright", `your Travel Companion turns ${location.name} bright (value 4) and hushes its rules this round.`);
+      ctx.log("ally_companion_shift", `your Travel Companion turns ${location.name} bright (value 4) and hushes its rules this round.`);
       await ctx.settle();
       return true;
     }
@@ -622,7 +622,7 @@ const COMPANION: PowerRule = {
         const card = ctx.zones.card(targetId);
         card.v += 2;
         didSomething = true;
-        ctx.log("ally_therapist_cure", `your Travel Companion lifts ${card.name} to value ${card.v}.`);
+        ctx.log("ally_companion_lift", `your Travel Companion lifts ${card.name} to value ${card.v}.`);
       }
     }
     const refreshed = await ctx.refreshUpTo(1, "your Travel Companion: refresh 1 other resting ability or recruited ally?", {
@@ -673,7 +673,7 @@ const INNERCHILD: PowerRule = {
         card.altered.repressed = false;
         didSomething = true;
         await ctx.cue({ kind: "toyZero", items: [{ cardId: chosenDark, from }] });
-        ctx.log("ally_toy_light", `your Inner Child pacifies ${card.name} to value 0.`);
+        ctx.log("ally_innerchild_pacify", `your Inner Child pacifies ${card.name} to value 0.`);
       }
     }
     const brightIds = ctx.zones
@@ -690,7 +690,7 @@ const INNERCHILD: PowerRule = {
         const card = ctx.zones.card(chosenBright);
         card.v += 2;
         didSomething = true;
-        ctx.log("ally_therapist_cure", `your Inner Child brightens ${card.name} to value ${card.v}.`);
+        ctx.log("ally_innerchild_brighten", `your Inner Child brightens ${card.name} to value ${card.v}.`);
       }
     }
     if (!didSomething) return false;
@@ -727,7 +727,7 @@ const NIGHTLIGHT: PowerRule = {
           const banishedName = ctx.zones.card(banishId).name;
           ctx.zones.banishVision(banishId);
           ctx.checkFinalScene();
-          ctx.log("ally_angel_banish", `your Nightlight banishes ${banishedName} from the upcoming visions.`);
+          ctx.log("ally_nightlight_banish", `your Nightlight banishes ${banishedName} from the upcoming visions.`);
           remaining = remaining.filter((id) => id !== banishId);
         }
       }
@@ -739,7 +739,7 @@ const NIGHTLIGHT: PowerRule = {
         if (ordered) ctx.zones.reorderTopVisions(ordered);
       }
     }
-    ctx.log("ally_teacher_light", "your Nightlight keeps allies steady against pushes this round.");
+    ctx.log("ally_nightlight_steady", "your Nightlight keeps allies steady against pushes this round.");
     await ctx.settle();
     return true;
   },

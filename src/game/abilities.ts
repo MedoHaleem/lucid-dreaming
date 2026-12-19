@@ -1,5 +1,4 @@
 import type { DreamContext } from "./contracts";
-import { resolveCrossroadsTransition } from "./locations";
 import { abilityActorId, terrorCardId, type AbilityKey, type ChoiceOption, type Resolution } from "./types";
 
 export interface AbilityCost {
@@ -287,12 +286,8 @@ const RUN: AbilityRule = {
         ctx.log("clock_banish_flee", `The Clock banishes ${lost.name} as you flee.`);
       }
     }
-    const activeLoc = ctx.zones.activeLocation();
-    if (activeLoc?.contentId === "crossroads") {
-      await resolveCrossroadsTransition(ctx, activeLoc);
-    }
     if (ctx.expansion) ctx.expansion.ranThisScene = true;
-    await ctx.leaveLocation(true);
+    await ctx.leaveLocation(true, "run");
     return "end";
   },
 };
@@ -339,7 +334,7 @@ const COLLAPSE: AbilityRule = {
         await ctx.settle();
       }
     }
-    await ctx.leaveLocation(false);
+    await ctx.leaveLocation(false, "collapse");
     return "end";
   },
 };

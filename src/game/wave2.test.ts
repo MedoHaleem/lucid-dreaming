@@ -199,6 +199,13 @@ describe("Wave 2: structural invariants & pool math", () => {
     for (const bracket of ENEMY_BRACKETS) {
       expect(pool.enemyIds.filter((id) => bracket.includes(id))).toHaveLength(2);
     }
+
+    expect(() =>
+      buildExpansionPool(
+        { poolMode: "dream-weave", depth: 5, edition: "wave2", bossId: "clock" },
+        createRandom(42),
+      ),
+    ).toThrow(/not available in edition "wave2"/);
   });
 
   it("crumbles Fear on appearance 6 in Mode B 20+20 Uncut", async () => {
@@ -295,6 +302,12 @@ describe("Wave 2: allies & Childhood Home anti-dilution", () => {
 describe("Wave 2: enemies", () => {
   it("The Pursuer drags the highest banished dark vision and drains 1 (or pulls top vision and drains 2)", async () => {
     const { dream } = makeWave2Dream({ poolMode: "deep-rem", depth: 0, fullMemories: true });
+    const cues: unknown[] = [];
+    const origCue = dream.cue.bind(dream);
+    dream.cue = async (cue) => {
+      cues.push(cue);
+      await origCue(cue);
+    };
     const bmem = dream.zones.card("bmem:0");
     bmem.v = 10;
     dream.zones.addToScene(bmem.id);
@@ -304,14 +317,31 @@ describe("Wave 2: enemies", () => {
     await ENEMY_RULES.pursuer.resolveDark(dream);
     expect(dream.zones.hasInScene(dmem.id)).toBe(true);
     expect(bmem.v).toBe(9);
+    expect(cues).toContainEqual(
+      expect.objectContaining({
+        kind: "bullyYankEnemy",
+        targetIds: [dmem.id],
+        zoneFrom: "banished",
+        zoneTo: "scene",
+      }),
+    );
 
     // Clear banished → pulls top non-Fear dark vision and drains 2
+    cues.length = 0;
     dream.zones.moveToMemory(dmem.id);
     const topDark = dream.zones.card("dmem:4");
     dream.zones.moveVisionToTop(topDark.id);
     await ENEMY_RULES.pursuer.resolveDark(dream);
     expect(dream.zones.hasInScene(topDark.id)).toBe(true);
     expect(bmem.v).toBe(7);
+    expect(cues).toContainEqual(
+      expect.objectContaining({
+        kind: "bullyYankEnemy",
+        targetIds: [topDark.id],
+        zoneFrom: "visions",
+        zoneTo: "scene",
+      }),
+    );
   });
 
   it("your Rival banishes highest unanchored ally and drains 2 from highest bright memory", async () => {
@@ -397,6 +427,37 @@ describe("Wave 2: locations, night terrors, and bosses", () => {
     await runDream.play(abilityActorId("run"));
     // After Run advances into the next round, embrace was refreshed to 0 before the round tick.
     expect(runDream.state.abilities.embrace.rest).toBe(0);
+
+    // Regression: Fight/Run borrowed via Best Friend also triggers Cloudscape's refresh.
+    const bffDream = makeWave2Dream(
+      { poolMode: "deep-rem", depth: 3, fullMemories: true },
+      {
+        responder(req) {
+          if (req.kind === "pickOnBoard" && req.title.includes("Best Friend")) {
+            return pickBoard(abilityActorId("fight"));
+          }
+          return undefined;
+        },
+      },
+    ).dream;
+    setLoc(bffDream, "cloudscape", 1);
+    const bffId = powerCardId("bff");
+    bffDream.zones.addToScene(bffId);
+    bffDream.zones.recruitAllyFromScene(bffId, null);
+    bffDream.state.abilities.challenge.rest = 2;
+    bffDream.zones.addToScene("dmem:0");
+    await bffDream.play(bffId);
+    expect(bffDream.state.abilities.challenge.rest).toBe(0);
+    expect(bffDream.state.cloudscapeRefreshUsed).toBe(true);
+    expect(bffDream.zones.allySlots.find((s) => s.cardId === bffId)?.rest).toBe(2);
+
+    // Regression: Hypnagogic Crossroads transitions via LocationRule.onLeaveByRun when leaving via Run.
+    const crossDream = makeWave2Dream({ poolMode: "deep-rem", depth: 1, fullMemories: true }).dream;
+    setLoc(crossDream, "crossroads", 1);
+    crossDream.zones.activeLocationCard().tone = "?";
+    crossDream.zones.addToScene("dmem:0");
+    await crossDream.play(abilityActorId("run"));
+    expect(crossDream.zones.card(locationCardId("crossroads")).tone).toBe("d");
   });
 
   it("Travel Companion clears Library shuffle-block for the round, Saboteur ignores Fear for dark pull, Shadow Intruder disables unusable Help, and canceled Companion/Inner Child do not spend an action", async () => {
@@ -523,7 +584,7 @@ describe("Wave 2: locations, night terrors, and bosses", () => {
 });
 
 describe("Wave 2: exhaustive 8,064-state combinatorial anti-lockout audit (Depth V)", () => {
-  it("has zero deterministic lockouts across all 36 Locations × 8 Boss Fears × 28 Night-Terror pairs", () => {
+  it("has zero deterministic lockouts across all 36 Locations × 8 Boss Fears × 28 Night-Terror pairs", async () => {
     const terrorPairs: [TerrorId, TerrorId][] = [];
     for (let i = 0; i < TERROR_IDS.length; i += 1) {
       for (let j = i + 1; j < TERROR_IDS.length; j += 1) {
@@ -552,9 +613,8 @@ describe("Wave 2: exhaustive 8,064-state combinatorial anti-lockout audit (Depth
           dream.zones.addToScene(terrorCardId(t1));
           dream.zones.addToScene(terrorCardId(t2));
           for (const key of ABILITY_KEYS) dream.state.abilities[key].rest = 0;
-          // Per §5.3, arrival exhaust is absorbed by a decoy (e.g. resting Challenge so
-          // School Playground's Challenge-first gate never blocks a banked Fight).
-          dream.state.abilities.challenge.rest = 1;
+          // Invoke the real Boss Fear afterEnter() hook (default responder exhausts Challenge as decoy).
+          await dream.fear.afterEnter(dream, dream.fear.cardId);
           dream.state.used = 0;
 
           // Invariant 1: Surviving banked Fight with 3 baseline AP is always playable

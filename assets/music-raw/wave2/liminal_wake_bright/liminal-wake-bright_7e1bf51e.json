@@ -1,0 +1,16 @@
+{
+  "id": "7e1bf51e-eec8-45fc-a0bd-1d0df6653337",
+  "title": "Liminal Wake Bright",
+  "duration_s": 11.68,
+  "sound_prompt": "This is a serene and peaceful instrumental morning stinger piece with a clean, polished, and warm production, containing no vocals. The arrangement opens with a gentle, ascending harp arpeggio that blooms into a warm, sustained string chord, accompanied by a delicate celesta shimmer that rings out into peaceful closure. The instrumentation remains purely acoustic and atmospheric, without any drums or percussion. The track's structure is brief and dynamic, transitioning smoothly from the ascending harp flourish to the warm orchestral swell and soft glockenspiel-like celesta sparkle. The production is clean, polished, and high-fidelity, featuring a focused, centered mix with spacious, natural reverb that enhances the luminous, tranquil atmosphere.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "7674ec9a-077d-4202-b716-d3ded374c77c",
+  "source_clip_id": null,
+  "created_at": "2026-12-19T17:06:19.880000Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/7e1bf51e-eec8-45fc-a0bd-1d0df6653337.wav",
+  "audio_url": "https://media.flowmusic.app/clips/7e1bf51e-eec8-45fc-a0bd-1d0df6653337.m4a",
+  "image_url": "https://media.flowmusic.app/assets/9c3889c8-6eee-50fc-823b-576f93259226.jpg",
+  "web_url": "https://www.flowmusic.app/song/7e1bf51e-eec8-45fc-a0bd-1d0df6653337"
+}

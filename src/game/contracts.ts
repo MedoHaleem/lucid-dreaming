@@ -58,7 +58,7 @@ export interface DreamContext {
   pushAway(cardId: string, options?: { fromFightOrRun?: boolean }): Promise<void>;
   /** Returns true when the card was YOUR WORST FEAR and escaped instead of being banished. */
   banishFromScene(cardId: string): Promise<boolean>;
-  leaveLocation(keep: boolean): Promise<void>;
+  leaveLocation(keep: boolean, reason?: "run" | "collapse"): Promise<void>;
   usePower(cardId: string): Promise<Resolution>;
   canUsePower(cardId: string): boolean;
 

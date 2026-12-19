@@ -467,6 +467,7 @@ export class App {
       clearWakingCeremony();
       this.busy = false;
       this.board.busy = false;
+      this.audio.setPreferWave2Music(expansion.edition === "wave2");
       this.audio.setSoundtrackMode("expansion");
       this.audio.resetMood();
       this.audio.resetSubconscious();

@@ -488,7 +488,7 @@ export class SetupScreen {
     const rankNote = uncut
       ? memCount === 20
         ? `Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). 20+20 Uncut Memories use two 1–10 rank sets (${multiset.join(", ")}; sum 110 per side); each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.`
-        : 'Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). Uncut Memories use the 15-slot rank set 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.'
+        : 'Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (10). 15+15 Extended memories use the 15-slot rank set 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10; each tap takes the next rank. Tap a numbered card to give its rank back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.'
       : `Tap them in order, from the one that weighs <b>least</b> (1) to the one that weighs <b>most</b> (${maxWeight}). Tap a numbered card to take its number back. Drag a numbered card onto another to swap their weights, or onto an unnumbered card to move its weight.`;
 
     this.root.innerHTML =
