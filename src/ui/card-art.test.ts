@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WAVE2_CARD_ID_SET } from "../game/expansion";
 import { createHarness } from "../test/helpers";
 import { cardArtUrl, cardBackUrl, stageBackgroundUrls } from "./card-art";
 
@@ -22,5 +23,11 @@ describe("card artwork registry", () => {
     expect(backgrounds.neutral).toBeTruthy();
     expect(backgrounds.bright).toBeTruthy();
     expect(backgrounds.dark).toBeTruthy();
+  });
+
+  it("provides Starry Night artwork for all 40 Wave 2 (Architects of the Liminal) cards", () => {
+    expect(WAVE2_CARD_ID_SET.size).toBe(40);
+    const missing = [...WAVE2_CARD_ID_SET].filter((id) => !cardArtUrl(id));
+    expect(missing).toEqual([]);
   });
 });

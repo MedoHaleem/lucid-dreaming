@@ -6,11 +6,14 @@ import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import { cardBackElement, cardBackMarkup, faceFor, staticFaceElement } from "./card-face";
 import {
   EXPANSION_TRACK_KEYS,
+  WAVE2_TRACK_KEYS,
   expansionTrackUrl,
   expansionWakingTrackKey,
   hasExpansionMusic,
+  hasWave2Music,
   sceneHasTerrorOrBoss,
   selectExpansionTrack,
+  wave2TrackUrl,
 } from "./expansion-audio";
 import { LucidityDial } from "./lucidity-dial";
 import { SetupScreen } from "./setup";
@@ -1037,11 +1040,16 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
     ).toBe(true);
     expect(sceneHasTerrorOrBoss(baseSnapshot())).toBe(false);
 
-    // All 6 bundled MP3 expansion tracks resolve cleanly via import.meta.glob.
+    // All 6 bundled MP3 expansion tracks (Wave 1 + Wave 2 Lyria 4) resolve cleanly via import.meta.glob.
     expect(hasExpansionMusic()).toBe(true);
+    expect(hasWave2Music()).toBe(true);
     for (const key of EXPANSION_TRACK_KEYS) {
       const url = expansionTrackUrl(key);
       expect(url, `Expected bundled URL for ${key}`).toBeTruthy();
+      expect(expansionTrackUrl(key, true), `Expected Wave 2 URL for ${key}`).toBeTruthy();
+    }
+    for (const key of WAVE2_TRACK_KEYS) {
+      expect(wave2TrackUrl(key), `Expected Wave 2 Lyria 4 track for ${key}`).toBeTruthy();
     }
   });
 });

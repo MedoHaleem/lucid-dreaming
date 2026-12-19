@@ -258,7 +258,7 @@ export class DreamAudio {
     },
   );
   private readonly expSlot: ChannelSlot<ExpansionTrackKey> = createChannelSlot(
-    expansionTrackUrl,
+    (key) => expansionTrackUrl(key, this.preferWave2Music),
     (ctx, key) => this.loadExpTrack(ctx, key),
     () => !this.wakingActive && this.isExpansionAudioActive(),
     () => {
@@ -271,6 +271,7 @@ export class DreamAudio {
     },
   );
   private soundtrackMode: "base" | "expansion" = "base";
+  private preferWave2Music = true;
   private targetExpTrack: ExpansionTrackKey = "exp_core";
   private cachedManifest: StudioManifest | null = null;
   private unlocked = false;
@@ -869,7 +870,7 @@ export class DreamAudio {
     if (this.muted) return;
     if (this.soundtrackMode === "expansion") {
       const expKey = expansionWakingTrackKey(score);
-      const expUrl = expansionTrackUrl(expKey);
+      const expUrl = expansionTrackUrl(expKey, this.preferWave2Music);
       if (expUrl) {
         const ctx = this.ensureContext();
         if (ctx && this.sfxBus) {
