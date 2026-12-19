@@ -407,40 +407,6 @@ describe("Shadows of the Subconscious — distinct card backs & faces", () => {
     expect(backs[1]!.classList.contains("card--exp")).toBe(false);
     expect(backs[1]!.querySelector(".k.is-exp-back")).toBeNull();
   });
-
-  it("counts Night Terrors in Board contest markers (mk0 enemies, mk2 dark memories)", () => {
-    document.body.innerHTML =
-      '<div id="wrap"><div id="stage"></div><button id="bEnd">End</button></div>';
-    const board = new Board({ onCardClick: vi.fn(), onOpenRoom: vi.fn() });
-    board.resetView();
-
-    const snap = baseSnapshot({
-      cards: {
-        "terror:paralysis": makeCard({
-          id: "terror:paralysis",
-          kind: "terror",
-          name: "Sleep Paralysis",
-          isExpansion: true,
-        }),
-        "terror:teeth": makeCard({
-          id: "terror:teeth",
-          kind: "terror",
-          name: "The Shattering Teeth",
-          isExpansion: true,
-        }),
-      },
-      zones: {
-        ...baseSnapshot().zones,
-        memory: ["terror:paralysis", "terror:teeth"],
-      },
-    });
-
-    board.sync(snap);
-    expect(document.getElementById("mk0")?.dataset.l).toBe("r");
-    expect(document.getElementById("mk1")?.dataset.l).toBe("t");
-    expect(document.getElementById("mk2")?.dataset.l).toBe("r");
-    board.stopAmbient();
-  });
 });
 
 const TEST_AUDIO_MANIFEST: StudioManifest = {

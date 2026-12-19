@@ -587,7 +587,7 @@ try {
     return { x: r.left, y: r.top, width: r.width, height: r.height };
   })()`);
   await cdp.evaluate(`(() => {
-    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#fx-particles', '#fear-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
+    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '#stage-ornaments', '#fx-layer', '#fx-particles', '#fear-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
     for (const el of document.querySelectorAll(selectors.join(','))) el.style.visibility = 'hidden';
     for (const img of document.querySelectorAll('#stage-bg .bg-layer')) img.style.transition = 'none';
   })()`);
@@ -603,7 +603,7 @@ try {
     await cdp.screenshot(`backdrop-${mode}.png`, stageClip);
   }
   await cdp.evaluate(`(() => {
-    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '.mk', '#stage-ornaments', '#fx-layer', '#fx-particles', '#fear-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
+    const selectors = ['#stage .card', '.zone', '.zl', '#strip', '#acts', '#bRoom', '#stage-ornaments', '#fx-layer', '#fx-particles', '#fear-particles', '#sky-particles', '#flow-field', '.pointer-aura'];
     for (const el of document.querySelectorAll(selectors.join(','))) el.style.visibility = '';
     const stage = document.getElementById('stage');
     stage.dataset.atmo = ${JSON.stringify(boardMetrics.stage.atmo)};

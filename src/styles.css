@@ -1088,47 +1088,6 @@ button.title-halo:focus-visible {
   box-shadow: 0 8px 22px rgba(5, 6, 22, 0.52), 0 0 16px rgba(255, 211, 106, 0.14);
 }
 
-.mk {
-  position: absolute;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
-  border: 1px solid rgba(224, 194, 130, 0.24);
-  border-radius: 20px;
-  background: rgba(11, 13, 35, 0.8);
-  box-shadow: 0 3px 12px rgba(5, 7, 24, 0.32);
-}
-
-.mk span {
-  display: grid;
-  place-items: center;
-  opacity: 0.27;
-  transform: scale(0.82);
-  transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease;
-}
-
-.mk .l {
-  color: var(--ochre-bright);
-}
-
-.mk .r {
-  color: #a895e8;
-}
-
-.mk[data-l="l"] .l,
-.mk[data-l="r"] .r {
-  opacity: 1;
-  transform: scale(1.18);
-  filter: drop-shadow(0 0 7px currentColor);
-}
-
-.mk[data-l="t"] span {
-  opacity: 0.66;
-  transform: scale(1);
-}
-
 /* ── Card anatomy ───────────────────────────────────────────────────────────── */
 
 .card {
@@ -2992,7 +2951,6 @@ button.title-halo:focus-visible {
 
   /* The compact pile rail and the 3-column action grid replace these desktop
      affordances on phones. The same rooms/piles open by tapping their stack. */
-  #stage .mk,
   #stage #bRoom {
     display: none;
   }

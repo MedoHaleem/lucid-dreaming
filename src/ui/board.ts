@@ -1,4 +1,3 @@
-import { terrorContestIndex } from "../game/expansion";
 import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
@@ -119,15 +118,6 @@ interface SyncIndex {
   lockedRoomIndex: Map<string, number>;
 }
 
-const MARK_ICONS = {
-  ally: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="5"/><path d="M3 24c0-6 4-8 9-8s9 2 9 8z"/><ellipse cx="12" cy="4" rx="6" ry="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-  enemy:
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="5"/><path d="M3 24c0-6 4-8 9-8s9 2 9 8z"/><path d="M8 9Q4 7 5 2Q9 5 10 9zM16 9Q20 7 19 2Q15 5 14 9z"/></svg>',
-  door: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 22V10a7 7 0 0 1 14 0v12z"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></svg>',
-  spiral:
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 12m0 0c1-1 2.500 0 2 1.500s-3 2-4 .500-0-4 2-5 6 0 6 4-4 8-8 7-8-6-5-10 9-5 11 1"/></svg>',
-};
-
 const TURN_PHASES: readonly { id: TurnPhase; label: string; desc: string }[] = [
   { id: "draw", label: "Card Draw", desc: "Drawing location & visions" },
   { id: "player", label: "Your Turn", desc: "Play abilities, allies, or end turn" },
@@ -186,7 +176,6 @@ export class Board {
   private turnMeterEl: HTMLDivElement | null = null;
   private turnMeterDescEl: HTMLSpanElement | null = null;
   private turnMeterSteps = new Map<TurnPhase, HTMLLIElement>();
-  private markerEls: HTMLDivElement[] = [];
   private readonly zoneEls = new Map<string, { zone: HTMLDivElement; label: HTMLDivElement }>();
   /** Stable key for namespacing each card's view-transition-name. */
   private viewTransitionPrefix = "b";
@@ -237,7 +226,6 @@ export class Board {
     this.embraceRibboned.clear();
     this.peaceZeroed.clear();
     this.zoneEls.clear();
-    this.markerEls = [];
     this.bgBrightEl = null;
     this.bgDarkEl = null;
     this.haloEl = null;
@@ -306,23 +294,6 @@ export class Board {
     this.roomBtnEl = roomButton;
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
     this.ensureTurnMeter();
-
-    const marker = (left: string, right: string) =>
-      `<span class="l">${left}</span><span class="r">${right}</span>`;
-    const marks = [
-      marker(MARK_ICONS.ally, MARK_ICONS.enemy),
-      marker(MARK_ICONS.door, MARK_ICONS.door),
-      marker(MARK_ICONS.spiral, MARK_ICONS.spiral),
-    ];
-    marks.forEach((html, index) => {
-      const element = document.createElement("div");
-      element.className = "mk";
-      element.id = `mk${index}`;
-      element.dataset.l = "t";
-      element.innerHTML = html;
-      this.stage.appendChild(element);
-      this.markerEls.push(element);
-    });
     for (const listener of this.resetListeners) listener();
   }
 
@@ -429,7 +400,6 @@ export class Board {
     if (pendingFits.length > 0) this.fitPendingDescriptions(pendingFits);
     this.previousCardBoxes = previousBoxes;
     this.syncFearAura(snapshot, layout, index);
-    this.renderMarkers(snapshot);
 
     const acts = this.actsEl ?? byId("acts");
     const { max, left } = snapshot.actions;
@@ -1111,16 +1081,6 @@ export class Board {
       label.style.top = `${zone.y + zone.h + labelGap}px`;
     }
 
-    const bRoomBottom = top + ch + 84;
-    const mkStep = cw < 115 ? 36 : 42;
-    const mkTop = Math.max(bRoomBottom + 8, layout.zMem.y - (mkStep * 2 + 44));
-    for (let index = 0; index < 3; index++) {
-      const marker = this.markerEls[index] ?? document.getElementById(`mk${index}`);
-      if (!marker) continue;
-      marker.style.left = `${layout.zMem.x + Math.round(cw / 2) - 41}px`;
-      marker.style.top = `${mkTop + index * mkStep}px`;
-    }
-
     const strip = this.stripEl ?? byId("strip");
     strip.style.top = `${layout.stripY}px`;
     const stripInset = mobile ? 0 : layout.mode === "wide" ? 0 : Math.round(W * 0.08);
@@ -1558,40 +1518,6 @@ export class Board {
         : "Face-down card in the banished pile. Open the banished pile.";
     }
     return `${tag}: ${card.name}. Weight ${card.v}. ${card.text}`;
-  }
-
-  private renderMarkers(snapshot: DreamSnapshot): void {
-    let allies = 0;
-    let enemies = 0;
-    let brightLocs = 0;
-    let darkLocs = 0;
-    let brightMems = 0;
-    let darkMems = 0;
-    for (const cardId of snapshot.zones.memory) {
-      const card = snapshot.cards[cardId];
-      if (!card) continue;
-      if (card.kind === "ally") allies += 1;
-      else if (card.kind === "enemy") enemies += 1;
-      else if (card.kind === "loc") {
-        if (card.tone === "b") brightLocs += 1;
-        else if (card.tone === "d") darkLocs += 1;
-      } else if (card.kind === "bmem") brightMems += 1;
-      else if (card.kind === "dmem") darkMems += 1;
-      else if (card.kind === "terror") {
-        const contest = terrorContestIndex(card);
-        if (contest === 0) enemies += 1;
-        else if (contest === 1) darkMems += 1;
-      }
-    }
-    const counts: [number, number][] = [
-      [allies, enemies],
-      [brightLocs, darkLocs],
-      [brightMems, darkMems],
-    ];
-    counts.forEach(([left, right], index) => {
-      const marker = this.markerEls[index] ?? document.getElementById(`mk${index}`);
-      if (marker) marker.dataset.l = left > right ? "l" : right > left ? "r" : "t";
-    });
   }
 
   /** Enable preserve-3d and flip animation only for the 690ms flip duration. */
