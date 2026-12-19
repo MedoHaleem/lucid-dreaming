@@ -1,5 +1,5 @@
 import { tallyContests, type ContestTally } from "./scoring";
-import { FEAR_CARD_ID, type Alignment, type CardView, type DreamSnapshot } from "./types";
+import { FEAR_CARD_ID, wakingAllyValue, type Alignment, type CardView, type DreamSnapshot } from "./types";
 
 /**
  * Pure "what happens if…" selectors for the end-turn preview and target
@@ -192,16 +192,20 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     });
   }
 
-  // 2. Threat arcs: every potential pair. Both rules pick a target at random.
-  // Anchored cards are protected; Debt Collector below value 6 tucks instead of shoving.
+  // 2. Threat arcs: every potential pair. Anchored cards are protected;
+  // Debt Collector below value 6 tucks instead of shoving. Only the
+  // highest-value Dark Memory banishes; extras drain the highest bright card.
   const threatArcs: EndTurnPreview["threatArcs"] = [];
   if (!heavenActive) {
-    const dmems = sceneCards.filter((card) => card.kind === "dmem");
+    const highestDmem = sceneCards
+      .map((card, index) => ({ card, index }))
+      .filter(({ card }) => card.kind === "dmem")
+      .sort((a, b) => b.card.v - a.card.v || a.index - b.index)[0]?.card;
     const bmems = sceneCards.filter((card) => card.kind === "bmem" && !card.altered.anchored);
-    for (const dark of dmems) {
+    if (highestDmem) {
       for (const bright of bmems) {
         threatArcs.push({
-          fromUid: dark.id,
+          fromUid: highestDmem.id,
           toUid: bright.id,
           kind: "corrupt-risk",
           probabilistic: true,
@@ -295,13 +299,14 @@ function tallyCards(
   ids: readonly string[],
   zeroUids: readonly string[],
   darkWinsTies: boolean,
+  valueOverrides: Readonly<Record<string, number>> = {},
 ): ContestTally {
   const cards: CardView[] = [];
   for (const id of ids) {
     const card = snapshot.cards[id];
     if (card) cards.push(card);
   }
-  return tallyContests(cards, { zeroUids, darkWinsTies });
+  return tallyContests(cards, { zeroUids, valueOverrides, darkWinsTies });
 }
 
 function projectContests(snapshot: DreamSnapshot, tally: ContestTally): ContestProjection[] {
@@ -343,16 +348,25 @@ export function simulateMemoryDelta(
   if (!target || !snapshot.zones.scene.includes(hoveredCardId)) return null;
 
   const allySlotIds = snapshot.zones.allies.map((slot) => slot.cardId);
+  const allyWakeValues: Record<string, number> = {};
+  for (const id of allySlotIds) {
+    const card = snapshot.cards[id];
+    if (card) allyWakeValues[id] = wakingAllyValue(card.origV);
+  }
   let projectedBefore: string[];
   let projectedAfter: string[];
-  let zeroUidsAfter: string[] = [...allySlotIds];
+  const zeroUidsAfter: string[] = [];
+  const valueOverridesAfter: Record<string, number> = { ...allyWakeValues };
 
   if (mode === "embrace") {
     // The card locks into memory right now. Other scene cards, dark-turn
     // losses and any location drift are not part of the immediate gain.
-    // Recruited allies wake into memory at value 0.
+    // Base Embrace halves a Dark Memory's value (rounded down).
     projectedBefore = [...snapshot.zones.memory, ...allySlotIds];
     projectedAfter = [...snapshot.zones.memory, ...allySlotIds, hoveredCardId];
+    if (target.kind === "dmem") {
+      valueOverridesAfter[hoveredCardId] = Math.floor(target.v / 2);
+    }
   } else {
     const preview = baselinePreview ?? computeEndTurnPreview(snapshot);
     const active = preview.locationId ? snapshot.cards[preview.locationId] ?? null : null;
@@ -360,7 +374,7 @@ export function simulateMemoryDelta(
     // Baseline: what end of turn would put into memory without this action.
     // A neighbor-banish or a stay never adds the location; only a drift does.
     // A staying Toy Store holds the highest bright card out of memory until next round.
-    // Recruited allies wake into memory at value 0.
+    // Recruited allies wake at half printed value (rounded up).
     projectedBefore = [
       ...snapshot.zones.memory,
       ...allySlotIds,
@@ -401,9 +415,24 @@ export function simulateMemoryDelta(
         break;
       case "recruit": {
         // A recruited ally becomes an actor, and at waking it joins memory at
-        // value 0 while still counting as an ally body.
-        // If Toy Store stays, it holds the highest remaining bright card in the scene.
-        zeroUidsAfter = [...allySlotIds, hoveredCardId];
+        // half its printed value (rounded up) while still counting as an ally body.
+        // If slots are full, one existing ally moves to memory at value 0; the
+        // preview assumes the lowest-value replacement.
+        valueOverridesAfter[hoveredCardId] = wakingAllyValue(target.origV);
+        if (allySlotIds.length >= snapshot.slots) {
+          let replaced: string | null = null;
+          let replacedValue = Number.POSITIVE_INFINITY;
+          for (const id of allySlotIds) {
+            const card = snapshot.cards[id];
+            if (!card) continue;
+            const half = wakingAllyValue(card.origV);
+            if (half < replacedValue) {
+              replaced = id;
+              replacedValue = half;
+            }
+          }
+          if (replaced) valueOverridesAfter[replaced] = 0;
+        }
         const remainingScene = snapshot.zones.scene.filter((id) => id !== hoveredCardId);
         const heldAfter = toyStoreStays ? toyStoreHeldUid(snapshot, remainingScene) : null;
         projectedAfter = [
@@ -421,8 +450,14 @@ export function simulateMemoryDelta(
   }
 
   const darkWinsTies = snapshot.expansion?.depth === 5;
-  const beforeTally = tallyCards(snapshot, projectedBefore, allySlotIds, darkWinsTies);
-  const afterTally = tallyCards(snapshot, projectedAfter, zeroUidsAfter, darkWinsTies);
+  const beforeTally = tallyCards(snapshot, projectedBefore, [], darkWinsTies, allyWakeValues);
+  const afterTally = tallyCards(
+    snapshot,
+    projectedAfter,
+    zeroUidsAfter,
+    darkWinsTies,
+    valueOverridesAfter,
+  );
   const beforeContests = projectContests(snapshot, beforeTally);
   const afterContests = projectContests(snapshot, afterTally);
 

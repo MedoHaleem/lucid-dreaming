@@ -484,7 +484,7 @@ describe("BrowserHost tutorial gating — Step 6 refresh auto-answer", () => {
 });
 
 describe("BrowserHost tutorial full flow", () => {
-  it("drives steps 1→14 with real triggers: option gating, upgrade-modal + Back, summaries auto-dismiss, GAME_OVER at 51/11", async () => {
+  it("drives steps 1→14 with real triggers: option gating, upgrade-modal + Back, summaries auto-dismiss, GAME_OVER at 53/11", async () => {
     const m = mount();
     const promptOpened = vi.spyOn(m.director, "promptOpened");
     const upgradeChosen = vi.spyOn(m.director, "upgradeChosen");
@@ -566,16 +566,16 @@ describe("BrowserHost tutorial full flow", () => {
     expect(finalScene.zones.scene).toEqual(["ally:mom", "bmem:7"]);
     expect(finalScene.actors.find((actor) => actor.id === "ability:embrace")?.upgraded).toBe(true);
 
-    // ── Step 14 free play: End Turn ends at 51/11 "You wake at peace" ────────
+    // ── Step 14 free play: End Turn ends at 53/11 "You wake at peace" ────────
     const nudgesAtFreePlay = m.director.nudgeCount;
     await withTimeout(m.dream.endTurn(), 2000, "final End Turn");
     expect(m.dream.snapshot.outcome).toEqual({
       why: "The visions have run out.",
       title: "You wake at peace",
     });
-    expect(m.dream.snapshot.score).toMatchObject({ bright: 51, dark: 11 });
+    expect(m.dream.snapshot.score).toMatchObject({ bright: 53, dark: 11 });
     expect(m.finishes).toHaveLength(1);
-    expect(m.finishes[0]?.score).toMatchObject({ bright: 51, dark: 11 });
+    expect(m.finishes[0]?.score).toMatchObject({ bright: 53, dark: 11 });
     expect(m.finishes[0]?.outcome?.title).toBe("You wake at peace");
     // `finished` drove GAME_OVER; Step 14 → finish, idempotent afterwards.
     expect(m.director.finished).toBe(true);

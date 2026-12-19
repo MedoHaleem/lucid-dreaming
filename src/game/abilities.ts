@@ -167,7 +167,7 @@ const EMBRACE: AbilityRule = {
   key: "embrace",
   name: "Embrace",
   upgradedName: "Make Peace",
-  text: "Save a card from the scene straight to your memory.",
+  text: "Save a card from the scene straight to your memory. A Dark Memory loses half its value (rounded down).",
   upgradedText:
     "Save a card from the scene straight to your memory. A dark card or Night Terror counts 0 and is pacified.",
   cost: (upgraded) => standardCost(upgraded, "embrace"),
@@ -192,6 +192,8 @@ const EMBRACE: AbilityRule = {
       await ctx.cue({ kind: "makePeaceZero", cardId });
       card.v = 0;
       card.altered.pacified = true;
+    } else if (!upgraded && card.kind === "dmem") {
+      card.v = Math.floor(card.v / 2);
     }
     if (ctx.expansion) card.altered.embraced = true;
     await ctx.cue({ kind: "embraceGlow", cardId });

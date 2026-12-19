@@ -94,7 +94,7 @@ describe("computeEndTurnPreview", () => {
     expect(preview.fearUid).toBe(FEAR_CARD_ID);
   });
 
-  it("emits every dmem × bmem corrupt arc and every enemy × ally shove arc, all probabilistic", () => {
+  it("emits corrupt arcs from only the highest-value dmem and every enemy × ally shove arc, all probabilistic", () => {
     const { dream } = createHarness();
     const { zones } = dream;
     const dm1 = "dmem:0";
@@ -115,8 +115,6 @@ describe("computeEndTurnPreview", () => {
     const shove = preview.threatArcs.filter((arc) => arc.kind === "shove-risk");
 
     expect(corrupt).toEqual([
-      { fromUid: dm1, toUid: bm1, kind: "corrupt-risk", probabilistic: true },
-      { fromUid: dm1, toUid: bm2, kind: "corrupt-risk", probabilistic: true },
       { fromUid: dm2, toUid: bm1, kind: "corrupt-risk", probabilistic: true },
       { fromUid: dm2, toUid: bm2, kind: "corrupt-risk", probabilistic: true },
     ]);
@@ -496,6 +494,25 @@ describe("simulateMemoryDelta", () => {
     expect(simulateMemoryDelta(snapshot, "recruit", "bmem:5")).toBeNull();
   });
 
+  it("recruiting with full ally slots accounts for the replaced ally waking at value 0", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    zones.addToScene(powerCardId("dad")); // value 5 -> wakes at 3
+    zones.recruitAllyFromScene(powerCardId("dad"), null);
+    zones.addToScene(powerCardId("angel")); // value 3 -> wakes at 2
+    const delta = simulateMemoryDelta(dream.snapshot, "recruit", powerCardId("angel"))!;
+
+    // Keep Dad: 3 (slot) + 3 (Angel goes to memory) = 6.
+    // Recruit Angel: Dad is replaced at 0 + Angel wakes at 2 = 2.
+    expect(delta.baseBrightDelta).toBe(-4);
+    expect(delta.brightDelta).toBe(-4);
+    expect(delta.contests[0]).toMatchObject({
+      brightBefore: 2,
+      brightAfter: 2,
+      changed: false,
+    });
+  });
+
   it("recruiting an ally keeps its ally body in the Allies Contest and removes only its value", () => {
     const harness = setupAlliesBoard();
     const snapshot = harness.dream.snapshot;
@@ -557,12 +574,12 @@ describe("simulateMemoryDelta", () => {
     });
 
     // Bright values 5+5+3+4 = 17 plus the +5 bonus -> 22; recruiting BFF
-    // wakes it into memory at value 0 (still counting as an ally body), so the
-    // projected bright total drops by its value only.
+    // wakes it into memory at half printed value (ceil(3/2) = 2), so the
+    // projected bright total drops by 1.
     // Dark values 4+5+3 = 12 with no bonus; unchanged by recruiting.
-    expect(delta.baseBrightDelta).toBe(-3);
+    expect(delta.baseBrightDelta).toBe(-1);
     expect(delta.baseDarkDelta).toBe(0);
-    expect(delta.brightDelta).toBe(-3);
+    expect(delta.brightDelta).toBe(-1);
     expect(delta.darkDelta).toBe(0);
 
     // The snapshot was not mutated and a repeat call gives equal fresh objects.
@@ -602,10 +619,10 @@ describe("simulateMemoryDelta", () => {
     });
     expect(delta.warnings).toEqual([]);
     expect(delta.gains).toEqual([]);
-    // Angel (value 3) leaves the projection: only its value is lost.
-    expect(delta.baseBrightDelta).toBe(-3);
+    // Angel (value 3) wakes at half printed value (ceil(3/2) = 2): only 1 point is lost.
+    expect(delta.baseBrightDelta).toBe(-1);
     expect(delta.baseDarkDelta).toBe(0);
-    expect(delta.brightDelta).toBe(-3);
+    expect(delta.brightDelta).toBe(-1);
     expect(delta.darkDelta).toBe(0);
   });
 
@@ -695,10 +712,10 @@ describe("simulateMemoryDelta", () => {
     const delta = simulateMemoryDelta(snapshot, "embrace", "dmem:2")!;
 
     expect(delta.baseBrightDelta).toBe(0);
-    expect(delta.baseDarkDelta).toBe(3);
+    expect(delta.baseDarkDelta).toBe(1);
     expect(delta.brightDelta).toBe(0);
-    // +3 value and +5 for the dark side winning the Memories Contest.
-    expect(delta.darkDelta).toBe(8);
+    // Base Embrace halves the value 3 dark memory to 1, plus +5 for the dark side winning the Memories Contest.
+    expect(delta.darkDelta).toBe(6);
 
     const memories = delta.contests[1]!;
     expect(memories).toEqual({
@@ -1009,12 +1026,12 @@ describe("simulateMemoryDelta", () => {
     zones.addToScene(dad);
     zones.addToScene(boss);
 
-    // Recruiting Dad wakes him into memory at value 0 while still counting as an
-    // ally body; Mom stays held by Toy Store. The Allies Contest stays tied
-    // (1 vs 1), so only Dad's value leaves the projection.
+    // Recruiting Dad wakes him into memory at half printed value (ceil(5/2) = 3)
+    // while still counting as an ally body; Mom stays held by Toy Store. The
+    // Allies Contest stays tied (1 vs 1), so 2 points leave the projection.
     const recruitDad = simulateMemoryDelta(dream.snapshot, "recruit", dad)!;
-    expect(recruitDad.baseBrightDelta).toBe(-5);
-    expect(recruitDad.brightDelta).toBe(-5);
+    expect(recruitDad.baseBrightDelta).toBe(-2);
+    expect(recruitDad.brightDelta).toBe(-2);
     expect(recruitDad.contests[0]).toMatchObject({
       brightBefore: 1,
       darkBefore: 1,

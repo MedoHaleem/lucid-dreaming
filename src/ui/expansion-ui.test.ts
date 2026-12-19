@@ -1043,6 +1043,9 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
 
     expect(expansionWakingTrackKey({ bright: 10, dark: 5 })).toBe("exp_wake_bright");
     expect(expansionWakingTrackKey({ bright: 5, dark: 5 })).toBe("exp_wake_dark");
+    expect(
+      expansionWakingTrackKey({ bright: 24, dark: 15, title: "You wake troubled" }),
+    ).toBe("exp_wake_dark");
 
     expect(
       sceneHasTerrorOrBoss(

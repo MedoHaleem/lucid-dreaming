@@ -295,7 +295,7 @@ afterEach(() => {
 
 describe("App tutorial lifecycle — full run and ending", () => {
   it(
-    "launches from Title without setup, gates steps 1–14, completes at 51/11, and offers journal/replay/main-menu",
+    "launches from Title without setup, gates steps 1–14, completes at 53/11, and offers journal/replay/main-menu",
     async () => {
       const app = await launchTutorial();
       expect(document.querySelector(".setup-rank")).toBeNull();
@@ -347,7 +347,7 @@ describe("App tutorial lifecycle — full run and ending", () => {
       expect(director.active).toBe(false);
       const ending = requireElement<HTMLDivElement>("#dlg");
       expect(ending.querySelector("h2")?.textContent).toBe("You wake at peace");
-      expect(ending.textContent).toContain("Bright 51, dark 11.");
+      expect(ending.textContent).toContain("Bright 53, dark 11.");
       expect(ending.textContent).toContain("Read the dream journal");
       const actions = [...ending.querySelectorAll<HTMLButtonElement>("[data-action]")];
       expect(actions.map((action) => action.dataset.action)).toEqual([
@@ -418,7 +418,7 @@ describe("App tutorial lifecycle — full run and ending", () => {
         6000,
       );
       expect(document.querySelector("#dlg h2")?.textContent).toBe("You wake at peace");
-      expect(document.querySelector("#dlg")?.textContent).toContain("Bright 51, dark 11.");
+      expect(document.querySelector("#dlg")?.textContent).toContain("Bright 53, dark 11.");
       expect(localStorage.getItem(TUTORIAL_COMPLETED_KEY)).toBe("1");
 
       // Main Menu: return to Title; the badge is gone because completion was

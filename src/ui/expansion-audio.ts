@@ -1,4 +1,4 @@
-import type { DreamSnapshot, ScoreView } from "../game/types";
+import type { DreamSnapshot, ScoreView, WakingScore } from "../game/types";
 
 export type ExpansionTrackKey =
   | "exp_core"
@@ -134,9 +134,21 @@ export function selectExpansionTrack(
   return current;
 }
 
+export type { WakingScore };
+
+/** Classifies a waking score by its authoritative title, falling back to totals. */
+export function wakingOutcome(score: WakingScore): "bright" | "dark" | "tie" {
+  if (score.title === "You wake at peace") return "bright";
+  if (score.title === "You wake troubled") return "dark";
+  if (score.title === "You wake unsure") return "tie";
+  if (score.bright > score.dark) return "bright";
+  if (score.dark > score.bright) return "dark";
+  return "tie";
+}
+
 /** Picks the waking stinger track for an expansion run ending. */
 export function expansionWakingTrackKey(
-  score: Pick<ScoreView, "bright" | "dark">,
+  score: WakingScore,
 ): "exp_wake_bright" | "exp_wake_dark" {
-  return score.bright > score.dark ? "exp_wake_bright" : "exp_wake_dark";
+  return wakingOutcome(score) === "bright" ? "exp_wake_bright" : "exp_wake_dark";
 }

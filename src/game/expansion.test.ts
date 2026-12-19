@@ -616,6 +616,41 @@ describe("fear lifecycle: values, crumble, upgrades, boss exhaust", () => {
     }
   });
 
+  it("Early Lucid Spark grants one chosen ability upgrade at Depths 0–III while keeping the total upgrade cap", async () => {
+    const low = createExpansionDream(
+      { poolMode: "deep-rem", depth: 0 },
+      {
+        memoryIndices: TEN_MEM_INDICES,
+        responder(request) {
+          if (request.kind === "chooseOption" && request.title.includes("Lucid Spark")) {
+            return pickOption("embrace");
+          }
+          return undefined;
+        },
+      },
+    );
+    arrangeFirstLocation(low.dream, "store");
+    stackTopVisions(low.dream, ["bmem:0", "bmem:1", "bmem:2"]);
+    await low.dream.start();
+    expect(low.dream.state.abilities.embrace.upgraded).toBe(true);
+    expect(low.dream.fear.upgradesEarned).toBe(1);
+
+    for (let index = 0; index < 4; index += 1) {
+      await low.dream.fear.escape(low.dream, FEAR_CARD_ID);
+    }
+    expect(low.dream.fear.upgradesEarned).toBe(3);
+
+    const high = createExpansionDream(
+      { poolMode: "deep-rem", depth: 4 },
+      { memoryIndices: TEN_MEM_INDICES },
+    );
+    arrangeFirstLocation(high.dream, "store");
+    stackTopVisions(high.dream, ["bmem:0", "bmem:1", "bmem:2"]);
+    await high.dream.start();
+    expect(high.choices.some((choice) => choice.title.includes("Lucid Spark"))).toBe(false);
+    expect(high.dream.fear.upgradesEarned).toBe(0);
+  });
+
   it("Boss appearance exhaust is player-chosen rest 1 at Depth III and rest 2 at Depth V", async () => {
     for (const entry of [
       { depth: 3 as LucidityDepth, rest: 1 },
@@ -2688,6 +2723,39 @@ describe("rules errata & waking", () => {
     expect(kinds.filter((kind) => kind === "ally_drifts_away")).toHaveLength(2);
   });
 
+  it("dark-phase caps banishment to one Dark Memory and turns extra Dark Memories into -2 attrition", async () => {
+    const { dream } = createExpansionDream(
+      { poolMode: "deep-rem", depth: 0 },
+      { memoryIndices: TEN_MEM_INDICES },
+    );
+    moveToActiveLocation(dream, "court");
+    const firstDark = dream.zones.card("dmem:10");
+    const secondDark = dream.zones.card("dmem:11");
+    const firstBright = dream.zones.card("bmem:0");
+    const secondBright = dream.zones.card("bmem:1");
+    firstDark.v = 8;
+    secondDark.v = 4;
+    firstBright.v = 6;
+    secondBright.v = 6;
+    for (const card of [firstDark, secondDark, firstBright, secondBright]) {
+      dream.zones.addToScene(card.id);
+    }
+    finishVisions(dream);
+
+    await dream.endTurn();
+
+    const banishedBright = [firstBright, secondBright].filter((card) =>
+      dream.zones.hasInBanished(card.id),
+    );
+    expect(banishedBright).toHaveLength(1);
+    const survivor = [firstBright, secondBright].find((card) =>
+      dream.zones.hasInMemory(card.id),
+    )!;
+    expect(survivor).toBeDefined();
+    expect(survivor.v).toBe(4);
+    expect(survivor.altered.drained).toBe(true);
+  });
+
   it("dark-phase ties resolve dark memories before enemies", async () => {
     const { dream } = createExpansionDream(
       { poolMode: "deep-rem", depth: 0 },
@@ -2714,7 +2782,7 @@ describe("rules errata & waking", () => {
     expect(dream.zones.hasInBanished(victim.id)).toBe(true);
   });
 
-  it("waking moves recruited allies into memory at value 0 and still counts them in the Allies/Enemies contest", async () => {
+  it("waking moves recruited allies into memory at half printed value (rounded up) and still counts them in the Allies/Enemies contest", async () => {
     const { dream } = createExpansionDream(
       { poolMode: "deep-rem", depth: 0 },
       { memoryIndices: TEN_MEM_INDICES },
@@ -2727,13 +2795,13 @@ describe("rules errata & waking", () => {
     finishVisions(dream);
     await dream.start();
     expect(dream.zones.zoneOf(dadId)).toBe("memory");
-    expect(dream.zones.card(dadId).v).toBe(0);
+    expect(dream.zones.card(dadId).v).toBe(3);
     expect(dream.zones.snapshot().allies).toHaveLength(0);
     const score = dream.snapshot.score;
     expect(score.contests[0]?.brightCount).toBe(1);
     expect(score.contests[0]?.darkCount).toBe(1);
     expect(score.contests[0]?.bonusLine).toContain("Tie, no bonus");
-    expect(score.bright).toBe(0);
+    expect(score.bright).toBe(3);
     expect(score.dark).toBe(5);
     expect(journalKinds(dream)).toContain("ally_retreat_room");
   });

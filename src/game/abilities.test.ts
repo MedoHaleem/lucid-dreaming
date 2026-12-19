@@ -88,7 +88,7 @@ describe("action abilities", () => {
     expect(host.choices[1]).toMatchObject({ title: "Push a second card?" });
   });
 
-  it("Make Peace sets a dark card's value to zero in memory while base Embrace keeps it", async () => {
+  it("Make Peace sets a dark card's value to zero in memory while base Embrace halves a dark memory", async () => {
     const darkMemory = "dmem:0";
     const upgraded = createHarness({
       responder: (request) =>
@@ -108,7 +108,7 @@ describe("action abilities", () => {
     base.dream.zones.card(darkMemory).v = 7;
     await base.dream.play(abilityActorId("embrace"));
     expect(base.dream.zones.hasInMemory(darkMemory)).toBe(true);
-    expect(base.dream.zones.card(darkMemory).v).toBe(7);
+    expect(base.dream.zones.card(darkMemory).v).toBe(3);
   });
 
   it("Lucid Sight reveals one of the next two and refreshes a resting actor when it is bright", async () => {

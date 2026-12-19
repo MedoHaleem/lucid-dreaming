@@ -1201,7 +1201,7 @@ try {
     assert(end.title === "You wake at peace", `${runLabel}: ending title ${end.title}`);
     assert(end.veilHidden === false, `${runLabel}: waking sheet should be visible`);
     assert(end.paragraphs.includes("The visions have run out."), `${runLabel}: ending reason missing (${JSON.stringify(end.paragraphs)})`);
-    assert(end.paragraphs.includes("Bright 51, dark 11."), `${runLabel}: ending score line should be "Bright 51, dark 11." (${JSON.stringify(end.paragraphs)})`);
+    assert(end.paragraphs.includes("Bright 53, dark 11."), `${runLabel}: ending score line should be "Bright 53, dark 11." (${JSON.stringify(end.paragraphs)})`);
     const expectedBonus = [
       "Allies and enemies: 4 allies, 1 enemies. Bright +5",
       "Memories: 2 bright memories, 1 dark memories. Bright +5",
@@ -1220,7 +1220,7 @@ try {
     assert(end.stored === "1", `${runLabel}: ld_tutorial_completed should be "1" on the waking sheet, got ${JSON.stringify(end.stored)}`);
     assert(end.leftovers.length === 0, `${runLabel}: tutorial artifacts left behind on the waking sheet: ${end.leftovers.join(", ")}`);
     assert(!end.stageClassName.includes("tutorial-active"), `${runLabel}: #stage still tutorial-active on the waking sheet`);
-    console.log(`[${runLabel}] Waking sheet: "You wake at peace" — "The visions have run out." — Bright 51, dark 11; contest lines ${end.bonusLines.length}/3; CTAs start-real/replay-tutorial/main-menu/journal; ld_tutorial_completed="1"; 0 tutorial leftovers`);
+    console.log(`[${runLabel}] Waking sheet: "You wake at peace" — "The visions have run out." — Bright 53, dark 11; contest lines ${end.bonusLines.length}/3; CTAs start-real/replay-tutorial/main-menu/journal; ld_tutorial_completed="1"; 0 tutorial leftovers`);
     evidence.steps[`${runLabel}-waking`] = end;
     await shot(takeShots ? "11-waking-score-sheet" : `${runLabel}-waking-score-sheet`);
     return end;

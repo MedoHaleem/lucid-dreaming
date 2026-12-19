@@ -83,7 +83,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "0",
     name: "Lucid Threshold",
     summary:
-      "Expansion card pools active; no Depth penalties. Mode A and Mode B use 0 Night Terrors and Classic Fear (15 → 17 → 19, or → 21 in Mode B, → 23 in 20+20).",
+      "Expansion card pools active; no Depth penalties. Early Lucid Spark: start with 1 chosen ability upgrade (counts toward the total upgrade cap of 3). Mode A and Mode B use 0 Night Terrors and Classic Fear (15 → 17 → 19, or → 21 in Mode B, → 23 in 20+20).",
     modeATerrors: 0,
     modeBTerrors: 0,
   },
@@ -92,7 +92,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "I",
     name: "Subconscious Drift",
     summary:
-      "Memories originally ranked 8–10 gain Repressed (dark) or Fragile (bright). Night Terrors active: 1 (Mode A) / 2* (Mode B).",
+      "Memories originally ranked 8–10 gain Repressed (dark) or Fragile (bright). Early Lucid Spark active (total upgrade cap 3). Night Terrors active: 1 (Mode A) / 2* (Mode B).",
     modeATerrors: 1,
     modeBTerrors: 2,
   },
@@ -101,7 +101,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "II",
     name: "Deep Vault",
     summary:
-      "Deal extra cards to the locked room at setup (Mode A: 4; Mode B: 6/7/8). Waking Dark Breach: up to 2 highest dark cards in Mode A (3 in Mode B 10+10/15+15, 4 in 20+20) breach at waking. Dark-Place Fatigue: first dark location in Mode A (first 2 in Mode B) rests 1 chosen ready core ability for 1. Night Terrors: 2* (Mode A) / 4* (Mode B).",
+      "Deal extra cards to the locked room at setup (Mode A: 4; Mode B: 6/7/8). Waking Dark Breach: up to 2 highest dark cards in Mode A (3 in Mode B 10+10/15+15, 4 in 20+20) breach at waking. Dark-Place Fatigue: first dark location in Mode A (first 2 in Mode B) rests 1 chosen ready core ability for 1. Early Lucid Spark active (total upgrade cap 3). Night Terrors: 2* (Mode A) / 4* (Mode B).",
     modeATerrors: 2,
     modeBTerrors: 4,
   },
@@ -110,7 +110,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "III",
     name: "Lucid Fracture",
     summary:
-      "Replace Classic Fear with a Boss Fear (on appearance, choose 1 ready core ability to rest 1). You cannot Run in two consecutive scenes. Post-Dark Collapse: before resolving unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect (Reshape bypasses this). Night Terrors: 3 (Mode A) / 5 (Mode B).",
+      "Replace Classic Fear with a Boss Fear (on appearance, choose 1 ready core ability to rest 1). You cannot Run in two consecutive scenes. Post-Dark Collapse: before resolving unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect (Reshape bypasses this). Early Lucid Spark active (total upgrade cap 3). Night Terrors: 3 (Mode A) / 5 (Mode B).",
     modeATerrors: 3,
     modeBTerrors: 5,
   },
@@ -119,7 +119,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "IV",
     name: "Remnant Exhaustion",
     summary:
-      "Night Terrors: 4* (Mode A) / 6* (Mode B). Heavy Recovery: unupgraded Embrace and unupgraded Collapse enter rest 3 instead of rest 2 (upgrading to Make Peace / Reshape restores rest 2). Exhausted Resolve: maximum 2 Fear upgrades per run.",
+      "Night Terrors: 4* (Mode A) / 6* (Mode B). Heavy Recovery: unupgraded Embrace and unupgraded Collapse enter rest 3 instead of rest 2 (upgrading to Make Peace / Reshape restores rest 2). Exhausted Resolve: no Early Lucid Spark; total permanent upgrades capped at 2 per run (maximum 2 Fear upgrades).",
     modeATerrors: 4,
     modeBTerrors: 6,
   },
@@ -128,7 +128,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "V",
     name: "Eclipse of the Mind",
     summary:
-      "All Night Terrors active: 4* (Mode A) / 8* (Mode B). Enduring Nightmare: Boss Fear starts at 17 and its appearance exhaust sets your chosen ready core ability to rest 2. Total Breach & Fatigue: every dark card left in the locked room breaches at waking, Dark-Place Fatigue triggers on every dark location's first arrival, and Dark wins all tied contests.",
+      "All Night Terrors active: 4* (Mode A) / 8* (Mode B). Enduring Nightmare: Boss Fear starts at 17 and its appearance exhaust sets your chosen ready core ability to rest 2. No Early Lucid Spark; total permanent upgrades capped at 2 per run. Total Breach & Fatigue: every dark card left in the locked room breaches at waking, Dark-Place Fatigue triggers on every dark location's first arrival, and Dark wins all tied contests.",
     modeATerrors: 4,
     modeBTerrors: 8,
   },

@@ -98,7 +98,7 @@ describe("card snapshot enrichment", () => {
     expect(snapshot.cards[enemyCardId("boss")]).toMatchObject({ v: 4, origV: 4, altered: FRESH });
   });
 
-  it("Make Peace marks a zeroed dark card pacified with origV preserved; base Embrace does not", async () => {
+  it("Make Peace marks a zeroed dark card pacified with origV preserved; base Embrace halves it without pacifying", async () => {
     const makePeace = createHarness({ ranks: RANKS, responder: pickOne("dmem:0") });
     makePeace.dream.zones.addToScene("dmem:0");
     makePeace.dream.state.abilities.embrace.upgraded = true;
@@ -118,7 +118,7 @@ describe("card snapshot enrichment", () => {
 
     expect(base.dream.snapshot.cards["dmem:0"]).toMatchObject({
       kind: "dmem",
-      v: 7,
+      v: 3,
       origV: 7,
       altered: FRESH,
     });

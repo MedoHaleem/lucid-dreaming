@@ -58,4 +58,18 @@ describe("scoreDream", () => {
       bonusLine: "Memories: 0 bright memories, 0 dark memories. Tie, no bonus",
     });
   });
+
+  it("Hard Nightmare Clause: Fear in memory forces a troubled waking even with a higher bright total", () => {
+    const { dream } = createHarness();
+    const { zones } = dream;
+    zones.card("bmem:0").v = 10;
+    zones.card("bmem:1").v = 9;
+    zones.card("fear:worst").v = 15;
+    for (const id of ["bmem:0", "bmem:1", "fear:worst"]) zones.moveToMemory(id);
+
+    const score = scoreDream(zones);
+
+    expect(score.bright).toBeGreaterThan(score.dark);
+    expect(score.title).toBe("You wake troubled");
+  });
 });

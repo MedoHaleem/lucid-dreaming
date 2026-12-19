@@ -1,4 +1,4 @@
-import type { DreamCue, DreamSnapshot, ScoreView } from "../game/types";
+import type { DreamCue, DreamSnapshot, ScoreView, WakingScore } from "../game/types";
 import {
   AWAKEN_SWEEP,
   SUBCONSCIOUS_TARGETS,
@@ -21,6 +21,7 @@ import {
   expansionWakingTrackKey,
   hasExpansionMusic,
   selectExpansionTrack,
+  wakingOutcome,
   type ExpansionTrackKey,
 } from "./expansion-audio";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";
@@ -872,13 +873,10 @@ export class DreamAudio {
     });
   }
 
-  playWaking(score: Pick<ScoreView, "bright" | "dark">): void {
+  playWaking(score: WakingScore): void {
+    const outcome = wakingOutcome(score);
     const key: StingerKey =
-      score.bright > score.dark
-        ? "wake_bright"
-        : score.dark > score.bright
-          ? "wake_dark"
-          : "wake_tie";
+      outcome === "bright" ? "wake_bright" : outcome === "dark" ? "wake_dark" : "wake_tie";
     if (this.silent || this.disposed) return;
     this.stopActiveStinger();
     const gen = this.stingerGen;

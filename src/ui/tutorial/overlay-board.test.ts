@@ -244,7 +244,7 @@ describe("TutorialOverlay + real Board — Step 3 score preview badge", () => {
 
     // Real pre-Embrace state: 0/0 with bmem:5 = 6 in the scene. Step 3 allows
     // only bmem:5, so only its badge may exist (forbidden candidates lose the
-    // misleading +7/+8 Dark totals).
+    // misleading +7/+6 Dark totals).
     expect(director.currentStep?.id).toBe("claim-the-memory");
     expect(dream.snapshot.score.bright).toBe(0);
     expect(dream.snapshot.cards["bmem:5"]?.v).toBe(6);

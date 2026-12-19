@@ -12,6 +12,8 @@ export interface TallyOptions extends ScoreOptions {
   zeroUid?: string | null;
   /** Card ids whose values count as 0 (previewing multiple pacified cards). */
   zeroUids?: readonly string[];
+  /** Preview-only value replacements (e.g. half-value Embrace or waking allies). */
+  valueOverrides?: Readonly<Record<string, number>>;
 }
 
 export interface ContestTally {
@@ -72,8 +74,13 @@ export function tallyContests(
   let darkValues = 0;
 
   for (const card of cards) {
+    const override = options.valueOverrides?.[card.id];
     const value =
-      card.id === options.zeroUid || options.zeroUids?.includes(card.id) ? 0 : card.v;
+      override !== undefined
+        ? override
+        : card.id === options.zeroUid || options.zeroUids?.includes(card.id)
+          ? 0
+          : card.v;
     const alignment = cardAlignment(card);
     if (alignment === "bright") brightValues += value;
     else if (alignment === "dark" || alignment === "fear") darkValues += value;
@@ -143,7 +150,9 @@ export function tallyContests(
  * The result is plain data so both the waking screen and tests read one source.
  */
 export function scoreDream(zones: DreamZones, options: ScoreOptions = {}): ScoreView {
-  const tally = tallyContests(zones.memoryCards(), options);
+  const memoryCards = zones.memoryCards();
+  const tally = tallyContests(memoryCards, options);
+  const fearInMemory = memoryCards.some((card) => card.kind === "fear");
 
   const contests: ContestResult[] = CONTESTS.map((contest, index) => {
     const brightCount = tally.brightCounts[index]!;
@@ -170,8 +179,9 @@ export function scoreDream(zones: DreamZones, options: ScoreOptions = {}): Score
   return {
     bright: tally.brightTotal,
     dark: tally.darkTotal,
-    title:
-      tally.brightTotal > tally.darkTotal
+    title: fearInMemory
+      ? "You wake troubled"
+      : tally.brightTotal > tally.darkTotal
         ? "You wake at peace"
         : tally.darkTotal > tally.brightTotal
           ? "You wake troubled"

@@ -615,9 +615,9 @@ describe("Contest scale HUD and target delta preview (spec §2.4)", () => {
     const ally = fx.board.elementFor("ally:pet")!;
     ally.dispatchEvent(new Event("pointerover", { bubbles: true }));
 
-    // Errata 4: a recruited ally wakes into memory at value 0 and still counts
-    // as an ally body, so the projected Allies Contest remains 4 : 3 (+5) and
-    // the preview produces no contest delta at all.
+    // A recruited ally wakes into memory at half printed value (rounded up) and
+    // still counts as an ally body, so the projected Allies Contest remains
+    // 4 : 3 (+5) and the preview produces no contest delta at all.
     for (const pill of [companions, memories, places]) {
       expect(pill.classList.contains("contest-pill--warning")).toBe(false);
       expect(pill.classList.contains("contest-pill--gain")).toBe(false);

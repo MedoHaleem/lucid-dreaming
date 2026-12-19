@@ -14,7 +14,7 @@ import { TUTORIAL_STEPS } from "./script";
  * of the exploration harness (the explore branch is not a runtime dependency).
  */
 
-/** Direct End Turn at Step 14: afterScene() appends ally:mom then bmem:7; waking appends recruited ally:angel at value 0. */
+/** Direct End Turn at Step 14: afterScene() appends ally:mom then bmem:7; waking appends recruited ally:angel at half printed value (ceil(3/2) = 2). */
 const FINAL_MEMORY_END_TURN = [
   "bmem:5",
   "dmem:2",
@@ -53,7 +53,7 @@ const S14_MEMORY = [
   "enemy:boss",
 ];
 
-const FINAL_SCORE = { bright: 51, dark: 11, title: "You wake at peace" };
+const FINAL_SCORE = { bright: 53, dark: 11, title: "You wake at peace" };
 const FINAL_OUTCOME = { why: "The visions have run out.", title: "You wake at peace" };
 
 const VISION_STACK = [
@@ -208,7 +208,7 @@ const DIRECT_PROMPT_TITLES = [
 ];
 
 describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + TutorialDirector)", () => {
-  it("drives all 14 steps, every trigger exactly once, through the direct End Turn ending at 51/11", async () => {
+  it("drives all 14 steps, every trigger exactly once, through the direct End Turn ending at 53/11", async () => {
     const flow = createTutorialFlow({ upgrade: "upgrade", ability: "fight", step14: "end-turn" });
     const { dream, director, prompts } = flow;
     expect(director.active).toBe(false);
@@ -903,7 +903,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(flow.directorEvents.filter((event) => event.type === "finish")).toHaveLength(1);
   });
 
-  it("Make Peace variant: the Step 14 upgraded Embrace on bmem:7 scores 37/11 then ends 51/11 in peace", async () => {
+  it("Make Peace variant: the Step 14 upgraded Embrace on bmem:7 scores 37/11 then ends 53/11 in peace", async () => {
     const flow = createTutorialFlow({ upgrade: "upgrade", ability: "embrace", step14: "make-peace" });
     const { dream, director, prompts } = flow;
     await driveToStep14(flow);
@@ -960,7 +960,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(cuesAt(flow, "step14-make-peace")).toEqual([{ kind: "embraceGlow", cardId: "bmem:7" }]);
     expect(flow.rngTrace).toHaveLength(4);
 
-    /* ── Free play End Turn wakes at 51/11 with bmem:7 in memory ──────────── */
+    /* ── Free play End Turn wakes at 53/11 with bmem:7 in memory ──────────── */
     flow.setAt("step14-end-turn");
     await flow.clickEndTurn();
     expect(promptTitles(flow)).toHaveLength(9);
@@ -1053,7 +1053,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     });
     expect(flow.dream.snapshot.fear.pendingUpgrades).toBe(0);
 
-    // End Turn without using the upgrade: direct End Turn ending, 51/11.
+    // End Turn without using the upgrade: direct End Turn ending, 53/11.
     flow.setAt("step14-end-turn");
     await flow.clickEndTurn();
     expectEndedAtPeace(flow, FINAL_MEMORY_END_TURN);
@@ -1061,7 +1061,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expectNoUnexpectedPromptKinds(flow);
   });
 
-  it("choosing 'act' at the upgrade offer still advances Step 13 on UPGRADE_CHOSEN and ends 51/11 with 4 AP", async () => {
+  it("choosing 'act' at the upgrade offer still advances Step 13 on UPGRADE_CHOSEN and ends 53/11 with 4 AP", async () => {
     const flow = createTutorialFlow({ upgrade: "act", step14: "end-turn" });
     const { dream, director, prompts } = flow;
     await driveToStep14(flow);

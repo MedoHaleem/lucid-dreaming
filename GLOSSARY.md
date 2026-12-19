@@ -12,7 +12,7 @@ _Avoid_: Prompt card, memory prompt
 A memory on the bright side of the player's ranking. It scores as bright and can count toward the memories contest.
 
 **Dark memory**:
-A memory on the dark side of the player's ranking. On its dark turn it banishes a bright memory from the scene.
+A memory on the dark side of the player's ranking. On its dark turn only the highest-value Dark Memory in the scene banishes a bright memory; each additional Dark Memory drains −2 from the highest unanchored bright scene card instead.
 
 **Ally**:
 A vision that can help the dreamer when it is in the scene. A recruited ally becomes a lasting actor; other allies can be asked for help or borrowed.
@@ -61,10 +61,10 @@ One of the six action cards: Ask for Help, Fight, Embrace, Challenge, Run, or Co
 The effect printed on an ally card. It can be used once while the ally is in the scene or as a lasting, resting action after recruitment.
 
 **Upgrade**:
-A permanent improvement chosen after escaping YOUR WORST FEAR: improve an ability, add an ally slot, or gain one more action each turn.
+A permanent improvement chosen after escaping YOUR WORST FEAR—improve an ability, add an ally slot, or gain one more action each turn—or the early ability upgrade from **Early Lucid Spark**. Expansion runs cap total permanent upgrades at 3 per run (2 at Depth IV+).
 
 **Rest**:
-The sideways state that keeps a used ability or recruited ally unavailable for the next round.
+The sideways state that keeps a used ability or recruited ally unavailable for the next round. Rest 2 skips exactly the next round (ready at the following round's start); Rest 1 on arrival disables the actor only for the current round.
 
 **Dark phase**:
 The dream's turn after the player ends the round: dark cards act from highest value to lowest, then enemies push allies away.
@@ -73,7 +73,13 @@ The dream's turn after the player ends the round: dark cards act from highest va
 The scene in which the visions draw pile is emptied for the first time; once it ends, the dreamer wakes.
 
 **Waking**:
-The end of a dream, triggered by reaching memory, exhausting the visions, or running out of locations. The bright and dark totals decide whether the dreamer wakes at peace, troubled, or unsure.
+The end of a dream, triggered by reaching memory, exhausting the visions, or running out of locations. The bright and dark totals decide whether the dreamer wakes at peace, troubled, or unsure, except that YOUR WORST FEAR in memory always forces **You wake troubled** regardless of totals (**Hard Nightmare Clause**). Recruited allies still in their slots join memory at half their printed value (rounded up) and still count toward the Allies/Enemies contest.
+
+**Hard Nightmare Clause**:
+Waking with YOUR WORST FEAR in memory is an automatic troubled loss, even when Bright exceeds Dark. Players must escape the Fear or crumble it before waking to wake at peace.
+
+**Unupgraded Embrace**:
+Saving a non-Repressed Dark Memory with unupgraded Embrace halves that card's value (rounded down) as it moves to memory. Upgraded Embrace (**Make Peace**) still sets any targetable dark card or Night Terror to 0 and pacifies it.
 
 ## Expansion (Shadows of the Subconscious & Architects of the Liminal)
 
@@ -90,7 +96,10 @@ The drafting expansion pool: 2 of 4 allies and enemies per value bracket (8+8 in
 The marathon expansion pool: in Full Collection (126 components), all 16 allies, 16 enemies, and 36 locations, with 10+10 sampled memories, 15+15 Extended memories (15-slot rank multiset, sum 83), or 20+20 Uncut Memories (two 1–10 sets, sum 110; Fear crumbles on its 6th appearance); in Wave 2 Standalone, base + Wave 2 cards only (up to 15+15 memories). Night Terrors scale `0/2/4/5/6/8` across Depths 0–V in Full Collection (capped at 4 in Wave 2 Standalone), and Fear crumbles on its 5th appearance (6th at 20+20).
 
 **Lucidity depth**:
-Cumulative expansion difficulty tier from Depth 0 (Lucid Threshold) through Depth V (Eclipse of the Mind). Depth I marks memories originally ranked 8–10 **Repressed** (dark) or **Fragile** (bright); Depth II adds a locked-room card, **Waking Dark Breach** and **Dark-Place Fatigue**; Depth III replaces Classic Fear with a **Boss Fear**, blocks Run in consecutive scenes and adds **Post-Dark Collapse**; Depth IV activates expanded Night Terrors, **Heavy Recovery** (unupgraded Embrace and Collapse enter rest 3) and **Exhausted Resolve** (2 Fear upgrades per run); Depth V adds **Enduring Nightmare** (Boss Fear starts at 17 and rests the chosen ability 2 on appearance), total breach and fatigue, and Dark winning tied contests. Night Terrors scale `0/1/2/3/4/4` in Mode A and `0/2/4/5/6/8` in Mode B (capped at 4 in Wave 2 Standalone); Classic Fear crumbles on its 4th appearance (Mode A), 5th (Mode B 10+10 / 15+15), or 6th (Mode B 20+20). Fear upgrades are capped at 3 per run (2 at Depth IV+).
+Cumulative expansion difficulty tier from Depth 0 (Lucid Threshold) through Depth V (Eclipse of the Mind). Depths 0–III start with **Early Lucid Spark** (1 chosen ability upgrade, counted toward the total cap of 3 permanent upgrades per run); Depth IV+ has no Early Lucid Spark and caps total upgrades at 2. Depth I marks memories originally ranked 8–10 **Repressed** (dark) or **Fragile** (bright); Depth II adds a locked-room card, **Waking Dark Breach** and **Dark-Place Fatigue**; Depth III replaces Classic Fear with a **Boss Fear**, blocks Run in consecutive scenes and adds **Post-Dark Collapse**; Depth IV activates expanded Night Terrors, **Heavy Recovery** (unupgraded Embrace and Collapse enter rest 3) and **Exhausted Resolve** (2 total upgrades per run); Depth V adds **Enduring Nightmare** (Boss Fear starts at 17 and rests the chosen ability 2 on appearance), total breach and fatigue, and Dark winning tied contests. Night Terrors scale `0/1/2/3/4/4` in Mode A and `0/2/4/5/6/8` in Mode B (capped at 4 in Wave 2 Standalone); Classic Fear crumbles on its 4th appearance (Mode A), 5th (Mode B 10+10 / 15+15), or 6th (Mode B 20+20).
+
+**Early Lucid Spark**:
+At Depths 0–III, the dreamer starts the run by choosing 1 ability to upgrade. It counts toward the expansion's total permanent upgrade cap (3 below Depth IV; 2 at Depth IV+ with no Lucid Spark).
 
 **Repressed**:
 A Depth I+ alteration on dark memories originally ranked 8–10 (`orig.v >= 8`, including the 15-slot Rank Multiset in Uncut Mode B). It is immune to unupgraded Embrace and Favorite Toy, and in the dark phase drains −2 from the highest unanchored bright scene card before banishing a bright memory.

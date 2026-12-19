@@ -89,7 +89,8 @@ describe("renderScorePreviewBadges — real Dream + TUTORIAL_PRESET + board sele
     expect(badge.getAttribute("aria-hidden")).toBe("true");
 
     // The other candidates get truthful badges too: enemy = +2 Dark and a lost
-    // Allies Contest (0 → -5), total +7 Dark; dmem = +3 Dark and -5 memories.
+    // Allies Contest (0 → -5), total +7 Dark; dmem:2 (value 3) halves to 1 Dark
+    // under base Embrace and loses the Memories Contest, total +6 Dark.
     const enemyBadge = document
       .querySelector<HTMLElement>('#stage .card[data-card-id="enemy:roommate"] .score-preview-badge')!;
     expect(enemyBadge.textContent).toContain("+2 Dark");
@@ -97,9 +98,9 @@ describe("renderScorePreviewBadges — real Dream + TUTORIAL_PRESET + board sele
     expect(enemyBadge.textContent).toContain("+7 Dark total");
     const darkBadge = document
       .querySelector<HTMLElement>('#stage .card[data-card-id="dmem:2"] .score-preview-badge')!;
-    expect(darkBadge.textContent).toContain("+3 Dark");
+    expect(darkBadge.textContent).toContain("+1 Dark");
     expect(darkBadge.textContent).toContain("Memories Contest: 0 → -5");
-    expect(darkBadge.textContent).toContain("+8 Dark total");
+    expect(darkBadge.textContent).toContain("+6 Dark total");
 
     // Idempotent: a second render keeps the very same badge nodes.
     const again = renderScorePreviewBadges(dream.snapshot, board);
@@ -132,7 +133,7 @@ describe("renderScorePreviewBadges — real Dream + TUTORIAL_PRESET + board sele
     expect(badge.textContent).toContain("+11 Bright total");
     expect(badge.dataset.brightDelta).toBe("+6");
     expect(badge.dataset.brightTotal).toBe("+11");
-    // Forbidden candidates carry no misleading +7/+8 Dark total badges.
+    // Forbidden candidates carry no misleading +7/+6 Dark total badges.
     expect(
       document.querySelector('#stage .card[data-card-id="enemy:roommate"] .score-preview-badge'),
     ).toBeNull();

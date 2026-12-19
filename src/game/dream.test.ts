@@ -201,6 +201,32 @@ describe("Dream round and choice flows", () => {
     expect(snapshot.score.dark).toBe(0);
   });
 
+  it("a used ability rests through the next round and readies at the following round's start", async () => {
+    const { dream } = createHarness({
+      responder: (request) => {
+        if (request.kind !== "pickOnBoard") throw new Error(`Unexpected choice: ${request.title}`);
+        return pickBoard(request.candidateIds[0] ?? null);
+      },
+    });
+    promoteLocation(dream, "heaven");
+    await dream.start();
+    dream.zones.addToScene("bmem:0");
+
+    await dream.play(abilityActorId("fight"));
+    expect(dream.state.abilities.fight.rest).toBe(2);
+    expect(dream.snapshot.round).toBe(1);
+
+    await dream.endTurn();
+    expect(dream.snapshot.round).toBe(2);
+    expect(dream.state.abilities.fight.rest).toBe(1);
+    expect(dream.actorAvailability(abilityActorId("fight")).playable).toBe(false);
+
+    await dream.endTurn();
+    expect(dream.snapshot.round).toBe(3);
+    expect(dream.state.abilities.fight.rest).toBe(0);
+    expect(dream.actorAvailability(abilityActorId("fight")).whyNot).not.toBe("resting");
+  });
+
   it("wakes the dreamer when the fear is still in the scene after the dream's turn", async () => {
     const { dream, host } = createHarness();
     stackKnownTop(dream, [FEAR_CARD_ID, "bmem:0", "bmem:1"]);

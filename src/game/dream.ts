@@ -206,7 +206,10 @@ export class Dream implements DreamContext {
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
-    await this.runFlow(() => this.startRound());
+    await this.runFlow(async () => {
+      await this.offerEarlyLucidSpark();
+      await this.startRound();
+    });
   }
 
   async play(actorId: string): Promise<void> {
@@ -786,6 +789,7 @@ export class Dream implements DreamContext {
         })
         .map(({ card }) => card);
       let enemyActed = false;
+      let darkMemoriesActed = 0;
       for (const darkCard of queue) {
         if (!this.zones.hasInScene(darkCard.id)) continue;
         const isEnemy = darkCard.kind === "enemy";
@@ -794,7 +798,12 @@ export class Dream implements DreamContext {
           `${darkCard.name}: ${darkCard.text}`,
           darkCard.contentId === "devil" || darkCard.kind === "fear" ? "fear" : "threat",
         );
-        await this.resolveDarkCard(darkCard);
+        if (darkCard.kind === "dmem") {
+          await this.resolveDarkCard(darkCard, darkMemoriesActed === 0);
+          darkMemoriesActed += 1;
+        } else {
+          await this.resolveDarkCard(darkCard);
+        }
         if (isEnemy) enemyActed = true;
         await this.unspot();
       }
@@ -936,26 +945,34 @@ export class Dream implements DreamContext {
     }
   }
 
-  private async resolveDarkCard(card: Card): Promise<void> {
+  private async drainHighestUnanchoredBright(label: string): Promise<boolean> {
+    const drainTarget = this.zones
+      .sceneCards()
+      .filter(
+        (item) => this.zones.alignmentOf(item.id) === "bright" && !item.altered.anchored,
+      )
+      .sort((a, b) => b.v - a.v)[0];
+    if (!drainTarget) return false;
+    drainTarget.v = Math.max(0, drainTarget.v - 2);
+    drainTarget.altered.drained = true;
+    this.log("repressed_drain", `${label} drains 2 from ${drainTarget.name}.`);
+    await this.cue({ kind: "partnerDrain", cardIds: [drainTarget.id] });
+    await this.settle(350);
+    return true;
+  }
+
+  private async resolveDarkCard(card: Card, allowBanish = true): Promise<void> {
     if (card.kind === "dmem") {
       const poolroomsSuppress =
         this.zones.activeLocation()?.contentId === "poolrooms" &&
         this.zones.activeLocation()?.tone === "?" &&
         !this.isLocationTextBlanked();
       if (card.altered.repressed && !poolroomsSuppress) {
-        const drainTarget = this.zones
-          .sceneCards()
-          .filter(
-            (item) => this.zones.alignmentOf(item.id) === "bright" && !item.altered.anchored,
-          )
-          .sort((a, b) => b.v - a.v)[0];
-        if (drainTarget) {
-          drainTarget.v = Math.max(0, drainTarget.v - 2);
-          drainTarget.altered.drained = true;
-          this.log("repressed_drain", `Repressed ${card.name} drains 2 from ${drainTarget.name}.`);
-          await this.cue({ kind: "partnerDrain", cardIds: [drainTarget.id] });
-          await this.settle(350);
-        }
+        await this.drainHighestUnanchoredBright(`Repressed ${card.name}`);
+      }
+      if (!allowBanish) {
+        await this.drainHighestUnanchoredBright(card.name);
+        return;
       }
       const victims = this.zones
         .sceneCards()
@@ -1072,7 +1089,7 @@ export class Dream implements DreamContext {
     if (this.state.over) return;
     const woken = this.zones.wakeRecruitedAlliesToMemory();
     if (woken.length > 0) {
-      this.log("ally_retreat_room", "Recruited allies join your memory (value 0).");
+      this.log("ally_retreat_room", "Recruited allies join your memory at half value.");
     }
     if (this.expansion?.hasDeepVault) {
       const breachCards = this.zones
@@ -1119,6 +1136,33 @@ export class Dream implements DreamContext {
 
   // ── Upgrade choice ────────────────────────────────────────────────────────
 
+  private abilityUpgradeOptions(keys: readonly AbilityKey[]): ChoiceOption[] {
+    return keys.map((key) => {
+      const rule = ABILITY_RULES[key];
+      return {
+        id: key,
+        label: `${rule.name} becomes ${rule.upgradedName}`,
+        detail: rule.upgradedText,
+      };
+    });
+  }
+
+  /** Early Lucid Spark: Depths 0–III start with 1 chosen ability upgrade (counts toward the cap). */
+  private async offerEarlyLucidSpark(): Promise<void> {
+    if (!this.expansion || this.expansion.depth > 3) return;
+    const chosen = await this.ask(
+      "Lucid Spark: choose 1 ability to upgrade.",
+      this.abilityUpgradeOptions(ABILITY_KEYS),
+      { cancelable: false },
+    );
+    if (!chosen) return;
+    this.state.abilities[chosen as AbilityKey].upgraded = true;
+    this.fear.upgradesEarned += 1;
+    this.log("lucid_deepens", "Your lucid state deepens.");
+    await this.cue({ kind: "upgradeChosen" });
+    await this.settle();
+  }
+
   private async offerUpgrade(): Promise<void> {
     while (this.fear.takePendingUpgrade()) {
       for (;;) {
@@ -1141,14 +1185,7 @@ export class Dream implements DreamContext {
         if (choice === "upgrade") {
           const chosen = await this.ask(
             "Upgrade which ability?",
-            left.map((key) => {
-              const rule = ABILITY_RULES[key];
-              return {
-                id: key,
-                label: `${rule.name} becomes ${rule.upgradedName}`,
-                detail: rule.upgradedText,
-              };
-            }),
+            this.abilityUpgradeOptions(left),
             { cancelable: true, cancelLabel: "Back" },
           );
           if (!chosen) continue;

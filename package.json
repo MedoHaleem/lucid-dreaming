@@ -16,6 +16,7 @@
     "test:tutorial": "npm run build && node scripts/tutorial-smoke.mjs",
     "test:media": "npm run build && node scripts/media-smoke.mjs",
     "test:visual": "npm run build && node scripts/visual-audit.mjs",
+    "sim": "node scripts/sim-balance.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },

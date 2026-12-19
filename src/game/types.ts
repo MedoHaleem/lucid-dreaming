@@ -137,6 +137,11 @@ export type CardKind = "bmem" | "dmem" | "ally" | "enemy" | "loc" | "fear" | "te
 export type Tone = "b" | "d" | "?";
 export type Alignment = "bright" | "dark" | "uncertain" | "fear";
 
+/** Recruited allies join memory at half their printed value, rounded up. */
+export function wakingAllyValue(printedValue: number): number {
+  return Math.ceil(printedValue / 2);
+}
+
 /** An action can resolve normally, decline/cancel, or end the current scene. */
 export type Resolution = boolean | "end";
 
@@ -269,6 +274,10 @@ export interface ScoreView {
   contests: ContestResult[];
   bonusLines: string[];
 }
+
+/** Minimal waking score accepted by audio stinger selection. */
+export type WakingScore = Pick<ScoreView, "bright" | "dark"> &
+  Partial<Pick<ScoreView, "title">>;
 
 export interface OutcomeView {
   why: string;

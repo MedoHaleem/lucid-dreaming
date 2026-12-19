@@ -9,7 +9,7 @@ import type {
   VisionKnowledgeView,
   ZoneView,
 } from "./types";
-import { freshAlterations } from "./types";
+import { freshAlterations, wakingAllyValue } from "./types";
 
 export type ZoneName =
   | "visions"
@@ -490,14 +490,14 @@ export class DreamZones {
     this.alliedSlots.push({ cardId, rest: 0 });
   }
 
-  /** Waking: all recruited allies move into memory at value 0 (matching replaced allies). */
+  /** Waking: recruited allies move into memory at half their printed value (rounded up). */
   wakeRecruitedAlliesToMemory(): string[] {
     const ids = this.alliedSlots.map((slot) => slot.cardId);
     this.alliedSlots = [];
     for (const id of ids) {
       this.resetCard(id);
       const card = this.card(id);
-      card.v = 0;
+      card.v = wakingAllyValue(card.orig.v);
       card.seen = true;
       this.memoryIds.push(id);
     }
