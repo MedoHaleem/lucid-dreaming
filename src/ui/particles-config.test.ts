@@ -30,7 +30,7 @@ function extractColors(options: unknown): string[] {
   return found;
 }
 
-describe("tsParticles Starry Night sky configurations", () => {
+describe("Starry Night Canvas 2D sky configurations", () => {
   it("selects distinct location-reactive sky profiles and only mists Dormitory while uncertain", () => {
     expect(resolveSkyProfile({ atmo: "heaven", locationId: "heaven" })).toBe("halo");
     expect(resolveSkyProfile({ atmo: "bright", locationId: "home" })).toBe("halo");
@@ -42,53 +42,54 @@ describe("tsParticles Starry Night sky configurations", () => {
     expect(resolveSkyProfile({ atmo: "none", locationId: null })).toBe("night");
   });
 
-  it("uses simplexNoise path and trail effect with non-fullscreen transparent canvas", () => {
+  it("caps sky rendering at DPR 1 and ~30fps with non-black palette", () => {
     const night = buildSkyOptions({ atmo: "none", locationId: null });
-    expect(night.fullScreen).toEqual({ enable: false });
-    expect(night.particles?.move?.path?.enable).toBe(true);
-    expect(night.particles?.move?.path?.generator).toBe("simplexNoise");
-    expect(night.particles?.effect).toMatchObject({ type: "trail" });
+    expect(night.profile).toBe("night");
+    expect(night.dpr).toBe(1);
+    expect(night.fpsLimit).toBeLessThanOrEqual(30);
+    expect(night.trail.length).toBeGreaterThan(0);
 
-    const colors = extractColors(night.particles?.paint);
+    const colors = extractColors(night);
     expect(colors).not.toContain("#000000");
     expect(colors.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("shifts turbulence, direction, halo emitters, and palette across Heaven/Home, Hell, and Dormitory", () => {
+  it("shifts speed, direction, perimeter halo rings, and palette across Heaven/Home, Hell, and Dormitory", () => {
     const halo = buildSkyOptions({ atmo: "heaven", locationId: "heaven" });
     const ember = buildSkyOptions({ atmo: "hell", locationId: "hell" });
     const mist = buildSkyOptions({ atmo: "uncertain", locationId: "dorm" });
 
     // Hell rises upward faster with warm ember hues.
-    expect(ember.particles?.move?.direction).toBe("top");
-    const emberSpeed = ember.particles?.move?.speed as { min: number; max: number };
-    const haloSpeed = halo.particles?.move?.speed as { min: number; max: number };
-    expect(emberSpeed.max).toBeGreaterThan(haloSpeed.max);
-    expect(extractColors(ember.particles?.paint)).toContain("#ff5a3c");
+    expect(ember.direction).toBe("top");
+    expect(ember.speed.max).toBeGreaterThan(halo.speed.max);
+    expect(extractColors(ember)).toContain("#ff5a3c");
 
-    // Heaven/Home adds concentric golden starlight halo emitters on the perimeter.
-    expect(extractColors(halo.particles?.paint)).toContain("#ffd36a");
-    expect(Array.isArray(halo.emitters) && halo.emitters.length).toBe(4);
+    // Heaven/Home adds four concentric golden starlight halos on the perimeter.
+    expect(extractColors(halo)).toContain("#ffd36a");
+    expect(halo.halos).toHaveLength(4);
 
-    // Dormitory drifts slowly as pale mist.
-    const mistOpacity = (mist.particles?.opacity as { value: { max: number } }).value.max;
-    expect(mistOpacity).toBeLessThanOrEqual(0.32);
-    expect(extractColors(mist.particles?.paint)).toContain("#d9d3e6");
+    // Dormitory drifts slowly rightward as pale mist.
+    expect(mist.direction).toBe("right");
+    expect(mist.opacity.max).toBeLessThanOrEqual(0.32);
+    expect(extractColors(mist)).toContain("#d9d3e6");
   });
 
-  it("configures overlay and Fear stage containers with fullScreen disabled and active emitters", () => {
+  it("configures lazy DPR-1 overlay and Fear stage descriptors without pure black", () => {
     const overlay = buildOverlayBaseOptions();
-    expect(overlay.fullScreen).toEqual({ enable: false });
-    expect(overlay.particles?.number?.value).toBe(0);
+    expect(overlay.dpr).toBe(1);
+    expect(overlay.poolSize).toBeGreaterThanOrEqual(128);
+    expect(overlay.idleUnmountMs).toBeGreaterThan(0);
 
-    const emitter = buildFearAuraEmitter({ x: 400, y: 120, w: 160, h: 240 }, { w: 1880, h: 900 }, 2);
-    const fearStage = buildFearStageOptions(emitter);
-    expect(fearStage.fullScreen).toEqual({ enable: false });
-    expect(Array.isArray(fearStage.emitters) && fearStage.emitters).toHaveLength(1);
+    const aura = buildFearAuraEmitter({ x: 400, y: 120, w: 160, h: 240 }, { w: 1880, h: 900 }, 2);
+    const fearStage = buildFearStageOptions(aura);
+    expect(fearStage.dpr).toBe(1);
+    expect(fearStage.fpsLimit).toBeLessThanOrEqual(30);
+    expect(fearStage.aura).toBe(aura);
+    expect(extractColors(fearStage)).not.toContain("#000000");
   });
 });
 
-describe("tsParticles mechanic choreographies", () => {
+describe("particle mechanic choreographies", () => {
   const cardBox = { x: 400, y: 200, w: 160, h: 240 };
   const locBox = { x: 420, y: 460, w: 336, h: 208 };
   const memBox = { x: 1600, y: 600, w: 160, h: 240 };
@@ -167,17 +168,21 @@ describe("tsParticles mechanic choreographies", () => {
     }
   });
 
-  it("escalates YOUR WORST FEAR localized dread emitter across appearances 1, 2, and 3 (values 15, 17, 19)", () => {
+  it("escalates YOUR WORST FEAR localized dread aura across appearances 1, 2, and 3 (values 15, 17, 19)", () => {
     const tier1 = buildFearAuraEmitter(cardBox, stageSize, 1);
     const tier2 = buildFearAuraEmitter(cardBox, stageSize, 2);
     const tier3 = buildFearAuraEmitter(cardBox, stageSize, 3);
 
     expect(tier1.name).toBe("fear-aura");
-    expect(Number(tier3.rate?.quantity)).toBeGreaterThan(Number(tier1.rate?.quantity));
-    expect(Number(tier3.rate?.delay)).toBeLessThanOrEqual(Number(tier1.rate?.delay));
-    expect(Number(tier2.rate?.quantity)).toBeGreaterThanOrEqual(Number(tier1.rate?.quantity));
+    expect(tier1.tier).toBe(1);
+    expect(tier2.tier).toBe(2);
+    expect(tier3.tier).toBe(3);
+    expect(tier3.spawnCount).toBeGreaterThan(tier1.spawnCount);
+    expect(tier3.spawnIntervalSec).toBeLessThan(tier1.spawnIntervalSec);
+    expect(tier2.spawnCount).toBeGreaterThanOrEqual(tier1.spawnCount);
+    expect(tier3.opacity.max).toBeGreaterThan(tier1.opacity.max);
     const expectedX = ((cardBox.x + cardBox.w / 2) / stageSize.w) * 100;
-    expect(Number(tier1.position?.x)).toBeCloseTo(expectedX, 1);
+    expect(tier1.anchor.xPct).toBeCloseTo(expectedX, 1);
   });
 
   it("shatters Fear into radiant gold sparks on escape and dissolves into harmless ash on 4th appearance without star polygons", () => {

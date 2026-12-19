@@ -5,6 +5,9 @@
  * mountFlowField owns the canvas and pointer smoothing.
  */
 
+import type { LocationId } from "../game/types";
+import { GOLDEN_HALO_CORNERS, resolveSkyProfile, type SkyProfile } from "./particles-config";
+
 export type StageLean = "neutral" | "bright" | "dark";
 export type StageAtmo = "none" | "bright" | "dark" | "uncertain" | "hell" | "heaven";
 
@@ -47,7 +50,7 @@ export interface FlowFieldOptions {
 
 export interface AmbientField {
   resize(width: number, height: number): void;
-  setMood(lean: StageLean, atmo?: StageAtmo): void;
+  setMood(lean: StageLean, atmo?: StageAtmo, locationId?: string | null): void;
   destroy(): void;
 }
 
@@ -188,16 +191,33 @@ export class FlowFieldModel {
   }
 
   /** Advance every stroke along the field. dt is clamped so tab sleeps stay gentle. */
-  step(dt: number, time: number): void {
+  step(dt: number, time: number, profile: SkyProfile = "night"): void {
     const delta = clamp(dt, 0, 0.05);
     for (let index = 0; index < this.particles.length; index++) {
       const particle = this.particles[index]!;
       const flow = sampleFlow(particle.x, particle.y, time);
-      particle.vx = flow.vx;
-      particle.vy = flow.vy;
-      const speed = (particle.gold ? 0.019 : 0.0085) * (0.32 + 0.68 * perimeterFactor(particle.x, particle.y));
-      particle.x += flow.vx * speed * delta;
-      particle.y += flow.vy * speed * delta;
+      let vx = flow.vx;
+      let vy = flow.vy;
+      let speedScale = 1;
+      if (profile === "ember") {
+        // Hell rises upward with livelier ember turbulence.
+        vx = flow.vx * 0.72 + Math.sin(particle.y * 14 + time * 1.9 + particle.tone * TAU) * 0.32;
+        vy = flow.vy * 0.45 - (0.95 + particle.tone * 0.65);
+        speedScale = 1.45;
+      } else if (profile === "mist") {
+        // Uncertain Dormitory drifts slowly across the clearing as pale mist.
+        vx = flow.vx * 0.35 + 0.48 + particle.tone * 0.24;
+        vy = flow.vy * 0.32 + Math.sin(time * 0.4 + particle.tone * TAU) * 0.08;
+        speedScale = 0.68;
+      }
+      particle.vx = vx;
+      particle.vy = vy;
+      const speed =
+        (particle.gold ? 0.019 : 0.0085) *
+        speedScale *
+        (0.32 + 0.68 * perimeterFactor(particle.x, particle.y));
+      particle.x += vx * speed * delta;
+      particle.y += vy * speed * delta;
       particle.age += delta;
       particle.warm += (flow.warmth - particle.warm) * Math.min(1, delta * 1.2);
       if (
@@ -207,7 +227,13 @@ export class FlowFieldModel {
         particle.y < -0.02 ||
         particle.y > 1.02
       ) {
-        this.particles[index] = this.spawn(particle.gold, false);
+        const next = this.spawn(particle.gold, false);
+        if (profile === "ember" && particle.y < -0.02) {
+          next.y = 0.86 + this.rng() * 0.14;
+        } else if (profile === "mist" && particle.x > 1.02) {
+          next.x = 0.01 + this.rng() * 0.08;
+        }
+        this.particles[index] = next;
       }
     }
   }
@@ -250,25 +276,57 @@ const COOL_DEFAULT_CSS: readonly string[] = (
     [68, 92, 160],
   ] as readonly Rgb[]
 ).map(([r, g, b]) => `rgb(${r},${g},${b})`);
-const GOLD_HELL_CSS: readonly string[] = (
+const GOLD_HALO_CSS: readonly string[] = (
   [
-    [255, 171, 101],
-    [246, 139, 94],
-    [255, 211, 142],
-    [222, 129, 96],
+    [255, 211, 106],
+    [255, 242, 214],
+    [231, 189, 104],
+    [255, 224, 142],
   ] as readonly Rgb[]
 ).map(([r, g, b]) => `rgb(${r},${g},${b})`);
-const COOL_HELL_CSS: readonly string[] = (
+const COOL_HALO_CSS: readonly string[] = (
   [
-    [124, 96, 178],
-    [98, 82, 154],
-    [152, 112, 190],
+    [79, 120, 196],
+    [44, 80, 150],
+    [110, 149, 216],
+  ] as readonly Rgb[]
+).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+const GOLD_EMBER_CSS: readonly string[] = (
+  [
+    [255, 90, 60],
+    [255, 140, 66],
+    [255, 211, 106],
+    [201, 64, 88],
+  ] as readonly Rgb[]
+).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+const COOL_EMBER_CSS: readonly string[] = (
+  [
+    [125, 43, 72],
+    [158, 68, 102],
+    [176, 86, 114],
+  ] as readonly Rgb[]
+).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+const GOLD_MIST_CSS: readonly string[] = (
+  [
+    [217, 211, 230],
+    [184, 177, 210],
+    [235, 230, 247],
+    [159, 177, 220],
+  ] as readonly Rgb[]
+).map(([r, g, b]) => `rgb(${r},${g},${b})`);
+const COOL_MIST_CSS: readonly string[] = (
+  [
+    [184, 177, 210],
+    [159, 177, 220],
+    [201, 196, 224],
   ] as readonly Rgb[]
 ).map(([r, g, b]) => `rgb(${r},${g},${b})`);
 
 interface Mood {
   lean: StageLean;
   atmo: StageAtmo;
+  locationId: string | null;
+  profile: SkyProfile;
   gold: readonly string[];
   cool: readonly string[];
   goldShare: number;
@@ -284,6 +342,32 @@ interface PointerState {
   targetStrength: number;
 }
 
+function drawHaloRings(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  time: number,
+  glow: number,
+): void {
+  for (let i = 0; i < GOLDEN_HALO_CORNERS.length; i++) {
+    const corner = GOLDEN_HALO_CORNERS[i]!;
+    const phase = ((time + corner.phaseOffset) % corner.periodSec) / corner.periodSec;
+    const radius = corner.minRadius + (corner.maxRadius - corner.minRadius) * phase;
+    const fade = Math.sin(phase * Math.PI);
+    const alpha = Math.min(0.42, (0.04 + 0.34 * fade) * glow);
+    if (alpha <= 0.01) continue;
+    const cx = corner.x * width;
+    const cy = corner.y * height;
+    const color = corner.colors[i % corner.colors.length]!;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, TAU);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.3;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+  }
+}
+
 function draw(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -291,12 +375,16 @@ function draw(
   model: FlowFieldModel,
   pointer: PointerState,
   mood: Mood,
+  time: number,
 ): void {
   ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+
+  const isEmber = mood.profile === "ember";
+  const isMist = mood.profile === "mist";
 
   for (const particle of model.particles) {
     if (particle.gold && particle.tone > mood.goldShare) continue;
@@ -313,17 +401,19 @@ function draw(
       near = Math.exp(-(dx * dx + dy * dy) / (2 * 105 * 105)) * pointer.strength;
     }
 
-    const length = (particle.gold ? 5.2 : 3.2) + particle.size * 4.8 + near * 4.5;
+    const baseLength = (particle.gold ? 5.2 : 3.2) + particle.size * 4.8 + near * 4.5;
+    const length = isMist ? baseLength * 1.45 : isEmber ? baseLength * 0.92 : baseLength;
     const baseAlpha = particle.gold ? 0.15 + particle.size * 0.07 : 0.078 + particle.size * 0.04;
-    const breath = 0.78 + 0.22 * Math.sin(particle.age * 0.72 + particle.tone * 6.283);
+    const breath = 0.78 + 0.22 * Math.sin(particle.age * (isEmber ? 1.65 : 0.72) + particle.tone * TAU);
     let alpha = baseAlpha * breath * mood.glow;
     alpha *= 0.78 + 0.28 * Math.max(0, particle.warm + 0.1);
     alpha *= 1 + near * 0.95;
-    alpha = Math.min(0.66, alpha);
+    if (isMist) alpha = Math.min(0.26, alpha * 0.65);
+    else alpha = Math.min(0.66, alpha);
 
     const palette = particle.gold ? mood.gold : mood.cool;
     const color = palette[Math.floor(particle.tone * palette.length) % palette.length]!;
-    const bend = (particle.tone - 0.5) * length * 1.15;
+    const bend = isMist ? (particle.tone - 0.5) * length * 0.45 : (particle.tone - 0.5) * length * 1.15;
     const x1 = x - tx * length * 0.58;
     const y1 = y - ty * length * 0.58;
     const x2 = x + tx * length * 0.42;
@@ -336,19 +426,20 @@ function draw(
     ctx.quadraticCurveTo(cx, cy, x2, y2);
     ctx.strokeStyle = color;
     ctx.globalAlpha = alpha;
-    ctx.lineWidth = particle.size * (particle.gold ? 1.05 : 0.78) * (1 + near * 0.35);
+    ctx.lineWidth =
+      particle.size * (isMist ? 2.1 : particle.gold ? 1.05 : 0.78) * (1 + near * 0.35);
     ctx.stroke();
 
-    // A few strokes resolve into a dithered speck at their leading tip.
-    if (particle.tone > 0.84) {
+    // Leading ember spark or Starry Night impasto tip.
+    if (isEmber ? particle.tone > 0.58 : particle.tone > 0.84) {
       ctx.beginPath();
-      ctx.arc(x2, y2, particle.size * 0.54 * (1 + near * 0.4), 0, TAU);
+      ctx.arc(x2, y2, particle.size * (isEmber ? 0.66 : 0.54) * (1 + near * 0.4), 0, TAU);
       ctx.fillStyle = color;
-      ctx.globalAlpha = Math.min(0.72, alpha * 1.22);
+      ctx.globalAlpha = Math.min(0.76, alpha * (isEmber ? 1.35 : 1.22));
       ctx.fill();
     }
     // Broken-off impasto dashes trail some gold strokes.
-    if (particle.gold && particle.tone < 0.3) {
+    if (!isMist && particle.gold && particle.tone < 0.3) {
       ctx.beginPath();
       ctx.arc(x1 - tx * 5.5, y1 - ty * 5.5, particle.size * 0.36, 0, TAU);
       ctx.fillStyle = color;
@@ -356,6 +447,11 @@ function draw(
       ctx.fill();
     }
   }
+
+  if (mood.profile === "halo") {
+    drawHaloRings(ctx, width, height, time, mood.glow);
+  }
+
   ctx.restore();
 }
 
@@ -398,9 +494,12 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
 
   const model = new FlowFieldModel({ count: 66, goldRatio: 0.74, rng: ambientRandom(0x51a7e11) });
   const pointer: PointerState = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5, strength: 0, targetStrength: 0 };
+  const FRAME_INTERVAL_MS = 34;
   const mood: Mood = {
     lean: "neutral",
     atmo: "none",
+    locationId: null,
+    profile: "night",
     gold: GOLD_DEFAULT_CSS,
     cool: COOL_DEFAULT_CSS,
     goldShare: 1,
@@ -408,10 +507,10 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
   };
   let width = 0;
   let height = 0;
-  let currentDpr = 0;
+  let timer = 0;
   let raf = 0;
+  let pointerRaf = 0;
   let last = 0;
-  let lastPaint = 0;
   let time = 0;
   let destroyed = false;
   let stageRect: DOMRect | null = null;
@@ -419,18 +518,33 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
   const pointerAura = stage.querySelector<HTMLElement>(".pointer-aura");
 
   const applyMood = (): void => {
-    mood.gold = mood.atmo === "hell" ? GOLD_HELL_CSS : GOLD_DEFAULT_CSS;
-    mood.cool = mood.atmo === "hell" ? COOL_HELL_CSS : COOL_DEFAULT_CSS;
+    mood.profile = resolveSkyProfile({
+      atmo: mood.atmo,
+      locationId: mood.locationId as LocationId | null,
+    });
+    if (mood.profile === "ember") {
+      mood.gold = GOLD_EMBER_CSS;
+      mood.cool = COOL_EMBER_CSS;
+    } else if (mood.profile === "halo") {
+      mood.gold = GOLD_HALO_CSS;
+      mood.cool = COOL_HALO_CSS;
+    } else if (mood.profile === "mist") {
+      mood.gold = GOLD_MIST_CSS;
+      mood.cool = COOL_MIST_CSS;
+    } else {
+      mood.gold = GOLD_DEFAULT_CSS;
+      mood.cool = COOL_DEFAULT_CSS;
+    }
     mood.goldShare = mood.lean === "dark" ? 0.74 : mood.lean === "bright" ? 1 : 0.9;
     mood.glow = mood.lean === "bright" ? 1.12 : mood.lean === "dark" ? 0.86 : 1;
-    if (mood.atmo === "hell") mood.glow *= 0.92;
-    if (mood.atmo === "heaven") mood.glow *= 1.08;
+    if (mood.profile === "ember") mood.glow *= 0.96;
+    if (mood.profile === "halo") mood.glow *= 1.08;
   };
   applyMood();
 
   const paint = (): void => {
     if (width < 1 || height < 1) return;
-    draw(drawing, width, height, model, pointer, mood);
+    draw(drawing, width, height, model, pointer, mood, time);
   };
 
   const syncPointerAura = (): void => {
@@ -439,29 +553,48 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
     pointerAura.style.setProperty("--pointer-py", `${(pointer.targetY * height).toFixed(1)}px`);
   };
 
-  const frame = (now: number): void => {
-    if (destroyed) return;
-    if (document.hidden) {
-      raf = 0;
-      return;
+  const cancelScheduled = (): void => {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = 0;
     }
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    if (pointerRaf) {
+      cancelAnimationFrame(pointerRaf);
+      pointerRaf = 0;
+    }
+  };
+
+  const scheduleNextTick = (): void => {
+    if (destroyed || reduceMotion || document.hidden || width < 1 || height < 1) return;
+    if (timer || raf) return;
+    timer = window.setTimeout(() => {
+      timer = 0;
+      if (destroyed || reduceMotion || document.hidden) return;
+      raf = requestAnimationFrame(frame);
+    }, FRAME_INTERVAL_MS);
+  };
+
+  const frame = (now: number): void => {
+    raf = 0;
+    if (destroyed || reduceMotion || document.hidden) return;
     if (pointerDirty) {
       pointerDirty = false;
       syncPointerAura();
     }
-    if (now - lastPaint >= 32) {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
-      last = now;
-      lastPaint = now;
-      time += dt;
-      model.step(dt, time);
-      const ease = Math.min(1, dt * 6);
-      pointer.strength += (pointer.targetStrength - pointer.strength) * ease;
-      pointer.x += (pointer.targetX - pointer.x) * Math.min(1, dt * 8);
-      pointer.y += (pointer.targetY - pointer.y) * Math.min(1, dt * 8);
-      paint();
-    }
-    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    time += dt;
+    model.step(dt, time, mood.profile);
+    const ease = Math.min(1, dt * 6);
+    pointer.strength += (pointer.targetStrength - pointer.strength) * ease;
+    pointer.x += (pointer.targetX - pointer.x) * Math.min(1, dt * 8);
+    pointer.y += (pointer.targetY - pointer.y) * Math.min(1, dt * 8);
+    paint();
+    scheduleNextTick();
   };
 
   const invalidateRect = (): void => {
@@ -487,10 +620,16 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
     const overReadyCard =
       target instanceof Element && target.closest('.card[data-lift="true"]') !== null;
     pointer.targetStrength = overReadyCard ? 0.95 : 0.42;
-    if (!raf) {
-      syncPointerAura();
-    } else {
-      pointerDirty = true;
+    pointerDirty = true;
+    if (!raf && !pointerRaf && !document.hidden) {
+      pointerRaf = requestAnimationFrame(() => {
+        pointerRaf = 0;
+        if (destroyed || reduceMotion || document.hidden) return;
+        if (pointerDirty) {
+          pointerDirty = false;
+          syncPointerAura();
+        }
+      });
     }
     stage.classList.add("is-pointing");
   };
@@ -502,33 +641,32 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
   };
 
   const onVisibility = (): void => {
-    if (!document.hidden && !reduceMotion && !destroyed && width > 0 && height > 0 && !raf) {
-      const now = performance.now();
-      last = now;
-      lastPaint = now;
-      raf = requestAnimationFrame(frame);
+    if (document.hidden) {
+      cancelScheduled();
+      return;
+    }
+    if (!reduceMotion && !destroyed && width > 0 && height > 0 && !timer && !raf) {
+      last = performance.now();
+      scheduleNextTick();
     }
   };
 
   // Respect a live OS/browser reduced-motion toggle without requiring a board
-  // remount: stop the rAF loop and paint one static frame, or resume gently.
+  // remount: stop the timer/rAF loop and paint one static frame, or resume gently.
   const onMotionPreference = (event: MediaQueryListEvent): void => {
     if (destroyed) return;
     reduceMotion = event.matches;
     if (reduceMotion) {
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
+      cancelScheduled();
       pointer.targetStrength = 0;
       stage.classList.remove("is-pointing");
       time = 8;
       paint();
       return;
     }
-    if (!raf && width > 0 && height > 0 && !document.hidden) {
-      const now = performance.now();
-      last = now;
-      lastPaint = now;
-      raf = requestAnimationFrame(frame);
+    if (!timer && !raf && width > 0 && height > 0 && !document.hidden) {
+      last = performance.now();
+      scheduleNextTick();
     }
   };
   motionQuery?.addEventListener?.("change", onMotionPreference);
@@ -543,18 +681,16 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
     resize(nextWidth: number, nextHeight: number): void {
       if (destroyed || nextWidth < 1 || nextHeight < 1) return;
       stageRect = null;
-      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      const dpr = 1;
       if (
         nextWidth === width &&
         nextHeight === height &&
-        dpr === currentDpr &&
-        (raf !== 0 || reduceMotion)
+        (timer !== 0 || raf !== 0 || reduceMotion)
       ) {
         return;
       }
       width = nextWidth;
       height = nextHeight;
-      currentDpr = dpr;
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
@@ -570,22 +706,22 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
       }
       paint();
       if (stage.classList.contains("is-pointing")) syncPointerAura();
-      lastPaint = performance.now();
-      if (!raf && !destroyed && !document.hidden) {
-        last = lastPaint;
-        raf = requestAnimationFrame(frame);
+      if (!timer && !raf && !destroyed && !document.hidden) {
+        last = performance.now();
+        scheduleNextTick();
       }
     },
-    setMood(lean: StageLean, atmo: StageAtmo = "none"): void {
+    setMood(lean: StageLean, atmo: StageAtmo = "none", locationId: string | null = null): void {
       mood.lean = lean;
       mood.atmo = atmo;
+      mood.locationId = locationId;
       applyMood();
+      if (reduceMotion && width > 0 && height > 0) paint();
     },
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
+      cancelScheduled();
       stage.removeEventListener("pointerenter", onPointerEnter);
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerleave", onPointerLeave);

@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import { stageOrnamentsMarkup } from "../ornaments";
 
 const CSS_PATH = resolve(process.cwd(), "src/styles/spec-atmosphere.css");
+const STYLES_PATH = resolve(process.cwd(), "src/styles.css");
 const MAIN_PATH = resolve(process.cwd(), "src/main.ts");
 
 describe("celestial atmosphere: film grain, astrolabe and location lighting", () => {
   const css = readFileSync(CSS_PATH, "utf8");
+  const stylesCss = readFileSync(STYLES_PATH, "utf8");
   const main = readFileSync(MAIN_PATH, "utf8");
   const markup = stageOrnamentsMarkup();
 
@@ -43,23 +45,48 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(css).not.toMatch(/@import\s+url/i);
 
     const grainRule = css.match(/\.film-grain\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(grainRule).toContain("inset: 0;");
     expect(grainRule).toContain("pointer-events: none");
-    expect(grainRule).toContain("mix-blend-mode: overlay");
-    expect(grainRule).toMatch(/opacity:\s*0\.0\d\s*;/); // very low opacity
+    expect(grainRule).not.toContain("mix-blend-mode");
+    expect(grainRule).not.toContain("will-change");
+    expect(grainRule).toMatch(/opacity:\s*0\.0\d+\s*;/); // very low opacity
     expect(grainRule).toContain("z-index: 2"); // inside #stage-ornaments (z-index 1)
     expect(grainRule).toContain("background-repeat: repeat");
   });
 
-  it("keeps the stepped film motion opt-in only under reduced-motion:no-preference", () => {
-    const motion = css.indexOf("@media (prefers-reduced-motion: no-preference)");
-    expect(motion).toBeGreaterThan(-1);
-    expect(css.indexOf("animation: film-grain-jitter 0.96s steps(1, end) infinite;")).toBeGreaterThan(
-      motion,
-    );
-    expect(css).toContain("@keyframes film-grain-jitter");
-    expect(css).toContain("steps(1, end)");
-    // Nothing grain-animated outside the motion block.
-    expect(css.slice(0, motion)).not.toContain("film-grain-jitter");
+  it("keeps backdrop atmosphere and board ornaments flattened with no idle animations or blend layers", () => {
+    // Atmosphere sheet: no continuous idle keyframes, no will-change promotion,
+    // and no full-stage mix-blend-mode isolation.
+    expect(css).not.toContain("film-grain-jitter");
+    expect(css).not.toContain("atmo-bloom-breathe");
+    expect(css).not.toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(css).not.toContain("will-change: transform");
+    expect(css).not.toContain("mix-blend-mode");
+
+    // Base sheet: #page-paint avoids full-viewport blur/scale, #stage-bg .stage-atmo
+    // and .frame-swirls flatten without blend modes, #sky-particles drops its unused
+    // mask, and .halo-memory stops the 4 idle halo-breathe layers while .title-halo breathes.
+    const pagePaintRule = stylesCss.match(/#page-paint\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(pagePaintRule).toContain("inset: 0;");
+    expect(pagePaintRule).not.toContain("blur(");
+    expect(pagePaintRule).not.toContain("scale(");
+
+    const stageAtmoRule = stylesCss.match(/#stage-bg \.stage-atmo\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(stageAtmoRule).not.toContain("mix-blend-mode");
+    expect(stageAtmoRule).toContain("transition: opacity 0.9s ease;");
+    expect(stageAtmoRule).not.toContain("transition: background");
+
+    const skyParticlesRule = stylesCss.match(/#sky-particles\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(skyParticlesRule).not.toContain("mask-image");
+
+    const frameSwirlsRule = stylesCss.match(/\.frame-swirls\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(frameSwirlsRule).not.toContain("mix-blend-mode");
+
+    const haloMemoryRule = stylesCss.match(/\.halo-memory i\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(haloMemoryRule).toContain("animation: none;");
+
+    const titleHaloRule = stylesCss.match(/\.title-halo i\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(titleHaloRule).toContain("animation: halo-breathe");
   });
 
   it("draws an inline sacred-geometry astrolabe with concentric rings, orbit ticks, armillary bands and moon phases", () => {
@@ -85,6 +112,7 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(css).toContain("-webkit-mask-image: radial-gradient(");
 
     const astrolabeRule = css.match(/\.astrolabe\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(astrolabeRule).not.toContain("mix-blend-mode");
     expect(astrolabeRule).toContain("rotate: var(--astro-rot, 0deg)");
     expect(astrolabeRule).toContain(
       "transition: color 900ms ease, opacity 900ms ease, rotate 1100ms var(--spring-flip)",
@@ -114,20 +142,19 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
       /\.astrolabe__ring,\s*\.astrolabe__ticks line,\s*\.astrolabe__bands ellipse\s*\{[^}]*vector-effect:\s*non-scaling-stroke/,
     );
 
-    // Reduced motion explicitly resets every atmosphere animation and keeps
-    // the instrument at its round angle with a short, non-spring ease.
+    // Reduced motion shortens atmosphere transitions without keeping dead
+    // animation resets for the removed idle keyframes.
     const reduced = css.match(
       /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/,
     )?.[1];
     expect(reduced).toBeDefined();
-    expect(reduced).toContain(".astrolabe,");
-    expect(reduced).toContain(".astrolabe__rings,");
-    expect(reduced).toContain(".astrolabe__moons,");
-    expect(reduced).toContain(".atmo-bloom,");
-    expect(reduced).toContain(".film-grain");
-    expect(reduced).toMatch(/animation:\s*none/);
+    expect(reduced).toContain(".sky-wash");
+    expect(reduced).toContain(".astrolabe");
     expect(reduced).toContain("rotate 150ms ease");
     expect(reduced).toContain("--sky-top 150ms ease");
+    expect(reduced).not.toContain(".astrolabe__rings");
+    expect(reduced).not.toContain(".astrolabe__moons");
+    expect(reduced).not.toContain(".film-grain");
   });
 
   it("paints a registered sky-wash from activeLocation contentId and Dormitory alignment", () => {
@@ -199,14 +226,29 @@ describe("celestial atmosphere: film grain, astrolabe and location lighting", ()
     expect(css).toContain(".atmo-bloom {");
     expect(css).toContain("var(--atmo-c");
     expect(css).toContain("var(--atmo-e");
-    expect(css).toContain("mix-blend-mode: soft-light");
     for (const atmo of ["bright", "dark", "uncertain", "hell", "heaven", "none"]) {
       expect(css).toContain(`#stage[data-atmo="${atmo}"] .atmo-bloom`);
       expect(css).toContain(`#stage[data-atmo="${atmo}"] .astrolabe`);
     }
     const bloomRule = css.match(/\.atmo-bloom\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(bloomRule).toContain("inset: 0;");
     expect(bloomRule).toContain("pointer-events: none");
     expect(bloomRule).toContain("z-index: 0");
-    expect(bloomRule).toContain("transition: background 0.9s ease, opacity 0.9s ease");
+    expect(bloomRule).toContain("opacity: 0.34;");
+    expect(bloomRule).not.toContain("mix-blend-mode");
+    expect(bloomRule).toContain("transition: opacity 0.9s ease;");
+    expect(bloomRule).not.toContain("transition: background");
+
+    const bloomOpacities = Array.from(
+      css.matchAll(
+        /#stage\[data-atmo="(?:bright|dark|uncertain|hell|heaven|none)"\] \.atmo-bloom\s*\{[^}]*opacity:\s*([0-9.]+)/g,
+      ),
+      (match) => Number(match[1]),
+    );
+    expect(bloomOpacities).toHaveLength(6);
+    for (const opacity of bloomOpacities) {
+      expect(opacity).toBeGreaterThanOrEqual(0.32);
+      expect(opacity).toBeLessThanOrEqual(0.46);
+    }
   });
 });

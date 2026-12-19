@@ -97,14 +97,12 @@ body {
 
 #page-paint {
   position: fixed;
-  inset: -3%;
+  inset: 0;
   z-index: -2;
   background-position: center;
   background-size: cover;
-  filter: blur(2px) brightness(0.7) saturate(1.08);
-  opacity: 0.94;
+  opacity: 0.68;
   pointer-events: none;
-  transform: scale(1.035);
   contain: strict;
 }
 
@@ -775,9 +773,8 @@ button.title-halo:focus-visible {
   inset: 0;
   z-index: 2;
   background: radial-gradient(ellipse at 50% 42%, transparent 0%, transparent 32%, var(--atmo-c) 62%, var(--atmo-e) 100%);
-  mix-blend-mode: soft-light;
-  opacity: 0.94;
-  transition: background 0.9s ease, opacity 0.9s ease;
+  opacity: 0.68;
+  transition: opacity 0.9s ease;
 }
 
 #flow-field {
@@ -797,20 +794,6 @@ button.title-halo:focus-visible {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  -webkit-mask-image: radial-gradient(
-    ellipse 69% 62% at 50% 45%,
-    rgba(14, 16, 42, 0.08) 0%,
-    rgba(14, 16, 42, 0.18) 34%,
-    rgba(14, 16, 42, 0.72) 64%,
-    #0e102a 90%
-  );
-  mask-image: radial-gradient(
-    ellipse 69% 62% at 50% 45%,
-    rgba(14, 16, 42, 0.08) 0%,
-    rgba(14, 16, 42, 0.18) 34%,
-    rgba(14, 16, 42, 0.72) 64%,
-    #0e102a 90%
-  );
 }
 
 #fear-particles {
@@ -878,8 +861,7 @@ button.title-halo:focus-visible {
   z-index: 1;
   width: 100%;
   height: 100%;
-  opacity: 0.78;
-  mix-blend-mode: screen;
+  opacity: 0.68;
   pointer-events: none;
 }
 
@@ -944,6 +926,12 @@ button.title-halo:focus-visible {
   box-shadow: 0 0 14px rgba(244, 200, 116, 0.18);
   transform: rotate(32deg);
   animation-delay: -7s;
+}
+
+/* Keep the board's Memory pile halo static so it flattens into #stage-ornaments
+   without allocating 4 separate continuously animated GPU layers. */
+.halo-memory i {
+  animation: none;
 }
 
 .starlight-halo b {

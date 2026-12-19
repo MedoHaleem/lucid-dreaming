@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
 import {
   FlowFieldModel,
   GOLDEN_VORTICES,
+  mountFlowField,
   perimeterFactor,
   sampleFlow,
 } from "./flow-field";
@@ -69,6 +71,98 @@ describe("Starry Night flow field", () => {
       expect(particle.y).toBeLessThanOrEqual(1.02);
       expect(particle.age).toBeGreaterThanOrEqual(0);
       expect(particle.age).toBeLessThanOrEqual(particle.life + 0.001);
+    }
+  });
+
+  it("shifts motion upward in ember mode and rightward in mist mode", () => {
+    const ember = new FlowFieldModel({ count: 40, rng: seeded(19) });
+    ember.step(0.05, 0.5, "ember");
+    const avgEmberVy =
+      ember.particles.reduce((sum, p) => sum + p.vy, 0) / ember.particles.length;
+    expect(avgEmberVy).toBeLessThan(-0.5);
+
+    const mist = new FlowFieldModel({ count: 40, rng: seeded(19) });
+    mist.step(0.05, 0.5, "mist");
+    const avgMistVx =
+      mist.particles.reduce((sum, p) => sum + p.vx, 0) / mist.particles.length;
+    expect(avgMistVx).toBeGreaterThan(0.35);
+  });
+
+  it("caps backing canvas at DPR 1, renders halo corner rings, and paces ticks via setTimeout + single rAF", () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(globalThis, "requestAnimationFrame")
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+    const cancelSpy = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    const originalDpr = window.devicePixelRatio;
+    Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+
+    try {
+      const stage = document.createElement("div");
+      const canvas = document.createElement("canvas");
+      const arcs: Array<{ x: number; y: number; r: number }> = [];
+      const setTransform = vi.fn();
+      const fakeCtx = {
+        globalCompositeOperation: "source-over",
+        globalAlpha: 1,
+        strokeStyle: "",
+        fillStyle: "",
+        lineWidth: 1,
+        lineCap: "butt",
+        lineJoin: "miter",
+        setTransform,
+        clearRect: vi.fn(),
+        save: vi.fn(),
+        restore: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        quadraticCurveTo: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(),
+        arc: vi.fn((x: number, y: number, r: number) => {
+          arcs.push({ x, y, r });
+        }),
+      } as unknown as CanvasRenderingContext2D;
+      vi.spyOn(canvas, "getContext").mockReturnValue(fakeCtx);
+
+      const ambient = mountFlowField(stage, canvas);
+      ambient.resize(1200, 800);
+
+      // DPR is capped at 1 even on a 2x display.
+      expect(canvas.width).toBe(1200);
+      expect(canvas.height).toBe(800);
+      expect(setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0);
+
+      // Timer-paced ~30fps: no immediate rAF spin until the ~34ms interval elapses.
+      expect(rafSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(34);
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      // Switching to Home/Heaven enables the 4 perimeter halo corner rings in the same pass.
+      ambient.setMood("bright", "bright", "home");
+      arcs.length = 0;
+      rafCallbacks.shift()!(100);
+      // Four halo rings have radius >= 5px, distinct from sub-2px impasto specks.
+      const haloArcs = arcs.filter((a) => a.r >= 4.5);
+      expect(haloArcs).toHaveLength(4);
+
+      // After painting, next tick waits on setTimeout again rather than polling rAF immediately.
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      ambient.destroy();
+      vi.advanceTimersByTime(200);
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, "devicePixelRatio", {
+        value: originalDpr,
+        configurable: true,
+      });
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

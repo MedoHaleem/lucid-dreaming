@@ -5,7 +5,8 @@
    Loaded after the Starry Night base sheet. Everything here lives inside
    #stage-ornaments (z-index 1), beneath the zone chrome (z-index 2) and the
    card plane (z-index 60+), so reading surfaces and hit targets are never
-   covered. Motion is opt-in via prefers-reduced-motion: no-preference.
+   covered. All ornament layers flatten statically with zero idle animations
+   or full-stage blend modes; transitions shorten under prefers-reduced-motion.
    ──────────────────────────────────────────────────────────────────────────── */
 
 /* ── Location-reactive upper sky wash ──────────────────────────────────────
@@ -146,7 +147,7 @@
    painted sky without any board or snapshot changes. */
 .atmo-bloom {
   position: absolute;
-  inset: -10%;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
@@ -161,33 +162,32 @@
       transparent 48%,
       var(--atmo-e, rgba(8, 9, 28, 0.7)) 100%
     );
-  mix-blend-mode: soft-light;
-  opacity: 0.55;
-  transition: background 0.9s ease, opacity 0.9s ease;
+  opacity: 0.34;
+  transition: opacity 0.9s ease;
 }
 
 #stage[data-atmo="bright"] .atmo-bloom {
-  opacity: 0.62;
+  opacity: 0.39;
 }
 
 #stage[data-atmo="dark"] .atmo-bloom {
-  opacity: 0.5;
+  opacity: 0.32;
 }
 
 #stage[data-atmo="uncertain"] .atmo-bloom {
-  opacity: 0.52;
+  opacity: 0.33;
 }
 
 #stage[data-atmo="hell"] .atmo-bloom {
-  opacity: 0.7;
+  opacity: 0.46;
 }
 
 #stage[data-atmo="heaven"] .atmo-bloom {
-  opacity: 0.66;
+  opacity: 0.42;
 }
 
 #stage[data-atmo="none"] .atmo-bloom {
-  opacity: 0.55;
+  opacity: 0.34;
 }
 
 /* ── Sacred-geometry astrolabe / armillary ───────────────────────────────────
@@ -207,7 +207,6 @@
   transform: translate(-50%, -50%);
   transform-origin: 50% 50%;
   rotate: var(--astro-rot, 0deg);
-  mix-blend-mode: screen;
   pointer-events: none;
   -webkit-mask-image: radial-gradient(
     circle closest-side at 50% 50%,
@@ -264,76 +263,24 @@
 }
 
 /* ── Film grain veil ─────────────────────────────────────────────────────────
-   A tiled inline feTurbulence data-URI (no network request; '#' is escaped as
-   %23, '%' as %25). Overlay blend over the painted sky, far below the cards. */
+   A static tiled inline feTurbulence data-URI (no network request; '#' is
+   escaped as %23, '%' as %25) laid softly over the painted sky, far below the
+   cards, with normal alpha compositing and zero idle animation wakeups. */
 .film-grain {
   position: absolute;
-  inset: -3%;
+  inset: 0;
   z-index: 2;
   pointer-events: none;
-  opacity: 0.08;
-  mix-blend-mode: overlay;
+  opacity: 0.055;
   background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'160'%20height%3D'160'%20viewBox%3D'0%200%20160%20160'%3E%3Cfilter%20id%3D'grain'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.86'%20numOctaves%3D'2'%20seed%3D'11'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20type%3D'saturate'%20values%3D'0'%2F%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type%3D'linear'%20slope%3D'0.9'%2F%3E%3C%2FfeComponentTransfer%3E%3C%2Ffilter%3E%3Crect%20width%3D'160'%20height%3D'160'%20filter%3D'url(%23grain)'%2F%3E%3C%2Fsvg%3E");
   background-size: 160px 160px;
   background-repeat: repeat;
   background-position: 0 0;
-  will-change: transform;
 }
 
-/* ── Motion: bloom breathing + stepped film grain only when welcome ───────── */
-@media (prefers-reduced-motion: no-preference) {
-  .atmo-bloom {
-    animation: atmo-bloom-breathe 16s ease-in-out infinite alternate;
-  }
-
-  .film-grain {
-    animation: film-grain-jitter 0.96s steps(1, end) infinite;
-  }
-}
-
-@keyframes atmo-bloom-breathe {
-  from {
-    scale: 0.97;
-  }
-  to {
-    scale: 1.04;
-  }
-}
-
-@keyframes film-grain-jitter {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  18% {
-    transform: translate3d(-2.2%, 1.4%, 0);
-  }
-  36% {
-    transform: translate3d(1.8%, -1.2%, 0);
-  }
-  54% {
-    transform: translate3d(-1.1%, -2%, 0);
-  }
-  72% {
-    transform: translate3d(1.4%, 1.6%, 0);
-  }
-  90% {
-    transform: translate3d(1.9%, -0.8%, 0);
-  }
-}
-
-/* Reduced motion: the astrolabe keeps its round angle, the grain is a still
-   veil, and the sky wash changes with a short ease instead of the 900ms fade. */
+/* Reduced motion: the astrolabe keeps its round angle and both the sky wash
+   and bloom settle with a short ease instead of the 900ms/1100ms transitions. */
 @media (prefers-reduced-motion: reduce) {
-  .astrolabe,
-  .astrolabe__rings,
-  .astrolabe__moons,
-  .atmo-bloom,
-  .film-grain {
-    animation: none !important;
-    will-change: auto;
-  }
-
   .sky-wash {
     transition:
       --sky-top 150ms ease,
@@ -344,5 +291,9 @@
 
   .astrolabe {
     transition: color 150ms ease, opacity 150ms ease, rotate 150ms ease;
+  }
+
+  .atmo-bloom {
+    transition: opacity 150ms ease;
   }
 }

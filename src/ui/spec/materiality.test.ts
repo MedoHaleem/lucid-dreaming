@@ -1195,7 +1195,9 @@ describe("spec-materiality.css contract", () => {
     expect(atmosphereCss).not.toContain("astrolabe-spin");
     expect(atmosphereCss).toContain("--sky-glow");
     expect(atmosphereCss).toContain("vector-effect: non-scaling-stroke");
-    expect(atmosphereCss).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(atmosphereCss).not.toContain("atmo-bloom-breathe");
+    expect(atmosphereCss).not.toContain("film-grain-jitter");
+    expect(atmosphereCss).not.toContain("mix-blend-mode");
     expect(atmosphereCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(atmosphereCss).toContain("var(--atmo-c");
   });

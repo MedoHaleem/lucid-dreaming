@@ -1,10 +1,60 @@
-import type { ISourceOptions } from "@tsparticles/engine";
-import { simplexNoisePathName } from "@tsparticles/path-simplex-noise";
-import type { EmitterContainer } from "@tsparticles/plugin-emitters";
 import type { CardView, LocationId } from "../game/types";
 import type { StageAtmo } from "./flow-field";
 
-export type FearEmitterOptions = Parameters<NonNullable<EmitterContainer["addEmitter"]>>[0];
+export interface SkyHaloCorner {
+  /** Normalized stage coordinates in [0, 1]. */
+  x: number;
+  y: number;
+  colors: readonly string[];
+  minRadius: number;
+  maxRadius: number;
+  periodSec: number;
+  phaseOffset: number;
+}
+
+export interface SkyFieldConfig {
+  profile: SkyProfile;
+  fpsLimit: number;
+  dpr: number;
+  count: number;
+  colors: readonly string[];
+  size: { min: number; max: number };
+  opacity: { min: number; max: number };
+  direction: "none" | "top" | "right";
+  speed: { min: number; max: number };
+  trail: { length: number; minWidth: number; maxWidth: number };
+  halos: readonly SkyHaloCorner[];
+}
+
+export interface OverlayStageConfig {
+  fpsLimit: number;
+  dpr: number;
+  poolSize: number;
+  idleUnmountMs: number;
+}
+
+export interface FearAuraConfig {
+  name: "fear-aura";
+  tier: 1 | 2 | 3;
+  box: Box;
+  stage: StageSize;
+  anchor: { xPct: number; yPct: number; wPct: number; hPct: number };
+  colors: readonly string[];
+  spawnCount: number;
+  spawnIntervalSec: number;
+  size: { min: number; max: number };
+  opacity: { min: number; max: number };
+  lifeSec: { min: number; max: number };
+  speed: { min: number; max: number };
+  trailLength: number;
+}
+
+export interface FearStageConfig {
+  fpsLimit: number;
+  dpr: number;
+  poolSize: number;
+  aura: FearAuraConfig | null;
+}
 
 export interface Box {
   x: number;
@@ -27,7 +77,7 @@ export type SkyProfile = "night" | "halo" | "ember" | "mist";
 export type RibbonTone = "bright" | "dark" | "uncertain";
 export type LocationFlakeVariant = "bright" | "collapse";
 
-/** A single scheduled particle spawn fed into the tsParticles overlay container. */
+/** A single scheduled particle spawn fed into the Canvas 2D overlay pool. */
 export interface OverlayParticleSpec {
   x: number;
   y: number;
@@ -69,219 +119,103 @@ export function resolveSkyProfile(mood: SkyMood): SkyProfile {
   return "night";
 }
 
-function paintFill(colors: string[]): { fill: { color: { value: string[] }; enable: true } } {
-  return { fill: { color: { value: colors }, enable: true } };
-}
+const HALO_COLORS: readonly string[] = ["#ffd36a", "#fff2d6", "#e7bd68"];
 
-interface SkyPreset {
-  count: number;
-  colors: string[];
-  shape: "circle";
-  size: { min: number; max: number };
-  opacity: { min: number; max: number };
-  opacitySpeed: number;
-  trail: { length: number; minWidth: number; maxWidth: number };
-  direction: "none" | "top" | "right";
-  speed: { min: number; max: number };
-  noise: { columns: number; rows: number; size: number; increment: number; angle: number; length: number };
-  emitters?: FearEmitterOptions[];
-}
-
-const NO_INTERACTIVITY: NonNullable<ISourceOptions["interactivity"]> = {
-  detectsOn: "canvas",
-  events: {
-    onHover: { enable: false },
-    onClick: { enable: false },
-  },
-};
-
-function createSkyConfig(preset: SkyPreset): ISourceOptions {
-  return {
-    fullScreen: { enable: false },
-    detectRetina: false,
-    fpsLimit: 24,
-    zLayers: 1,
-    interactivity: NO_INTERACTIVITY,
-    background: { color: { value: "transparent" } },
-    emitters: preset.emitters ?? [],
-    particles: {
-      number: { value: preset.count },
-      paint: paintFill(preset.colors),
-      shape: {
-        type: preset.shape,
-      },
-      size: { value: preset.size },
-      opacity: {
-        value: preset.opacity,
-        animation: { enable: true, speed: preset.opacitySpeed, sync: false },
-      },
-      effect: {
-        type: "trail",
-        options: { trail: { fade: true, ...preset.trail } },
-      },
-      move: {
-        enable: true,
-        direction: preset.direction,
-        speed: preset.speed,
-        outModes: { default: "out" },
-        path: {
-          enable: true,
-          clamp: false,
-          delay: { value: 0 },
-          generator: simplexNoisePathName,
-          options: {
-            columns: preset.noise.columns,
-            rows: preset.noise.rows,
-            size: preset.noise.size,
-            increment: preset.noise.increment,
-            factor: { angle: preset.noise.angle, length: preset.noise.length },
-          },
-        },
-      },
-    },
-  };
-}
-
-function goldenHaloEmitters(): FearEmitterOptions[] {
-  const corners = [
-    { x: 14, y: 16 },
-    { x: 86, y: 18 },
-    { x: 16, y: 84 },
-    { x: 86, y: 82 },
-  ];
-  return corners.map((pos, idx) => ({
-    name: `star-halo-${idx}`,
-    autoPlay: true,
-    position: pos,
-    rate: { quantity: 1, delay: 1.6 + idx * 0.35 },
-    particles: {
-      paint: {
-        fill: { enable: false },
-        stroke: { color: { value: ["#ffd36a", "#fff2d6", "#e7bd68"] }, width: 1.3 },
-      },
-      shape: { type: "circle" },
-      size: {
-        value: { min: 4, max: 22 },
-        animation: { enable: true, speed: 9, startValue: "min", destroy: "max", sync: true },
-      },
-      opacity: {
-        value: { min: 0.04, max: 0.38 },
-        animation: { enable: true, speed: 0.55, startValue: "max", destroy: "min", sync: true },
-      },
-      life: { count: 1, duration: { value: 1.8 } },
-      move: { enable: false, path: { enable: false } },
-    },
-  }));
-}
+export const GOLDEN_HALO_CORNERS: readonly SkyHaloCorner[] = [
+  { x: 0.14, y: 0.16, colors: HALO_COLORS, minRadius: 5, maxRadius: 24, periodSec: 2.2, phaseOffset: 0 },
+  { x: 0.86, y: 0.18, colors: HALO_COLORS, minRadius: 5, maxRadius: 24, periodSec: 2.55, phaseOffset: 0.6 },
+  { x: 0.16, y: 0.84, colors: HALO_COLORS, minRadius: 5, maxRadius: 24, periodSec: 2.9, phaseOffset: 1.2 },
+  { x: 0.86, y: 0.82, colors: HALO_COLORS, minRadius: 5, maxRadius: 24, periodSec: 3.25, phaseOffset: 1.8 },
+];
 
 /**
- * Living night-sky backdrop configuration for the under-board tsParticles canvas.
- * Uses Simplex Noise path movement and painted trails, shifting palette and
- * turbulence to mirror the active Location while staying masked around the edges.
+ * Unified ambient sky configuration rendered by `#flow-field` in a single
+ * Canvas 2D pass at DPR 1, shifting palette, drift direction, and perimeter
+ * halo rings to mirror the active Location.
  */
-export function buildSkyOptions(mood: SkyMood): ISourceOptions {
+export function buildSkyOptions(mood: SkyMood): SkyFieldConfig {
   const profile = resolveSkyProfile(mood);
 
   if (profile === "ember") {
-    return createSkyConfig({
-      count: 38,
+    return {
+      profile,
+      fpsLimit: 30,
+      dpr: 1,
+      count: 66,
       colors: ["#ff5a3c", "#ff8c42", "#ffd36a", "#c94058", "#7d2b48"],
-      shape: "circle",
       size: { min: 1.5, max: 3.8 },
       opacity: { min: 0.18, max: 0.58 },
-      opacitySpeed: 1.4,
-      trail: { length: 6, minWidth: 0.9, maxWidth: 3.2 },
       direction: "top",
       speed: { min: 1.4, max: 3.1 },
-      noise: { columns: 16, rows: 10, size: 96, increment: 0.008, angle: 0.032, length: 0.02 },
-    });
+      trail: { length: 6, minWidth: 0.9, maxWidth: 3.2 },
+      halos: [],
+    };
   }
 
   if (profile === "halo") {
-    return createSkyConfig({
-      count: 34,
+    return {
+      profile,
+      fpsLimit: 30,
+      dpr: 1,
+      count: 66,
       colors: ["#ffd36a", "#fff2d6", "#e7bd68", "#4f78c4", "#2c5096"],
-      shape: "circle",
       size: { min: 1.8, max: 4.5 },
       opacity: { min: 0.15, max: 0.5 },
-      opacitySpeed: 0.65,
-      trail: { length: 7, minWidth: 1, maxWidth: 3.4 },
       direction: "none",
       speed: { min: 0.35, max: 0.9 },
-      noise: { columns: 16, rows: 10, size: 104, increment: 0.003, angle: 0.018, length: 0.012 },
-      emitters: goldenHaloEmitters(),
-    });
+      trail: { length: 7, minWidth: 1, maxWidth: 3.4 },
+      halos: GOLDEN_HALO_CORNERS,
+    };
   }
 
   if (profile === "mist") {
-    return createSkyConfig({
-      count: 28,
+    return {
+      profile,
+      fpsLimit: 30,
+      dpr: 1,
+      count: 66,
       colors: ["#d9d3e6", "#b8b1d2", "#9fb1dc", "#ebe6f7"],
-      shape: "circle",
       size: { min: 3, max: 7.5 },
       opacity: { min: 0.08, max: 0.24 },
-      opacitySpeed: 0.4,
-      trail: { length: 6, minWidth: 1.4, maxWidth: 4.5 },
       direction: "right",
       speed: { min: 0.28, max: 0.72 },
-      noise: { columns: 14, rows: 10, size: 112, increment: 0.0025, angle: 0.014, length: 0.01 },
-    });
+      trail: { length: 6, minWidth: 1.4, maxWidth: 4.5 },
+      halos: [],
+    };
   }
 
-  return createSkyConfig({
-    count: 32,
+  return {
+    profile,
+    fpsLimit: 30,
+    dpr: 1,
+    count: 66,
     colors: ["#102a49", "#264892", "#31559c", "#d9b56a", "#e4c279"],
-    shape: "circle",
     size: { min: 1.5, max: 3.5 },
     opacity: { min: 0.14, max: 0.44 },
-    opacitySpeed: 0.55,
-    trail: { length: 7, minWidth: 0.9, maxWidth: 2.8 },
     direction: "none",
     speed: { min: 0.4, max: 1.05 },
-    noise: { columns: 16, rows: 10, size: 104, increment: 0.0035, angle: 0.02, length: 0.012 },
-  });
-}
-
-/** Transparent pass-through overlay container; zero idle cost until cues fire. */
-export function buildOverlayBaseOptions(): ISourceOptions {
-  return {
-    fullScreen: { enable: false },
-    detectRetina: true,
-    fpsLimit: 60,
-    zLayers: 1,
-    interactivity: NO_INTERACTIVITY,
-    background: { color: { value: "transparent" } },
-    particles: {
-      number: { value: 0 },
-      move: { enable: true, outModes: { default: "destroy" } },
-    },
+    trail: { length: 7, minWidth: 0.9, maxWidth: 2.8 },
+    halos: [],
   };
 }
 
-/** Unmasked behind-cards container dedicated to YOUR WORST FEAR's localized emitter. */
-export function buildFearStageOptions(emitter?: FearEmitterOptions): ISourceOptions {
+/** Lazy Canvas 2D overlay pool configuration; zero canvas/rAF cost until cues fire. */
+export function buildOverlayBaseOptions(): OverlayStageConfig {
   return {
-    fullScreen: { enable: false },
-    detectRetina: false,
-    fpsLimit: 36,
-    zLayers: 1,
-    interactivity: NO_INTERACTIVITY,
-    background: { color: { value: "transparent" } },
-    emitters: emitter ? [emitter] : [],
-    particles: {
-      number: { value: 0 },
-      move: {
-        enable: true,
-        outModes: { default: "destroy" },
-        path: {
-          enable: true,
-          clamp: false,
-          delay: { value: 0 },
-          generator: simplexNoisePathName,
-          options: { size: 96, increment: 0.006, factor: { angle: 0.028, length: 0.015 } },
-        },
-      },
-    },
+    fpsLimit: 60,
+    dpr: 1,
+    poolSize: 256,
+    idleUnmountMs: 300,
+  };
+}
+
+/** Lazy behind-cards Canvas 2D configuration dedicated to YOUR WORST FEAR's aura. */
+export function buildFearStageOptions(aura?: FearAuraConfig | null): FearStageConfig {
+  return {
+    fpsLimit: 30,
+    dpr: 1,
+    poolSize: 64,
+    aura: aura ?? null,
   };
 }
 
@@ -519,71 +453,45 @@ export function buildLocationFlakeBurst(
 }
 
 /**
- * Localized emitter anchored behind YOUR WORST FEAR while face-up in the scene.
- * Thickens across appearances 1, 2, and 3 (values 15, 17, 19).
+ * Localized dread aura descriptor anchored behind YOUR WORST FEAR while face-up
+ * in the scene. Thickens across appearances 1, 2, and 3 (values 15, 17, 19).
  */
 export function buildFearAuraEmitter(
   box: Box,
   stage: StageSize,
   appearances: number,
-): FearEmitterOptions {
-  const tier = Math.min(3, Math.max(1, appearances));
+): FearAuraConfig {
+  const tier = Math.min(3, Math.max(1, Math.round(appearances))) as 1 | 2 | 3;
   const cxPct = ((box.x + box.w / 2) / Math.max(1, stage.w)) * 100;
   const cyPct = ((box.y + box.h / 2) / Math.max(1, stage.h)) * 100;
   const wPct = ((box.w * 1.1) / Math.max(1, stage.w)) * 100;
   const hPct = ((box.h * 1.06) / Math.max(1, stage.h)) * 100;
 
-  const quantity = tier === 1 ? 2 : tier === 2 ? 3 : 4;
-  const delay = tier === 1 ? 0.2 : tier === 2 ? 0.15 : 0.12;
+  const spawnCount = tier === 1 ? 2 : tier === 2 ? 3 : 4;
+  const spawnIntervalSec = tier === 1 ? 0.2 : tier === 2 ? 0.15 : 0.12;
   const maxOpacity = tier === 1 ? 0.46 : tier === 2 ? 0.64 : 0.8;
   const maxSize = tier === 1 ? 4.4 : tier === 2 ? 5.8 : 7.4;
-  const trailLen = tier === 1 ? 6 : tier === 2 ? 9 : 11;
+  const trailLength = tier === 1 ? 6 : tier === 2 ? 9 : 11;
 
   return {
     name: "fear-aura",
-    autoPlay: true,
-    fill: true,
-    position: { x: Number(cxPct.toFixed(2)), y: Number(cyPct.toFixed(2)) },
-    size: {
-      mode: "percent",
-      width: Number(wPct.toFixed(2)),
-      height: Number(hPct.toFixed(2)),
+    tier,
+    box,
+    stage,
+    anchor: {
+      xPct: Number(cxPct.toFixed(2)),
+      yPct: Number(cyPct.toFixed(2)),
+      wPct: Number(wPct.toFixed(2)),
+      hPct: Number(hPct.toFixed(2)),
     },
-    rate: { quantity, delay },
-    particles: {
-      paint: paintFill(["#8c1d38", "#b82d46", "#3d2238", "#2d1d34", "#5c2544"]),
-      shape: { type: "circle" },
-      size: { value: { min: 1.8, max: maxSize } },
-      opacity: {
-        value: { min: 0.16, max: maxOpacity },
-        animation: { enable: true, speed: 1.1, sync: false, startValue: "max", destroy: "min" },
-      },
-      life: {
-        count: 1,
-        duration: { value: { min: 0.9, max: 1.55 } },
-      },
-      effect: {
-        type: "trail",
-        options: { trail: { fade: true, length: trailLen, minWidth: 1, maxWidth: maxSize } },
-      },
-      move: {
-        enable: true,
-        direction: "top",
-        speed: { min: 0.65 + tier * 0.22, max: 1.4 + tier * 0.35 },
-        outModes: { default: "destroy" },
-        path: {
-          enable: true,
-          clamp: false,
-          delay: { value: 0 },
-          generator: simplexNoisePathName,
-          options: {
-            size: 96,
-            increment: 0.006,
-            factor: { angle: 0.028, length: 0.015 },
-          },
-        },
-      },
-    },
+    colors: ["#8c1d38", "#b82d46", "#3d2238", "#2d1d34", "#5c2544"],
+    spawnCount,
+    spawnIntervalSec,
+    size: { min: 1.8, max: maxSize },
+    opacity: { min: 0.16, max: maxOpacity },
+    lifeSec: { min: 0.9, max: 1.55 },
+    speed: { min: 0.65 + tier * 0.22, max: 1.4 + tier * 0.35 },
+    trailLength,
   };
 }
 

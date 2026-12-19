@@ -691,7 +691,7 @@ export class Board {
       this.lastAstroRot = astroRot;
       this.stage.style.setProperty("--astro-rot", astroRot);
     }
-    this.ambient?.setMood(lean, atmo);
+    this.ambient?.setMood(lean, atmo, activeLoc?.contentId ?? null);
     this.particles?.setSkyMood({
       atmo,
       locationId: (activeLoc?.contentId as LocationId | undefined) ?? null,

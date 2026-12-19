@@ -20,11 +20,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@tsparticles/effect-trail": "^4.6.0",
-    "@tsparticles/engine": "^4.6.0",
-    "@tsparticles/path-simplex-noise": "^4.6.0",
-    "@tsparticles/plugin-emitters": "^4.6.0",
-    "@tsparticles/slim": "^4.6.0",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
