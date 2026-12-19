@@ -6,6 +6,9 @@ import {
   promoteLocation,
   stackKnownTop,
 } from "../test/helpers";
+import type { Dream } from "./dream";
+import { HeadlessHost } from "./headless-host";
+import { createRandom } from "./random";
 import {
   abilityActorId,
   FEAR_CARD_ID,
@@ -225,6 +228,33 @@ describe("Dream round and choice flows", () => {
     expect(dream.snapshot.round).toBe(3);
     expect(dream.state.abilities.fight.rest).toBe(0);
     expect(dream.actorAvailability(abilityActorId("fight")).whyNot).not.toBe("resting");
+  });
+
+  it("fork returns an independent Dream behind the supported host seam", async () => {
+    const { dream } = createHarness();
+    promoteLocation(dream, "heaven");
+    await dream.start();
+    let forkRef: Dream | null = null;
+    const fork = dream.fork({
+      host: new HeadlessHost(
+        () => forkRef!.snapshot,
+        () => {
+          throw new Error("fork test does not choose");
+        },
+      ),
+      rng: createRandom(99),
+      shuffleUnknownVisions: true,
+      shuffleLocations: true,
+    });
+    forkRef = fork;
+
+    expect(fork.snapshot.zones.scene).toEqual(dream.snapshot.zones.scene);
+    expect(fork.snapshot.cards).toEqual(dream.snapshot.cards);
+    const cardId = dream.snapshot.zones.visions[0]!;
+    fork.zones.addToScene(cardId);
+    expect(fork.zones.hasInScene(cardId)).toBe(true);
+    expect(dream.zones.hasInScene(cardId)).toBe(false);
+    expect(dream.zones.visionIdsInOrder).toContain(cardId);
   });
 
   it("wakes the dreamer when the fear is still in the scene after the dream's turn", async () => {

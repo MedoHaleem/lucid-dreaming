@@ -144,7 +144,7 @@ describe("action abilities", () => {
     expect(dream.state.challenged).toBe(true);
     expect(dream.zones.hasInScene(brightId)).toBe(true);
     expect(dream.state.abilities.help.rest).toBe(0);
-    expect(dream.state.abilities.challenge.rest).toBe(2);
+    expect(dream.state.abilities.challenge.rest).toBe(1);
     expect(dream.state.used).toBe(1);
     expect(host.choices[0]).toMatchObject({
       kind: "pickFromFan",
@@ -182,7 +182,7 @@ describe("action abilities", () => {
     expect(dream.zones.allySlots.map((slot) => slot.cardId)).toEqual([ally]);
     expect(dream.state.used).toBe(3);
     expect(dream.state.uses).toBe(1);
-    expect(dream.state.abilities.help.rest).toBe(2);
+    expect(dream.state.abilities.help.rest).toBe(1);
     expect(dream.snapshot.log).toContain("your Dad joins you.");
   });
 

@@ -142,6 +142,11 @@ export function wakingAllyValue(printedValue: number): number {
   return Math.ceil(printedValue / 2);
 }
 
+/** Base Embrace halves a non-Repressed Dark Memory's value, rounded down. */
+export function embracedDarkValue(value: number): number {
+  return Math.floor(value / 2);
+}
+
 /** An action can resolve normally, decline/cancel, or end the current scene. */
 export type Resolution = boolean | "end";
 
@@ -279,6 +284,27 @@ export interface ScoreView {
 export type WakingScore = Pick<ScoreView, "bright" | "dark"> &
   Partial<Pick<ScoreView, "title">>;
 
+export type WakingOutcome = "bright" | "dark" | "tie";
+
+/** Authoritative wake titles; `fearInMemory` always forces the troubled title. */
+export function wakingTitleFor(outcome: WakingOutcome): string {
+  return outcome === "bright"
+    ? "You wake at peace"
+    : outcome === "dark"
+      ? "You wake troubled"
+      : "You wake unsure";
+}
+
+/** Classifies a waking score by its authoritative title, falling back to totals. */
+export function wakingOutcome(score: WakingScore): WakingOutcome {
+  if (score.title === "You wake at peace") return "bright";
+  if (score.title === "You wake troubled") return "dark";
+  if (score.title === "You wake unsure") return "tie";
+  if (score.bright > score.dark) return "bright";
+  if (score.dark > score.bright) return "dark";
+  return "tie";
+}
+
 export interface OutcomeView {
   why: string;
   title: string;
@@ -313,7 +339,7 @@ export const JOURNAL_ENTRY_KINDS = [
   "clock_banish_flee",
   "ability_collapse",
   "collapse_banish",
-  // dream.ts (19)
+  // dream.ts (20)
   "loc_enter",
   "loc_return",
   "dark_place_fatigue",
@@ -324,6 +350,7 @@ export const JOURNAL_ENTRY_KINDS = [
   "fragile_drain",
   "ally_drifts_away",
   "repressed_drain",
+  "dark_mem_drain",
   "dark_mem_banish",
   "doppel_echo",
   "loc_to_memory",
@@ -487,6 +514,7 @@ export interface DreamSnapshot {
   score: ScoreView;
   outcome: OutcomeView | null;
   expansion?: ExpansionSnapshot;
+  diagnostics?: DreamDiagnostics;
 }
 
 export interface ChoiceOption {
@@ -658,6 +686,13 @@ export interface DreamState {
   marks: number[];
   sceneLogStart: number;
   over: { why: string } | null;
+  diagnostics: DreamDiagnostics;
+}
+
+/** Structured per-run counters used by the Monte Carlo simulator and tools. */
+export interface DreamDiagnostics {
+  brightPtsBanishedByDarkMem: number;
+  lockedRoomNetBreachPts: number;
 }
 
 export interface RandomSource {

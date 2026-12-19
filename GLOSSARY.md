@@ -64,7 +64,10 @@ The effect printed on an ally card. It can be used once while the ally is in the
 A permanent improvement chosen after escaping YOUR WORST FEAR—improve an ability, add an ally slot, or gain one more action each turn—or the early ability upgrade from **Early Lucid Spark**. Expansion runs cap total permanent upgrades at 3 per run (2 at Depth IV+).
 
 **Rest**:
-The sideways state that keeps a used ability or recruited ally unavailable for the next round. Rest 2 skips exactly the next round (ready at the following round's start); Rest 1 on arrival disables the actor only for the current round.
+The sideways state that keeps a used ability or recruited ally unavailable for the next round. Rest 2 skips exactly the next round (ready at the following round's start); Rest 1 on arrival disables the actor only for the current round, while a Light Rest action (Ask for Help or Challenge) enters rest 1 and readies at the next round's start.
+
+**Light Rest**:
+Ask for Help and Challenge ready next round (rest 1) instead of skipping a round. Fight, Embrace, Run, Collapse and ally powers remain rest 2. Depth IV+ **Heavy Recovery** disables Light Rest, returning Ask for Help and Challenge to rest 3.
 
 **Dark phase**:
 The dream's turn after the player ends the round: dark cards act from highest value to lowest, then enemies push allies away.
@@ -96,7 +99,7 @@ The drafting expansion pool: 2 of 4 allies and enemies per value bracket (8+8 in
 The marathon expansion pool: in Full Collection (126 components), all 16 allies, 16 enemies, and 36 locations, with 10+10 sampled memories, 15+15 Extended memories (15-slot rank multiset, sum 83), or 20+20 Uncut Memories (two 1–10 sets, sum 110; Fear crumbles on its 6th appearance); in Wave 2 Standalone, base + Wave 2 cards only (up to 15+15 memories). Night Terrors scale `0/2/4/5/6/8` across Depths 0–V in Full Collection (capped at 4 in Wave 2 Standalone), and Fear crumbles on its 5th appearance (6th at 20+20).
 
 **Lucidity depth**:
-Cumulative expansion difficulty tier from Depth 0 (Lucid Threshold) through Depth V (Eclipse of the Mind). Depths 0–III start with **Early Lucid Spark** (1 chosen ability upgrade, counted toward the total cap of 3 permanent upgrades per run); Depth IV+ has no Early Lucid Spark and caps total upgrades at 2. Depth I marks memories originally ranked 8–10 **Repressed** (dark) or **Fragile** (bright); Depth II adds a locked-room card, **Waking Dark Breach** and **Dark-Place Fatigue**; Depth III replaces Classic Fear with a **Boss Fear**, blocks Run in consecutive scenes and adds **Post-Dark Collapse**; Depth IV activates expanded Night Terrors, **Heavy Recovery** (unupgraded Embrace and Collapse enter rest 3) and **Exhausted Resolve** (2 total upgrades per run); Depth V adds **Enduring Nightmare** (Boss Fear starts at 17 and rests the chosen ability 2 on appearance), total breach and fatigue, and Dark winning tied contests. Night Terrors scale `0/1/2/3/4/4` in Mode A and `0/2/4/5/6/8` in Mode B (capped at 4 in Wave 2 Standalone); Classic Fear crumbles on its 4th appearance (Mode A), 5th (Mode B 10+10 / 15+15), or 6th (Mode B 20+20).
+Cumulative expansion difficulty tier from Depth 0 (Lucid Threshold) through Depth V (Eclipse of the Mind). Depths 0–III start with **Early Lucid Spark** (1 chosen ability upgrade, counted toward the total cap of 3 permanent upgrades per run); Depth IV+ has no Early Lucid Spark and caps total upgrades at 2. Depth I marks memories originally ranked 8–10 **Repressed** (dark) or **Fragile** (bright); Depth II adds a locked-room card, **Waking Dark Breach** and **Dark-Place Fatigue**; Depth III replaces Classic Fear with a **Boss Fear**, blocks Run in consecutive scenes and adds **Post-Dark Collapse**; Depth IV activates expanded Night Terrors, **Heavy Recovery** (unupgraded Embrace and Collapse enter rest 3; Light Rest disabled, so Ask for Help and Challenge enter rest 3) and **Exhausted Resolve** (2 total upgrades per run); Depth V adds **Enduring Nightmare** (Boss Fear starts at 17 and rests the chosen ability 2 on appearance), total breach and fatigue (Dark-Place Fatigue rests the chosen ability 2), and Dark winning tied contests. Night Terrors scale `0/1/2/3/4/4` in Mode A and `0/2/4/5/6/8` in Mode B (capped at 4 in Wave 2 Standalone); Classic Fear crumbles on its 4th appearance (Mode A), 5th (Mode B 10+10 / 15+15), or 6th (Mode B 20+20).
 
 **Early Lucid Spark**:
 At Depths 0–III, the dreamer starts the run by choosing 1 ability to upgrade. It counts toward the expansion's total permanent upgrade cap (3 below Depth IV; 2 at Depth IV+ with no Lucid Spark).
@@ -114,7 +117,7 @@ Protection granted by `your Weighted Blanket` to up to two bright scene cards fo
 The Depth II+ rule: at waking, up to the two highest-value dark cards (enemies, dark memories, Night Terrors) still in the locked room move into memory. At Depth V every dark card left in the locked room breaches.
 
 **Dark-Place Fatigue**:
-The Depth II+ rule: the first time the dreamer arrives at a dark location this run, the player chooses 1 ready core ability to rest 1. At Depth V it triggers on the first arrival at every dark location.
+The Depth II+ rule: the first time the dreamer arrives at a dark location this run, the player chooses 1 ready core ability to rest 1. At Depth V it triggers on the first arrival at every dark location and rests the chosen ability 2.
 
 **Post-Dark Collapse**:
 The Depth III+ rule: before unupgraded Collapse resolves, the single highest-value surviving enemy resolves its dark effect. Upgraded Collapse (**Reshape**) bypasses it.

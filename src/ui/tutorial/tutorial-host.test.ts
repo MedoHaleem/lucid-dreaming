@@ -431,7 +431,7 @@ describe("BrowserHost tutorial gating — Step 6 refresh auto-answer", () => {
     expect(cardPicked).not.toHaveBeenCalled();
     expect(m.director.nudgeCount).toBe(nudgesBefore);
 
-    // Scripted answer was ability:embrace: embrace rest 0, fight rest 2, challenge rest 2.
+    // Scripted answer was ability:embrace: embrace rest 0, fight rest 2, challenge rest 1.
     const snapshot = m.dream.snapshot;
     expect(snapshot.zones.scene).toEqual(["dmem:2", "ally:pet"]);
     expect(snapshot.actions.used).toBe(3);
@@ -439,7 +439,7 @@ describe("BrowserHost tutorial gating — Step 6 refresh auto-answer", () => {
     const rest = Object.fromEntries(snapshot.actors.map((actor) => [actor.id, actor.rest]));
     expect(rest["ability:embrace"]).toBe(0);
     expect(rest["ability:fight"]).toBe(2);
-    expect(rest["ability:challenge"]).toBe(2);
+    expect(rest["ability:challenge"]).toBe(1);
 
     // Step 6 stayed active throughout and advances only on the resolved play.
     expect(m.director.currentStep?.id).toBe("challenge-the-unknown");

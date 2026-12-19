@@ -62,7 +62,7 @@ export class DreamZones {
    * moves (bottom returns, Mom, Dad, the Devil, ...). Cards leave this map
    * whenever they leave the visions; real shuffles clear it.
    */
-  private readonly knownVisions = new Map<string, VisionBookmark>();
+  private knownVisions = new Map<string, VisionBookmark>();
 
   constructor(
     cards: readonly Card[],
@@ -78,6 +78,59 @@ export class DreamZones {
   /** Optional hook run after resetCard (e.g. re-applying Depth I Repressed/Fragile flags). */
   setResetCardHook(hook: ((card: Card) => void) | null): void {
     this.resetCardHook = hook;
+  }
+
+  /**
+   * Independent zone copy for rollouts and tools. Known Lucid Bookmarks keep
+   * their positions; `shuffleUnknownVisions` permutes only unbookmarked cards
+   * with the supplied RNG so callers never learn hidden vision order.
+   */
+  fork(
+    rng: RandomSource,
+    options: { shuffleUnknownVisions?: boolean; shuffleLocations?: boolean } = {},
+  ): DreamZones {
+    const cards = [...this.byId.values()].map(cloneCard);
+    const clone = new DreamZones(
+      cards,
+      {
+        visionIds: [...this.visionIds],
+        lockedRoomIds: [...this.roomIds],
+        locationIds: [...this.locationIds],
+      },
+      rng,
+    );
+    clone.sceneIds = [...this.sceneIds];
+    clone.memoryIds = [...this.memoryIds];
+    clone.banishedIds = [...this.banishedIds];
+    clone.alliedSlots = this.alliedSlots.map((slot) => ({ ...slot }));
+    clone.activePlaceId = this.activePlaceId;
+    clone.heldPlaceId = this.heldPlaceId;
+    clone.persistingSceneIds = [...this.persistingSceneIds];
+    clone._finalScene = this._finalScene;
+    clone.shufflingBlocked = this.shufflingBlocked;
+    clone.resetCardHook = this.resetCardHook;
+    clone.knownVisions = new Map(
+      [...this.knownVisions.entries()].map(([id, bookmark]) => [id, { ...bookmark }]),
+    );
+    if (options.shuffleUnknownVisions) {
+      const unknownPositions: number[] = [];
+      const unknownIds: string[] = [];
+      for (let index = 0; index < clone.visionIds.length; index += 1) {
+        const id = clone.visionIds[index]!;
+        if (!clone.knownVisions.has(id)) {
+          unknownPositions.push(index);
+          unknownIds.push(id);
+        }
+      }
+      if (unknownIds.length > 1) {
+        rng.shuffle(unknownIds);
+        for (let index = 0; index < unknownPositions.length; index += 1) {
+          clone.visionIds[unknownPositions[index]!] = unknownIds[index]!;
+        }
+      }
+    }
+    if (options.shuffleLocations) rng.shuffle(clone.locationIds);
+    return clone;
   }
 
   /** Clear end-of-round anchored protection from every card. */
@@ -552,6 +605,14 @@ export class DreamZones {
     const topThreat = top && known[top]?.align === "fear" ? top : null;
     return { known, topThreat };
   }
+}
+
+function cloneCard(card: Card): Card {
+  return {
+    ...card,
+    orig: { ...card.orig },
+    altered: { ...card.altered },
+  };
 }
 
 function removeOne(items: string[], value: string): boolean {

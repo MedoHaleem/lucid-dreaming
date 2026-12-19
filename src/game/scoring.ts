@@ -1,5 +1,5 @@
 import { terrorContestIndex } from "./expansion";
-import type { Alignment, CardView, ContestResult, ScoreView } from "./types";
+import { wakingTitleFor, type Alignment, type CardView, type ContestResult, type ScoreView } from "./types";
 import type { DreamZones } from "./zones";
 
 export interface ScoreOptions {
@@ -176,16 +176,17 @@ export function scoreDream(zones: DreamZones, options: ScoreOptions = {}): Score
     };
   });
 
+  const outcome = fearInMemory
+    ? "dark"
+    : tally.brightTotal > tally.darkTotal
+      ? "bright"
+      : tally.darkTotal > tally.brightTotal
+        ? "dark"
+        : "tie";
   return {
     bright: tally.brightTotal,
     dark: tally.darkTotal,
-    title: fearInMemory
-      ? "You wake troubled"
-      : tally.brightTotal > tally.darkTotal
-        ? "You wake at peace"
-        : tally.darkTotal > tally.brightTotal
-          ? "You wake troubled"
-          : "You wake unsure",
+    title: wakingTitleFor(outcome),
     contests,
     bonusLines: contests.map((contest) => contest.bonusLine),
   };

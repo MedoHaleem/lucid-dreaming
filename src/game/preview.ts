@@ -1,5 +1,12 @@
 import { tallyContests, type ContestTally } from "./scoring";
-import { FEAR_CARD_ID, wakingAllyValue, type Alignment, type CardView, type DreamSnapshot } from "./types";
+import {
+  embracedDarkValue,
+  FEAR_CARD_ID,
+  wakingAllyValue,
+  type Alignment,
+  type CardView,
+  type DreamSnapshot,
+} from "./types";
 
 /**
  * Pure "what happens if…" selectors for the end-turn preview and target
@@ -365,7 +372,7 @@ export function simulateMemoryDelta(
     projectedBefore = [...snapshot.zones.memory, ...allySlotIds];
     projectedAfter = [...snapshot.zones.memory, ...allySlotIds, hoveredCardId];
     if (target.kind === "dmem") {
-      valueOverridesAfter[hoveredCardId] = Math.floor(target.v / 2);
+      valueOverridesAfter[hoveredCardId] = embracedDarkValue(target.v);
     }
   } else {
     const preview = baselinePreview ?? computeEndTurnPreview(snapshot);

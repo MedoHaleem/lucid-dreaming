@@ -129,6 +129,10 @@ export class Dream implements DreamContext {
       marks: [],
       sceneLogStart: 0,
       over: null,
+      diagnostics: {
+        brightPtsBanishedByDarkMem: 0,
+        lockedRoomNetBreachPts: 0,
+      },
     };
 
     const expansionConfig = preset ? undefined : options.expansion;
@@ -201,6 +205,53 @@ export class Dream implements DreamContext {
 
   get host(): DreamHost {
     return this.options.host;
+  }
+
+  /**
+   * Supported fork seam for tools and simulators: returns an independent copy
+   * of this Dream with a fresh host and RNG. Zone, fear and expansion state are
+   * copied through their own modules; no caller reaches into private fields.
+   */
+  fork(options: {
+    host: DreamHost;
+    rng: RandomSource;
+    shuffleUnknownVisions?: boolean;
+    shuffleLocations?: boolean;
+  }): Dream {
+    const zones = this.zones.fork(options.rng, {
+      shuffleUnknownVisions: options.shuffleUnknownVisions,
+      shuffleLocations: options.shuffleLocations,
+    });
+    const fear = this.fear.fork(zones);
+    const expansion = this.expansion?.fork() ?? null;
+    const abilities = {} as Record<AbilityKey, AbilityState>;
+    for (const key of ABILITY_KEYS) abilities[key] = { ...this.state.abilities[key] };
+    const state: DreamState = {
+      ...this.state,
+      abilities,
+      abilitiesUsedThisRound: [...this.state.abilitiesUsedThisRound],
+      log: [...this.state.log],
+      journal: this.state.journal.map((entry) => ({ ...entry })),
+      marks: [...this.state.marks],
+      over: this.state.over ? { ...this.state.over } : null,
+      diagnostics: { ...this.state.diagnostics },
+    };
+    const clone = Object.create(Dream.prototype) as Dream;
+    Object.assign(clone, {
+      options: { ...this.options, host: options.host, rng: options.rng },
+      zones,
+      fear,
+      rng: options.rng,
+      state,
+      expansion,
+      finalAnnouncementSent: this.finalAnnouncementSent,
+      started: this.started,
+      _busy: false,
+      abilityUsesThisRound: this.abilityUsesThisRound,
+      suppressedShuffleBlock: this.suppressedShuffleBlock,
+      playUsedFightOrRun: false,
+    });
+    return clone;
   }
 
   async start(): Promise<void> {
@@ -308,6 +359,7 @@ export class Dream implements DreamContext {
       outcome: this.state.over
         ? { why: this.state.over.why, title: score.title }
         : null,
+      diagnostics: { ...this.state.diagnostics },
     };
     if (this.expansion) {
       snap.expansion = this.expansion.toSnapshot(this.fear.upgradesEarned);
@@ -537,9 +589,10 @@ export class Dream implements DreamContext {
         location.tone === "d" &&
         this.expansion.hasRemainingDarkPlaceFatigue
       ) {
+        const fatigueRest = this.expansion.hasEnduringNightmare ? 2 : 1;
         const chosen = await this.restChosenReadyCoreAbility(
-          "Dark-Place Fatigue: choose a ready ability to rest 1.",
-          1,
+          `Dark-Place Fatigue: choose a ready ability to rest ${fatigueRest}.`,
+          fatigueRest,
         );
         if (chosen) {
           this.expansion.darkPlaceFatigueCount += 1;
@@ -945,7 +998,10 @@ export class Dream implements DreamContext {
     }
   }
 
-  private async drainHighestUnanchoredBright(label: string): Promise<boolean> {
+  private async drainHighestUnanchoredBright(
+    label: string,
+    kind: JournalEntryKind = "repressed_drain",
+  ): Promise<boolean> {
     const drainTarget = this.zones
       .sceneCards()
       .filter(
@@ -955,7 +1011,7 @@ export class Dream implements DreamContext {
     if (!drainTarget) return false;
     drainTarget.v = Math.max(0, drainTarget.v - 2);
     drainTarget.altered.drained = true;
-    this.log("repressed_drain", `${label} drains 2 from ${drainTarget.name}.`);
+    this.log(kind, `${label} drains 2 from ${drainTarget.name}.`);
     await this.cue({ kind: "partnerDrain", cardIds: [drainTarget.id] });
     await this.settle(350);
     return true;
@@ -963,16 +1019,18 @@ export class Dream implements DreamContext {
 
   private async resolveDarkCard(card: Card, allowBanish = true): Promise<void> {
     if (card.kind === "dmem") {
+      if (!allowBanish) {
+        // Only the highest-value Dark Memory banishes (or triggers Repressed);
+        // each additional Dark Memory is exactly -2 attrition.
+        await this.drainHighestUnanchoredBright(card.name, "dark_mem_drain");
+        return;
+      }
       const poolroomsSuppress =
         this.zones.activeLocation()?.contentId === "poolrooms" &&
         this.zones.activeLocation()?.tone === "?" &&
         !this.isLocationTextBlanked();
       if (card.altered.repressed && !poolroomsSuppress) {
-        await this.drainHighestUnanchoredBright(`Repressed ${card.name}`);
-      }
-      if (!allowBanish) {
-        await this.drainHighestUnanchoredBright(card.name);
-        return;
+        await this.drainHighestUnanchoredBright(`Repressed ${card.name}`, "repressed_drain");
       }
       const victims = this.zones
         .sceneCards()
@@ -981,6 +1039,7 @@ export class Dream implements DreamContext {
       const victim = this.rng.pick(victims);
       await this.cue({ kind: "darkSinge", cardId: victim.id });
       this.zones.moveToBanished(victim.id);
+      this.state.diagnostics.brightPtsBanishedByDarkMem += victim.v;
       this.log("dark_mem_banish", `${card.name} banishes ${victim.name}.`);
       await this.settle(700);
       return;
@@ -1102,6 +1161,8 @@ export class Dream implements DreamContext {
         this.expansion.breachTriggered = true;
         for (const card of escaping) {
           card.seen = false;
+          this.state.diagnostics.lockedRoomNetBreachPts +=
+            this.zones.alignmentOf(card.id) === "bright" ? -card.v : card.v;
           this.zones.moveToMemory(card.id);
           this.log("waking_dark_breach", `Waking Dark Breach: ${card.name} escapes the locked room into memory.`);
         }
@@ -1292,6 +1353,13 @@ export class Dream implements DreamContext {
       this.expansion?.hasHeavyRecovery &&
       !actor.upgraded &&
       (actor.key === "embrace" || actor.key === "collapse")
+    ) {
+      restTurns = Math.max(restTurns, 3);
+    }
+    if (
+      actor.kind === "ability" &&
+      this.expansion?.hasHeavyRecovery &&
+      (actor.key === "help" || actor.key === "challenge")
     ) {
       restTurns = Math.max(restTurns, 3);
     }

@@ -1,35 +1,39 @@
 import { Dream } from "./dream";
+import { HeadlessHost } from "./headless-host";
 import {
   BOSS_ARCHETYPE_IDS,
-  ExpansionRuntime,
   rankMultisetForCount,
   resolveMemoryCount,
   sampleExpansionMemories,
 } from "./expansion";
-import { FearLifecycle } from "./fear";
 import { createRandom } from "./random";
 import {
   abilityActorId,
   powerCardId,
+  wakingOutcome,
   type AbilityKey,
-  type AbilityState,
   type BossArchetypeId,
   type Card,
   type DreamAnswer,
   type DreamChoice,
-  type DreamHost,
-  type DreamState,
+  type DreamEvent,
   type ExpansionConfig,
-  type JournalEntryKind,
   type LucidityDepth,
   type MemoryRanks,
   type RandomSource,
 } from "./types";
-import { DreamZones } from "./zones";
 
 export type SimPolicy = "greedy" | "lookahead";
 
-export interface SimRunResult {
+/** Per-run loss telemetry shared by the engine bridge and summaries. */
+export interface SimDiagnostics {
+  unspentAP_cooldownLocked: number;
+  brightPtsBanishedByDarkMem: number;
+  brightPtsDrainedOrFlipped: number;
+  lockedRoomNetBreachPts: number;
+}
+
+export interface SimRunResult extends SimDiagnostics {
   won: boolean;
   margin: number;
   fearCaught: boolean;
@@ -41,15 +45,11 @@ export interface SimRunResult {
   aborted: boolean;
   rawDiff: number;
   fearInMemory: boolean;
-  unspentAP_cooldownLocked: number;
   upgradesEarned: number;
   alliesRecruited: number;
-  brightPtsBanishedByDarkMem: number;
-  brightPtsDrainedOrFlipped: number;
-  lockedRoomNetBreachPts: number;
 }
 
-export interface SimCellSummary {
+export interface SimCellSummary extends SimDiagnostics {
   label: string;
   depth: LucidityDepth;
   policy: SimPolicy;
@@ -63,12 +63,8 @@ export interface SimCellSummary {
   meanRounds: number;
   meanApPerRound: number;
   contestBrightRates: [number, number, number];
-  unspentAP_cooldownLocked: number;
   avgUpgradesEarned: number;
   avgAlliesRecruited: number;
-  brightPtsBanishedByDarkMem: number;
-  brightPtsDrainedOrFlipped: number;
-  lockedRoomNetBreachPts: number;
 }
 
 export interface CardDeltaSummary {
@@ -93,6 +89,23 @@ const DECOY_PRIORITY: readonly AbilityKey[] = [
   "help",
   "fight",
 ];
+
+class SimHeadlessHost extends HeadlessHost {
+  constructor(
+    getDream: () => Dream,
+    private readonly onEvent?: (event: DreamEvent) => void,
+  ) {
+    super(
+      () => getDream().snapshot,
+      (request) => createExpertResponder(getDream)(request),
+    );
+  }
+
+  override present(event: DreamEvent): void {
+    super.present(event);
+    this.onEvent?.(event);
+  }
+}
 
 const UPGRADE_PRIORITY: readonly AbilityKey[] = [
   "embrace",
@@ -428,11 +441,7 @@ function chooseNextAction(dream: Dream): string | "open_room" | null {
   }
 
   // Track whether Fear might be near the top / unrevealed in the second half of the deck.
-  const fearApproaching =
-    !fearInScene &&
-    (dream.zones.visionKnowledge().topThreat !== null ||
-      (dream.fear.appearances === 0 && snap.round >= 4) ||
-      dream.zones.visionCount() <= 18);
+  const fearApproaching = fearLikelySoon(dream);
   const hasStrongBackupEscape =
     playable(powerCardId("angel")) ||
     playable(powerCardId("innerchild")) ||
@@ -558,141 +567,18 @@ function buildRanks(memoryCount: number, rng: RandomSource): MemoryRanks {
   };
 }
 
-function cloneCard(card: Card): Card {
-  return {
-    ...card,
-    orig: { ...card.orig },
-    altered: { ...card.altered },
-  };
+function fearLikelySoon(dream: Dream): boolean {
+  return (
+    !dream.fear.inScene() &&
+    (dream.zones.visionKnowledge().topThreat !== null ||
+      (dream.fear.appearances === 0 && dream.state.round >= 4) ||
+      dream.zones.visionCount() <= 18)
+  );
 }
 
-/**
- * Lossless, non-cheating clone of a live `Dream` for 1-turn EV rollouts.
- * Unknown (non-bookmarked) visions are shuffled with a fresh rollout RNG so
- * the lookahead policy never peeks at hidden card order.
- */
-function cloneDreamForRollout(
-  src: Dream,
-  rolloutSeed: number,
-  host: DreamHost,
-): Dream {
-  const rng = createRandom(rolloutSeed);
-  const srcZones = src.zones as unknown as Record<string, unknown>;
-  const srcById = srcZones.byId as Map<string, Card>;
-  const clonedCards = new Map<string, Card>();
-  for (const [id, card] of srcById.entries()) {
-    clonedCards.set(id, cloneCard(card));
-  }
-
-  const visionIds = [...(srcZones.visionIds as string[])];
-  const knownMap = srcZones.knownVisions as Map<string, { align: string; label: string }>;
-  // Fair rollout: randomize positions of non-bookmarked visions without touching known ones.
-  const unknownPositions: number[] = [];
-  const unknownIds: string[] = [];
-  for (let i = 0; i < visionIds.length; i += 1) {
-    const id = visionIds[i]!;
-    if (!knownMap.has(id)) {
-      unknownPositions.push(i);
-      unknownIds.push(id);
-    }
-  }
-  if (unknownIds.length > 1) {
-    rng.shuffle(unknownIds);
-    for (let i = 0; i < unknownPositions.length; i += 1) {
-      visionIds[unknownPositions[i]!] = unknownIds[i]!;
-    }
-  }
-
-  const zones = Object.create(DreamZones.prototype) as DreamZones;
-  Object.assign(zones, {
-    byId: clonedCards,
-    visionIds,
-    locationIds: rng.shuffle([...(srcZones.locationIds as string[])]),
-    sceneIds: [...(srcZones.sceneIds as string[])],
-    memoryIds: [...(srcZones.memoryIds as string[])],
-    banishedIds: [...(srcZones.banishedIds as string[])],
-    roomIds: [...(srcZones.roomIds as string[])],
-    alliedSlots: (srcZones.alliedSlots as { cardId: string; rest: number }[]).map((s) => ({ ...s })),
-    activePlaceId: srcZones.activePlaceId,
-    heldPlaceId: srcZones.heldPlaceId,
-    persistingSceneIds: [...(srcZones.persistingSceneIds as string[])],
-    _finalScene: srcZones._finalScene,
-    shufflingBlocked: srcZones.shufflingBlocked,
-    resetCardHook: srcZones.resetCardHook,
-    knownVisions: new Map(
-      [...knownMap.entries()].map(([k, v]) => [k, { ...v }]),
-    ),
-    rng,
-  });
-
-  const srcFear = src.fear as unknown as Record<string, unknown>;
-  const fear = Object.create(FearLifecycle.prototype) as FearLifecycle;
-  Object.assign(fear, {
-    zones,
-    cardId: srcFear.cardId,
-    bossId: srcFear.bossId,
-    baseOffset: srcFear.baseOffset,
-    maxAppearances: srcFear.maxAppearances,
-    maxUpgrades: srcFear.maxUpgrades,
-    appearances: srcFear.appearances,
-    momUsed: srcFear.momUsed,
-    pendingUpgrades: srcFear.pendingUpgrades,
-    upgradesEarned: srcFear.upgradesEarned,
-    baseValue: srcFear.baseValue,
-  });
-
-  let expansion: ExpansionRuntime | null = null;
-  if (src.expansion) {
-    expansion = new ExpansionRuntime(
-      {
-        poolMode: src.expansion.poolMode,
-        edition: src.expansion.edition,
-        depth: src.expansion.depth,
-        bossId: src.expansion.bossId ?? "random",
-        fullMemories: src.expansion.fullMemories,
-        memoryCount: src.expansion.memoryCount,
-      },
-      src.expansion.bossId,
-      src.expansion.memoryBrightIndices,
-      src.expansion.memoryDarkIndices,
-    );
-    expansion.ranLastScene = src.expansion.ranLastScene;
-    expansion.breachTriggered = src.expansion.breachTriggered;
-    expansion.darkPlaceFatigueCount = src.expansion.darkPlaceFatigueCount;
-    expansion.ranThisScene = src.expansion.ranThisScene;
-  }
-
-  const abilities = {} as Record<AbilityKey, AbilityState>;
-  for (const [k, v] of Object.entries(src.state.abilities)) {
-    abilities[k as AbilityKey] = { ...v };
-  }
-  const state: DreamState = {
-    ...src.state,
-    abilities,
-    abilitiesUsedThisRound: [...src.state.abilitiesUsedThisRound],
-    log: [...src.state.log],
-    journal: src.state.journal.map((entry) => ({ ...entry })),
-    marks: [...src.state.marks],
-    over: src.state.over ? { ...src.state.over } : null,
-  };
-
-  const srcDream = src as unknown as Record<string, unknown>;
-  const cloned = Object.create(Dream.prototype) as Dream;
-  Object.assign(cloned, {
-    options: { ...(srcDream.options as object), host, rng },
-    zones,
-    fear,
-    rng,
-    state,
-    expansion,
-    finalAnnouncementSent: srcDream.finalAnnouncementSent,
-    started: srcDream.started,
-    _busy: false,
-    abilityUsesThisRound: srcDream.abilityUsesThisRound,
-    suppressedShuffleBlock: srcDream.suppressedShuffleBlock,
-    playUsedFightOrRun: false,
-  });
-  return cloned;
+function earnedUpgradeCount(dream: Dream): number {
+  const upgradedAbilities = Object.values(dream.state.abilities).filter((a) => a.upgraded).length;
+  return upgradedAbilities + (dream.state.slots - 1) + dream.state.bonus;
 }
 
 function evaluatePostScene(
@@ -708,7 +594,7 @@ function evaluatePostScene(
   // Terminal evaluation (summary fires right before finish() when caught/finalScene).
   // Hard Nightmare Clause: waking with Fear in memory is always a troubled loss.
   if (snap.outcome || fearCaught || dream.zones.finalScene) {
-    return margin + (snap.score.title === "You wake at peace" ? 200 : -200);
+    return margin + (wakingOutcome(snap.score) === "bright" ? 200 : -200);
   }
 
   // Non-terminal: current memory margin plus continuation equity.
@@ -729,9 +615,7 @@ function evaluatePostScene(
   let continuationValue = 0.55 * (remainingBrightVisionPts - remainingDarkVisionPts);
 
   // 2. Earned permanent upgrades compound over the remaining rounds.
-  const upgradedCount = Object.values(dream.state.abilities).filter((a) => a.upgraded).length;
-  const earnedUpgradeCount = upgradedCount + (dream.state.slots - 1) + dream.state.bonus;
-  continuationValue += earnedUpgradeCount * 8.0 * progressLeft;
+  continuationValue += earnedUpgradeCount(dream) * 8.0 * progressLeft;
 
   // 3. Recruited allies offset their sacrificed memory value through future activations.
   for (const slot of dream.zones.allySlots) {
@@ -741,13 +625,8 @@ function evaluatePostScene(
   }
 
   // 4. Cooldown readiness tax: conserve Fight before Fear is due and penalize resting cores.
-  const fearLikelySoon =
-    !dream.fear.inScene() &&
-    (dream.zones.visionKnowledge().topThreat !== null ||
-      (dream.fear.appearances === 0 && snap.round >= 4) ||
-      dream.zones.visionCount() <= 18);
   const isFightResting = dream.state.abilities.fight.rest > 0;
-  if (isFightResting && fearLikelySoon) continuationValue -= 4.5;
+  if (isFightResting && fearLikelySoon(dream)) continuationValue -= 4.5;
   const restingCoreCount = Object.values(dream.state.abilities).filter((a) => a.rest > 0).length;
   continuationValue -= restingCoreCount * 0.75;
 
@@ -767,19 +646,21 @@ async function rolloutActionEV(
     let summaryCaught = false;
     let capturedVal = 0;
     let cloneRef!: Dream;
-    const host: DreamHost = {
-      present(event) {
-        if (event.type === "summary" && !summaryCaptured) {
-          summaryCaptured = true;
-          // At `summary`, afterScene() has already moved a caught Fear from scene to memory.
-          summaryCaught =
-            cloneRef.fear.inScene() || cloneRef.zones.hasInMemory(cloneRef.fear.cardId);
-          capturedVal = evaluatePostScene(cloneRef, summaryCaught, initialVisionCount);
-        }
-      },
-      choose: async (req) => createExpertResponder(() => cloneRef)(req),
-    };
-    const clone = cloneDreamForRollout(liveDream, seedBase + s * 9973, host);
+    const host = new SimHeadlessHost(() => cloneRef, (event) => {
+      if (event.type === "summary" && !summaryCaptured) {
+        summaryCaptured = true;
+        // At `summary`, afterScene() has already moved a caught Fear from scene to memory.
+        summaryCaught =
+          cloneRef.fear.inScene() || cloneRef.zones.hasInMemory(cloneRef.fear.cardId);
+        capturedVal = evaluatePostScene(cloneRef, summaryCaught, initialVisionCount);
+      }
+    });
+    const clone = liveDream.fork({
+      host,
+      rng: createRandom(seedBase + s * 9973),
+      shuffleUnknownVisions: true,
+      shuffleLocations: true,
+    });
     cloneRef = clone;
 
     if (action === "open_room") {
@@ -887,7 +768,7 @@ export async function simulateSingleRun(
   const sampled = sampleExpansionMemories(rng, config.poolMode, memoryCount, edition);
   const ranks = buildRanks(memoryCount, rng);
 
-  const telemetry = {
+  const diagnostics: SimDiagnostics = {
     unspentAP_cooldownLocked: 0,
     brightPtsBanishedByDarkMem: 0,
     brightPtsDrainedOrFlipped: 0,
@@ -895,12 +776,9 @@ export async function simulateSingleRun(
   };
   let onSummary: () => void = () => {};
   let dreamRef!: Dream;
-  const host: DreamHost = {
-    present(event) {
-      if (event.type === "summary") onSummary();
-    },
-    choose: async (req) => createExpertResponder(() => dreamRef)(req),
-  };
+  const host = new SimHeadlessHost(() => dreamRef, (event) => {
+    if (event.type === "summary") onSummary();
+  });
 
   const dream = new Dream({
     ranks,
@@ -931,40 +809,12 @@ export async function simulateSingleRun(
       if (!before.bright) continue;
       const after = current.get(id);
       if (!after) continue;
-      if (!after.bright) telemetry.brightPtsDrainedOrFlipped += Math.max(0, before.v);
-      else if (after.v < before.v) telemetry.brightPtsDrainedOrFlipped += before.v - after.v;
+      if (!after.bright) diagnostics.brightPtsDrainedOrFlipped += Math.max(0, before.v);
+      else if (after.v < before.v) diagnostics.brightPtsDrainedOrFlipped += before.v - after.v;
     }
     previousBright = current;
   };
   onSummary = trackBrightAttrition;
-
-  const originalLog = dream.log.bind(dream);
-  const originalMoveToBanished = dream.zones.moveToBanished.bind(dream.zones);
-  const originalMoveToMemory = dream.zones.moveToMemory.bind(dream.zones);
-  let lastBanished: { v: number; bright: boolean } | null = null;
-  let lastMovedToMemory: { v: number; bright: boolean } | null = null;
-  dream.zones.moveToBanished = (cardId) => {
-    const card = dream.zones.card(cardId);
-    lastBanished = { v: card.v, bright: dream.zones.alignmentOf(cardId) === "bright" };
-    originalMoveToBanished(cardId);
-  };
-  dream.zones.moveToMemory = (cardId) => {
-    const card = dream.zones.card(cardId);
-    lastMovedToMemory = { v: card.v, bright: dream.zones.alignmentOf(cardId) === "bright" };
-    originalMoveToMemory(cardId);
-  };
-  dream.log = (kind: JournalEntryKind, text: string) => {
-    if (kind === "dark_mem_banish" && lastBanished) {
-      if (lastBanished.bright) telemetry.brightPtsBanishedByDarkMem += lastBanished.v;
-      lastBanished = null;
-    } else if (kind === "waking_dark_breach" && lastMovedToMemory) {
-      telemetry.lockedRoomNetBreachPts += lastMovedToMemory.bright
-        ? -lastMovedToMemory.v
-        : lastMovedToMemory.v;
-      lastMovedToMemory = null;
-    }
-    originalLog(kind, text);
-  };
 
   const draftedCards = dream.zones
     .allCards()
@@ -1024,7 +874,7 @@ export async function simulateSingleRun(
           actor.whyNot === "resting" ||
           (actor.whyNot?.startsWith("blocked") ?? false),
       );
-      if (cooldownBlocked) telemetry.unspentAP_cooldownLocked += leftover;
+      if (cooldownBlocked) diagnostics.unspentAP_cooldownLocked += leftover;
     }
     await dream.endTurn();
     if (!dream.state.over) trackBrightAttrition();
@@ -1053,14 +903,13 @@ export async function simulateSingleRun(
         0,
       );
   const fearInMemory = dream.zones.hasInMemory(dream.fear.cardId);
-  const upgradesEarned =
-    Object.values(dream.state.abilities).filter((ability) => ability.upgraded).length +
-    (dream.state.slots - 1) +
-    dream.state.bonus;
+  const upgradesEarned = earnedUpgradeCount(dream);
   const alliesRecruited = dream.state.journal.filter((entry) => entry.kind === "ally_join").length;
+  diagnostics.brightPtsBanishedByDarkMem = snap.diagnostics?.brightPtsBanishedByDarkMem ?? 0;
+  diagnostics.lockedRoomNetBreachPts = snap.diagnostics?.lockedRoomNetBreachPts ?? 0;
 
   return {
-    won: snap.score.title === "You wake at peace",
+    won: wakingOutcome(snap.score) === "bright",
     margin: snap.score.bright - snap.score.dark,
     fearCaught,
     rounds,
@@ -1071,12 +920,9 @@ export async function simulateSingleRun(
     aborted,
     rawDiff,
     fearInMemory,
-    unspentAP_cooldownLocked: telemetry.unspentAP_cooldownLocked,
     upgradesEarned,
     alliesRecruited,
-    brightPtsBanishedByDarkMem: telemetry.brightPtsBanishedByDarkMem,
-    brightPtsDrainedOrFlipped: telemetry.brightPtsDrainedOrFlipped,
-    lockedRoomNetBreachPts: telemetry.lockedRoomNetBreachPts,
+    ...diagnostics,
   };
 }
 
@@ -1096,12 +942,14 @@ export async function runSimBatch(
   let roundSum = 0;
   let apSum = 0;
   let aborted = 0;
+  const diagnostics: SimDiagnostics = {
+    unspentAP_cooldownLocked: 0,
+    brightPtsBanishedByDarkMem: 0,
+    brightPtsDrainedOrFlipped: 0,
+    lockedRoomNetBreachPts: 0,
+  };
   let upgradeSum = 0;
   let allySum = 0;
-  let apLeftSum = 0;
-  let banishedByDarkMemSum = 0;
-  let drainedOrFlippedSum = 0;
-  let breachSum = 0;
   const cBright: [number, number, number] = [0, 0, 0];
 
   for (let i = 0; i < runs; i += 1) {
@@ -1118,12 +966,12 @@ export async function runSimBatch(
     if (res.fearInMemory) fearInMem += 1;
     roundSum += res.rounds;
     apSum += res.actionsTaken / res.rounds;
-    apLeftSum += res.unspentAP_cooldownLocked;
+    diagnostics.unspentAP_cooldownLocked += res.unspentAP_cooldownLocked;
+    diagnostics.brightPtsBanishedByDarkMem += res.brightPtsBanishedByDarkMem;
+    diagnostics.brightPtsDrainedOrFlipped += res.brightPtsDrainedOrFlipped;
+    diagnostics.lockedRoomNetBreachPts += res.lockedRoomNetBreachPts;
     upgradeSum += res.upgradesEarned;
     allySum += res.alliesRecruited;
-    banishedByDarkMemSum += res.brightPtsBanishedByDarkMem;
-    drainedOrFlippedSum += res.brightPtsDrainedOrFlipped;
-    breachSum += res.lockedRoomNetBreachPts;
     for (let k = 0; k < 3; k += 1) {
       if (res.contestsBright[k]) cBright[k] += 1;
     }
@@ -1149,12 +997,12 @@ export async function runSimBatch(
         (cBright[1] / valid) * 100,
         (cBright[2] / valid) * 100,
       ],
-      unspentAP_cooldownLocked: apLeftSum / valid,
+      unspentAP_cooldownLocked: diagnostics.unspentAP_cooldownLocked / valid,
       avgUpgradesEarned: upgradeSum / valid,
       avgAlliesRecruited: allySum / valid,
-      brightPtsBanishedByDarkMem: banishedByDarkMemSum / valid,
-      brightPtsDrainedOrFlipped: drainedOrFlippedSum / valid,
-      lockedRoomNetBreachPts: breachSum / valid,
+      brightPtsBanishedByDarkMem: diagnostics.brightPtsBanishedByDarkMem / valid,
+      brightPtsDrainedOrFlipped: diagnostics.brightPtsDrainedOrFlipped / valid,
+      lockedRoomNetBreachPts: diagnostics.lockedRoomNetBreachPts / valid,
     },
     results,
   };

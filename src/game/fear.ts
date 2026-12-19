@@ -174,6 +174,23 @@ export class FearLifecycle {
     this.baseValue = this.baseOffset + 2;
   }
 
+  /** Independent lifecycle copy bound to a forked zone set. */
+  fork(zones: DreamZones): FearLifecycle {
+    const clone = new FearLifecycle(zones, {
+      cardId: this.cardId,
+      bossId: this.bossId,
+      baseOffset: this.baseOffset,
+      maxAppearances: this.maxAppearances,
+      maxUpgrades: this.maxUpgrades,
+    });
+    clone.appearances = this.appearances;
+    clone.momUsed = this.momUsed;
+    clone.pendingUpgrades = this.pendingUpgrades;
+    clone.upgradesEarned = this.upgradesEarned;
+    clone.baseValue = this.baseValue;
+    return clone;
+  }
+
   isFear(cardId: string): boolean {
     return cardId === this.cardId;
   }
@@ -182,7 +199,11 @@ export class FearLifecycle {
     return zones.hasInScene(this.cardId);
   }
 
-  /** Sync dynamic boss value (Doppelgänger +2/unpacified enemy; Leviathan +1/dark location in memory). */
+  /**
+   * Sync dynamic boss value. The live Doppelgänger rule is +2 per unpacified
+   * enemy in memory (no legacy embraced/transmuted-memory bonus exists here);
+   * Leviathan is +1 per dark location in memory.
+   */
   syncDynamicValue(zones: DreamZones = this.zones): void {
     if (this.bossId !== "doppel" && this.bossId !== "leviathan") return;
     let card;

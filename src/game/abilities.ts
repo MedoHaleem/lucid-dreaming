@@ -1,5 +1,12 @@
 import type { DreamContext } from "./contracts";
-import { abilityActorId, terrorCardId, type AbilityKey, type ChoiceOption, type Resolution } from "./types";
+import {
+  abilityActorId,
+  embracedDarkValue,
+  terrorCardId,
+  type AbilityKey,
+  type ChoiceOption,
+  type Resolution,
+} from "./types";
 
 export interface AbilityCost {
   actionPoints: number;
@@ -28,7 +35,8 @@ function standardCost(upgraded: boolean, key: AbilityKey): AbilityCost {
   return {
     actionPoints: key === "help" && upgraded ? 0 : 1,
     hospitalUses: 1,
-    restTurns: 2,
+    // Light Rest: utility actions ready next round; high-impact actions still skip a round.
+    restTurns: key === "help" || key === "challenge" ? 1 : 2,
   };
 }
 
@@ -193,7 +201,7 @@ const EMBRACE: AbilityRule = {
       card.v = 0;
       card.altered.pacified = true;
     } else if (!upgraded && card.kind === "dmem") {
-      card.v = Math.floor(card.v / 2);
+      card.v = embracedDarkValue(card.v);
     }
     if (ctx.expansion) card.altered.embraced = true;
     await ctx.cue({ kind: "embraceGlow", cardId });

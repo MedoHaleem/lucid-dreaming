@@ -253,11 +253,13 @@ describe("expansion metadata & card ID routing", () => {
     expect(summary(3)).toContain("Reshape bypasses");
     expect(summary(4)).toContain("4* (Mode A) / 6* (Mode B)");
     expect(summary(4)).toContain("unupgraded Embrace and unupgraded Collapse enter rest 3");
+    expect(summary(4)).toContain("Ask for Help and Challenge enter rest 3");
     expect(summary(4)).toContain("maximum 2 Fear upgrades");
     expect(summary(5)).toContain("Boss Fear starts at 17");
     expect(summary(5)).toContain("rest 2");
     expect(summary(5)).toContain("every dark card left in the locked room");
     expect(summary(5)).toContain("every dark location's first arrival");
+    expect(summary(5)).toContain("rests the chosen ability 2");
     expect(summary(5)).toContain("Dark wins all tied contests");
   });
 
@@ -906,7 +908,10 @@ describe("Depth I & II modifiers", () => {
         memoryIndices: TEN_MEM_INDICES,
         responder(request) {
           if (request.kind === "pickOnBoard" && request.title.includes("Dark-Place Fatigue")) {
-            return pickBoard(abilityActorId("challenge"));
+            const challenge = abilityActorId("challenge");
+            return pickBoard(
+              request.candidateIds.includes(challenge) ? challenge : request.candidateIds[0] ?? null,
+            );
           }
           return undefined;
         },
@@ -916,7 +921,7 @@ describe("Depth I & II modifiers", () => {
     stackTopVisions(dream, ["bmem:0", "bmem:1", "bmem:2", "bmem:3"]);
     await dream.start();
     expect(choices.filter((choice) => choice.title.includes("Dark-Place Fatigue"))).toHaveLength(1);
-    expect(restOf(dream, abilityActorId("challenge"))).toBe(1);
+    expect(restOf(dream, abilityActorId("challenge"))).toBe(2);
 
     await dream.play(abilityActorId("run"));
     expect(choices.filter((choice) => choice.title.includes("Dark-Place Fatigue"))).toHaveLength(2);
@@ -1092,7 +1097,7 @@ describe("Depth III–V modifiers", () => {
     expect(journalKinds(low.dream)).not.toContain("enemy_partner_drain");
   });
 
-  it("Depth IV Heavy Recovery sets rest 3 for unupgraded Embrace/Collapse and rest 2 for their upgraded forms", async () => {
+  it("Depth IV Heavy Recovery sets rest 3 for unupgraded Embrace/Collapse and utility abilities, rest 2 for upgraded forms, while Depths 0–III keep Light Rest", async () => {
     const unupgradedEmbrace = createExpansionDream(
       { poolMode: "deep-rem", depth: 4, bossId: "warden" },
       { memoryIndices: TEN_MEM_INDICES },
@@ -1141,6 +1146,25 @@ describe("Depth III–V modifiers", () => {
     finishVisions(upgradedCollapse.dream);
     await upgradedCollapse.dream.play(abilityActorId("collapse"));
     expect(upgradedCollapse.dream.state.abilities.collapse.rest).toBe(2);
+  });
+
+  it("Light Rest readies Ask for Help and Challenge next round at Depths 0–III, while Depth IV+ Heavy Recovery sets rest 3", async () => {
+    for (const entry of [
+      { depth: 3 as LucidityDepth, rest: 1 },
+      { depth: 4 as LucidityDepth, rest: 3 },
+    ]) {
+      const { dream } = createExpansionDream(
+        { poolMode: "deep-rem", depth: entry.depth, bossId: "warden" },
+        { memoryIndices: TEN_MEM_INDICES },
+      );
+      moveToActiveLocation(dream, "store");
+      dream.zones.addToScene(powerCardId("dad"));
+      stackTopVisions(dream, ["bmem:0"]);
+      await dream.play(abilityActorId("help"));
+      expect(restOf(dream, abilityActorId("help"))).toBe(entry.rest);
+      await dream.play(abilityActorId("challenge"));
+      expect(restOf(dream, abilityActorId("challenge"))).toBe(entry.rest);
+    }
   });
 
   it("Depth V awards tied contests to Dark and preview.ts mirrors the tie rule", () => {
@@ -2369,27 +2393,31 @@ describe("night terrors", () => {
     expect(dream.snapshot.visionKnowledge.known[wardenId]?.align).toBe("fear");
   });
 
-  it("Crumbling Teeth makes the first core ability each round rest 3, subsequent core abilities rest 2, and ally powers rest 2", async () => {
+  it("Crumbling Teeth makes the first core ability each round rest 3, subsequent abilities follow Depth IV Heavy Recovery, and ally powers rest 2", async () => {
     const { dream } = createExpansionDream(
       { poolMode: "deep-rem", depth: 4, bossId: "warden" },
       { memoryIndices: TEN_MEM_INDICES },
     );
     moveToActiveLocation(dream, "store");
-    dream.zones.addToScene(powerCardId("dad"));
-    dream.zones.recruitAllyFromScene(powerCardId("dad"), null);
+    dream.zones.addToScene(powerCardId("blanket"));
+    dream.zones.recruitAllyFromScene(powerCardId("blanket"), null);
+    dream.state.abilities.embrace.upgraded = true;
     dream.zones.addToScene("bmem:0");
     dream.zones.addToScene("bmem:1");
     dream.zones.addToScene("bmem:2");
     dream.zones.addToScene(terrorCardId("teeth"));
+    dream.state.bonus = 1; // four actions so the test can cover challenge, high-impact and ally rest together
     stackTopVisions(dream, ["dmem:10"]);
 
     await dream.play(abilityActorId("fight"));
     expect(restOf(dream, abilityActorId("fight"))).toBe(3);
     await dream.play(abilityActorId("challenge"));
-    expect(restOf(dream, abilityActorId("challenge"))).toBe(2);
+    expect(restOf(dream, abilityActorId("challenge"))).toBe(3);
     expect(restOf(dream, abilityActorId("fight"))).toBe(3);
-    await dream.play(powerCardId("dad"));
-    expect(restOf(dream, powerCardId("dad"))).toBe(2);
+    await dream.play(abilityActorId("embrace"));
+    expect(restOf(dream, abilityActorId("embrace"))).toBe(2);
+    await dream.play(powerCardId("blanket"));
+    expect(restOf(dream, powerCardId("blanket"))).toBe(2);
 
     const roundReset = createExpansionDream(
       { poolMode: "deep-rem", depth: 4, bossId: "warden" },
@@ -2754,6 +2782,36 @@ describe("rules errata & waking", () => {
     expect(survivor).toBeDefined();
     expect(survivor.v).toBe(4);
     expect(survivor.altered.drained).toBe(true);
+    expect(dream.snapshot.diagnostics?.brightPtsBanishedByDarkMem).toBe(6);
+  });
+
+  it("an extra Repressed Dark Memory drains exactly 2 with dark_mem_drain instead of stacking its Repressed drain", async () => {
+    const { dream } = createExpansionDream(
+      { poolMode: "deep-rem", depth: 1 },
+      { ranks: BASE_RANKS, memoryIndices: TEN_MEM_INDICES },
+    );
+    moveToActiveLocation(dream, "court");
+    const highest = dream.zones.allCards().find((card) => card.kind === "dmem")!;
+    const extra = dream.zones
+      .allCards()
+      .find((card) => card.kind === "dmem" && card.id !== highest.id)!;
+    const brightA = dream.zones.card("bmem:0");
+    const brightB = dream.zones.card("bmem:1");
+    highest.v = 9;
+    highest.altered.repressed = false;
+    extra.v = 8;
+    extra.altered.repressed = true;
+    brightA.v = 10;
+    brightB.v = 8;
+    for (const card of [highest, extra, brightA, brightB]) dream.zones.addToScene(card.id);
+    finishVisions(dream);
+
+    await dream.endTurn();
+    const survivor = [brightA, brightB].find((card) => !dream.zones.hasInBanished(card.id))!;
+    const originalValue = survivor.id === brightA.id ? 10 : 8;
+    expect(survivor.v).toBe(originalValue - 2);
+    expect(journalKinds(dream).filter((kind) => kind === "dark_mem_drain")).toHaveLength(1);
+    expect(journalKinds(dream)).not.toContain("repressed_drain");
   });
 
   it("dark-phase ties resolve dark memories before enemies", async () => {

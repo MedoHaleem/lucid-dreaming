@@ -119,7 +119,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "IV",
     name: "Remnant Exhaustion",
     summary:
-      "Night Terrors: 4* (Mode A) / 6* (Mode B). Heavy Recovery: unupgraded Embrace and unupgraded Collapse enter rest 3 instead of rest 2 (upgrading to Make Peace / Reshape restores rest 2). Exhausted Resolve: no Early Lucid Spark; total permanent upgrades capped at 2 per run (maximum 2 Fear upgrades).",
+      "Night Terrors: 4* (Mode A) / 6* (Mode B). Heavy Recovery: unupgraded Embrace and unupgraded Collapse enter rest 3 instead of rest 2 (upgrading to Make Peace / Reshape restores rest 2), and Light Rest no longer applies (Ask for Help and Challenge enter rest 3). Exhausted Resolve: no Early Lucid Spark; total permanent upgrades capped at 2 per run (maximum 2 Fear upgrades).",
     modeATerrors: 4,
     modeBTerrors: 6,
   },
@@ -128,7 +128,7 @@ export const LUCIDITY_DEPTHS: readonly LucidityDepthMeta[] = [
     numeral: "V",
     name: "Eclipse of the Mind",
     summary:
-      "All Night Terrors active: 4* (Mode A) / 8* (Mode B). Enduring Nightmare: Boss Fear starts at 17 and its appearance exhaust sets your chosen ready core ability to rest 2. No Early Lucid Spark; total permanent upgrades capped at 2 per run. Total Breach & Fatigue: every dark card left in the locked room breaches at waking, Dark-Place Fatigue triggers on every dark location's first arrival, and Dark wins all tied contests.",
+      "All Night Terrors active: 4* (Mode A) / 8* (Mode B). Enduring Nightmare: Boss Fear starts at 17 and its appearance exhaust sets your chosen ready core ability to rest 2. No Early Lucid Spark; total permanent upgrades capped at 2 per run. Total Breach & Fatigue: every dark card left in the locked room breaches at waking, Dark-Place Fatigue triggers on every dark location's first arrival and rests the chosen ability 2, and Dark wins all tied contests.",
     modeATerrors: 4,
     modeBTerrors: 8,
   },
@@ -856,6 +856,28 @@ export class ExpansionRuntime {
 
   get upgradeCap(): number {
     return this.depth >= 4 ? 2 : 3;
+  }
+
+  /** Independent copy preserving expansion mode and in-run counters. */
+  fork(): ExpansionRuntime {
+    const clone = new ExpansionRuntime(
+      {
+        poolMode: this.poolMode,
+        edition: this.edition,
+        depth: this.depth,
+        bossId: this.bossId ?? "random",
+        fullMemories: this.fullMemories,
+        memoryCount: this.memoryCount,
+      },
+      this.bossId,
+      this.memoryBrightIndices,
+      this.memoryDarkIndices,
+    );
+    clone.ranLastScene = this.ranLastScene;
+    clone.breachTriggered = this.breachTriggered;
+    clone.darkPlaceFatigueCount = this.darkPlaceFatigueCount;
+    clone.ranThisScene = this.ranThisScene;
+    return clone;
   }
 
   get breachLimit(): number | "all" {

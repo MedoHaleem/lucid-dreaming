@@ -1,4 +1,4 @@
-import type { DreamCue, DreamSnapshot, ScoreView, WakingScore } from "../game/types";
+import { wakingOutcome, type DreamCue, type DreamSnapshot, type ScoreView, type WakingScore } from "../game/types";
 import {
   AWAKEN_SWEEP,
   SUBCONSCIOUS_TARGETS,
@@ -21,7 +21,6 @@ import {
   expansionWakingTrackKey,
   hasExpansionMusic,
   selectExpansionTrack,
-  wakingOutcome,
   type ExpansionTrackKey,
 } from "./expansion-audio";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";

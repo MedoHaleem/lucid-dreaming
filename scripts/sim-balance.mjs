@@ -8,7 +8,7 @@ import { createServer } from "vite";
  *
  * Usage:
  *   node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare]
- *                                [--policy greedy|lookahead] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json path]
+ *                                [--policy greedy|lookahead (default: lookahead)] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json path]
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,7 +16,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function parseArgs(argv) {
   const opts = {
     mode: "all",
-    policy: "greedy",
+    policy: "lookahead",
     runs: 500,
     depths: [0, 1, 2, 3, 4, 5],
     seed: 20261219,
@@ -25,7 +25,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--mode") opts.mode = argv[++i] ?? "all";
-    else if (arg === "--policy") opts.policy = argv[++i] ?? "greedy";
+    else if (arg === "--policy") opts.policy = argv[++i] ?? "lookahead";
     else if (arg === "--runs") opts.runs = Number(argv[++i]);
     else if (arg === "--seed") opts.seed = Number(argv[++i]);
     else if (arg === "--depths") {
@@ -36,7 +36,7 @@ function parseArgs(argv) {
     } else if (arg === "--json") opts.json = argv[++i] ?? null;
     else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare] [--policy greedy|lookahead] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json out.json]",
+        "Usage: node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare] [--policy greedy|lookahead (default: lookahead)] [--runs N] [--depths 0,1,2,3,4,5] [--seed N] [--json out.json]",
       );
       process.exit(0);
     } else {
@@ -123,27 +123,27 @@ async function main() {
       for (const depth of opts.depths) {
         const cfg = { poolMode: "dream-weave", edition: "full", depth, memoryCount: 10, fullMemories: false };
         const cellSeed = opts.seed + depth * 10_000_000;
-        const { summary: g } = await sim.runSimBatch("Greedy", cfg, opts.runs, cellSeed, "greedy");
-        const { summary: l } = await sim.runSimBatch("Lookahead", cfg, opts.runs, cellSeed, "lookahead");
-        const c = l.contestBrightRates.map((v) => `${v.toFixed(0)}%`).join("/");
+        const { summary: greedy } = await sim.runSimBatch("Greedy", cfg, opts.runs, cellSeed, "greedy");
+        const { summary: lookahead } = await sim.runSimBatch("Lookahead", cfg, opts.runs, cellSeed, "lookahead");
+        const contestRates = lookahead.contestBrightRates.map((v) => `${v.toFixed(0)}%`).join("/");
         console.log(
           [
             `D${depth}`,
-            `${g.winRate.toFixed(1)}%`.padStart(8),
-            `${l.winRate.toFixed(1)}%`.padStart(8),
-            `${l.winRate - g.winRate >= 0 ? "+" : ""}${(l.winRate - g.winRate).toFixed(1)}`.padStart(8),
-            `${g.meanMargin >= 0 ? "+" : ""}${g.meanMargin.toFixed(1)}`.padStart(8),
-            `${l.meanMargin >= 0 ? "+" : ""}${l.meanMargin.toFixed(1)}`.padStart(8),
-            `${g.fearCaughtRate.toFixed(1)}%`.padStart(8),
-            `${l.fearCaughtRate.toFixed(1)}%`.padStart(8),
-            `${l.meanRawDiff >= 0 ? "+" : ""}${l.meanRawDiff.toFixed(1)}`.padStart(9),
-            l.meanApPerRound.toFixed(2).padStart(6),
-            c.padStart(10),
+            `${greedy.winRate.toFixed(1)}%`.padStart(8),
+            `${lookahead.winRate.toFixed(1)}%`.padStart(8),
+            `${lookahead.winRate - greedy.winRate >= 0 ? "+" : ""}${(lookahead.winRate - greedy.winRate).toFixed(1)}`.padStart(8),
+            `${greedy.meanMargin >= 0 ? "+" : ""}${greedy.meanMargin.toFixed(1)}`.padStart(8),
+            `${lookahead.meanMargin >= 0 ? "+" : ""}${lookahead.meanMargin.toFixed(1)}`.padStart(8),
+            `${greedy.fearCaughtRate.toFixed(1)}%`.padStart(8),
+            `${lookahead.fearCaughtRate.toFixed(1)}%`.padStart(8),
+            `${lookahead.meanRawDiff >= 0 ? "+" : ""}${lookahead.meanRawDiff.toFixed(1)}`.padStart(9),
+            lookahead.meanApPerRound.toFixed(2).padStart(6),
+            contestRates.padStart(10),
           ].join(" | "),
         );
-        console.log(`  G diag: ${fmtDiag(g)}`);
-        console.log(`  L diag: ${fmtDiag(l)}`);
-        rows.push({ depth, greedy: g, lookahead: l });
+        console.log(`  Greedy diag: ${fmtDiag(greedy)}`);
+        console.log(`  Lookahead diag: ${fmtDiag(lookahead)}`);
+        rows.push({ depth, greedy, lookahead });
       }
       payload.tables.compare = rows;
     } else if (opts.mode === "bosses") {

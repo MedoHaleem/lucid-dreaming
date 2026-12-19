@@ -156,7 +156,7 @@ Real browser, same-tick double `.click()` calls:
 - **Embrace (Step 2):** one picker, AP still 3 before the pick; after the pick
   AP 2, score 11/0, Step 4 reached once.
 - **Challenge (Step 6):** one reveal, one auto-refresh; Step 7 has 0 AP, scene
-  `[dmem:2, ally:pet]`, Challenge rest 2; no duplicate prompt/dialog.
+  `[dmem:2, ally:pet]`, Challenge rest 1 (Light Rest); no duplicate prompt/dialog.
 - **End Turn (Step 7):** Round 2 starts exactly once (AP 3, score 15/3, no
   extra summary), Step 8 stays put after a further 400 ms wait.
 - **End Turn (Step 10):** Hell dealt once (AP 3, score 29/3, `fear:worst` face

@@ -425,7 +425,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.actions).toEqual({ max: 3, left: 0, used: 3, uses: 3, bonus: 0, roundBonus: 0 });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 0 });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 2 });
-    expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 2 });
+    expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 1 });
     expect(snapshot.log).toContain("Embrace is ready again.");
     expect(snapshot.score).toMatchObject({ bright: 11, dark: 0 });
     expect(cuesAt(flow, "step6-challenge")).toEqual([
@@ -459,7 +459,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 0, playable: true });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 1, playable: false });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 0, playable: true });
-    expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 1, playable: false });
+    expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 0, playable: true });
     expect(snapshot.score).toMatchObject({ bright: 15, dark: 3, title: "You wake at peace" });
     expect(snapshot.zones.finalScene).toBe(false);
     // dmem:2 had no bright victim in the scene and no enemy was in the scene:
@@ -531,7 +531,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.zones.allies).toEqual([{ cardId: "ally:angel", rest: 0 }]);
     expect(snapshot.zones.memory).toEqual(["bmem:5", "dmem:2", "ally:pet"]);
     expect(snapshot.actions).toEqual({ max: 3, left: 2, used: 1, uses: 1, bonus: 0, roundBonus: 0 });
-    expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 2, playable: false });
+    expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 1, playable: false });
     expect(actorOf(snapshot, "ally:angel")).toMatchObject({ rest: 0, playable: true });
     expect(snapshot.log).toContain("your Guardian Angel joins you.");
     expect(cuesAt(flow, "step8-help")).toEqual([
@@ -611,7 +611,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
     expect(snapshot.cards["fear:worst"]?.v).toBe(15);
     expect(snapshot.zones.finalScene).toBe(false);
     expect(snapshot.score).toMatchObject({ bright: 29, dark: 3, title: "You wake at peace" });
-    expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 1, playable: false });
+    expect(actorOf(snapshot, "ability:help")).toMatchObject({ rest: 0, playable: false });
     expect(actorOf(snapshot, "ability:fight")).toMatchObject({ rest: 0, playable: true });
     expect(actorOf(snapshot, "ability:embrace")).toMatchObject({ rest: 0, playable: true });
     expect(actorOf(snapshot, "ability:challenge")).toMatchObject({ rest: 0, playable: true });
@@ -1116,7 +1116,7 @@ describe("guided tutorial headless full flow (real Dream + TUTORIAL_PRESET + Tut
       answer: { kind: "pickOnBoard", cardId: "ability:fight" },
     });
     // Fight was resting (rest 2) when the refresh resolved, so it comes back
-    // ready; Challenge then rests for 2. The flow state is identical.
+    // ready; Challenge then enters Light Rest (rest 1) and is ready next round.
     expect(flow.dream.snapshot.round).toBe(4);
     expect(flow.dream.snapshot.zones.scene).toEqual(["ally:mom", "bmem:7"]);
     expect(flow.director.currentStep?.id).toBe("final-scene-free-play");
