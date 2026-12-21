@@ -18,10 +18,18 @@
         <div id="stage"></div>
         <div class="row" id="ctl" role="group" aria-label="Turn controls">
           <button class="go" id="bEnd"><span id="end-turn-btn">End turn</span></button>
-          <button id="bJour">Dream journal</button>
-          <button type="button" id="bAudio" aria-pressed="false">Sound: On</button>
-          <button type="button" id="bSpeed" aria-pressed="false" title="Shorten presentation beats (rules are unchanged)">Speed: 1×</button>
+          <div id="ctl-more">
+            <button id="bJour">Dream journal</button>
+            <button type="button" id="bAudio" aria-pressed="false">Sound: On</button>
+            <button type="button" id="bSpeed" aria-pressed="false" title="Shorten presentation beats (rules are unchanged)">Speed: 1×</button>
+            <button type="button" id="bDial">Lucidity Dial</button>
+          </div>
+          <div id="pick-bar" hidden>
+            <strong id="pick-bar-title"></strong>
+            <button type="button" id="bCancelPick">Cancel</button>
+          </div>
         </div>
+        <button type="button" id="bMenu" aria-label="Menu" aria-expanded="false" aria-controls="ctl-more"><span aria-hidden="true"></span></button>
       </div>
     </div>
     <div id="veil" hidden>

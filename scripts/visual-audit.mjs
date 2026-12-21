@@ -1001,7 +1001,9 @@ try {
     "in grayscale + blur, the primary End turn button still separates as a bright plane",
   );
 
-  // Mobile width check and capture.
+  // Mobile width check and capture. Park the desktop pointer first: left where
+  // it is, it would hover the score pills and hold their breakdown open.
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 1090 });
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   // Let the desktop→phone card FLIP transitions settle before measuring bounds.
@@ -1065,7 +1067,7 @@ try {
   );
   check(
     mobile.layout === "mobile" && mobile.stage <= 390,
-    `mobile uses the dedicated single-column layout (${mobile.stage}px stage, ${mobile.height}px tall)`,
+    `mobile uses the dedicated phone layout (${mobile.stage}px stage, ${mobile.height}px tall)`,
   );
   check(
     mobile.outside === 0 && mobile.cardCount > 20,
@@ -1076,15 +1078,44 @@ try {
     `abilities form a readable action grid (${mobile.abilityRows} rows, smallest base ${mobile.smallestAbilityPx}px)`,
   );
   await cdp.screenshot("11-mobile-board.png");
-  await cdp.evaluate(`(() => {
-    const stage = document.getElementById('stage');
-    stage.scrollIntoView({ block: 'start' });
-    window.scrollBy(0, Math.max(0, stage.getBoundingClientRect().height - window.innerHeight + 360));
-  })()`);
-  await sleep(240);
-  await cdp.screenshot("12-mobile-action-grid.png");
-  await cdp.evaluate("window.scrollTo(0, 0)");
-  await sleep(120);
+  // One screen: at real browser heights the whole turn is visible, nothing
+  // scrolls, no two cards touch and nothing on the board prints under 12px.
+  for (const [width, height] of [[390, 664], [360, 560], [390, 844]]) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+    await sleep(900);
+    const fit = await cdp.evaluate(`(() => {
+      const root = document.documentElement;
+      const box = (el) => el.getBoundingClientRect();
+      const stage = box(document.getElementById('stage'));
+      const live = [...document.querySelectorAll('#stage .card:not(.down):not(.is-pile)')]
+        .filter((card) => card.getClientRects().length > 0);
+      const rects = live.map(box);
+      const outside = rects.filter((r) =>
+        r.left < stage.left - 2 || r.right > stage.right + 2 || r.top < 0 || r.bottom > innerHeight).length;
+      let overlaps = 0;
+      rects.forEach((a, i) => rects.slice(0, i).forEach((b) => {
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4) overlaps += 1;
+      }));
+      const end = box(document.getElementById('bEnd'));
+      const small = live.flatMap((card) => [...card.querySelectorAll('.nm, .tx, .tg')])
+        .filter((el) => el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 12).length;
+      return {
+        page: [root.scrollWidth, root.scrollHeight],
+        cards: live.length,
+        outside,
+        overlaps,
+        small,
+        end: end.height > 0 && end.bottom <= innerHeight && end.right <= innerWidth,
+      };
+    })()`);
+    check(
+      fit.page[0] <= width && fit.page[1] <= height && fit.cards >= 8 &&
+        fit.outside === 0 && fit.overlaps === 0 && fit.small === 0 && fit.end,
+      `the whole turn fits one ${width}×${height} screen (${JSON.stringify(fit)})`,
+    );
+    if (height === 664) await cdp.screenshot("12-mobile-short-screen.png");
+  }
 
   // Touch contract: first tap floats an inspection dock; outside tap dismisses
   // it without touching the Dream state.
@@ -1101,7 +1132,8 @@ try {
     const lift = getComputedStyle(card).translate;
     const peek = document.getElementById('touch-peek');
     const peekText = peek?.textContent ?? '';
-    return { id, armed, inspected, lift, peekText };
+    const commit = peek?.querySelector('[data-sheet="commit"]')?.textContent ?? null;
+    return { id, armed, inspected, lift, peekText, commit };
   })()`);
   await cdp.evaluate(
     "document.querySelector('.card.is-touch-armed')?.scrollIntoView({ block: 'center', inline: 'center' })",
@@ -1121,6 +1153,7 @@ try {
       touchArm?.armed &&
         touchArm.inspected &&
         touchArm.peekText.includes("Tap again to play") &&
+        touchArm.commit === "Play" &&
         /Flick up/.test(touchArm.peekText),
     ),
     `first touch on a ready ability lifts it and floats its full text (${touchArm?.id ?? "none"})`,

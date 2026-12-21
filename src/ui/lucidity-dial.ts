@@ -41,6 +41,8 @@ function limitsReminder(exp: ExpansionSnapshot): string {
 export class LucidityDial {
   readonly dock: HTMLElement;
   readonly card: HTMLDivElement;
+  /** The phone pop-up's Close button; the owner decides what closing means. */
+  onClose: (() => void) | null = null;
   private readonly inner: HTMLDivElement;
   private readonly frontFace: HTMLDivElement;
   private readonly backFace: HTMLDivElement;
@@ -74,6 +76,13 @@ export class LucidityDial {
     this.syncFaces();
     this.card.appendChild(this.inner);
     this.dock.appendChild(this.card);
+    // Phones open the dial from the menu as a pop-up, so it needs a way out.
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "lucidity-dial-dock__close";
+    close.textContent = "Close";
+    close.addEventListener("click", () => this.onClose?.());
+    this.dock.appendChild(close);
 
     this.card.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;

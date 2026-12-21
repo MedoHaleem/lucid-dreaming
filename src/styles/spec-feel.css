@@ -72,13 +72,11 @@ html[data-vt="cards"]::view-transition-new(root) {
 
 #stage .card.is-touch-armed.is-inspected {
   z-index: 1400 !important;
-  translate: 0 -28px;
-  scale: 1.12;
+  translate: 0 -14px;
   touch-action: none;
   transition:
     transform 690ms var(--spring-flip),
-    translate 525ms var(--spring-lift),
-    scale 525ms var(--spring-lift);
+    translate 525ms var(--spring-lift);
 }
 
 .touch-peek__delta {

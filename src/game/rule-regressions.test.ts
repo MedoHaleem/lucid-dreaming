@@ -312,6 +312,32 @@ describe("places", () => {
     }
   });
 
+  it.each([
+    ["clock", "The Clock banishes", "clock_banish_flee"],
+    ["marionette", "The Marionette pulls", "vision_drifts_farthest"],
+  ] as const)("names the extra card %s takes when you Run, before the summary", async (bossId, opening, kind) => {
+    const boss = bossCardId(bossId);
+    let named = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const { dream, events } = dreamAt("tree", [boss, "bmem:9", "bmem:8", "bmem:7"], {
+        expansion: { ...DEEP, depth: 3, bossId },
+        seed,
+      });
+      await dream.play(abilityActorId("run"));
+      const summary = events.findIndex((event) => event.type === "summary");
+      const at = events.findIndex((event) => event.type === "spot" && event.caption.startsWith(opening));
+      if (at < 0) continue;
+      named += 1;
+      expect(at).toBeLessThan(summary);
+      const spot = events[at] as Extract<DreamEvent, { type: "spot" }>;
+      expect(spot.caption).toContain(dream.zones.card(spot.cardId).name);
+      expect(dream.state.journal.some((entry) => entry.kind === kind)).toBe(true);
+      // The spotlight is off again before the sheet opens.
+      expect(events.slice(at, summary).some((event) => event.type === "unspot")).toBe(true);
+    }
+    expect(named).toBeGreaterThan(0);
+  });
+
   it("Time Loop is accounted for while the round summary is open", async () => {
     const loop = terrorCardId("timeloop");
     const { dream, events } = dreamAt("tree", [loop, "bmem:2"], { expansion: ALL_TERRORS });

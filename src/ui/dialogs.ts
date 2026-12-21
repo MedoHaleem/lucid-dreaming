@@ -557,16 +557,29 @@ export function showSummary(
 export function showPile(
   snapshot: DreamSnapshot,
   zone: "banished" | "lockedRoom",
-  callbacks?: { onClose?: () => void },
+  callbacks?: {
+    onClose?: () => void;
+    /** What the pile lets the player do, e.g. opening the locked room. */
+    action?: { label: string; note: string; disabled: boolean; run: () => void };
+  },
 ): void {
   const dialog = prepareNewDialog();
   dialog.style.maxWidth = "980px";
+  dialog.classList.add("pile-modal");
+  // Face-down cards say nothing, so phones show them small and in one row.
+  const backWidth = document.getElementById("wrap")?.dataset.board === "phone" ? 64 : 150;
+  const action = callbacks?.action;
   const title = zone === "banished" ? "Banished cards" : "The locked room";
   const note = zone === "lockedRoom" ? "Face-down cards are still hidden from you." : "";
   dialog.innerHTML =
     `<h2>${escapeHtml(title)}</h2>` +
     (note ? `<p class="mute">${escapeHtml(note)}</p>` : "") +
-    '<div class="fanrow"></div><button type="button" class="ghost dlg-close" data-action="close">Close</button>';
+    '<div class="fanrow"></div>' +
+    (action
+      ? `<p class="pile-action-note">${escapeHtml(action.note)}</p>` +
+        `<button type="button" class="go" data-action="pile"${action.disabled ? " disabled" : ""}>${escapeHtml(action.label)}</button>`
+      : "") +
+    '<button type="button" class="ghost dlg-close" data-action="close">Close</button>';
   const row = dialog.querySelector<HTMLDivElement>(".fanrow");
   if (!row) throw new Error("Pile dialog is missing its fan row");
 
@@ -575,7 +588,7 @@ export function showPile(
     const card = snapshot.cards[cardId];
     if (!card) continue;
     if (zone === "lockedRoom" && !card.seen) {
-      row.appendChild(cardBackElement(150, isExpansionCard(card, cardId)));
+      row.appendChild(cardBackElement(backWidth, isExpansionCard(card, cardId)));
     } else {
       row.appendChild(staticFaceElement(snapshot, cardId, card.kind === "loc" ? 250 : 150));
     }
@@ -597,6 +610,12 @@ export function showPile(
   };
   const close = dialog.querySelector<HTMLButtonElement>('[data-action="close"]');
   close?.addEventListener("click", dismiss);
+  if (action) {
+    dialog.querySelector('[data-action="pile"]')?.addEventListener("click", () => {
+      dismiss();
+      action.run();
+    });
+  }
   setDismissibleClose(dismiss);
   showVeil();
   close?.focus();

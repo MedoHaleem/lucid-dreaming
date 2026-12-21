@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHarness, takeFirst } from "../test/helpers";
 import { Board } from "./board";
 
@@ -20,20 +20,25 @@ function translateOf(element: HTMLElement): { x: number; y: number } {
 
 describe("phone board layout", () => {
   beforeEach(mountBoardDom);
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("lays the whole board out inside a 390px viewport without horizontal scrolling", async () => {
+  it("lays the whole turn out on one 390×664 screen, with nothing to scroll", async () => {
     const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
     await dream.start();
     const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
     const wrap = document.getElementById("wrap")!;
     Object.defineProperty(wrap, "clientWidth", { value: 390, configurable: true });
+    vi.stubGlobal("innerHeight", 664);
     board.resetView();
     board.sync(dream.snapshot);
 
     const stage = document.getElementById("stage")!;
     expect(stage.dataset.layout).toBe("mobile");
     expect(stage.style.width).toBe("390px");
-    expect(parseInt(stage.style.height, 10)).toBeGreaterThan(700);
+    expect(wrap.dataset.board).toBe("phone");
+    const H = parseInt(stage.style.height, 10);
+    expect(H).toBeGreaterThan(412);
+    expect(H).toBeLessThanOrEqual(664);
 
     const W = 390;
     for (const element of document.querySelectorAll<HTMLElement>(".card")) {
@@ -46,14 +51,26 @@ describe("phone board layout", () => {
       expect(y + h).toBeLessThanOrEqual(parseInt(stage.style.height, 10) + 0.01);
     }
 
-    // Six abilities are distributed across at least two rows (3-column grid).
+    // Six abilities sit in two rows of four; the last two tiles are for allies.
     const abilities = [...document.querySelectorAll<HTMLElement>('.card[data-actor="ability"]')];
     expect(abilities).toHaveLength(6);
     const rows = new Set(abilities.map((ability) => Math.round(translateOf(ability).y)));
     expect(rows.size).toBe(2);
     for (const ability of abilities) {
       expect(parseFloat(ability.style.fontSize)).toBeGreaterThanOrEqual(11);
+      expect(parseFloat(ability.style.height)).toBeGreaterThanOrEqual(44);
+      // The turn bar covers the last 54px of the stage.
+      expect(translateOf(ability).y + parseFloat(ability.style.height)).toBeLessThanOrEqual(H - 54);
     }
+
+    // Pile tiles carry their count and a short caption.
+    const captions = [...stage.querySelectorAll<HTMLElement>(".zl")].map((label) => label.dataset);
+    expect(captions.map((data) => data.short).sort()).toEqual(
+      ["Banished", "Locked", "Memory", "Places", "Visions"],
+    );
+    expect(captions.find((data) => data.short === "Visions")?.count).toBe(
+      String(dream.snapshot.zones.visions.length),
+    );
 
     // All five zone frames stay inside the stage.
     for (const zone of document.querySelectorAll<HTMLElement>(".zone")) {
@@ -62,6 +79,23 @@ describe("phone board layout", () => {
       expect(left).toBeGreaterThanOrEqual(0);
       expect(left + width).toBeLessThanOrEqual(W + 0.01);
     }
+    board.stopAmbient();
+  });
+
+  it("drops the phone switch when the window grows to a desktop width", async () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    await dream.start();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    const wrap = document.getElementById("wrap")!;
+    Object.defineProperty(wrap, "clientWidth", { value: 390, configurable: true });
+    board.resetView();
+    board.sync(dream.snapshot);
+    expect(wrap.dataset.board).toBe("phone");
+    Object.defineProperty(wrap, "clientWidth", { value: 1200, configurable: true });
+    board.sync(dream.snapshot);
+    expect(wrap.dataset.board).toBeUndefined();
+    expect(document.getElementById("stage")!.dataset.sceneText).toBeUndefined();
+    expect(document.querySelector(".card.is-narrow")).toBeNull();
     board.stopAmbient();
   });
 

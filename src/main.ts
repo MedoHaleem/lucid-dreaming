@@ -19,6 +19,7 @@ import "./styles/tutorial.css";
 import "./styles/expansion.css";
 import "./styles/card-tooltip.css";
 import "./styles/turn-order.css";
+import "./styles/phone-board.css";
 import { App } from "./ui/app";
 
 new App();

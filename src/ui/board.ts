@@ -8,6 +8,12 @@ import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } fro
 import { stageOrnamentsMarkup } from "./ornaments";
 import { cardRibbonTone } from "./particles-config";
 import { mountParticleStage, type ParticleStage } from "./particles-stage";
+import {
+  phoneGeometry,
+  phoneSceneSlot,
+  smallViewportHeight,
+  type PhoneGeometry,
+} from "./phone-layout";
 
 export interface BoardCallbacks {
   /** `touch` is true when the click came from a touch pointer (two-step UX). */
@@ -53,9 +59,8 @@ interface Layout {
   zRoom: Rect;
   zBan: Rect;
   zMem: Rect;
-  /** Mobile actor grid: columns and row gap (unused on desktop). */
-  cols?: number;
-  gridGap?: number;
+  /** One-screen phone geometry (unused on desktop). */
+  phone?: PhoneGeometry;
 }
 
 interface Target extends Rect {
@@ -63,6 +68,10 @@ interface Target extends Rect {
   z: number;
   rot?: number;
   buried?: boolean;
+  /** Lies in a pile; phones draw piles as captioned tiles, not as cards. */
+  pile?: boolean;
+  /** Too narrow for the regular phone face (a crowded scene, a held place). */
+  narrow?: boolean;
 }
 
 interface PendingDescriptionFit {
@@ -79,6 +88,8 @@ interface CardElement extends HTMLDivElement {
   _zt?: number;
   _flipTimer?: number;
   _buried?: boolean;
+  _pile?: boolean;
+  _narrow?: boolean;
   _prevRest?: number;
   _wasDown?: boolean;
   _w?: number;
@@ -411,16 +422,38 @@ export class Board {
         `<span class="e">${"○".repeat(Math.max(0, max - left))}</span>`;
     }
 
+    this.syncPileCounts(snapshot);
+
     const over = snapshot.outcome !== null;
     const disabled = this.busy || this.selectionIds !== null || over;
     const roomButton = this.roomBtnEl ?? byId<HTMLButtonElement>("bRoom");
     const timeLoopBlocked = snapshot.zones.scene.includes(terrorCardId("timeloop"));
     roomButton.hidden = snapshot.lockedRoomOpened || snapshot.zones.lockedRoom.length === 0;
     roomButton.disabled = disabled || timeLoopBlocked;
+    // Phones have no space for the button itself: the pile tile glows instead
+    // and its sheet carries the action.
+    this.stage.dataset.room = roomButton.hidden ? "spent" : roomButton.disabled ? "blocked" : "ready";
     roomButton.title = timeLoopBlocked ? "Blocked by Time Loop" : "";
     byId<HTMLButtonElement>("bEnd").disabled = disabled;
     this.renderTurnMeter(snapshot);
     for (const listener of this.syncListeners) listener(snapshot);
+  }
+
+  /** Flat phone tiles lose the visible stack, so the caption carries its size. */
+  private syncPileCounts(snapshot: DreamSnapshot): void {
+    const { visions, locations, lockedRoom, banished, memory } = snapshot.zones;
+    const counts: [string, number][] = [
+      ["zVis", visions.length],
+      ["zLoc", locations.length],
+      ["zRoom", lockedRoom.length],
+      ["zBan", banished.length],
+      ["zMem", memory.length],
+    ];
+    for (const [id, count] of counts) {
+      const label = this.zoneEls.get(id)?.label;
+      const next = String(count);
+      if (label && label.dataset.count !== next) label.dataset.count = next;
+    }
   }
 
   private ensureTurnMeter(): HTMLDivElement | null {
@@ -480,6 +513,7 @@ export class Board {
     if (this.lastTurnMeterKey === key) return;
     this.lastTurnMeterKey = key;
     meter.dataset.phase = snapshot.phase;
+    meter.dataset.round = String(Math.max(1, snapshot.round));
     const activeIndex = Math.max(
       0,
       TURN_PHASES.findIndex((phase) => phase.id === snapshot.phase),
@@ -606,6 +640,7 @@ export class Board {
         },
         particles: this.particles,
         embraceBleached,
+        setCaption: (text) => this.setCaption(text),
         fast,
       },
       cue,
@@ -706,15 +741,15 @@ export class Board {
   }
 
   private ensureZones(): void {
-    const zones: [string, string][] = [
-      ["zLoc", "Locations"],
-      ["zVis", "Visions"],
-      ["zRoom", "Locked room"],
-      ["zBan", "Banished"],
-      ["zMem", "Your memory"],
+    const zones: [id: string, title: string, short: string][] = [
+      ["zLoc", "Locations", "Places"],
+      ["zVis", "Visions", "Visions"],
+      ["zRoom", "Locked room", "Locked"],
+      ["zBan", "Banished", "Banished"],
+      ["zMem", "Your memory", "Memory"],
     ];
     const anchor = document.getElementById("fx-layer");
-    for (const [key, title] of zones) {
+    for (const [key, title, short] of zones) {
       const cached = this.zoneEls.get(key);
       if (cached && cached.zone.isConnected && cached.label.isConnected) continue;
       let zone = document.getElementById(key) as HTMLDivElement | null;
@@ -727,6 +762,7 @@ export class Board {
         label.id = `${key}L`;
         label.className = "zl";
         label.textContent = title;
+        label.dataset.short = short;
         if (anchor) {
           this.stage.insertBefore(zone, anchor);
           this.stage.insertBefore(label, anchor);
@@ -745,7 +781,15 @@ export class Board {
     const stage = this.stage;
     const measuredW = stage.parentElement?.clientWidth ?? 0;
     const parentW = measuredW > 0 ? measuredW : 760;
-    if (parentW < 760) {
+    const wrap = stage.parentElement;
+    const phone = parentW < 760;
+    // The phone stylesheet hangs off this attribute, so the layout and the
+    // chrome around it can never disagree about which board is showing.
+    if (wrap && phone !== (wrap.dataset.board === "phone")) {
+      if (phone) wrap.dataset.board = "phone";
+      else delete wrap.dataset.board;
+    }
+    if (phone) {
       const ctl = document.getElementById("ctl");
       const ctlMax = `${parentW}px`;
       if (ctl && this.lastCtlMaxWidth !== ctlMax) {
@@ -758,7 +802,7 @@ export class Board {
         this.lastMeterMaxWidth = ctlMax;
         this.turnMeterEl.style.maxWidth = ctlMax;
       }
-      const mobile = this.buildMobileLayout(snapshot, parentW);
+      const mobile = this.buildPhoneLayout(snapshot, parentW, this.phoneStageHeight());
       const stageWidth = `${mobile.W}px`;
       if (this.lastStageWidth !== stageWidth) {
         this.lastStageWidth = stageWidth;
@@ -930,82 +974,54 @@ export class Board {
     return layout;
   }
 
+  /** Height left for the stage once the HUD above it and the page edge are paid. */
+  private phoneStageHeight(): number {
+    const top = this.stage.getBoundingClientRect().top + window.scrollY;
+    const edge = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    return smallViewportHeight() - Math.max(0, top) - edge;
+  }
+
   /**
-   * Phones get a true single-column board rather than a 760px canvas hidden in
-   * a horizontal scroller. Locations stay on the left; visions, locked room,
-   * banished and memory form a compact 2×2 pile rail; the scene gets the full
-   * lane; and abilities + allies become a 3-column action grid so every card
-   * and status pill stays reachable without sideways scrolling or clipping.
+   * Phones get the whole turn on one screen: a slim row of piles, the location
+   * as a banner, the scene, and abilities + allies as a 4×2 grid of name tiles
+   * directly above the turn bar. See `phone-layout.ts` for the arithmetic.
    */
-  private buildMobileLayout(snapshot: DreamSnapshot, parentW: number): Layout {
-    const W = Math.max(280, Math.round(parentW));
-    const pad = Math.max(10, Math.min(14, Math.round(W * 0.032)));
-    const laneW = W - pad * 2;
-    const top = 12;
-
-    // Compact pile rail at the right of the location stack.
-    const pileW = Math.max(58, Math.min(82, Math.round(laneW * 0.23)));
-    const pileH = Math.round(pileW * 1.46);
-    const pileGap = laneW < 310 ? 8 : 10;
-    const railX = W - pad - pileW * 2 - pileGap;
-    const railY2 = top + pileH + 30;
-    const locW = Math.max(110, railX - pad - 12);
-    const locH = Math.round(locW * 0.6);
-    const locLabelY = top + locH + 17;
-    const railBottom = railY2 + pileH + 24;
-    const topBlockBottom = Math.max(locLabelY + 16, railBottom) + 8;
-
-    // Scene lane: a true 3-column grid (wrapping to extra rows for crowded
-    // scenes) so nine cards never pile on top of each other on a phone.
-    const sy = topBlockBottom + 8;
-    const gap = 8;
-    const cw = Math.max(78, Math.min(108, Math.floor((laneW - gap * 2) / 3)));
-    const ch = Math.round(cw * 1.5);
-    const sceneRows = Math.max(1, Math.ceil(snapshot.zones.scene.length / 3));
-    const ly = sy + sceneRows * ch + (sceneRows - 1) * gap + 18;
-    const lw = Math.round(laneW * 0.78);
-    const lh = Math.round(lw * 0.52);
-    const stripY = ly + lh + 12;
-    const actsY = stripY + 34;
-    const by = actsY + 40;
-    const cols = 3;
-    const gridGap = 8;
-    const aw = Math.floor((laneW - gridGap * (cols - 1)) / cols);
-    const ah = Math.round(aw * 1.45);
-    const actors = 6 + snapshot.slots;
-    const rows = Math.ceil(actors / cols);
-    const H = by + rows * ah + (rows - 1) * gridGap + 26;
-
+  private buildPhoneLayout(snapshot: DreamSnapshot, parentW: number, availH: number): Layout {
+    const phone = phoneGeometry({
+      width: parentW,
+      height: availH,
+      sceneCount: snapshot.zones.scene.length,
+      fearWarning: snapshot.zones.scene.some((id) => snapshot.cards[id]?.kind === "fear"),
+    });
     return {
       mode: "mobile",
-      cw,
-      ch,
-      lw,
-      lh,
-      gap,
-      top,
-      sy,
-      ly,
-      stripY,
-      slot: aw + gridGap,
-      aw,
-      ah,
-      actsY,
-      by,
-      H,
-      W,
-      pad,
-      actorStartX: pad,
-      laneLeft: pad,
-      laneRight: W - pad,
+      cw: phone.sceneGrid.cardW,
+      ch: phone.sceneGrid.cardH,
+      lw: phone.location.w,
+      lh: phone.location.h,
+      gap: phone.gap,
+      top: phone.piles.visions.y,
+      sy: phone.scene.y,
+      ly: phone.location.y,
+      stripY: phone.piles.visions.y,
+      slot: phone.actors.w + phone.actors.gap,
+      aw: phone.actors.w,
+      ah: phone.actors.h,
+      actsY: phone.bar.y,
+      by: phone.actors.y,
+      H: phone.H,
+      W: phone.W,
+      pad: phone.pad,
+      actorStartX: phone.actors.x,
+      laneLeft: phone.pad,
+      laneRight: phone.W - phone.pad,
       off: 0,
-      cols,
-      gridGap,
-      zLoc: { x: pad, y: top, w: locW, h: locH },
-      zVis: { x: railX, y: top, w: pileW, h: pileH },
-      zRoom: { x: railX + pileW + pileGap, y: top, w: pileW, h: pileH },
-      zBan: { x: railX, y: railY2, w: pileW, h: pileH },
-      zMem: { x: railX + pileW + pileGap, y: railY2, w: pileW, h: pileH },
+      zLoc: phone.piles.locations,
+      zVis: phone.piles.visions,
+      zRoom: phone.piles.lockedRoom,
+      zBan: phone.piles.banished,
+      zMem: phone.piles.memory,
+      phone,
     };
   }
 
@@ -1040,6 +1056,14 @@ export class Board {
     const rx = Math.round(cw * 0.34);
     const mobile = layout.mode === "mobile";
     stage.dataset.layout = layout.mode;
+    // Rules text is only printed on scene cards tall enough to hold it at a
+    // readable size; otherwise the card shows its name and opens on a tap.
+    if (mobile) stage.dataset.sceneText = ch >= 168 ? "on" : ch >= 84 ? "off" : "tight";
+    else delete stage.dataset.sceneText;
+    if (layout.phone) {
+      const lines = Math.max(1, Math.floor((layout.phone.location.h - 24) / 14.6));
+      stage.style.setProperty("--loc-lines", String(lines));
+    }
 
     stage.style.height = `${H}px`;
     const halo = this.haloEl ?? this.stage.querySelector<HTMLElement>(".halo-memory");
@@ -1070,17 +1094,20 @@ export class Board {
       element.style.width = `${zone.w}px`;
       element.style.height = `${zone.h}px`;
       const label = cached?.label ?? byId<HTMLDivElement>(`${id}L`);
-      if (mobile && (key === "zRoom" || key === "zMem")) {
-        // Right-column pills are wider than their 76px pile; right-align them
-        // to the stage edge so "LOCKED ROOM" / "YOUR MEMORY" are never clipped.
-        label.style.left = "auto";
-        label.style.right = `${W - (zone.x + zone.w)}px`;
+      label.style.left = `${zone.x}px`;
+      label.style.right = "auto";
+      if (mobile) {
+        // The label is the tile's own caption, so it can never collide with a
+        // neighbour's the way free-floating captions did.
+        label.style.top = `${zone.y}px`;
+        label.style.width = `${zone.w}px`;
+        label.style.height = `${zone.h}px`;
       } else {
-        label.style.left = `${zone.x}px`;
-        label.style.right = "auto";
+        const labelGap = key === "zLoc" && layout.mode === "wide" ? 16 : 26;
+        label.style.top = `${zone.y + zone.h + labelGap}px`;
+        label.style.width = "";
+        label.style.height = "";
       }
-      const labelGap = mobile ? 15 : key === "zLoc" && layout.mode === "wide" ? 16 : 26;
-      label.style.top = `${zone.y + zone.h + labelGap}px`;
     }
 
     const strip = this.stripEl ?? byId("strip");
@@ -1233,10 +1260,9 @@ export class Board {
       }
     }
     const isLocation = card?.kind === "loc";
-    // At the narrow mobile grid a 108px ability card needs a ~12px base so its
-    // rules stay legible; desktop keeps its existing compact scale.
-    const fontUnit = isLocation ? 16 : layout.mode === "mobile" ? 8.8 : 9.4;
-    const fs = target.w / fontUnit;
+    const phone = layout.mode === "mobile";
+    const fontUnit = isLocation ? 16 : 9.4;
+    const fs = phone ? phoneFontSize(target.w, isLocation, actor !== undefined) : target.w / fontUnit;
     if (element._w !== target.w) {
       element._w = target.w;
       element.style.width = `${target.w}px`;
@@ -1264,7 +1290,11 @@ export class Board {
     }
 
     const spotted = this.spotId === cardId;
-    const scale = spotted ? Math.max(1.22, Math.min(1.55, 340 / target.w)) : 1;
+    const scale = !spotted
+      ? 1
+      : phone
+        ? Math.max(1, Math.min(1.55, 340 / target.w, (layout.W - 12) / target.w))
+        : Math.max(1.22, Math.min(1.55, 340 / target.w));
     let x = Math.round(target.x);
     let y = Math.round(target.y);
     let rotation = target.rot ?? 0;
@@ -1274,11 +1304,12 @@ export class Board {
     // upright / deterministic.
     if (card && actor === undefined) {
       if (index.sceneIndex.has(cardId) || index.memoryIndex.has(cardId)) {
-        rotation += restingAngle(cardId);
+        // Phone cards sit a few pixels apart, so they only keep a hint of it.
+        rotation += restingAngle(cardId) * (phone ? 0.3 : 1);
       }
     }
     if (spotted) {
-      const margin = 16;
+      const margin = phone ? 6 : 16;
       const extraX = target.w * 0.5 * (scale - 1);
       const extraTop = target.h * 0.6 * (scale - 1);
       const extraBottom = target.h * 0.4 * (scale - 1);
@@ -1310,6 +1341,16 @@ export class Board {
     if (element._buried !== buried) {
       element._buried = buried;
       element.classList.toggle("is-buried", buried);
+    }
+    const inPile = Boolean(target.pile);
+    if (element._pile !== inPile) {
+      element._pile = inPile;
+      element.classList.toggle("is-pile", inPile);
+    }
+    const narrow = Boolean(target.narrow);
+    if (element._narrow !== narrow) {
+      element._narrow = narrow;
+      element.classList.toggle("is-narrow", narrow);
     }
     const tipPayload = this.tooltipDataFor(cardId, actor, card, isDown, index.recruitedIds.has(cardId));
     if (tipPayload) element.dataset.longDesc = "true";
@@ -1649,8 +1690,8 @@ export class Board {
     const actor = syncIndex.actorsById.get(cardId);
     if (actor) {
       if (L.mode === "mobile") {
-        const cols = L.cols ?? 3;
-        const gridGap = L.gridGap ?? 8;
+        const cols = L.phone?.actors.cols ?? 4;
+        const gridGap = L.phone?.actors.gap ?? L.gap;
         const index =
           actor.kind === "ability"
             ? (syncIndex.abilityIndex.get(cardId) ?? -1)
@@ -1709,22 +1750,9 @@ export class Board {
     index = syncIndex.sceneIndex.get(cardId);
     if (index !== undefined) {
       const n = z.scene.length;
-      if (L.mode === "mobile") {
-        const cols = 3;
-        const sw = L.cw;
-        const sh = L.ch;
-        const col = index % cols;
-        const row = Math.floor(index / cols);
-        const total = cols * sw + (cols - 1) * 8;
-        const startX = L.laneLeft + Math.max(0, (laneW - total) / 2);
-        return {
-          x: startX + col * (sw + 8),
-          y: L.sy + row * (L.ch + 8) + Math.round((L.ch - sh) / 2),
-          w: sw,
-          h: sh,
-          up: true,
-          z: 100 + index,
-        };
+      if (L.phone) {
+        const slot = phoneSceneSlot(L.phone, index, n);
+        return { ...slot, up: true, z: 100 + index, narrow: slot.w < 92 };
       }
       const sw = Math.min(L.cw, Math.floor((laneW - (n - 1) * L.gap) / n));
       const sh = Math.round(sw * 1.5);
@@ -1741,54 +1769,15 @@ export class Board {
     }
     const locX = clampToLane((L.W - L.lw) / 2, L.lw);
     if (L.mode === "mobile") {
-      const hasHeld = z.held !== null && z.held !== z.activeLocation;
-      if (z.activeLocation === cardId || z.held === cardId) {
-        if (hasHeld && z.activeLocation !== null) {
-          const activeW = Math.round(laneW * 0.55);
-          const heldW = Math.round(laneW * 0.35);
-          const activeH = Math.round(activeW * 0.6);
-          const heldH = Math.round(heldW * 0.68);
-          const total = activeW + heldW + L.gap;
-          const startX = L.laneLeft + Math.max(0, (laneW - total) / 2);
-          if (z.activeLocation === cardId) {
-            return {
-              x: startX,
-              y: L.ly + Math.round((L.lh - activeH) / 2),
-              w: activeW,
-              h: activeH,
-              up: true,
-              z: 90,
-            };
-          }
-          return {
-            x: startX + activeW + L.gap,
-            y: L.ly + Math.round((L.lh - heldH) / 2),
-            w: heldW,
-            h: heldH,
-            up: true,
-            z: 91,
-          };
-        }
-        if (z.activeLocation === cardId) {
-          return {
-            x: L.laneLeft + Math.max(0, (laneW - L.lw) / 2),
-            y: L.ly,
-            w: L.lw,
-            h: L.lh,
-            up: true,
-            z: 90,
-          };
-        }
-        const heldW = Math.round(L.lw * 0.68);
-        const heldH = Math.round(heldW * 0.64);
-        return {
-          x: L.laneLeft + Math.max(0, (laneW - heldW) / 2),
-          y: L.ly + Math.round((L.lh - heldH) / 2),
-          w: heldW,
-          h: heldH,
-          up: true,
-          z: 91,
-        };
+      // One banner row: a held place shares it with the active one.
+      const both = z.held !== null && z.activeLocation !== null && z.held !== z.activeLocation;
+      const row = { y: L.ly, h: L.lh, up: true };
+      const activeW = both ? Math.round((L.lw - L.gap) * 0.66) : L.lw;
+      if (z.activeLocation === cardId) return { ...row, x: L.laneLeft, w: activeW, z: 90 };
+      if (z.held === cardId) {
+        return both
+          ? { ...row, x: L.laneLeft + activeW + L.gap, w: L.lw - L.gap - activeW, z: 91, narrow: true }
+          : { ...row, x: L.laneLeft, w: L.lw, z: 91 };
       }
     }
     if (z.activeLocation === cardId) {
@@ -1828,11 +1817,12 @@ export class Board {
             );
       return {
         x: L.zRoom.x + index * stackStep,
-        y: L.zRoom.y + index * (L.mode === "mobile" ? 2 : 3),
+        y: L.zRoom.y + index * (L.mode === "mobile" ? 0 : 3),
         w: L.mode === "mobile" ? L.zRoom.w : L.cw,
         h: L.mode === "mobile" ? L.zRoom.h : L.ch,
         up: card.seen,
         z: 60 + index,
+        pile: true,
       };
     }
     return null;
@@ -1866,7 +1856,14 @@ function pile(
     up,
     z: zIndex - depth,
     buried: !keepVisible,
+    pile: true,
   };
+}
+
+/** Phone faces keep every label at 12px or more, whatever the card's width. */
+function phoneFontSize(width: number, isLocation: boolean, isActor: boolean): number {
+  if (isLocation || isActor) return 13;
+  return Math.max(12, Math.min(16, width / 8.8));
 }
 
 /**
@@ -1896,15 +1893,14 @@ export function descriptionFitBounds(
   mobile: boolean,
 ): DescriptionFitBounds {
   if (isLocation) {
+    if (mobile) return { minPx: 12, maxPx: 13, maxLines: 3 };
     return {
       minPx: 8,
       maxPx: Math.min(10.5, Math.max(8.5, Math.round((cardWidth / 28) * 2) / 2)),
       maxLines: 2,
     };
   }
-  if (mobile) {
-    return { minPx: 7.5, maxPx: 9.5, maxLines: 3 };
-  }
+  if (mobile) return { minPx: 12, maxPx: 13, maxLines: 5 };
   return {
     minPx: 8,
     maxPx: Math.min(10, Math.max(8.5, Math.round((cardWidth / 15) * 2) / 2)),

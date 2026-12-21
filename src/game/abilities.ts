@@ -305,9 +305,12 @@ const RUN: AbilityRule = {
         .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored);
       if (remainingBright.length > 0) {
         const lost = ctx.rng.pick(remainingBright);
+        const line = `The Clock banishes ${lost.name} as you flee.`;
+        await ctx.spot(lost.id, line, "fear");
         await ctx.cue({ kind: "darkSinge", cardId: lost.id });
+        await ctx.unspot();
         ctx.zones.moveToBanished(lost.id);
-        ctx.log("clock_banish_flee", `The Clock banishes ${lost.name} as you flee.`);
+        ctx.log("clock_banish_flee", line);
       }
     }
     if (ctx.expansion) ctx.expansion.ranThisScene = true;

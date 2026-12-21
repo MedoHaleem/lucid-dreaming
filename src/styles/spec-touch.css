@@ -132,6 +132,12 @@
     touch-action: manipulation;
   }
 
+  /* #dlg is a flex column: with a min-height, options taller than one line
+     would shrink to it and run into each other in a long list. */
+  #dlg > button {
+    flex: none;
+  }
+
   .setup-actions .go,
   .setup-actions .ghost {
     min-height: 48px;

@@ -1,5 +1,11 @@
 import { Dream } from "../game/dream";
-import type { DreamSnapshot, ExpansionConfig, MemoryRanks } from "../game/types";
+import {
+  terrorCardId,
+  type CardKind,
+  type DreamSnapshot,
+  type ExpansionConfig,
+  type MemoryRanks,
+} from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
 import { DreamAudio } from "./audio";
 import { LucidityDial } from "./lucidity-dial";
@@ -21,6 +27,29 @@ import {
 import { TutorialDirector } from "./tutorial/director";
 import { clearTutorialArtifacts, TutorialOverlay } from "./tutorial/overlay";
 import { TUTORIAL_PRESET } from "./tutorial/preset";
+
+/** Taps this soon after the sheet opens belong to the tap that opened it. */
+const SHEET_GUARD_MS = 260;
+
+const KIND_NAMES: Record<CardKind, string> = {
+  ally: "Ally",
+  enemy: "Enemy",
+  bmem: "Bright memory",
+  dmem: "Dark memory",
+  fear: "Fear",
+  terror: "Night terror",
+  loc: "Location",
+};
+
+interface TouchSheet {
+  eyebrow: string;
+  title: string;
+  text: string;
+  hint: string;
+  delta?: string;
+  /** Label of the committing button; null when the card can only be read. */
+  action: string | null;
+}
 
 export class App {
   private dream: Dream | null = null;
@@ -47,7 +76,10 @@ export class App {
   private offDirector: (() => void) | null = null;
   /** Touch-only first-tap inspection before a consequential card commits. */
   private armedCardId: string | null = null;
-  private armedTimer: number | null = null;
+  /** The tap that opened the sheet must not also press one of its buttons. */
+  private sheetOpenedAt = 0;
+  /** A tap that only closed the sheet must not also cancel an open picker. */
+  private sheetClosedByPointer = false;
   private touchPeek: HTMLElement | null = null;
   private touchDrag: {
     cardId: string;
@@ -79,12 +111,55 @@ export class App {
     director.nudge(`control:${control.id}`);
   };
 
+  /** Phone only: the first tap outside an open sheet closes the sheet, no more. */
+  private readonly swallowSheetDismissal = (event: Event): void => {
+    if (!this.sheetClosedByPointer) return;
+    this.sheetClosedByPointer = false;
+    if (byId("wrap").dataset.board !== "phone") return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".card, button")) return;
+    event.stopPropagation();
+  };
+
+  // ── Phone menu (journal, sound, speed, Lucidity Dial) ───────────────────────
+
+  private setPhoneMenu(open: boolean): void {
+    const wrap = document.getElementById("wrap");
+    if (!wrap || (wrap.dataset.menu === "open") === open) return;
+    if (open) wrap.dataset.menu = "open";
+    else delete wrap.dataset.menu;
+    document.getElementById("bMenu")?.setAttribute("aria-expanded", String(open));
+  }
+
+  private setPhoneDial(open: boolean): void {
+    const wrap = document.getElementById("wrap");
+    if (!wrap) return;
+    if (open) wrap.dataset.dial = "open";
+    else delete wrap.dataset.dial;
+  }
+
+  private readonly onMenuClick = (): void => {
+    this.setPhoneDial(false);
+    this.setPhoneMenu(byId("wrap").dataset.menu !== "open");
+  };
+
+  private readonly onDialClick = (): void => {
+    this.setPhoneMenu(false);
+    this.setPhoneDial(true);
+  };
+
+  private readonly onCancelPickClick = (): void => {
+    this.clearTouchArm();
+    this.host?.cancelSelection();
+  };
+
   private readonly onEndClick = (): void => {
     this.handleEndTurn();
   };
 
   private readonly onJourClick = (): void => {
     if (dialogs.hasPendingDialog()) return;
+    this.setPhoneMenu(false);
     this.audio.playSfx("ui_click");
     this.openJournal();
   };
@@ -117,8 +192,15 @@ export class App {
   };
 
   private readonly onDocumentPointerDown = (event: PointerEvent): void => {
-    if (!this.armedCardId) return;
+    this.sheetClosedByPointer = false;
     const target = event.target;
+    if (target instanceof Element) {
+      if (!target.closest("#ctl-more, #bMenu")) this.setPhoneMenu(false);
+      if (!target.closest("#lucidity-dial")) this.setPhoneDial(false);
+      // The sheet's own buttons act on click; its text may be read or selected.
+      if (target.closest("#touch-peek")) return;
+    }
+    if (!this.armedCardId) return;
     const cardEl =
       target instanceof Element
         ? target.closest<HTMLElement>(".card[data-card-id]")
@@ -136,6 +218,7 @@ export class App {
     }
     this.touchDrag = null;
     this.clearTouchArm();
+    this.sheetClosedByPointer = true;
   };
 
   private readonly onDocumentPointerMove = (event: PointerEvent): void => {
@@ -156,7 +239,10 @@ export class App {
   };
 
   private readonly onDocumentKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && this.armedCardId) this.clearTouchArm();
+    if (event.key !== "Escape") return;
+    this.setPhoneMenu(false);
+    this.setPhoneDial(false);
+    if (this.armedCardId) this.clearTouchArm();
   };
 
   private syncSpeedButton(): void {
@@ -188,6 +274,10 @@ export class App {
     });
     this.lucidityDial = new LucidityDial();
     this.lucidityDial.mount(byId("wrap"));
+    this.lucidityDial.onClose = () => {
+      this.setPhoneDial(false);
+      document.getElementById("bMenu")?.focus();
+    };
     this.setup = new SetupScreen(
       byId("app"),
       (ranks) => this.startDream(ranks),
@@ -205,6 +295,10 @@ export class App {
     });
 
     document.addEventListener("click", this.guardTutorialChrome, true);
+    document.addEventListener("click", this.swallowSheetDismissal, true);
+    document.getElementById("bMenu")?.addEventListener("click", this.onMenuClick);
+    document.getElementById("bDial")?.addEventListener("click", this.onDialClick);
+    document.getElementById("bCancelPick")?.addEventListener("click", this.onCancelPickClick);
     byId("bEnd").addEventListener("click", this.onEndClick);
     byId("bJour").addEventListener("click", this.onJourClick);
     this.audioBtn = document.getElementById("bAudio") as HTMLButtonElement | null;
@@ -231,6 +325,10 @@ export class App {
       this.resizeRafId = null;
     }
     document.removeEventListener("click", this.guardTutorialChrome, true);
+    document.removeEventListener("click", this.swallowSheetDismissal, true);
+    document.getElementById("bMenu")?.removeEventListener("click", this.onMenuClick);
+    document.getElementById("bDial")?.removeEventListener("click", this.onDialClick);
+    document.getElementById("bCancelPick")?.removeEventListener("click", this.onCancelPickClick);
     window.removeEventListener("resize", this.onResize);
     document.removeEventListener("pointerdown", this.onDocumentPointerDown);
     document.removeEventListener("pointermove", this.onDocumentPointerMove);
@@ -578,10 +676,6 @@ export class App {
   }
 
   private clearTouchArm(): void {
-    if (this.armedTimer !== null) {
-      window.clearTimeout(this.armedTimer);
-      this.armedTimer = null;
-    }
     this.touchDrag = null;
     if (this.armedCardId) {
       this.board
@@ -593,11 +687,6 @@ export class App {
     this.touchPeek = null;
   }
 
-  /**
-   * First touch lifts the card and floats its full text above the thumb. The
-   * second touch (or the card's normal keyboard/pointer path) commits. Mouse
-   * and keyboard keep their single-action behaviour.
-   */
   private commitTouchDrag(): void {
     const drag = this.touchDrag;
     this.touchDrag = null;
@@ -608,65 +697,111 @@ export class App {
     this.handleCardClick(drag.cardId, false);
   }
 
-  private armTouchCard(
-    cardId: string,
-    eyebrow: string,
-    title: string,
-    text: string,
-    hint: string,
-    deltaNote = "",
-  ): void {
+  /**
+   * First touch lifts the card and opens its full text in a bottom sheet. The
+   * sheet's button commits; so do a second tap or an upward flick on the card.
+   * It stays until the player acts: reading speed is not ours to guess. Mouse
+   * and keyboard keep their single-action behaviour.
+   */
+  private armTouchCard(cardId: string, sheet: TouchSheet): void {
     this.clearTouchArm();
     const element = this.board.elementFor(cardId);
     if (!element) return;
     element.classList.add("is-touch-armed", "is-inspected");
     this.armedCardId = cardId;
+    this.sheetOpenedAt = performance.now();
 
     const peek = document.createElement("div");
     peek.id = "touch-peek";
     peek.className = "touch-peek";
-    peek.setAttribute("role", "status");
-    peek.setAttribute("aria-live", "polite");
+    peek.setAttribute("role", "group");
+    peek.setAttribute("aria-label", sheet.title);
     peek.innerHTML =
-      `<span class="touch-peek__eyebrow">${escapeHtml(eyebrow)}</span>` +
-      `<strong class="touch-peek__title">${escapeHtml(title)}</strong>` +
-      `<p class="touch-peek__text">${escapeHtml(text)}</p>` +
-      (deltaNote
-        ? `<p class="touch-peek__delta" data-contest-delta-note>${escapeHtml(deltaNote)}</p>`
+      '<div class="touch-peek__body" role="status" aria-live="polite">' +
+      `<span class="touch-peek__eyebrow">${escapeHtml(sheet.eyebrow)}</span>` +
+      `<strong class="touch-peek__title">${escapeHtml(sheet.title)}</strong>` +
+      `<p class="touch-peek__text">${escapeHtml(sheet.text)}</p>` +
+      (sheet.delta
+        ? `<p class="touch-peek__delta" data-contest-delta-note>${escapeHtml(sheet.delta)}</p>`
         : "") +
-      `<p class="touch-peek__hint">${escapeHtml(hint)}</p>`;
+      (sheet.hint ? `<p class="touch-peek__hint">${escapeHtml(sheet.hint)}</p>` : "") +
+      "</div>" +
+      '<div class="touch-peek__actions">' +
+      '<button type="button" class="ghost" data-sheet="close">Close</button>' +
+      (sheet.action
+        ? `<button type="button" class="go" data-sheet="commit">${escapeHtml(sheet.action)}</button>`
+        : "") +
+      "</div>";
+    peek.addEventListener("click", (event) => {
+      const button =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("[data-sheet]")
+          : null;
+      if (!button || performance.now() - this.sheetOpenedAt < SHEET_GUARD_MS) return;
+      this.clearTouchArm();
+      if (button.dataset.sheet === "commit") this.handleCardClick(cardId, false);
+    });
     byId("wrap").appendChild(peek);
     this.touchPeek = peek;
-    this.armedTimer = window.setTimeout(() => this.clearTouchArm(), 7000);
   }
 
-  private armTouchFor(cardId: string, snapshot: DreamSnapshot): void {
-    const selection = this.board.selectionIds;
-    if (selection && selection.has(cardId)) {
-      const card = snapshot.cards[cardId];
-      const actor = snapshot.actors.find((item) => item.id === cardId);
-      this.armTouchCard(
-        cardId,
-        "Tap again to choose",
-        card?.name ?? actor?.name ?? "Memory",
-        card?.text ?? actor?.text ?? "",
-        `Flick up or tap again to choose.${
+  private armTouchFor(cardId: string, snapshot: DreamSnapshot): boolean {
+    const card = snapshot.cards[cardId];
+    const actor = snapshot.actors.find((item) => item.id === cardId);
+    const base = {
+      title: actor?.name ?? card?.name ?? "Card",
+      text:
+        actor?.text ??
+        (card?.kind === "loc" ? `${card.text} Draw ${card.draw ?? 0}.` : (card?.text ?? "")),
+    };
+    if (this.board.selectionIds?.has(cardId)) {
+      this.armTouchCard(cardId, {
+        ...base,
+        eyebrow: this.board.selectionTitle ?? "Choose a card",
+        hint: `Flick up or tap again to choose.${
           this.host?.canCancelSelection ? " Tap an empty space to cancel." : ""
         }`,
-        this.touchDeltaFor(cardId, snapshot),
-      );
-      return;
+        delta: this.touchDeltaFor(cardId, snapshot),
+        action: "Choose",
+      });
+      return true;
     }
-    const actor = snapshot.actors.find((item) => item.id === cardId);
     if (actor) {
-      this.armTouchCard(
-        cardId,
-        "Tap again to play",
-        actor.name,
-        actor.text,
-        "Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways.",
-      );
+      const kind = actor.kind === "ally" ? "Ally" : "Ability";
+      const ready = actor.rest === 0 && actor.playable && this.board.selectionIds === null;
+      this.armTouchCard(cardId, {
+        ...base,
+        eyebrow:
+          actor.rest > 0
+            ? `${kind} · resting, ${actor.rest === 1 ? "wakes next turn" : `wakes in ${actor.rest} turns`}`
+            : ready || this.board.selectionIds !== null
+              ? kind
+              : `${kind} · not now: ${actor.whyNot ?? "nothing to do"}`,
+        hint: ready
+          ? "Tap again to play. Flick up works too. Tap another card to read it instead."
+          : "",
+        action: ready ? "Play" : null,
+      });
+      return true;
     }
+    const { zones } = snapshot;
+    const faceUp =
+      zones.scene.includes(cardId) || zones.activeLocation === cardId || zones.held === cardId;
+    if (!card || !faceUp) return false;
+    const statuses = (["repressed", "fragile", "anchored", "embraced"] as const).filter(
+      (status) => card.altered[status],
+    );
+    this.armTouchCard(cardId, {
+      ...base,
+      eyebrow: [
+        cardId === zones.held && cardId !== zones.activeLocation ? "Held location" : KIND_NAMES[card.kind],
+        ...(card.kind === "loc" ? [] : [`weight ${card.v}`]),
+        ...statuses,
+      ].join(" · "),
+      hint: "",
+      action: null,
+    });
+    return true;
   }
 
   /** Projected memory swing shown inside the touch dock for a chosen target. */
@@ -704,18 +839,21 @@ export class App {
     // click/tap acts immediately on allowed targets. Free play and standard
     // games keep the normal touch-drag/peek UX untouched.
     const strictTutorial = Boolean(director?.active && director.currentStep?.strictGate);
-    const canArm =
-      touch &&
-      !strictTutorial &&
-      (selection !== null
-        ? candidate
-        : !this.busy && Boolean(actor && actor.rest === 0 && actor.playable));
+    // Any face-up card can be read by touch, whether or not it can act now:
+    // the board itself is too small to print every rule.
+    const canArm = touch && !strictTutorial && (selection !== null || !this.busy);
+    const commits =
+      selection !== null ? candidate : Boolean(actor && actor.rest === 0 && actor.playable);
     if (canArm) {
-      if (this.armedCardId === cardId) {
+      const again = this.armedCardId === cardId;
+      if (again) {
         this.clearTouchArm();
-      } else {
-        this.armTouchFor(cardId, snapshot);
+        // Tapping a card that is only being read puts it back down.
+        if (!commits) return;
+      } else if (this.armTouchFor(cardId, snapshot)) {
         return;
+      } else {
+        this.clearTouchArm();
       }
     } else if (this.armedCardId !== null) {
       this.clearTouchArm();
@@ -772,8 +910,20 @@ export class App {
     if (zones.lockedRoom.includes(cardId)) {
       this.audio.playSfx("ui_click");
       this.audio.setSubconsciousMode("submerged");
+      const timeLoop = zones.scene.includes(terrorCardId("timeloop"));
       dialogs.showPile(snapshot, "lockedRoom", {
         onClose: () => this.audio.resyncSubconscious(),
+        // Phones have no room for the board button, so the pile offers it too.
+        action: snapshot.lockedRoomOpened
+          ? undefined
+          : {
+              label: "Open the locked room",
+              note: timeLoop
+                ? "Time Loop keeps the room shut."
+                : "Opening it, once per dream, moves these cards into the scene and refreshes 1 ability.",
+              disabled: timeLoop,
+              run: () => this.handleOpenRoom(),
+            },
       });
       return;
     }

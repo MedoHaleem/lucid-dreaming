@@ -16,6 +16,8 @@ export interface EffectsContext {
   zoneRect(zoneId: string): { x: number; y: number; w: number; h: number } | null;
   particles?: ParticleStage | null;
   embraceBleached?: boolean;
+  /** Board caption, for cues that have to name cards before those cards leave. */
+  setCaption?: (text: string) => void;
   fast: boolean;
 }
 
@@ -1138,6 +1140,14 @@ export function triggerAbilitySheen(element: HTMLElement | undefined): void {
 }
 
 /** Plays a visual effect cue on the browser stage without mutating game state. */
+/** Long enough to read two card names (halved at 2× pace). */
+const RUN_LEAVING_MS = 1600;
+
+function leavingCaption(names: readonly string[]): string {
+  const list = names.join(" and ");
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} ${names.length === 1 ? "drifts" : "drift"} away.`;
+}
+
 export async function playBoardCue(
   ctx: EffectsContext,
   cue: DreamCue,
@@ -1241,7 +1251,32 @@ export async function playBoardCue(
       for (const el of targets) {
         addTransientClass(el, "fx-wind-drift", 680);
       }
-      await wait(240);
+      if (cue.cardIds.length === 0) {
+        await wait(240);
+        break;
+      }
+      // Run ends the scene and the summary sheet follows at once, so this is the
+      // only moment to see which cards leave: name them and hold before they go.
+      const tags = targets.flatMap((el) => {
+        if (!el) return [];
+        el.classList.add("fx-leaving");
+        const tag = document.createElement("span");
+        tag.className = "fx-leaving-tag";
+        tag.setAttribute("aria-hidden", "true");
+        tag.textContent = "Drifts away";
+        el.appendChild(tag);
+        return [tag];
+      });
+      ctx.stage.dataset.leaving = "on";
+      ctx.setCaption?.(leavingCaption(cue.cardIds.map((id) => snapshot.cards[id]?.name ?? "A card")));
+      try {
+        await wait(RUN_LEAVING_MS);
+      } finally {
+        for (const el of targets) el?.classList.remove("fx-leaving");
+        for (const tag of tags) tag.remove();
+        delete ctx.stage.dataset.leaving;
+        ctx.setCaption?.("");
+      }
       break;
     }
 

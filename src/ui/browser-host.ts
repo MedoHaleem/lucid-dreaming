@@ -141,6 +141,23 @@ export class BrowserHost implements DreamHost {
     return this.activeSelection?.cancelable ?? false;
   }
 
+  /** The phone turn bar's Cancel button. A required pick stays open. */
+  cancelSelection(): void {
+    if (this.disposed || !this.canCancelSelection) return;
+    this.finishSelection(null);
+  }
+
+  /** Phones show the open question, and a way out of it, in the turn bar. */
+  private syncPickBar(title: string | null, cancelable: boolean): void {
+    const bar = document.getElementById("pick-bar");
+    if (!bar) return;
+    bar.hidden = title === null;
+    const label = document.getElementById("pick-bar-title");
+    if (label) label.textContent = title ?? "";
+    const cancel = document.getElementById("bCancelPick");
+    if (cancel) cancel.hidden = !cancelable;
+  }
+
   /** The director this host reports to, if this is a tutorial host. */
   get director(): TutorialDirector | undefined {
     return this.deps.director;
@@ -412,11 +429,13 @@ export class BrowserHost implements DreamHost {
       this.deps.board.setCaption(
         title + (effectiveCancelable ? "   (click an empty space to cancel)" : ""),
       );
+      this.syncPickBar(title, effectiveCancelable);
       void this.render();
     });
   }
 
   private clearSelectionUi(): void {
+    this.syncPickBar(null, false);
     const board = this.deps.board;
     board.selectionIds = null;
     board.selectionTitle = null;

@@ -3,6 +3,9 @@ import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import { escapeHtml } from "./dom";
 import { cardSigilMarkup, type CardMotif } from "./ornaments";
 
+/** A word this long needs smaller type on a phone card instead of a mid-word break. */
+const LONG_WORD = /\S{11,}/;
+
 export interface CardFace {
   cls: string;
   html: string;
@@ -52,7 +55,7 @@ function faceHtml(
     '<div class="impasto" aria-hidden="true"></div>' +
     `<div class="hd">${valueMarkup}<span class="hd-end">${expPip}${cardSigilMarkup(motif)}<span class="tg">${tag}</span></span></div>` +
     `${statusMarkup}` +
-    `<div class="bd"${descAttr}><div class="bd-head"><div class="nm">${escapeHtml(name)}</div>${hintMarkup}</div>${textMarkup}</div>`
+    `<div class="bd"${descAttr}><div class="bd-head"><div class="nm"${LONG_WORD.test(name) ? " data-long-word" : ""}>${escapeHtml(name)}</div>${hintMarkup}</div>${textMarkup}</div>`
   );
 }
 

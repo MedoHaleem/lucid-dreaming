@@ -556,6 +556,10 @@ export class TutorialOverlay {
   private renderPanel(step: TutorialStep, panel: HTMLElement): void {
     if (panel.dataset.dock !== step.dockPosition) panel.dataset.dock = step.dockPosition;
     if (panel.dataset.step !== step.id) panel.dataset.step = step.id;
+    // Phones dock the coach over the turn bar; a step that ends with End Turn
+    // has to leave that button reachable.
+    const endsTurn = String(step.allowedInput.allowEndTurn === true);
+    if (panel.dataset.endsTurn !== endsTurn) panel.dataset.endsTurn = endsTurn;
     const key = panelKey(step);
     if (this.renderedPanelKey === key && panel.firstElementChild) return;
     this.renderedPanelKey = key;
@@ -567,7 +571,7 @@ export class TutorialOverlay {
       '<button type="button" class="tutorial-exit" data-tutorial-action="exit" aria-label="Exit Tutorial to Main Menu">Exit Tutorial</button>' +
       "</div>" +
       `<h2 class="tutorial-coach-title">${escapeHtml(step.title)}</h2>` +
-      `<div class="tutorial-coach-body" aria-live="polite" aria-atomic="true">${step.bodyHtml}</div>` +
+      `<div class="tutorial-coach-body" aria-live="polite" aria-atomic="true">${this.inputCopy(step.bodyHtml)}</div>` +
       (manualNext
         ? '<div class="tutorial-coach-footer"><button type="button" class="go tutorial-continue" data-tutorial-action="continue">Continue →</button></div>'
         : "");
@@ -582,6 +586,14 @@ export class TutorialOverlay {
       ?.addEventListener("click", () => {
         this.director.manualNext();
       });
+  }
+
+  /** The script says "Click"; on a phone or any touch screen it says "Tap". */
+  private inputCopy(html: string): string {
+    const touch =
+      this.root.dataset.board === "phone" ||
+      Boolean(this.win?.matchMedia?.("(pointer: coarse)").matches);
+    return touch ? html.replace(/\bClick\b/g, "Tap").replace(/\bclick\b/g, "tap") : html;
   }
 
   /**

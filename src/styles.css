@@ -2342,6 +2342,38 @@ button.title-halo:focus-visible {
   }
 }
 
+/* The cards Run leaves behind: ringed and tagged while the rest steps back. */
+#stage[data-leaving="on"] .card[data-kind]:not(.fx-leaving, .down, .is-pile, [data-actor]) > .in {
+  opacity: 0.38;
+  transition: opacity 0.2s ease;
+}
+
+.card.fx-leaving {
+  z-index: 1300 !important;
+}
+
+.card.fx-leaving > .in {
+  border-radius: var(--card-radius, 14px);
+  box-shadow: 0 0 0 3px #bfe3ff, 0 0 24px rgba(150, 210, 255, 0.7);
+}
+
+.fx-leaving-tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 8;
+  padding: 3px 7px;
+  border: 1px solid rgba(191, 227, 255, 0.75);
+  border-radius: 999px;
+  background: rgba(10, 16, 44, 0.95);
+  color: #e6f4ff;
+  font: 700 12px/1.25 var(--sans);
+  white-space: nowrap;
+  /* On the lower edge: the name and rule above it stay readable. */
+  translate: -50% -35%;
+  pointer-events: none;
+}
+
 /* 5. Ask for Help connection pulse & recruit .val fade */
 .card.fx-help-pulse {
   filter: drop-shadow(0 0 18px #ffd86a) !important;

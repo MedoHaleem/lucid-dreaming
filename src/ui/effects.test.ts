@@ -182,6 +182,42 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     vi.restoreAllMocks();
   });
 
+  it("names and marks the cards Run leaves behind before they go", async () => {
+    const { dream } = createHarness();
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    for (const id of ["bmem:0", "dmem:0", "bmem:1"]) dream.zones.addToScene(id);
+    const snapshot = dream.snapshot;
+    board.sync(snapshot);
+    const names = ["bmem:0", "dmem:0"].map((id) => snapshot.cards[id]!.name);
+    const caption = () => document.getElementById("strip")!.textContent ?? "";
+    const marked = () => [...document.querySelectorAll<HTMLElement>(".fx-leaving")].map((el) => el.dataset.cardId);
+
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const cue = board
+        .playCue({ kind: "runWind", cardIds: ["bmem:0", "dmem:0"] }, snapshot, false)
+        .then(() => void (done = true));
+      await vi.advanceTimersByTimeAsync(1200);
+      expect(done).toBe(false);
+      expect(marked().sort()).toEqual(["bmem:0", "dmem:0"]);
+      expect(document.querySelectorAll(".fx-leaving-tag")).toHaveLength(2);
+      for (const name of names) expect(caption().toLowerCase()).toContain(name.toLowerCase());
+      expect(caption()).toMatch(/drift away\.$/);
+
+      await vi.advanceTimersByTimeAsync(600);
+      await cue;
+      expect(marked()).toEqual([]);
+      expect(document.querySelector(".fx-leaving-tag")).toBeNull();
+      expect(document.getElementById("stage")!.dataset.leaving).toBeUndefined();
+      expect(caption()).toBe("");
+    } finally {
+      vi.useRealTimers();
+      board.stopAmbient();
+    }
+  });
+
   it("plays every DreamCue without error and spawns expected visual elements", async () => {
     const { dream } = createHarness();
     const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });

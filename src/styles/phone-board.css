@@ -1,0 +1,1110 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   One-screen phone board.
+
+   Board.computeLayout sets `data-board="phone"` on #wrap and positions every
+   card (src/ui/phone-layout.ts); this sheet restyles the faces and chrome that
+   live in those slots. Everything hangs off that attribute, so the desktop
+   board never sees these rules. Imported last.
+
+   House rule: nothing a player has to read on the board is under 12px. Rules
+   that do not fit open in the bottom sheet (#touch-peek) instead of shrinking.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+#ctl-more {
+  display: contents;
+}
+
+#pick-bar,
+#bDial,
+#bMenu,
+.lucidity-dial-dock__close {
+  display: none;
+}
+
+.pile-action-note {
+  max-width: 52ch;
+  margin: 4px auto 0;
+  text-align: center;
+}
+
+/* ── Page: exactly the smallest visible height, never scrolled ────────────── */
+
+@media (max-width: 820px) {
+  html:has(#wrap:not([hidden])) {
+    /* Pull-to-refresh would throw the running dream away. */
+    overscroll-behavior-y: none;
+  }
+
+  body:has(#wrap:not([hidden])) {
+    min-height: 0;
+    padding: max(4px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px))
+      max(4px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+  }
+}
+
+#wrap[data-board="phone"] {
+  padding: 0;
+}
+
+#wrap[data-board="phone"] #stage {
+  border-radius: 14px;
+  /* Lets the sheet and tutorial dimmer position against the screen. */
+  perspective: none;
+}
+
+/* ── Top bar: phase · three contests · menu ───────────────────────────────── */
+
+#wrap[data-board="phone"] #contest-scale-hit {
+  height: 44px;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 0 48px 0 0;
+}
+
+#wrap[data-board="phone"] #contest-scale-bar {
+  flex-wrap: nowrap;
+  gap: 4px;
+  height: 44px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+#wrap[data-board="phone"] #turn-order-meter {
+  position: relative;
+  flex: 0 0 78px;
+  flex-flow: column nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+}
+
+#wrap[data-board="phone"] .turn-order__sep,
+#wrap[data-board="phone"] .turn-order__desc,
+#wrap[data-board="phone"] .turn-order__step:not([data-active="true"]) {
+  display: none;
+}
+
+#wrap[data-board="phone"] .turn-order__step {
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+#wrap[data-board="phone"] #turn-order-meter::after {
+  content: "Round " attr(data-round);
+  padding-left: 11px;
+  color: #c8c1df;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+#wrap[data-board="phone"] .contest-scale-bar__pills {
+  flex: 1 1 0;
+  gap: 4px;
+}
+
+#wrap[data-board="phone"] .contest-pill {
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 2px;
+}
+
+/* The pill draws 36px tall but takes taps across the full 44px bar. */
+#wrap[data-board="phone"] .contest-pill::before {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+
+#wrap[data-board="phone"] .contest-pill__caption {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+#wrap[data-board="phone"] .contest-pill--companions .contest-pill__caption {
+  font-size: 0;
+}
+
+#wrap[data-board="phone"] .contest-pill--companions .contest-pill__caption::after {
+  content: "Allies";
+  font-size: 12px;
+}
+
+#wrap[data-board="phone"] .contest-pill__count,
+#wrap[data-board="phone"] .contest-pill__sep {
+  font-size: 15px;
+}
+
+/* The +5 sits beside the side that holds it, in line with the counts. */
+#wrap[data-board="phone"] .contest-pill__rail {
+  position: static;
+  width: 0;
+  height: 0;
+}
+
+#wrap[data-board="phone"] .contest-pill__track {
+  display: none;
+}
+
+#wrap[data-board="phone"] .contest-pill__bonus {
+  top: auto;
+  bottom: 3px;
+  min-width: 0;
+  height: 14px;
+  padding: 0 2px;
+  background: none;
+  box-shadow: none;
+  color: #ffd36a;
+  font-size: 12px;
+  transform: none;
+}
+
+/* Make room for it, so a +5 never touches the numbers. */
+#wrap[data-board="phone"] .contest-pill:has(.contest-pill__bonus[data-side="bright"]:not([hidden])) .contest-pill__tally {
+  margin-left: 18px;
+}
+
+#wrap[data-board="phone"] .contest-pill:has(.contest-pill__bonus[data-side="dark"]:not([hidden])) .contest-pill__tally {
+  margin-right: 18px;
+}
+
+#wrap[data-board="phone"] .contest-pill__bonus[data-side="bright"] {
+  left: 2px;
+}
+
+#wrap[data-board="phone"] .contest-pill__bonus[data-side="dark"] {
+  right: 2px;
+  color: #cdb2ff;
+}
+
+#wrap[data-board="phone"] .contest-balance {
+  display: none;
+}
+
+#wrap[data-board="phone"] .contest-drawer {
+  position: fixed;
+  top: 54px;
+  right: 8px;
+  left: 8px;
+  width: auto;
+  font-size: 13px;
+  transform: none;
+}
+
+#wrap[data-board="phone"] .contest-drawer * {
+  font-size: max(12px, 1em);
+}
+
+#wrap[data-board="phone"] #contest-scale-bar {
+  /* A filter here would trap the fixed drawer inside the bar. */
+  backdrop-filter: none;
+}
+
+#wrap[data-board="phone"] #bMenu {
+  /* The brush edge must not reach past the board into the page margin. */
+  --brush-bleed-x: 0px;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+#bMenu > span,
+#bMenu > span::before,
+#bMenu > span::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: #f8f1df;
+}
+
+#bMenu > span {
+  position: relative;
+}
+
+#bMenu > span::before,
+#bMenu > span::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+#bMenu > span::before {
+  top: -6px;
+}
+
+#bMenu > span::after {
+  top: 6px;
+}
+
+/* ── Turn bar: actions left · preview · end turn ──────────────────────────── */
+
+#wrap[data-board="phone"] #ctl {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  height: 54px;
+  max-width: none;
+  margin: 0;
+  padding: 0 12px 0 104px;
+  border: 0;
+  border-radius: 0 0 14px 14px;
+  background: none;
+  box-shadow: none;
+  /* A filter here would trap the fixed menu inside the bar. */
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+#wrap[data-board="phone"] #ctl > * {
+  pointer-events: auto;
+}
+
+#wrap[data-board="phone"] #ctl #bEnd,
+#wrap[data-board="phone"] #ctl #bPreview {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#wrap[data-board="phone"] #ctl #bEnd {
+  order: 2;
+  flex: 0 1 150px;
+  font-size: 17px;
+}
+
+#wrap[data-board="phone"] .preview-toggle__tail {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#wrap[data-board="phone"] #stage #acts {
+  left: 6px !important;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 98px;
+  height: 54px;
+  padding: 0 0 0 6px;
+  border: 0;
+  background: none;
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+#wrap[data-board="phone"] #stage #acts::after {
+  content: "actions";
+  color: #e6d9ba;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+#wrap[data-board="phone"] #stage #acts b {
+  margin: 0;
+  font-size: 26px;
+}
+
+/* In the hospital the slots themselves show the limit, so they get the space. */
+#wrap[data-board="phone"] #stage #acts[data-ap-hud="hospital"]::after {
+  display: none;
+}
+
+/* While choosing a target the bar holds the question and the way out. */
+#wrap[data-board="phone"] #pick-bar:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border-top: 1px solid rgba(255, 211, 106, 0.5);
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, #23265a, #11143a);
+}
+
+#pick-bar-title {
+  min-width: 0;
+  color: #fff0c8;
+  font: italic 700 16px/1.2 var(--serif);
+}
+
+#wrap[data-board="phone"] #ctl #bCancelPick {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  text-align: center;
+}
+
+/* …so the floating caption would only repeat it. */
+#wrap[data-board="phone"]:has(#pick-bar:not([hidden])) #strip {
+  clip-path: inset(50%);
+}
+
+#wrap[data-board="phone"] .tactical-fear-banner {
+  position: absolute;
+  right: 6px;
+  bottom: 100%;
+  left: 6px;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  height: 38px;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+#wrap[data-board="phone"] .tactical-fear-banner__hint {
+  display: none;
+}
+
+/* ── Menu and Lucidity Dial pop-ups ───────────────────────────────────────── */
+
+#wrap[data-board="phone"] #ctl-more {
+  position: fixed;
+  top: calc(max(4px, env(safe-area-inset-top, 0px)) + 48px);
+  right: max(6px, env(safe-area-inset-right, 0px));
+  z-index: 1300;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 210px;
+  padding: 12px;
+  border: 1px solid rgba(255, 211, 106, 0.5);
+  border-radius: 14px;
+  background: linear-gradient(165deg, #1f224c, #0b0e26);
+  box-shadow: 0 18px 44px rgba(2, 4, 18, 0.72);
+}
+
+#wrap[data-board="phone"][data-menu="open"] #ctl {
+  z-index: 60;
+}
+
+#wrap[data-board="phone"][data-menu="open"] #ctl-more {
+  display: flex;
+}
+
+#wrap[data-board="phone"] #ctl #ctl-more button {
+  flex: none;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+  text-align: left;
+}
+
+#wrap[data-board="phone"]:has(#lucidity-dial-dock:not([hidden])) #bDial {
+  display: block;
+}
+
+#wrap[data-board="phone"] #lucidity-dial-dock {
+  display: none;
+}
+
+#wrap[data-board="phone"][data-dial="open"] #lucidity-dial-dock:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px;
+  overflow-y: auto;
+  background: rgba(5, 7, 24, 0.78);
+}
+
+#wrap[data-board="phone"] .lucidity-dial {
+  width: min(100%, 420px);
+}
+
+#wrap[data-board="phone"] .lucidity-dial-dock__close {
+  display: block;
+  justify-self: center;
+  min-height: 46px;
+}
+
+/* ── Pile tiles ───────────────────────────────────────────────────────────── */
+
+#wrap[data-board="phone"] #stage .zone {
+  border-radius: 9px;
+}
+
+#wrap[data-board="phone"] #stage .zl {
+  z-index: 70;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(8, 10, 30, 0.42), rgba(8, 10, 30, 0.78));
+  font-size: 0;
+  letter-spacing: 0;
+  line-height: 1.1;
+  text-transform: none;
+}
+
+#wrap[data-board="phone"] #stage .zl::before {
+  content: attr(data-count);
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #fff1cc;
+  font: 700 16px/1 var(--serif);
+}
+
+#wrap[data-board="phone"] #stage .zl::after {
+  content: attr(data-short);
+  color: #f0e7d0;
+  font: 600 12px/1.1 var(--sans);
+}
+
+/* The room can be opened once: its tile glows until it has been. */
+#wrap[data-board="phone"] #stage[data-room="ready"] #zRoomL {
+  box-shadow: inset 0 0 0 2px var(--gold), 0 0 12px rgba(255, 211, 106, 0.45);
+}
+
+#wrap[data-board="phone"] #stage[data-room="ready"] #zRoomL::after {
+  content: "Unlock";
+  color: var(--gold);
+}
+
+#wrap[data-board="phone"] .halo-memory {
+  display: none;
+}
+
+/* Narration (dark turn, "It is resting") floats over the pile tiles. */
+#wrap[data-board="phone"] #stage #strip {
+  min-height: 40px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+#wrap[data-board="phone"] #stage #strip:not(:empty) {
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgba(10, 13, 38, 0.94);
+}
+
+/* ── Card faces ───────────────────────────────────────────────────────────── */
+
+#wrap[data-board="phone"] #stage .card {
+  --card-radius: 10px;
+}
+
+#wrap[data-board="phone"] #stage .card .desc-hint,
+#wrap[data-board="phone"] #stage .card .hd .sigil {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card .tg {
+  padding: 3px 5px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+#wrap[data-board="phone"] #stage .card .tg::first-letter {
+  text-transform: uppercase;
+}
+
+#wrap[data-board="phone"] #stage .card:not([data-actor]) .bd {
+  padding: 5px 5px 6px 6px;
+  border-radius: 7px;
+}
+
+#wrap[data-board="phone"] #stage .card .nm {
+  font-size: 14px;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+}
+
+#wrap[data-board="phone"] #stage .card:not([data-actor]) .nm[data-long-word] {
+  font-size: 12px;
+  letter-spacing: -0.03em;
+}
+
+#wrap[data-board="phone"] #stage .card.is-pile .hd,
+#wrap[data-board="phone"] #stage .card.is-pile .bd,
+#wrap[data-board="phone"] #stage .card.is-pile .face-statuses {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card:not([data-actor]) .bd[data-long-desc="true"] .tx {
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  font-size: var(--tx-size, 12px);
+  line-height: 1.22;
+}
+
+#wrap[data-board="phone"] #stage:not([data-scene-text="on"]) .card:not([data-actor], [data-kind="loc"]) .tx {
+  display: none;
+}
+
+/* Seven or eight cards: the value, the kind and the whole name still fit. */
+#wrap[data-board="phone"] #stage .card.is-narrow .hd {
+  gap: 0;
+  padding: 2px 0;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow:not([data-kind="loc"]) .f {
+  padding: 3px;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow .hd-end {
+  gap: 0;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow .val {
+  width: 21px;
+  height: 21px;
+  font-size: 12px;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow .tg {
+  padding: 2px 1px;
+  letter-spacing: -0.04em;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow .bd {
+  padding: 3px 4px 4px;
+}
+
+#wrap[data-board="phone"] #stage .card.is-narrow .nm {
+  font-size: 12px;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+/* Crowded scenes on very short phones: two compact lines of name. */
+#wrap[data-board="phone"] #stage[data-scene-text="tight"] .card:not([data-actor], [data-kind="loc"]) .bd {
+  padding: 2px 4px 3px;
+}
+
+#wrap[data-board="phone"] #stage[data-scene-text="tight"] .card:not([data-actor], [data-kind="loc"]) .nm {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.08;
+}
+
+#wrap[data-board="phone"] #stage .card .status-badge {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* Location: a banner with the rule beside its painting. */
+#wrap[data-board="phone"] #stage .card[data-kind="loc"] .hd {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-kind="loc"]:not(.down) .f {
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0;
+}
+
+#wrap[data-board="phone"] #stage .card[data-kind="loc"] .bd {
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 8px;
+  width: 74%;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+#wrap[data-board="phone"] #stage .card[data-kind="loc"] .art {
+  width: 40%;
+  right: auto;
+}
+
+/* A held place shares the row: its name over the painting, rule on a tap. */
+#wrap[data-board="phone"] #stage .card[data-kind="loc"].is-narrow .bd {
+  width: 100%;
+  border-width: 0;
+  opacity: 0.92;
+}
+
+#wrap[data-board="phone"] #stage .card[data-kind="loc"].is-narrow .tx {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-kind="loc"] .bd[data-long-desc="true"] .tx {
+  line-height: 1.2;
+  /* Set by Board from the banner's height; the full rule opens on a tap. */
+  -webkit-line-clamp: var(--loc-lines, 3);
+  line-clamp: var(--loc-lines, 3);
+}
+
+/* Abilities and allies: a painting with a name. Rules open in the sheet. */
+#wrap[data-board="phone"] #stage .card[data-actor] .hd,
+#wrap[data-board="phone"] #stage .card[data-actor] .tx,
+#wrap[data-board="phone"] #stage .card[data-actor] .face-statuses {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .f {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .art {
+  object-position: 50% 32%;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .bd {
+  margin: 0;
+  padding: 12px 2px 3px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent, rgba(8, 11, 32, 0.9) 48%);
+  box-shadow: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .bd-head {
+  justify-content: center;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .nm {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: #fff4d8;
+  font-size: 13px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-shadow: 0 1px 3px #050718;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor="ally"] .nm {
+  font-size: 12px;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .actor-status {
+  top: 2px;
+  left: 0;
+  width: 100%;
+  transform: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .actor-eye {
+  display: none;
+}
+
+#wrap[data-board="phone"] #stage .card[data-actor] .actor-rest-pill {
+  padding: 1px 5px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Reading a card: it lifts in place and its text opens in the sheet ─────── */
+
+#wrap[data-board="phone"] #stage .card.is-touch-armed.is-inspected {
+  translate: 0 -3px;
+}
+
+#wrap[data-board="phone"] #stage .card.is-touch-armed.is-inspected > .in > .f {
+  border-color: var(--gold);
+}
+
+.touch-peek {
+  max-height: 62vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.touch-peek__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.touch-peek__eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.touch-peek__text {
+  font-size: 16px;
+}
+
+.touch-peek__delta,
+.touch-peek__hint {
+  font-size: 13px;
+}
+
+.touch-peek__actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.touch-peek__actions button {
+  flex: 1 1 0;
+  min-height: 48px;
+  font-size: 16px;
+  text-align: center;
+}
+
+.touch-peek__actions .go {
+  flex-grow: 1.6;
+}
+
+#wrap[data-board="phone"] .touch-peek {
+  right: max(6px, env(safe-area-inset-right, 0px));
+  bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  left: max(6px, env(safe-area-inset-left, 0px));
+  padding: 10px 14px 12px;
+}
+
+/* The sheet covers the tile it came from, and its button says what a tap does. */
+#wrap[data-board="phone"] .touch-peek__hint {
+  display: none;
+}
+
+/* ── Preview of the scene's end ───────────────────────────────────────────── */
+
+#wrap[data-board="phone"] .tactical-intent-legend {
+  top: 4px;
+  right: 4px;
+  left: 4px;
+  max-width: none;
+  max-height: 34%;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+#wrap[data-board="phone"] .tactical-intent-legend__lead,
+#wrap[data-board="phone"] .tactical-intent-legend__step,
+#wrap[data-board="phone"] .preview-location-pill,
+#wrap[data-board="phone"] .preview-exec-badge,
+#wrap[data-board="phone"] .toystore-held-pin-badge,
+#wrap[data-board="phone"] .val-orig-ghost,
+#wrap[data-board="phone"] .material-pill,
+#wrap[data-board="phone"] .bff-echo-pill {
+  font-size: 12px;
+}
+
+/* What happens to the place is written on the banner, not across the piles. */
+#wrap[data-board="phone"] #stage .preview-location-pill {
+  top: 4px;
+  right: 4px;
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
+
+/* ── Visions knowledge ────────────────────────────────────────────────────── */
+
+#wrap[data-board="phone"] .vision-bookmarks-popover {
+  z-index: 1500;
+  max-width: 300px;
+}
+
+#wrap[data-board="phone"] .vision-bookmarks-popover * {
+  font-size: max(12px, 1em);
+}
+
+/* Unknown cards need no glint here (the tile shows the count); known ones keep
+   theirs under the caption. */
+#wrap[data-board="phone"] .vision-stack-slice--neutral {
+  visibility: hidden;
+}
+
+#wrap[data-board="phone"] .vision-bookmarks-rail {
+  opacity: 0.85;
+}
+
+/* ── Rings, locks and hints that hang outside a card on desktop ───────────── */
+
+#wrap[data-board="phone"] #stage .card.cand::after {
+  inset: -2px;
+  border-width: 2.5px;
+  border-radius: calc(var(--card-radius) + 2px);
+  box-shadow: 0 0 14px rgba(255, 211, 106, 0.7);
+}
+
+#wrap[data-board="phone"] #stage .card .actor-ready-pip {
+  top: 3px;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+}
+
+#wrap[data-board="phone"] #stage .card .actor-lock-roots {
+  opacity: 0.35;
+}
+
+#wrap[data-board="phone"] #stage .card .actor-lock-badge,
+#wrap[data-board="phone"] #stage .card .actor-spotlight-tag {
+  top: 4px;
+  bottom: auto;
+  padding: 2px 6px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  transform: translateX(-50%);
+}
+
+#wrap[data-board="phone"] #stage .card .actor-spotlight-tag {
+  font-size: 0;
+}
+
+#wrap[data-board="phone"] #stage .card .actor-spotlight-tag::after {
+  content: "Act first";
+  font-size: 12px;
+}
+
+#wrap[data-board="phone"] #stage .card .actor-spotlight-ring {
+  inset: -2px;
+}
+
+/* ── The narrowest phones (320px) ─────────────────────────────────────────── */
+
+@media (max-width: 345px) {
+  #wrap[data-board="phone"] #turn-order-meter {
+    flex-basis: 70px;
+  }
+
+  #wrap[data-board="phone"] .contest-pill__caption {
+    letter-spacing: -0.02em;
+  }
+
+  #wrap[data-board="phone"] #ctl {
+    gap: 8px;
+    padding: 0 10px 0 78px;
+  }
+
+  #wrap[data-board="phone"] #ctl #bPreview {
+    padding: 0 10px;
+  }
+
+  #wrap[data-board="phone"] #ctl #bEnd {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+
+  #wrap[data-board="phone"] #stage #acts {
+    width: 74px;
+    padding-left: 2px;
+  }
+
+  #wrap[data-board="phone"] #stage #acts b {
+    font-size: 22px;
+  }
+
+  #wrap[data-board="phone"] #stage .card .hd {
+    gap: 2px;
+  }
+
+  #wrap[data-board="phone"] #stage .card .val {
+    width: 22px;
+    height: 22px;
+  }
+
+  #wrap[data-board="phone"] #stage .card .tg {
+    padding: 2px 3px;
+  }
+
+  #wrap[data-board="phone"] #stage .card:not([data-actor]) .nm {
+    font-size: 13px;
+  }
+
+  #wrap[data-board="phone"] #stage .card[data-actor] .nm {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* ── Guided tutorial ──────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .tutorial-coach-panel {
+    padding: 10px 14px 12px;
+  }
+
+  .tutorial-coach-panel .tutorial-coach-body {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .tutorial-coach-panel .tutorial-step-pill,
+  .tutorial-coach-panel .tutorial-exit {
+    font-size: 12px;
+  }
+
+  .tutorial-coach-panel .tutorial-continue {
+    min-height: 44px;
+  }
+}
+
+/* The running score sits on the turn bar instead of floating over the board. */
+#wrap[data-board="phone"] #score-hud {
+  top: auto;
+  bottom: calc(max(4px, env(safe-area-inset-bottom, 0px)) + 58px);
+  left: 50%;
+  translate: -50% 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* …unless the coach is docked down there. */
+#wrap[data-board="phone"]:has(.tutorial-coach-panel[data-dock="bottom"]:not(.is-flipped)) #score-hud {
+  top: calc(max(4px, env(safe-area-inset-top, 0px)) + 106px);
+  bottom: auto;
+}
+
+@media (max-width: 767px) and (max-height: 620px) {
+  .tutorial-coach-panel {
+    gap: 3px;
+    padding: 8px 12px 9px;
+  }
+
+  .tutorial-coach-panel .tutorial-coach-title {
+    font-size: 17px;
+  }
+
+  .tutorial-coach-panel .tutorial-coach-body {
+    font-size: 13px;
+    line-height: 1.34;
+  }
+}
+
+#wrap[data-board="phone"] .tutorial-coach-panel[data-ends-turn="true"][data-dock="bottom"]:not(.is-flipped),
+#wrap[data-board="phone"] .tutorial-coach-panel[data-ends-turn="true"][data-dock="top"].is-flipped {
+  bottom: calc(max(4px, env(safe-area-inset-bottom, 0px)) + 60px);
+}
+
+#wrap[data-board="phone"].tutorial-active #ctl {
+  position: absolute;
+}
+
+#wrap[data-board="phone"] .score-preview-badge,
+#wrap[data-board="phone"] .score-preview-badge__eyebrow {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* As wide as its card, so it cannot run off the screen at either edge. */
+#wrap[data-board="phone"] #stage .score-preview-badge {
+  left: 0;
+  width: 100%;
+  max-width: none;
+  padding: 5px 6px 6px;
+  line-height: 1.2;
+  white-space: normal;
+  translate: 0 0;
+}
+
+/* ── Dialogs over the phone board ─────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  #dlg:not(.paper) {
+    gap: 6px;
+    padding: 16px 16px 14px;
+  }
+
+  #dlg:not(.paper) > h2 {
+    font-size: 21px;
+    line-height: 1.15;
+  }
+
+  #dlg:not(.paper) > button:not(.dlg-cancel):not(.dlg-close) {
+    padding: 8px 24px 8px 18px;
+  }
+
+  #dlg:not(.paper) > button small {
+    line-height: 1.3;
+  }
+
+  /* The button comes right under the title; the cards may need a scroll. */
+  #dlg.pile-modal > .fanrow {
+    order: 1;
+  }
+
+  #dlg.pile-modal > .dlg-close {
+    order: 2;
+  }
+
+  #dlg.pile-modal > .pile-action-note {
+    margin: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Same floor as the board: rules on dialog cards are never under 12px. */
+  #dlg .card.static .tx {
+    font-size: 12px;
+    line-height: 1.22;
+  }
+
+  #dlg .card.static .tg {
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: lowercase;
+  }
+
+  #dlg .card.static .tg::first-letter {
+    text-transform: uppercase;
+  }
+
+  #dlg .card.static .hd .sigil {
+    display: none;
+  }
+}

@@ -26,10 +26,15 @@
 
 #stage .card.is-touch-armed {
   z-index: 1400 !important;
-  translate: 0 -16px;
-  scale: 1.07;
-  transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift),
-    scale 525ms var(--spring-lift);
+  translate: 0 -14px;
+  transition: transform 690ms var(--spring-flip), translate 525ms var(--spring-lift);
+}
+
+/* The face grows, not the card: `scale` on the card itself would also multiply
+   its translate(x, y) and slide it across the board. */
+#stage .card.is-touch-armed > .in {
+  scale: 1.05;
+  transition: transform 690ms var(--spring-flip), scale 525ms var(--spring-lift);
 }
 
 #stage .card.is-touch-armed > .in > .f,

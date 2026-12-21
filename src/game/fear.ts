@@ -310,6 +310,8 @@ export class FearLifecycle {
         .filter((card) => ctx.zones.alignmentOf(card.id) === "bright" && !card.altered.anchored)
         .sort((a, b) => b.v - a.v)[0];
       if (bright) {
+        await ctx.spot(bright.id, `${name} pulls ${bright.name} away with it.`, "fear");
+        await ctx.unspot();
         await ctx.pushAway(bright.id);
       }
     }

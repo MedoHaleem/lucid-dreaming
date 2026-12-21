@@ -611,7 +611,14 @@ export function createTacticalPreviewLayer(): SpecLayer {
       ctl.appendChild(current);
     }
     const label = pinned ? HIDE_PREVIEW_LABEL : PREVIEW_LABEL;
-    if (current.textContent !== label) current.textContent = label;
+    if (current.textContent !== label) {
+      // Phones show only the first word; the full label stays the accessible name.
+      const [verb, ...rest] = label.split(" ");
+      const tail = document.createElement("span");
+      tail.className = "preview-toggle__tail";
+      tail.textContent = ` ${rest.join(" ")}`;
+      current.replaceChildren(verb!, tail);
+    }
     const pressed = String(pinned);
     if (current.getAttribute("aria-pressed") !== pressed) {
       current.setAttribute("aria-pressed", pressed);

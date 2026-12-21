@@ -2,6 +2,29 @@
 
 All notable changes to **Lucid Dreaming** are recorded here. Entries put what players will notice first, with the engineering details underneath.
 
+## Unreleased — One-screen phone board
+
+*The whole turn now fits on a phone screen. Before, a turn was about two screens tall and you scrolled between the scene and your abilities.*
+
+### On phones
+
+- **Nothing scrolls during a turn.** Piles, location, scene, abilities, allies and End turn are visible together, also while the browser's address bar is showing.
+- **Tap any face-up card to read it.** A sheet shows the full rule with `Play` or `Choose` and `Close`. It stays until you close it; before, it vanished after 7 seconds. Tapping again or flicking up still plays.
+- **A lifted card stays where it is.** It used to jump up to 97px away from your finger.
+- **Picking a target** names the pick in the turn bar and has a `Cancel` button. The first tap outside an open card only closes the card, so a stray tap no longer cancels the pick.
+- **The locked room** opens from its own pile, with a note on what opening it does.
+- **Journal, sound, speed and the Lucidity Dial** moved behind a menu button.
+- **Text on the board and on dialog cards is at least 12px.** In crowded scenes the cards show names and the rule is one tap away.
+- **The tutorial** says “Tap” on touch screens, and its panel never covers End turn when a step needs it.
+- **Run shows which cards leave.** They are ringed, tagged “Drifts away” and named for a moment before the summary opens, on every screen size. Before, they were gone in about 0.3 seconds. The extra card The Clock banishes or The Marionette pulls away is named too.
+- **Upgrade lists** no longer print one option's text under the next button.
+
+### Engineering
+
+- `src/ui/phone-layout.ts` holds the pure geometry and `src/styles/phone-board.css` the styling, switched by `#wrap[data-board="phone"]`. The board above 760px is unchanged.
+- New tests: `phone-layout.test.ts` and `phone-app.test.ts`. `visual-audit.mjs` checks the one-screen fit at 390×664, 360×560 and 390×844.
+- Phones held sideways still get the desktop board, and this has been checked in emulated phone sizes only, not on physical phones.
+
 ## Unreleased — Rules, preview and simulator bug sweep
 
 *51 findings from a full audit of the engine, board, sound, simulator and build scripts.*

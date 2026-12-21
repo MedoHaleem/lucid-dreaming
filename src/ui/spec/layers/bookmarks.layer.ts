@@ -394,13 +394,18 @@ function detachListeners(): void {
 
 function handleStagePointerOver(event: Event): void {
   if (isPileTarget(event.target)) setPopoverOpen(true);
+  else if ((event as PointerEvent).pointerType === "touch") setPopoverOpen(false);
 }
 
 function handleStagePointerOut(event: Event): void {
+  // Lifting a finger also "leaves" the pile; a tap keeps the list open until
+  // the next tap somewhere else.
+  if ((event as PointerEvent).pointerType === "touch") return;
   if (!isPileTarget(relatedTargetOf(event))) setPopoverOpen(false);
 }
 
-function handleStageLeave(): void {
+function handleStageLeave(event: Event): void {
+  if ((event as PointerEvent).pointerType === "touch") return;
   setPopoverOpen(false);
 }
 
@@ -484,7 +489,8 @@ function positionLabel(view: BookmarkView, zone: Box | null): void {
     state.labelShifted = true;
   } else {
     label.style.left = `${zone.x}px`;
-    label.style.top = `${zone.y + zone.h + (mobile ? 15 : 26)}px`;
+    // On phones the caption covers the pile tile itself (see Board).
+    label.style.top = `${mobile ? zone.y : zone.y + zone.h + 26}px`;
     state.labelShifted = false;
   }
 }
