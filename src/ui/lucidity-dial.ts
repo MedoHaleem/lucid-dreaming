@@ -1,17 +1,34 @@
 import { isBreachCard, LUCIDITY_DEPTHS, LUCIDITY_DIAL_REF } from "../game/expansion";
-import type { DreamSnapshot } from "../game/types";
+import type { DreamSnapshot, ExpansionSnapshot } from "../game/types";
 import { cardArtUrl, cardBackUrl } from "./card-art";
 import { escapeHtml } from "./dom";
+import { depthSummaryFor } from "./expansion-config";
 
 export interface LucidityDepthEntry {
   readonly depth: number;
   readonly numeral?: string;
   readonly name: string;
   readonly summary: string;
+  readonly modeBTerrors: number;
 }
 
 export function formatDepthNumeral(depth: number): string {
   return LUCIDITY_DEPTHS.find((entry) => entry.depth === depth)?.numeral ?? String(depth);
+}
+
+/** Breach and fatigue reminder with this run's own limits. */
+function limitsReminder(exp: ExpansionSnapshot): string {
+  const breach =
+    exp.breachLimit === "all"
+      ? "every dark card left in the Locked Room breaches into memory"
+      : `up to ${exp.breachLimit} highest-value dark cards left in the Locked Room breach into memory`;
+  const fatigue =
+    exp.darkPlaceFatigueLimit === "all"
+      ? "every dark location's first arrival"
+      : exp.darkPlaceFatigueLimit === 1
+        ? "the first dark location this run"
+        : `the first ${exp.darkPlaceFatigueLimit} dark locations this run`;
+  return `Depth II+: at waking, ${breach}. Dark-Place Fatigue: ${fatigue}.`;
 }
 
 /**
@@ -54,6 +71,7 @@ export class LucidityDial {
     this.backFace.className = "lucidity-dial__face lucidity-dial__face--back is-exp-back";
 
     this.inner.append(this.frontFace, this.backFace);
+    this.syncFaces();
     this.card.appendChild(this.inner);
     this.dock.appendChild(this.card);
 
@@ -87,6 +105,27 @@ export class LucidityDial {
     this.card.querySelectorAll<HTMLButtonElement>('[data-action="flip-dial"]').forEach((btn) => {
       btn.setAttribute("aria-pressed", String(this.flipped));
     });
+    const hadFocus = this.card.contains(document.activeElement);
+    this.syncFaces();
+    if (hadFocus) this.focusFlipButton();
+  }
+
+  /** Only the visible side may be reached by Tab, pointer or screen reader. */
+  private syncFaces(): void {
+    for (const [face, hidden] of [
+      [this.frontFace, this.flipped],
+      [this.backFace, !this.flipped],
+    ] as const) {
+      face.toggleAttribute("inert", hidden);
+      if (hidden) face.setAttribute("aria-hidden", "true");
+      else face.removeAttribute("aria-hidden");
+    }
+  }
+
+  private focusFlipButton(): void {
+    (this.flipped ? this.backFace : this.frontFace)
+      .querySelector<HTMLButtonElement>('[data-action="flip-dial"]')
+      ?.focus({ preventScroll: true });
   }
 
   hide(): void {
@@ -95,6 +134,7 @@ export class LucidityDial {
     this.lastSig = "";
     this.card.classList.remove("is-flipped");
     this.card.dataset.side = "front";
+    this.syncFaces();
   }
 
   destroy(): void {
@@ -110,10 +150,10 @@ export class LucidityDial {
 
     this.dock.hidden = false;
 
-    const lockedDarkCount = snapshot.zones.lockedRoom.reduce((count, id) => {
-      const card = snapshot.cards[id];
-      return card && isBreachCard(card) ? count + 1 : count;
-    }, 0);
+    // Face-down cards stay a secret: only their number is public.
+    const lockedCards = snapshot.zones.lockedRoom.flatMap((id) => snapshot.cards[id] ?? []);
+    const lockedHiddenCount = lockedCards.filter((card) => !card.seen).length;
+    const lockedDarkCount = lockedCards.filter((card) => card.seen && isBreachCard(card)).length;
 
     let terrorTotal = 0;
     let terrorInScene = 0;
@@ -138,13 +178,16 @@ export class LucidityDial {
 
     const sig = [
       exp.poolMode,
+      exp.edition,
       exp.depth,
       exp.depthName,
       exp.bossId ?? "",
       exp.bossName ?? "",
       exp.ranLastScene ? 1 : 0,
+      exp.runBlocked ? 1 : 0,
       exp.breachActive ? 1 : 0,
       lockedDarkCount,
+      lockedHiddenCount,
       terrorTotal,
       terrorInScene,
       terrorInMemory,
@@ -163,6 +206,7 @@ export class LucidityDial {
 
     if (sig === this.lastSig) return;
     this.lastSig = sig;
+    const hadFocus = this.card.contains(document.activeElement);
 
     const depthLabel = `Depth ${formatDepthNumeral(exp.depth)}`;
     const poolLabel =
@@ -176,7 +220,7 @@ export class LucidityDial {
         ? `<ul class="lucidity-dial__rules">${activeRules
             .map(
               (entry) =>
-                `<li><b>${escapeHtml(`Depth ${formatDepthNumeral(entry.depth)}`)} (${escapeHtml(entry.name)}):</b> ${escapeHtml(entry.summary)}</li>`,
+                `<li><b>${escapeHtml(`Depth ${formatDepthNumeral(entry.depth)}`)} (${escapeHtml(entry.name)}):</b> ${escapeHtml(depthSummaryFor(entry, exp.edition))}</li>`,
             )
             .join("")}</ul>`
         : `<p class="lucidity-dial__reminder">${escapeHtml(exp.depthName)}</p>`;
@@ -211,7 +255,8 @@ export class LucidityDial {
       "</div>";
 
     const breachAlert = exp.breachActive || (exp.depth >= 2 && lockedDarkCount > 0);
-    const runLocked = exp.depth >= 3 && exp.ranLastScene;
+    const runLocked = exp.runBlocked === true;
+    const lockedHidden = lockedHiddenCount > 0 ? ` · ${lockedHiddenCount} face-down` : "";
     const collapseActive = exp.depth >= 3;
 
     this.backFace.innerHTML =
@@ -231,14 +276,12 @@ export class LucidityDial {
         exp.depth < 2
           ? "Inactive (Depth II+)"
           : exp.breachActive
-            ? `Breached · ${lockedDarkCount} dark left`
+            ? `Breached · ${lockedDarkCount} dark left face-up${lockedHidden}`
             : lockedDarkCount > 0
-              ? `At risk · ${
-                  exp.breachLimit === "all"
-                    ? lockedDarkCount
-                    : Math.min(exp.breachLimit, lockedDarkCount)
-                } of ${lockedDarkCount} dark locked`
-              : "Clear · 0 dark locked"
+              ? `At risk · ${lockedDarkCount} dark face-up${lockedHidden}`
+              : lockedHiddenCount > 0
+                ? `Unknown · 0 dark face-up${lockedHidden}`
+                : "Clear · 0 dark locked"
       }</span></div>` +
       `<div class="lucidity-dial__stat${runLocked ? " lucidity-dial__stat--alert" : ""}">` +
       '<span class="lucidity-dial__stat-label">Run Tracker</span>' +
@@ -246,7 +289,7 @@ export class LucidityDial {
         runLocked
           ? "Blocked (ran last scene)"
           : exp.ranLastScene
-            ? "Ran last scene (ok < Depth III)"
+            ? `Ran last scene (${exp.depth >= 3 ? "rule lifted here" : "ok < Depth III"})`
             : "Run available"
       }</span></div>` +
       `<div class="lucidity-dial__stat${terrorInScene > 0 ? " lucidity-dial__stat--alert" : ""}">` +
@@ -259,8 +302,9 @@ export class LucidityDial {
       `<span class="lucidity-dial__stat-value">${collapseActive ? "Active · highest enemy acts first" : "Inactive (Depth III+)"}</span></div>` +
       "</div>" +
       '<div class="lucidity-dial__reminder">' +
-      `Depth II+: at waking, up to two highest-value dark cards left in the Locked Room breach into memory (every dark card at Depth V). Dark-Place Fatigue: first dark location this run (every dark location's first arrival at Depth V). Depth III+: before unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect — Reshape bypasses this. Fear crumbles on appearance ${exp.fearCrumbleAt}; upgrades earned ${exp.upgradesEarned}/${exp.upgradeCap}.` +
+      `${escapeHtml(limitsReminder(exp))} Depth III+: before unupgraded Collapse, the single highest-value surviving enemy resolves its dark effect — Reshape bypasses this. Fear crumbles on appearance ${exp.fearCrumbleAt}; upgrades earned ${exp.upgradesEarned}/${exp.upgradeCap}.` +
       "</div>" +
       "</div>";
+    if (hadFocus) this.focusFlipButton();
   }
 }

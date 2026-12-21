@@ -89,6 +89,6 @@ const result = runArtBuild({
   },
 });
 
-if (!result.dryRun && result.missingRaw > 0) {
+if (!result.dryRun && (result.missingRaw > 0 || result.generationFailures.length > 0)) {
   process.exitCode = 1;
 }

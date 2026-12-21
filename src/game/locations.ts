@@ -76,12 +76,13 @@ const HOME: LocationRule = {
         zoneTo: "visions",
       });
     }
+    // "Drift away" sends a card farthest from you; only the fear is shuffled back in.
     for (const card of darkCards) {
-      ctx.zones.returnToVisions(card.id, { shuffle: true, fresh: true });
+      ctx.zones.returnToVisions(card.id, { shuffle: card.kind === "fear", fresh: true });
       ctx.log("loc_home_sweep", `Home sends away ${card.name}.`);
       await ctx.settle();
     }
-    if (darkCards.length > 0 && !ctx.zones.shufflingBlocked) {
+    if (darkCards.some((card) => card.kind === "fear") && !ctx.zones.shufflingBlocked) {
       await ctx.cue({ kind: "deckShuffle" });
     }
   },
@@ -226,7 +227,7 @@ const HEAVEN: LocationRule = {
   tone: "b",
   draw: 3,
   value: 4,
-  text: "Dark cards have no effect.",
+  text: "Dark cards do not act when the scene ends.",
   blocksDarkTurn: true,
 };
 
@@ -459,6 +460,7 @@ const CAMPFIRE: LocationRule = {
   announce: true,
   text: "On arrival, you may banish one bright memory from the scene to refresh up to two resting abilities or recruited allies.",
   async enter(ctx) {
+    if (!ctx.canRefreshAny()) return;
     const bmems = ctx.zones
       .sceneCards()
       .filter((card) => card.kind === "bmem" && !card.altered.anchored)
@@ -571,6 +573,7 @@ const OBSERVATORY: LocationRule = {
         "the Starlit Observatory: push up to 1 dark card farthest away (cancel to keep all).",
         darkTop,
         true,
+        "push",
       );
       if (pushId) {
         ctx.zones.moveVisionToBottom(pushId);
@@ -672,6 +675,7 @@ const SECRETROOM: LocationRule = {
       "the Secret Room: choose a face-up bright card from the locked room.",
       faceUpBright,
       true,
+      "swapIn",
     );
     if (!roomPick) return;
     const sceneName = ctx.zones.card(scenePick).name;

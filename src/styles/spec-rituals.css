@@ -158,9 +158,10 @@
 
 /* ═══ A2. Persisted memory tiers on the board ════════════════════════════════ */
 
-/* Bright memory (8–10): starlight dust rim on the card (also on its back),
-   a dusty inner border, and a golden numeral badge on the face. */
-#stage .card[data-kind="bmem"][data-weight-tier]::before {
+/* Bright memory (8–10): starlight dust rim on the face-up card, a dusty inner
+   border, and a golden numeral badge. The rims skip `.down` cards: on a back
+   they would give away what is hidden. */
+#stage .card[data-kind="bmem"][data-weight-tier]:not(.down)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -222,7 +223,7 @@
     0 0 40px rgba(255, 192, 84, 0.34);
 }
 
-#stage .card[data-kind="bmem"][data-weight-tier="apex"]::before {
+#stage .card[data-kind="bmem"][data-weight-tier="apex"]:not(.down)::before {
   background: conic-gradient(
     from 140deg,
     rgba(255, 250, 226, 0.98),
@@ -260,7 +261,7 @@
 /* Dark memory (8–10): deeper abyssal vignette under the reading plates and a
    heavy serif numeral glow in the weight badge. The .val background colour is
    left untouched so the visual contrast audit keeps its dark-badge pair. */
-#stage .card[data-kind="dmem"][data-weight-tier]::before {
+#stage .card[data-kind="dmem"][data-weight-tier]:not(.down)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -287,7 +288,7 @@
 }
 
 /* Dark 10: the core trauma breathes faintly in violet with a pinprick of rose. */
-#stage .card[data-kind="dmem"][data-weight-tier="apex"]::before {
+#stage .card[data-kind="dmem"][data-weight-tier="apex"]:not(.down)::before {
   box-shadow: inset 0 0 0 1.5px rgba(198, 180, 255, 0.84), inset 0 0 24px rgba(5, 6, 22, 0.72),
     0 0 14px rgba(140, 108, 236, 0.44);
 }

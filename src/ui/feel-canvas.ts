@@ -125,7 +125,8 @@ const FEEL_CANVAS_ID = "fx-canvas";
 const FEEL_Z_INDEX = 55;
 export const FEEL_MAX_PARTICLES = 120;
 const FEEL_MAX_PULSES = 8;
-const FEEL_MAX_TETHERS = 8;
+/** Room for every enemy → ally pair of a crowded scene (e.g. 4 × 6). */
+const FEEL_MAX_TETHERS = 24;
 const FEEL_MAX_CANDIDATES = 32;
 export const SNAP_DISTANCE_PX = 36;
 const FEEL_BURST_COALESCE_MS = 80;

@@ -515,6 +515,11 @@ describe("DreamAudio fallbacks without an AudioContext", () => {
     audio.playCue({ kind: "turnEnd" }, heaven.dream.snapshot);
     expect(audio.currentSubconsciousMode).toBe("lucid");
 
+    // With its text hushed (Travel Companion), Heaven's rule is off and the dark acts.
+    audio.playCue({ kind: "turnEnd" }, { ...heaven.dream.snapshot, locationTextBlanked: true });
+    expect(audio.currentSubconsciousMode).toBe("submerged");
+    audio.setDarkTurn(false);
+
     // A dark memory or an enemy makes the dark turn real.
     const dark = createHarness();
     dark.dream.zones.addToScene("dmem:0");

@@ -69,7 +69,7 @@ export interface FanPickSettings {
 }
 
 export interface OrderDialogSettings {
-  /** Defaults to true (the standard order sheet offers Cancel). */
+  /** Defaults to true (the standard order sheet offers "Keep this order"). */
   cancelable?: boolean;
   /** Tutorial gate for order clicks: false keeps the card untoggled (and nudges). */
   guard?: (cardId: string) => boolean;
@@ -388,7 +388,8 @@ function openFan(
       wrapper.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
           event.preventDefault();
-          wrapper.click();
+          // A card has focus on open: a key still held from the last prompt must not pick it.
+          if (!event.repeat) wrapper.click();
         }
       });
       wrapper.addEventListener("click", () => {
@@ -441,7 +442,8 @@ function openFan(
     } else if (cancelable) {
       const cancel = document.createElement("button");
       cancel.className = "ghost";
-      cancel.textContent = "Cancel";
+      // Leaving the order sheet keeps the cards as they are; it does not undo the action.
+      cancel.textContent = mode === "order" ? "Keep this order" : "Cancel";
       cancel.addEventListener("click", () => {
         finish(null);
       });
@@ -450,7 +452,9 @@ function openFan(
 
     untrack = trackDialog({ abort: () => finish(null) });
     showVeil();
-    const focusable = dialog.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    const focusable =
+      row.querySelector<HTMLElement>('.fanc[role="button"]') ??
+      dialog.querySelector<HTMLElement>("button:not(:disabled)");
     focusable?.focus();
   });
 }

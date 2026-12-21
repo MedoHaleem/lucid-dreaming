@@ -28,8 +28,21 @@ export interface ContestProjection {
   bonus: number;
 }
 
+/** What a Night Terror in the scene will do once the dark cards have acted. */
+export interface TerrorThreat {
+  uid: string;
+  kind: "falling-banish" | "undertow-drain" | "undertow-push" | "intruder-lock";
+  /** Scene cards it can hit, judged from the current board. Never empty. */
+  targetUids: string[];
+  /** True when chance, or a dark card acting first, decides which target is hit. */
+  probabilistic: boolean;
+}
+
 export interface EndTurnPreview {
+  /** Heaven is active and its text still applies, so no dark card acts. */
   heavenActive: boolean;
+  /** Allies cannot be pushed out of the scene (Nightlight, Sunken Aquarium). */
+  pushesBlocked: boolean;
   fearInScene: boolean;
   fearUid: string | null;
   executionOrder: { uid: string; step: number }[];
@@ -39,12 +52,16 @@ export interface EndTurnPreview {
     kind: "corrupt-risk" | "shove-risk";
     probabilistic: boolean;
   }[];
+  /** Night Terrors that will act after the dark cards, in resolution order. */
+  terrorThreats: TerrorThreat[];
   locTransition: "STAY_ROUND_2" | "DRIFT_TO_MEMORY" | "BANISHED_BY_NEIGHBOR" | "NONE";
+  /** True when hidden cards or chance can still change `locTransition`. */
+  locTransitionUncertain: boolean;
   locationRound: number;
   heldByToyStoreUid: string | null;
   /** True when a dark resolution can change/push the projected Toy Store hold first. */
   heldByToyStoreProjected: boolean;
-  /** Projected Falling Forever banish target (highest unanchored bright scene card), if active. */
+  /** Falling Forever's banish target, or null when absent or when a dark card may change it first. */
   fallingBanishUid: string | null;
   /** Active expansion location with an after-dark effect. */
   afterDarkEffect:
@@ -163,6 +180,158 @@ function toyStoreHeldUid(
 }
 
 /**
+ * Night Terrors act after every dark card and enemy push: Falling Forever,
+ * then Drowning Undertow, then Shadow Intruder. When anything acts before one
+ * of them its exact victim is open, so every card it could hit is listed.
+ */
+function forecastTerrors(
+  sceneCards: readonly CardView[],
+  darkCardsActFirst: boolean,
+  pushesBlocked: boolean,
+): TerrorThreat[] {
+  const terror = (contentId: string): CardView | undefined =>
+    sceneCards.find((card) => card.kind === "terror" && card.contentId === contentId);
+  const exposed = sceneCards
+    .filter((card) => viewAlignment(card) === "bright" && !card.altered.anchored)
+    .sort((a, b) => b.v - a.v);
+  const threats: TerrorThreat[] = [];
+  let open = darkCardsActFirst;
+  let remaining = exposed;
+
+  const strikeHighest = (uid: string, kind: "falling-banish" | "intruder-lock"): void => {
+    if (remaining.length === 0) return;
+    threats.push({
+      uid,
+      kind,
+      targetUids: open ? remaining.map((card) => card.id) : [remaining[0]!.id],
+      probabilistic: open,
+    });
+    if (!open) remaining = remaining.slice(1);
+  };
+
+  const falling = terror("falling");
+  if (falling) strikeHighest(falling.id, "falling-banish");
+
+  const undertow = terror("undertow");
+  if (undertow && remaining.length > 0) {
+    threats.push({
+      uid: undertow.id,
+      kind: "undertow-drain",
+      targetUids: remaining.map((card) => card.id),
+      probabilistic: open,
+    });
+    const allies = remaining.filter((card) => card.kind === "ally");
+    if (!pushesBlocked && allies.length > 0) {
+      threats.push({
+        uid: undertow.id,
+        kind: "undertow-push",
+        targetUids: allies.map((card) => card.id),
+        probabilistic: open || allies.length > 1,
+      });
+      if (allies.length === 1 && !open) {
+        remaining = remaining.filter((card) => card !== allies[0]);
+      } else open = true;
+    }
+    // Drained values can tie at 0, and ties go to the earlier scene card.
+    const drained = (card: CardView): number => Math.max(0, card.v - 2);
+    remaining = [...remaining].sort(
+      (a, b) => drained(b) - drained(a) || sceneCards.indexOf(a) - sceneCards.indexOf(b),
+    );
+  }
+
+  const intruder = terror("intruder");
+  if (intruder) strikeHighest(intruder.id, "intruder-lock");
+  return threats;
+}
+
+interface LocationForecast {
+  banished: boolean;
+  tone: CardView["tone"];
+  rounds: number;
+  uncertain: boolean;
+}
+
+/**
+ * Walks the acting cards in order and follows only what they do to the active
+ * location: Backseat Driver ends it early and clouds it, Landlord clouds it,
+ * and Annoying Neighbor banishes it if it is still bright by then.
+ */
+function forecastLocation(
+  snapshot: DreamSnapshot,
+  active: CardView,
+  actingCards: readonly CardView[],
+): LocationForecast {
+  const forecast: LocationForecast = {
+    banished: false,
+    tone: active.tone,
+    rounds: active.rounds ?? 0,
+    uncertain: false,
+  };
+  const sceneCards = sceneCardsOf(snapshot);
+  let alliesPresent = sceneCards.filter((card) => card.kind === "ally").length;
+  let faceDownInRoom = 0;
+  let faceUpDarkInRoom = 0;
+  for (const id of snapshot.zones.lockedRoom) {
+    const card = snapshot.cards[id];
+    if (!card) continue;
+    if (!card.seen) faceDownInRoom += 1;
+    else if (viewAlignment(card) !== "bright") faceUpDarkInRoom += 1;
+  }
+
+  for (const acting of actingCards) {
+    // The Doppelgänger copies the strongest enemy in the scene or in memory.
+    const echoed =
+      acting.kind === "fear"
+        ? [...sceneCards, ...snapshot.zones.memory.map((id) => snapshot.cards[id])]
+            .filter((card): card is CardView => card?.kind === "enemy")
+            .sort((a, b) => b.v - a.v)[0]
+        : acting;
+    if (!echoed || echoed.kind !== "enemy") continue;
+
+    switch (echoed.contentId) {
+      case "ex":
+        alliesPresent = sceneCards.filter(
+          (card) => card.kind === "ally" && card.altered.anchored,
+        ).length;
+        break;
+      case "rival":
+        if (sceneCards.some((card) => card.kind === "ally" && !card.altered.anchored)) {
+          alliesPresent = Math.max(0, alliesPresent - 1);
+        }
+        break;
+      case "neighbor":
+        if (forecast.tone === "b") {
+          forecast.banished = true;
+          return forecast;
+        }
+        break;
+      case "backseat":
+        if (forecast.tone === "b") {
+          forecast.rounds = Math.max(forecast.rounds, 2);
+          if (alliesPresent === 0) forecast.tone = "?";
+        }
+        break;
+      case "landlord":
+        if (faceUpDarkInRoom > 0) faceUpDarkInRoom -= 1;
+        else if (forecast.tone === "b") {
+          // A face-down card is flipped first; whether it is dark is still hidden.
+          if (faceDownInRoom > 0) forecast.uncertain = true;
+          else forecast.tone = "?";
+        }
+        if (faceDownInRoom > 0) faceDownInRoom -= 1;
+        break;
+      case "bully":
+      case "pursuer":
+      case "saboteur":
+        // Each can take the last vision, which makes this the final scene.
+        if (snapshot.zones.visions.length === 1) forecast.uncertain = true;
+        break;
+    }
+  }
+  return forecast;
+}
+
+/**
  * Mirrors Dream.resolveEndTurn / afterScene / STORE.afterDark for the current
  * board without touching the real state. Returns fresh objects every call.
  */
@@ -170,7 +339,8 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   const sceneCards = sceneCardsOf(snapshot);
   const activeId = snapshot.zones.activeLocation;
   const active = activeId ? snapshot.cards[activeId] ?? null : null;
-  const heavenActive = active?.contentId === "heaven";
+  const locationTextBlanked = Boolean(snapshot.locationTextBlanked);
+  const heavenActive = active?.contentId === "heaven" && !locationTextBlanked;
 
   const fearCard = sceneCards.find((card) => card.id === FEAR_CARD_ID || card.kind === "fear");
   const fearInScene = Boolean(fearCard);
@@ -180,6 +350,7 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   // Fear; descending by value, dmem before enemy before doppel-fear on ties,
   // then scene order.
   const executionOrder: EndTurnPreview["executionOrder"] = [];
+  let actingCards: CardView[] = [];
   if (!heavenActive) {
     const darkResolvers = sceneCards
       .map((card, index) => ({ card, index }))
@@ -194,10 +365,17 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
         const pb = b.card.kind === "dmem" ? 0 : b.card.kind === "enemy" ? 1 : 2;
         return b.card.v - a.card.v || pa - pb || a.index - b.index;
       });
+    actingCards = darkResolvers.map(({ card }) => card);
     darkResolvers.forEach(({ card }, index) => {
       executionOrder.push({ uid: card.id, step: index + 1 });
     });
   }
+
+  const forecast = active ? forecastLocation(snapshot, active, actingCards) : null;
+  // Annoying Neighbor can banish the Sunken Aquarium before allies are pushed.
+  const pushesBlocked =
+    Boolean(snapshot.allyPushBlocked) ||
+    (active?.contentId === "aquarium" && !locationTextBlanked && !forecast?.banished);
 
   // 2. Threat arcs: every potential pair. Anchored cards are protected;
   // Debt Collector below value 6 tucks instead of shoving. Only the
@@ -223,7 +401,7 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
       (card) => card.kind === "enemy" && !(card.contentId === "collector" && card.v < 6),
     );
     const allies = sceneCards.filter((card) => card.kind === "ally" && !card.altered.anchored);
-    for (const enemy of enemies) {
+    for (const enemy of pushesBlocked ? [] : enemies) {
       for (const ally of allies) {
         threatArcs.push({
           fromUid: enemy.id,
@@ -236,24 +414,19 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
   }
 
   // 3. Location transition: mirrors afterScene: rounds>=2 || finalScene || caught.
-  // A surviving Annoying Neighbor banishes a bright active location first.
+  // Dark cards that change the location act first, in execution order.
   const locationRound = active?.rounds ?? 0;
-  const neighborBanishesLocation =
-    !heavenActive &&
-    active !== null &&
-    viewAlignment(active) === "bright" &&
-    sceneCards.some((card) => card.kind === "enemy" && card.contentId === "neighbor");
+  const locTransitionUncertain = forecast?.uncertain ?? false;
   let locTransition: EndTurnPreview["locTransition"];
-  if (!active) locTransition = "NONE";
-  else if (neighborBanishesLocation) locTransition = "BANISHED_BY_NEIGHBOR";
-  else if (locationRound < 2 && !snapshot.zones.finalScene && !fearInScene) {
+  if (!forecast) locTransition = "NONE";
+  else if (forecast.banished) locTransition = "BANISHED_BY_NEIGHBOR";
+  else if (forecast.rounds < 2 && !snapshot.zones.finalScene && !fearInScene) {
     locTransition = "STAY_ROUND_2";
   } else {
     locTransition = "DRIFT_TO_MEMORY";
   }
 
   // 4. Toy Store keeps the highest bright scene card (ties: first in scene).
-  const locationTextBlanked = Boolean(snapshot.locationTextBlanked);
   const heldByToyStoreUid =
     !locationTextBlanked && active?.contentId === "store" && locTransition === "STAY_ROUND_2"
       ? toyStoreHeldUid(snapshot, snapshot.zones.scene)
@@ -263,13 +436,12 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     heldByToyStoreUid !== null &&
     (executionOrder.length > 0 || sceneCards.some((card) => card.kind === "enemy"));
 
-  // 5. Expansion end-of-dark triggers (Falling Forever & afterDark locations).
-  const fallingBanishUid =
-    !heavenActive && sceneCards.some((card) => card.kind === "terror" && card.contentId === "falling")
-      ? (sceneCards
-          .filter((card) => viewAlignment(card) === "bright" && !card.altered.anchored)
-          .sort((a, b) => b.v - a.v)[0]?.id ?? null)
-      : null;
+  // 5. Expansion end-of-dark triggers (Night Terrors & afterDark locations).
+  const terrorThreats = heavenActive
+    ? []
+    : forecastTerrors(sceneCards, executionOrder.length > 0, pushesBlocked);
+  const falling = terrorThreats.find((threat) => threat.kind === "falling-banish");
+  const fallingBanishUid = falling && !falling.probabilistic ? falling.targetUids[0]! : null;
   const afterDarkEffect: EndTurnPreview["afterDarkEffect"] =
     !locationTextBlanked &&
     (active?.contentId === "subway" ||
@@ -286,11 +458,14 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
 
   return {
     heavenActive,
+    pushesBlocked,
     fearInScene,
     fearUid,
     executionOrder,
     threatArcs,
+    terrorThreats,
     locTransition,
+    locTransitionUncertain,
     locationRound,
     heldByToyStoreUid,
     heldByToyStoreProjected,

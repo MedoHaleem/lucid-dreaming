@@ -1411,7 +1411,7 @@ describe("expansion enemies", () => {
     expect(terminal.dream.zones.visionIdsInOrder).toEqual(visionsBefore);
     const resting = ALL_CORE_ACTOR_IDS.filter((id) => restOf(terminal.dream, id) > 0);
     expect(resting).toHaveLength(1);
-    expect(restOf(terminal.dream, resting[0]!)).toBe(1);
+    expect(restOf(terminal.dream, resting[0]!)).toBe(2);
     expect(journalKinds(terminal.dream)).toContain("enemy_collector_rest");
   });
 
@@ -2066,12 +2066,7 @@ describe("expansion locations", () => {
     dream.zones.addToScene(darkCard.id);
     const idsBeforeHome = [...dream.zones.visionIdsInOrder];
     await LOCATION_RULES.home.enter!(dream, dream.zones.activeLocationCard());
-    const homeMid = Math.floor(idsBeforeHome.length / 2);
-    expect(dream.zones.visionIdsInOrder).toEqual([
-      ...idsBeforeHome.slice(0, homeMid),
-      darkCard.id,
-      ...idsBeforeHome.slice(homeMid),
-    ]);
+    expect(dream.zones.visionIdsInOrder).toEqual([...idsBeforeHome, darkCard.id]);
     expect(dream.zones.hasInScene(toyId)).toBe(true);
     for (const id of Object.keys(knownAfterLibrary)) {
       expect(dream.snapshot.visionKnowledge.known[id]).toEqual(knownAfterLibrary[id]);
@@ -2282,7 +2277,7 @@ describe("night terrors", () => {
     expect(dream.state.used).toBe(2);
     const challengeAvailability = dream.actorAvailability(abilityActorId("challenge"));
     expect(challengeAvailability.playable).toBe(false);
-    expect(challengeAvailability.whyNot).toBe("no actions left");
+    expect(challengeAvailability.whyNot).toBe("costs 2 actions, only 1 left");
 
     const extraActions = createExpansionDream(
       { poolMode: "deep-rem", depth: 4, bossId: "warden" },
@@ -2599,7 +2594,7 @@ describe("boss archetypes", () => {
     expect(collectorKinds).not.toContain("enemy_neighbor_ruin");
     const resting = ALL_CORE_ACTOR_IDS.filter((id) => restOf(collectorCopy.dream, id) > 0);
     expect(resting).toHaveLength(1);
-    expect(restOf(collectorCopy.dream, resting[0]!)).toBe(1);
+    expect(restOf(collectorCopy.dream, resting[0]!)).toBe(2);
     expect(collectorCopy.dream.zones.card(collectorId).v).toBe(4);
     expect(collectorCopy.dream.zones.hasVision(collectorId)).toBe(true);
     expect(collectorCopy.dream.zones.zoneOf(locationCardId("store"))).toBe("memory");

@@ -46,18 +46,20 @@ function borrowedAction(key: AbilityKey): ActionDescriptor {
 function bestFriendChoices(ctx: DreamContext, selfCardId: string): AbilityKey[] {
   if (ctx.zones.hasInScene(terrorCardId("scream"))) return [];
   const paralysisActive = ctx.zones.hasInScene(terrorCardId("paralysis"));
-  const activeLoc = ctx.zones.activeLocation();
-  const cloudscapeActive = activeLoc?.contentId === "cloudscape" && !ctx.isLocationTextBlanked();
-  const noConsecutiveRun =
-    !cloudscapeActive &&
-    Boolean(ctx.expansion?.hasNoConsecutiveRun && ctx.expansion.ranLastScene);
+  const noConsecutiveRun = ctx.isConsecutiveRunBlocked();
   return ABILITY_KEYS.filter((key) => {
     if (key === "run" && (paralysisActive || noConsecutiveRun)) return false;
     if (key === "help") {
       if (locationRestriction(ctx, borrowedAction(key))) return false;
+      const intruderActive = ctx.zones.hasInScene(terrorCardId("intruder"));
       return ctx.zones
         .sceneCards()
-        .some((card) => card.kind === "ally" && card.id !== selfCardId);
+        .some(
+          (card) =>
+            card.kind === "ally" &&
+            card.id !== selfCardId &&
+            (!intruderActive || ctx.canUsePower(card.id)),
+        );
     }
     if (locationRestriction(ctx, borrowedAction(key))) return false;
     return ABILITY_RULES[key].possible(ctx);
@@ -74,13 +76,17 @@ const DAD: PowerRule = {
   },
   async resolve(ctx) {
     const top = ctx.zones.visionIdsInOrder.slice(0, 5);
-    // Dad fans all five identities out: they are known even if the order is cancelled.
+    // Dad fans all five identities out, so his power is spent even if the order is kept.
     ctx.zones.markVisionsKnown(top);
     const ordered = await ctx.orderCards(
       "Your Dad: tap the cards in the order you want them. The first you tap comes first.",
       top,
     );
-    if (!ordered) return false;
+    if (!ordered) {
+      ctx.log("ally_dad_order", "your Dad looks ahead with you and leaves things as they are.");
+      await ctx.settle();
+      return true;
+    }
     ctx.zones.reorderTopVisions(ordered);
     ctx.log("ally_dad_order", "your Dad puts things in order.");
     await ctx.cue({ kind: "deckShuffle" });
@@ -184,6 +190,7 @@ const MATE: PowerRule = {
       two.length > 1 ? "Which place comes next? The other goes farthest from you." : "The next location",
       two,
       false,
+      "promote",
     );
     if (!next) return false;
     let other: string | null = null;
@@ -292,6 +299,7 @@ const PET: PowerRule = {
       "Bring back which banished card?",
       ctx.zones.banishedIdsInOrder.filter((id) => brightReturnable(ctx, id)),
       true,
+      "recover",
     );
     if (!chosen) return false;
     ctx.zones.addToScene(chosen);
@@ -340,6 +348,7 @@ const SIBLING: PowerRule = {
       "Choose a card from the locked room to bring into the scene.",
       ctx.zones.lockedRoomIdsInOrder,
       true,
+      "swapIn",
     );
     if (!roomPick) {
       ctx.log("ally_sibling_swap", "your Older Sibling reveals the locked room.");
@@ -443,12 +452,9 @@ const TEACHER: PowerRule = {
   value: 3,
   text: "Refresh up to two other resting abilities or recruited allies. If Fear or a Night Terror is in the scene, gain +1 action this round.",
   available(ctx, selfCardId) {
-    const resting = ctx
-      .actorIds()
-      .filter((id) => id !== selfCardId && ctx.actorRest(id) > 0);
     const threat =
       ctx.fear.inScene() || ctx.zones.sceneCards().some((card) => card.kind === "terror");
-    return resting.length > 0 || threat
+    return ctx.canRefreshAny(selfCardId) || threat
       ? ok()
       : no("no resting actors and no Fear or Night Terror here");
   },
@@ -580,10 +586,7 @@ const COMPANION: PowerRule = {
     const hasBright = ctx.zones
       .sceneCards()
       .some((card) => ctx.zones.alignmentOf(card.id) === "bright");
-    const hasResting = ctx
-      .actorIds()
-      .some((id) => id !== selfCardId && ctx.actorRest(id) > 0);
-    return hasBright || hasResting
+    return hasBright || ctx.canRefreshAny(selfCardId)
       ? ok()
       : no("no bright card here or resting actor to refresh");
   },
@@ -625,10 +628,12 @@ const COMPANION: PowerRule = {
         ctx.log("ally_companion_lift", `your Travel Companion lifts ${card.name} to value ${card.v}.`);
       }
     }
-    const refreshed = await ctx.refreshUpTo(1, "your Travel Companion: refresh 1 other resting ability or recruited ally?", {
-      excludeCardId: selfCardId,
-    });
-    if (refreshed > 0) didSomething = true;
+    if (ctx.canRefreshAny(selfCardId)) {
+      const refreshed = await ctx.refreshUpTo(1, "your Travel Companion: refresh 1 other resting ability or recruited ally?", {
+        excludeCardId: selfCardId,
+      });
+      if (refreshed > 0) didSomething = true;
+    }
     if (!didSomething) return false;
     await ctx.settle();
     return true;
@@ -722,6 +727,7 @@ const NIGHTLIGHT: PowerRule = {
           "your Nightlight: banish up to 1 dark card from the top 3 visions (cancel to keep all).",
           darkTop,
           true,
+          "banish",
         );
         if (banishId) {
           const banishedName = ctx.zones.card(banishId).name;

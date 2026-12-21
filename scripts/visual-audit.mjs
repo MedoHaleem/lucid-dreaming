@@ -11,11 +11,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * screenshot alone cannot prove: text contrast, card overflow, semantic
  * button states, keyboard focus, hover elevation, ambient canvas output and
  * the grayscale + blur hierarchy pass.
+ *
+ * Env: VISUAL_HTML=<built index.html>, VISUAL_OUT_DIR=<screenshots + report
+ *      folder, default docs/visual>, E2E_SEED=<shuffle seed>, CHROME_PATH.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const builtFile = path.join(root, "dist", "index.html");
-const outDir = path.join(root, "docs", "visual");
+const builtFile = process.env.VISUAL_HTML
+  ? path.resolve(process.env.VISUAL_HTML)
+  : path.join(root, "dist", "index.html");
+const outDir = process.env.VISUAL_OUT_DIR
+  ? path.resolve(process.env.VISUAL_OUT_DIR)
+  : path.join(root, "docs", "visual");
 const reportFile = path.join(outDir, "audit-report.json");
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -643,12 +650,12 @@ try {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
       const s = getComputedStyle(el);
-      const face = el.querySelector('.f');
-      const fs = face ? getComputedStyle(face) : null;
+      const glow = getComputedStyle(el, '::after');
       return {
         translate: s.translate,
         filter: s.filter,
-        faceFilter: fs?.filter ?? '',
+        glowOpacity: glow.opacity,
+        glowShadow: glow.boxShadow,
         pointerAura: getComputedStyle(document.querySelector('.pointer-aura')).opacity,
         pointing: document.getElementById('stage').classList.contains('is-pointing'),
         cursor: s.cursor,
@@ -664,8 +671,11 @@ try {
     `ready ability lifts on hover (${hover?.translate})`,
   );
   check(
-    Boolean(hover) && /drop-shadow/.test(hover.faceFilter) && hover.filter === "none",
-    "ready ability gains a tinted elevation shadow on its faces without flattening the 3D card",
+    Boolean(hover) &&
+      parseFloat(hover.glowOpacity) > 0.9 &&
+      /247, 203, 126/.test(hover.glowShadow) &&
+      hover.filter === "none",
+    `ready ability fades in its pre-painted warm elevation shadow without flattening the 3D card (glow opacity ${hover?.glowOpacity})`,
   );
   await cdp.screenshot("04-ability-hover.png");
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 8, y: 8 });
@@ -686,9 +696,10 @@ try {
   check(Boolean(focus?.matches && parseFloat(focus.outline) >= 3), `ready cards show a strong keyboard focus outline (${focus?.outline})`);
   await cdp.screenshot("05-keyboard-focus.png");
 
+  // Abilities a place has locked (the Grave) are greyed out on the card itself, so leave them out.
   const restingStyle = await cdp.evaluate(`(() => {
     const card = document.querySelector('.card[data-actor="ability"][data-rest]:not([data-rest="0"])') ||
-      document.querySelector('.card[data-actor="ability"][data-playable="false"]');
+      document.querySelector('.card[data-actor="ability"][data-playable="false"]:not([class*="actor-locked--"])');
     if (!card) return null;
     const s = getComputedStyle(card);
     const face = getComputedStyle(card.querySelector('.f'));
@@ -715,7 +726,7 @@ try {
       "3D card container stays unflattened (no opacity/filter on .card)",
     );
   } else {
-    check(true, "no resting ability on opening board; skip resting state check");
+    console.log("· no resting ability on the opening board; skipped resting state check");
   }
 
   const simpleAbility = await cdp.evaluate(`(() => {
@@ -771,8 +782,15 @@ try {
   }
 
   // Open a real zoomed card preview to check reading scale and contrast.
+  // Skip cards without rules text, and face-up cards on a pile (locked room, banished): those open the pile's list.
   const previewId = await cdp.evaluate(`(() => {
-    const card = [...document.querySelectorAll('#stage .card:not(.down):not([data-actor])')].find((el) => el.dataset.lift === 'true' && !el.classList.contains('spot'));
+    const piles = ['zLoc', 'zVis', 'zRoom', 'zBan', 'zMem'].map((id) => document.getElementById(id).getBoundingClientRect());
+    const onPile = (el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return piles.some((p) => x >= p.left && x <= p.right && y >= p.top && y <= p.bottom);
+    };
+    const card = [...document.querySelectorAll('#stage .card:not(.down):not([data-actor])')].find((el) => el.dataset.lift === 'true' && !el.classList.contains('spot') && el.querySelector('.tx')?.textContent.trim() && !onPile(el));
     if (!card) return null;
     card.click();
     return card.dataset.cardId;
@@ -856,7 +874,9 @@ try {
     const stage = document.getElementById('stage');
     const needle = document.getElementById('contest-needle');
     const needleTrack = needle?.closest('.contest-balance__track');
-    const skyTop = getComputedStyle(stage).getPropertyValue('--sky-top').trim();
+    // --sky-top is not inherited: it lives on the wash itself.
+    const wash = stage.querySelector('.sky-wash');
+    const skyTop = getComputedStyle(wash).getPropertyValue('--sky-top').trim();
     return {
       atmo: stage.dataset.atmo,
       lean: stage.dataset.lean,
@@ -899,6 +919,21 @@ try {
   })()`);
   console.log("  round two state:", JSON.stringify(roundTwo));
   await cdp.screenshot("09-board-round-two.png");
+  // Which place round two brings depends on the seed, so put Hell on the stage by hand.
+  const hellSkyTop = await cdp.evaluate(`(() => {
+    const stage = document.getElementById('stage');
+    const wash = stage.querySelector('.sky-wash');
+    const { atmo, location } = stage.dataset;
+    wash.style.transition = 'none';
+    stage.dataset.atmo = 'hell';
+    stage.dataset.location = 'hell';
+    const skyTop = getComputedStyle(wash).getPropertyValue('--sky-top').trim();
+    stage.dataset.atmo = atmo;
+    if (location) stage.dataset.location = location;
+    else delete stage.dataset.location;
+    wash.style.transition = '';
+    return skyTop;
+  })()`);
 
   await cdp.evaluate(`(() => {
     const style = document.createElement('style');
@@ -930,16 +965,20 @@ try {
     `astrolabe watermark advances by +30° on the next round (${roundTwo.astroRot})`,
   );
   check(
-    roundTwo.location === "hell" &&
-      /#2a1026|rgb\(42,\s*16,\s*38\)/i.test(roundTwo.skyTop),
-    `Hell keys the upper-sky wash to crimson-plum (${roundTwo.location}, ${roundTwo.skyTop})`,
+    /#2a1026|rgb\(42,\s*16,\s*38\)/i.test(hellSkyTop),
+    `Hell keys the upper-sky wash to crimson-plum (${hellSkyTop})`,
   );
+  // The seed decides who leads. The sun (Bright) end is on the left, the crescent (Dark) end on the right.
+  const [, needleBright, needleDark] = /Bright (\d+), Dark (\d+)/.exec(roundTwo.needle?.legend ?? "") ?? [];
+  const needleLead = Math.sign(Number(needleBright) - Number(needleDark));
+  const needleOffset = (roundTwo.needle?.leftPct ?? NaN) - 50;
   check(
-    Boolean(roundTwo.needle) &&
-      roundTwo.needle.side === "dark" &&
-      roundTwo.needle.leftPct < 50 &&
-      /Dark leads/.test(roundTwo.needle.legend),
-    `balance needle springs to the dark side with the score (${roundTwo.needle?.leftPct}%, ${roundTwo.needle?.legend})`,
+    needleLead > 0
+      ? roundTwo.needle.side === "bright" && needleOffset < 0 && /Bright leads/.test(roundTwo.needle.legend)
+      : needleLead < 0
+        ? roundTwo.needle.side === "dark" && needleOffset > 0 && /Dark leads/.test(roundTwo.needle.legend)
+        : needleLead === 0 && roundTwo.needle.side === "tie" && Math.abs(needleOffset) <= 2,
+    `balance needle follows the score (${roundTwo.needle?.leftPct}%, ${roundTwo.needle?.legend})`,
   );
   if (roundTwo.restingStyle) {
     check(
@@ -971,7 +1010,8 @@ try {
     const stage = document.getElementById('stage');
     const wrap = document.getElementById('wrap');
     const stageRect = stage.getBoundingClientRect();
-    const cards = [...document.querySelectorAll('#stage .card')];
+    // Buried pile cards are display: none and measure as an empty box at 0,0.
+    const cards = [...document.querySelectorAll('#stage .card')].filter((card) => card.getClientRects().length > 0);
     const outsideCards = cards.filter((card) => {
       const r = card.getBoundingClientRect();
       return r.left < stageRect.left - 1 || r.right > stageRect.right + 1;
@@ -1029,7 +1069,7 @@ try {
   );
   check(
     mobile.outside === 0 && mobile.cardCount > 20,
-    `every mobile card stays inside the stage bounds (${mobile.cardCount} cards, ${mobile.outside} outside)`,
+    `every visible mobile card stays inside the stage bounds (${mobile.cardCount} cards, ${mobile.outside} outside)`,
   );
   check(
     mobile.abilityRows >= 2 && mobile.smallestAbilityPx >= 10,
@@ -1097,9 +1137,14 @@ try {
     const btn = document.getElementById('bPreview');
     if (!btn) return null;
     btn.click();
+    // Some scenes hold no threat: then the preview says so and shows only the location's fate.
+    const nothingActs = [...document.querySelectorAll('[aria-live]')]
+      .some((region) => region.textContent.includes('No dark cards will act.'));
     return {
-      open: btn.getAttribute('aria-pressed') === 'true' &&
-      document.querySelectorAll('.preview-exec-badge, .tactical-intent-legend, #tactical-overlay-svg').length > 0,
+      open: btn.getAttribute('aria-pressed') === 'true' && (
+        document.querySelectorAll('.preview-exec-badge, .tactical-intent-legend, #tactical-overlay-svg').length > 0 ||
+        (nothingActs && Boolean(document.querySelector('.preview-location-pill')))
+      ),
       label: btn.textContent,
     };
   })()`);
@@ -1118,7 +1163,7 @@ try {
   check(Boolean(previewOpen?.open), "Preview scene end pins threat badges / intent legend without hover or long-press");
   check(Boolean(previewClosed.closed), "the pinned preview closes cleanly on a second press");
 
-  // Mobile journal stamp check (40×40px under @media max-width, zero horizontal overflow).
+  // Mobile journal stamp check (56×56px under @media max-width, zero horizontal overflow).
   await cdp.evaluate('document.getElementById("bJour").click()');
   await waitFor(cdp, '!document.getElementById("veil").hidden && document.querySelector("#dlg h2")?.textContent === "Dream journal"', "mobile journal");
   await sleep(160);
@@ -1134,8 +1179,8 @@ try {
     };
   })()`);
   check(
-    !mobileJournal.overflow && mobileJournal.stamps.length > 0 && mobileJournal.stamps.every((s) => s.w === 40 && s.h === 40 && s.ok),
-    `mobile Dream Journal renders 40×40px stamps without horizontal overflow (${mobileJournal.stamps.length} stamps)`,
+    !mobileJournal.overflow && mobileJournal.stamps.length > 0 && mobileJournal.stamps.every((s) => s.w === 56 && s.h === 56 && s.ok),
+    `mobile Dream Journal renders 56×56px stamps without horizontal overflow (${mobileJournal.stamps.length} stamps)`,
   );
   await cdp.evaluate('document.querySelector(\'#dlg [data-action="close"]\').click()');
   await waitFor(cdp, 'document.getElementById("veil").hidden === true', "mobile journal to close");

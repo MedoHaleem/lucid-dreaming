@@ -33,6 +33,14 @@ export interface SimDiagnostics {
   lockedRoomNetBreachPts: number;
 }
 
+/** A non-memory card dealt into one run, with its printed value. */
+export interface DraftedCard {
+  id: string;
+  name: string;
+  kind: string;
+  value: number;
+}
+
 export interface SimRunResult extends SimDiagnostics {
   won: boolean;
   margin: number;
@@ -41,7 +49,7 @@ export interface SimRunResult extends SimDiagnostics {
   actionsTaken: number;
   contestsBright: [boolean, boolean, boolean];
   bossId: BossArchetypeId | null;
-  draftedCards: string[];
+  draftedCards: DraftedCard[];
   aborted: boolean;
   rawDiff: number;
   fearInMemory: boolean;
@@ -184,7 +192,36 @@ function pickLowestBright(dream: Dream, ids: readonly string[]): string | null {
   return best;
 }
 
-function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => DreamAnswer {
+/** Highest value for the player as the next location: bright adds it, dark costs it. */
+function pickBestPlace(dream: Dream, ids: readonly string[]): string | null {
+  const score = (id: string): number => {
+    const card = dream.zones.card(id);
+    return card.tone === "b" ? card.v : card.tone === "d" ? -card.v : 0;
+  };
+  return [...ids].sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+/** Therapist's best swap: the lowest bright card trades values with the highest dark one. */
+function bestTherapistSwap(
+  dream: Dream,
+): { brightId: string; darkId: string; gain: number } | null {
+  const scene = dream.zones.sceneCards();
+  const [bright] = scene
+    .filter((card) => dream.zones.alignmentOf(card.id) === "bright")
+    .sort((a, b) => a.v - b.v);
+  const [dark] = scene
+    .filter((card) => dream.zones.alignmentOf(card.id) === "dark")
+    .sort((a, b) => b.v - a.v);
+  if (!bright || !dark) return null;
+  // The bright side gains the difference and the dark side loses it.
+  return { brightId: bright.id, darkId: dark.id, gain: 2 * (dark.v - bright.v) };
+}
+
+const THERAPIST_BOOST = 3;
+
+export function createExpertResponder(
+  getDream: () => Dream,
+): (req: DreamChoice) => DreamAnswer {
   return (req) => {
     const dream = getDream();
 
@@ -274,6 +311,13 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
         return { kind: "pickOnBoard", cardId: sorted[0] ?? null };
       }
 
+      // Therapist's swap: give the weakest bright card the strongest dark value.
+      if (t.includes("to swap values")) {
+        const swap = bestTherapistSwap(dream);
+        const cardId = [swap?.brightId, swap?.darkId].find((id) => id && ids.includes(id));
+        return { kind: "pickOnBoard", cardId: cardId ?? null };
+      }
+
       // Protecting / anchoring / boosting bright cards
       if (
         t.includes("anchor") ||
@@ -310,6 +354,7 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
         t.includes("make peace") ||
         t.includes("dark") ||
         t.includes("swap") ||
+        t.includes("in the locked room") ||
         t.includes("weight")
       ) {
         const cardIds = ids.filter((id) => !id.startsWith("ability:"));
@@ -317,8 +362,18 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
         if (threat && threatScore(dream, dream.zones.card(threat)) > 0) {
           return { kind: "pickOnBoard", cardId: threat };
         }
-        if (req.cancelable && (t.includes("second card") || t.includes("optional") || t.includes("secret room"))) {
+        if (
+          req.cancelable &&
+          (t.includes("second card") ||
+            t.includes("optional") ||
+            t.includes("secret room") ||
+            t.includes("in the locked room"))
+        ) {
           return { kind: "pickOnBoard", cardId: null };
+        }
+        // Embrace saves a bright card, so it takes the best one; the rest give one up.
+        if (t.includes("embrace")) {
+          return { kind: "pickOnBoard", cardId: pickBestBright(dream, cardIds) };
         }
         return { kind: "pickOnBoard", cardId: pickLowestBright(dream, cardIds) ?? ids[0] ?? null };
       }
@@ -330,17 +385,29 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
     if (req.kind === "pickFromFan") {
       const ids = req.cardIds;
       if (ids.length === 0) return { kind: "pickFromFan", cardId: null };
-      const t = req.title.toLowerCase();
-      if (t.includes("banish") || t.includes("push") || t.includes("farthest")) {
-        const dark = pickHighestThreat(
-          dream,
-          ids.filter((id) => dream.zones.alignmentOf(id) !== "bright" && !dream.fear.isFear(id)),
-        );
-        return { kind: "pickFromFan", cardId: dark ?? (req.cancelable ? null : ids[0] ?? null) };
-      }
-      // Promoting next location / bright card
       const bright = ids.filter((id) => dream.zones.alignmentOf(id) === "bright");
-      return { kind: "pickFromFan", cardId: bright[0] ?? ids[0] ?? null };
+      const fallback = req.cancelable ? null : (ids[0] ?? null);
+      switch (req.intent) {
+        case "push":
+        case "banish": {
+          const dark = ids.filter(
+            (id) => dream.zones.alignmentOf(id) !== "bright" && !dream.fear.isFear(id),
+          );
+          return { kind: "pickFromFan", cardId: pickHighestThreat(dream, dark) ?? fallback };
+        }
+        case "promote":
+          return { kind: "pickFromFan", cardId: pickBestPlace(dream, ids) };
+        case "reveal": {
+          // With no bright vision to reveal, take the least dangerous one.
+          const [mildest] = [...ids].sort(
+            (a, b) =>
+              threatScore(dream, dream.zones.card(a)) - threatScore(dream, dream.zones.card(b)),
+          );
+          return { kind: "pickFromFan", cardId: pickBestBright(dream, bright) ?? mildest ?? null };
+        }
+        default:
+          return { kind: "pickFromFan", cardId: pickBestBright(dream, bright) ?? fallback };
+      }
     }
 
     if (req.kind === "chooseOption") {
@@ -372,8 +439,8 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
       }
       // Therapist modal
       if (ids.includes("swap") && ids.includes("boost")) {
-        const hasFragile = dream.zones.sceneCards().some((c) => c.altered.fragile);
-        return { kind: "chooseOption", optionId: hasFragile ? "boost" : "swap" };
+        const swapGain = bestTherapistSwap(dream)?.gain ?? 0;
+        return { kind: "chooseOption", optionId: swapGain > THERAPIST_BOOST ? "swap" : "boost" };
       }
       return { kind: "chooseOption", optionId: opts[0]!.id };
     }
@@ -408,18 +475,27 @@ function createExpertResponder(getDream: () => Dream): (req: DreamChoice) => Dre
   };
 }
 
-function chooseNextAction(dream: Dream): string | "open_room" | null {
+const NOTHING_SKIPPED: ReadonlySet<string> = new Set();
+
+/** `skipped` holds the actions already cancelled this turn, so they are not offered again. */
+function chooseNextAction(
+  dream: Dream,
+  skipped: ReadonlySet<string> = NOTHING_SKIPPED,
+): string | "open_room" | null {
   const snap = dream.snapshot;
   if (snap.outcome || snap.actions.left <= 0) return null;
 
-  const playable = (id: string) => dream.actorAvailability(id).playable;
+  const playable = (id: string) => !skipped.has(id) && dream.actorAvailability(id).playable;
   const scene = dream.zones.sceneCards();
   const fearInScene = dream.fear.inScene();
   const activeLoc = dream.zones.activeLocation();
   const timeLoop = dream.isTimeLoopActive();
   const darkThreats = scene.filter((c) => dream.zones.alignmentOf(c.id) !== "bright");
   const canOpenRoom =
-    !snap.lockedRoomOpened && !timeLoop && dream.zones.lockedRoomIdsInOrder.length > 0;
+    !skipped.has("open_room") &&
+    !snap.lockedRoomOpened &&
+    !timeLoop &&
+    dream.zones.lockedRoomIdsInOrder.length > 0;
 
   // 1. Fear emergency: escape immediately!
   if (fearInScene) {
@@ -559,6 +635,23 @@ function chooseNextAction(dream: Dream): string | "open_room" | null {
   return null;
 }
 
+/** Runs one chosen action. Returns false when it was cancelled and cost nothing. */
+async function takeAction(dream: Dream, action: string | "open_room"): Promise<boolean> {
+  if (action === "open_room") {
+    const before = dream.state.lockedRoomOpened;
+    await dream.openLockedRoom();
+    return dream.state.over !== null || dream.state.lockedRoomOpened !== before;
+  }
+  const { round, used, uses } = dream.state;
+  await dream.play(action);
+  return (
+    dream.state.over !== null ||
+    dream.state.round !== round ||
+    dream.state.used !== used ||
+    dream.state.uses !== uses
+  );
+}
+
 function buildRanks(memoryCount: number, rng: RandomSource): MemoryRanks {
   const base = rankMultisetForCount(memoryCount as 10 | 15 | 20);
   return {
@@ -639,6 +732,7 @@ async function rolloutActionEV(
   seedBase: number,
   samples: number,
   initialVisionCount: number,
+  skipped: ReadonlySet<string>,
 ): Promise<number> {
   let total = 0;
   for (let s = 0; s < samples; s += 1) {
@@ -663,11 +757,8 @@ async function rolloutActionEV(
     });
     cloneRef = clone;
 
-    if (action === "open_room") {
-      await clone.openLockedRoom();
-    } else if (action !== "end_turn") {
-      await clone.play(action);
-    }
+    const skippedHere = new Set(skipped);
+    if (action !== "end_turn" && !(await takeAction(clone, action))) skippedHere.add(action);
 
     // Only non-"end_turn" candidates run greedy follow-up actions for the rest of the turn;
     // "end_turn" must evaluate stopping immediately with no further actions!
@@ -675,18 +766,9 @@ async function rolloutActionEV(
       let steps = 0;
       while (!clone.state.over && !summaryCaptured && steps < 6) {
         steps += 1;
-        const follow = chooseNextAction(clone);
+        const follow = chooseNextAction(clone, skippedHere);
         if (!follow) break;
-        if (follow === "open_room") {
-          const before = clone.state.lockedRoomOpened;
-          await clone.openLockedRoom();
-          if (clone.state.lockedRoomOpened === before) break;
-        } else {
-          const beforeUsed = clone.state.used;
-          const beforeUses = clone.state.uses;
-          await clone.play(follow);
-          if (clone.state.used === beforeUsed && clone.state.uses === beforeUses) break;
-        }
+        if (!(await takeAction(clone, follow))) skippedHere.add(follow);
       }
     }
 
@@ -714,15 +796,17 @@ async function chooseLookaheadAction(
   dream: Dream,
   seedBase: number,
   initialVisionCount: number,
+  skipped: ReadonlySet<string>,
 ): Promise<string | "open_room" | null> {
   const snap = dream.snapshot;
   if (snap.outcome || snap.actions.left <= 0) return null;
 
   const candidates: (string | "open_room" | "end_turn")[] = ["end_turn"];
   for (const actor of snap.actors) {
-    if (actor.playable) candidates.push(actor.id);
+    if (actor.playable && !skipped.has(actor.id)) candidates.push(actor.id);
   }
   if (
+    !skipped.has("open_room") &&
     !snap.lockedRoomOpened &&
     !dream.isTimeLoopActive() &&
     dream.zones.lockedRoomIdsInOrder.length > 0
@@ -748,6 +832,7 @@ async function chooseLookaheadAction(
       seedBase + i * 31337,
       stochastic ? 2 : 1,
       initialVisionCount,
+      skipped,
     );
     if (ev > bestScore) {
       bestScore = ev;
@@ -755,6 +840,33 @@ async function chooseLookaheadAction(
     }
   }
   return bestAction === "end_turn" ? null : bestAction;
+}
+
+type BrightState = ReadonlyMap<string, { v: number; bright: boolean; zone: string }>;
+
+export function readBrightState(dream: Dream, cardIds: readonly string[]): BrightState {
+  return new Map(
+    cardIds.map((id) => [
+      id,
+      {
+        v: dream.zones.card(id).v,
+        bright: dream.zones.alignmentOf(id) === "bright",
+        zone: dream.zones.zoneOf(id),
+      },
+    ]),
+  );
+}
+
+/** Bright points drained or flipped between two reads. An ally the player replaced is no loss. */
+export function brightPointsLost(before: BrightState, after: BrightState): number {
+  let lost = 0;
+  for (const [id, was] of before) {
+    const now = after.get(id);
+    if (!was.bright || !now) continue;
+    if (was.zone === "allies" && now.zone === "memory") continue;
+    lost += Math.max(0, now.bright ? was.v - now.v : was.v);
+  }
+  return lost;
 }
 
 export async function simulateSingleRun(
@@ -794,24 +906,10 @@ export async function simulateSingleRun(
     .allCards()
     .filter((card) => dream.zones.alignmentOf(card.id) === "bright")
     .map((card) => card.id);
-  const readBrightState = () => {
-    const state = new Map<string, { v: number; bright: boolean }>();
-    for (const id of initialBrightIds) {
-      const card = dream.zones.card(id);
-      state.set(id, { v: card.v, bright: dream.zones.alignmentOf(id) === "bright" });
-    }
-    return state;
-  };
-  let previousBright = readBrightState();
+  let previousBright = readBrightState(dream, initialBrightIds);
   const trackBrightAttrition = () => {
-    const current = readBrightState();
-    for (const [id, before] of previousBright) {
-      if (!before.bright) continue;
-      const after = current.get(id);
-      if (!after) continue;
-      if (!after.bright) diagnostics.brightPtsDrainedOrFlipped += Math.max(0, before.v);
-      else if (after.v < before.v) diagnostics.brightPtsDrainedOrFlipped += before.v - after.v;
-    }
+    const current = readBrightState(dream, initialBrightIds);
+    diagnostics.brightPtsDrainedOrFlipped += brightPointsLost(previousBright, current);
     previousBright = current;
   };
   onSummary = trackBrightAttrition;
@@ -819,7 +917,7 @@ export async function simulateSingleRun(
   const draftedCards = dream.zones
     .allCards()
     .filter((c) => c.kind === "ally" || c.kind === "enemy" || c.kind === "loc" || c.kind === "terror")
-    .map((c) => c.id);
+    .map((c) => ({ id: c.id, name: c.name, kind: c.kind, value: c.orig.v }));
 
   let actionsTaken = 0;
   let aborted = false;
@@ -831,6 +929,7 @@ export async function simulateSingleRun(
     guard += 1;
     let roundActions = 0;
     let startedNextRound = false;
+    const skipped = new Set<string>();
     while (!dream.state.over && roundActions < 12) {
       const next =
         policy === "lookahead"
@@ -838,29 +937,22 @@ export async function simulateSingleRun(
               dream,
               seed + guard * 1009 + roundActions * 131,
               initialVisionCount,
+              skipped,
             )
-          : chooseNextAction(dream);
+          : chooseNextAction(dream, skipped);
       if (!next) break;
       roundActions += 1;
-      if (next === "open_room") {
-        const before = dream.state.lockedRoomOpened;
-        await dream.openLockedRoom();
-        if (!dream.state.over) trackBrightAttrition();
-        if (dream.state.lockedRoomOpened === before) break;
-      } else {
-        const roundBefore = dream.state.round;
-        const beforeUsed = dream.state.used;
-        const beforeUses = dream.state.uses;
-        await dream.play(next);
-        actionsTaken += 1;
-        if (!dream.state.over) trackBrightAttrition();
-        if (!dream.state.over && dream.state.round !== roundBefore) {
-          startedNextRound = true;
-          break;
-        }
-        if (dream.state.used === beforeUsed && dream.state.uses === beforeUses && !dream.state.over) {
-          break;
-        }
+      const roundBefore = dream.state.round;
+      if (!(await takeAction(dream, next))) {
+        // Cancelled: leave this one alone for the rest of the turn and try something else.
+        skipped.add(next);
+        continue;
+      }
+      if (next !== "open_room") actionsTaken += 1;
+      if (!dream.state.over) trackBrightAttrition();
+      if (!dream.state.over && dream.state.round !== roundBefore) {
+        startedNextRound = true;
+        break;
       }
     }
     if (dream.state.over) break;
@@ -1033,43 +1125,31 @@ export async function runCardMarginalAudit(
   runs: number,
   baseSeed: number,
   policy: SimPolicy = "greedy",
+  depth: LucidityDepth = 2,
 ): Promise<{ baseline: SimCellSummary; cards: CardDeltaSummary[] }> {
   const { summary: baseline, results } = await runSimBatch(
-    "Full Mode A D2",
-    { poolMode: "dream-weave", depth: 2, edition: "full" },
+    `Full Mode A D${depth}`,
+    { poolMode: "dream-weave", depth, edition: "full" },
     runs,
     baseSeed,
     policy,
   );
-  const sampleDream = new Dream({
-    ranks: { bright: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], dark: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
-    host: { present() {}, async choose() { return { kind: "pickOnBoard", cardId: null }; } },
-    expansion: { poolMode: "deep-rem", depth: 2, edition: "full", memoryCount: 10 },
-  });
-  const metaById = new Map<string, { name: string; kind: string; value: number }>();
-  for (const c of sampleDream.zones.allCards()) {
-    if (c.kind === "ally" || c.kind === "enemy" || c.kind === "loc" || c.kind === "terror") {
-      metaById.set(c.id, { name: c.name, kind: c.kind, value: c.orig.v });
-    }
-  }
-
-  const acc = new Map<string, { runs: number; wins: number; margin: number }>();
+  const acc = new Map<string, { card: DraftedCard; runs: number; wins: number; margin: number }>();
   for (const res of results) {
     if (res.aborted) continue;
-    for (const id of res.draftedCards) {
-      const entry = acc.get(id) ?? { runs: 0, wins: 0, margin: 0 };
+    for (const card of res.draftedCards) {
+      const entry = acc.get(card.id) ?? { card, runs: 0, wins: 0, margin: 0 };
       entry.runs += 1;
       if (res.won) entry.wins += 1;
       entry.margin += res.margin;
-      acc.set(id, entry);
+      acc.set(card.id, entry);
     }
   }
 
   const cards: CardDeltaSummary[] = [];
   const bracketDeltas = new Map<string, number[]>();
   for (const [cardId, stat] of acc.entries()) {
-    const meta = metaById.get(cardId);
-    if (!meta) continue;
+    const meta = stat.card;
     const winRate = (stat.wins / stat.runs) * 100;
     const winDeltaPp = winRate - baseline.winRate;
     const valueBracket = `${meta.kind}:${meta.value}`;

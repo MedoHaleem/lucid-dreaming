@@ -14,19 +14,22 @@ import type { SpecLayer, SpecLayerContext } from "../types";
  * - Grave: Run and Collapse wear a stone/root overlay and a "Tomb-bound" badge.
  * - Prison: Ask for Help and every scene ally card sit behind faint iron bars
  *   (the cards stay inspectable; nothing here swallows clicks).
- * - School Playground: while first-use Challenge is ready, Challenge gets a
+ * - School Playground: while the engine still owes a Challenge, it gets a
  *   pulsing chalk-gold ring + "Must Act First" tag and every other actor dims.
  *
  * The layer owns only its own classes, `data-actor-key`/`data-actor-id`
  * attributes, overlay children and the `#acts` HUD markup. It never mutates the
  * snapshot or the Dream and re-derives everything from the snapshot each sync,
  * so switching location, using an ability or resetting the dream cleans up
- * automatically.
+ * automatically. While a location's text is hushed (`locationTextBlanked`) its
+ * rule is off, so nothing is drawn for it.
  */
 
 const HOSPITAL_TITLE = "Hospital Room: Max 1 ability this turn";
 const GRAVE_BADGE = "Tomb-bound";
 const PLAYGROUND_TAG = "Must Act First";
+/** The School's `whyNot` on every actor it holds back until Challenge is used. */
+const PLAYGROUND_BLOCK = "Challenge first";
 
 const GRAVE_KEYS: ReadonlySet<string> = new Set(["run", "collapse"]);
 const RESTRICTED_LOCATIONS: ReadonlySet<string> = new Set([
@@ -209,9 +212,9 @@ function decoratePrison(snapshot: DreamSnapshot, mapped: MappedActors): void {
   }
 }
 
-/** The School Playground rule: Challenge is ready and nothing has been used yet. */
+/** The School Playground rule as the engine applies it: Challenge is ready and still owed. */
 function playgroundChallengeReady(snapshot: DreamSnapshot): boolean {
-  if (snapshot.actions.uses !== 0) return false;
+  if (!snapshot.actors.some((actor) => actor.whyNot === PLAYGROUND_BLOCK)) return false;
   const challenge = snapshot.actors.find(
     (actor) => actor.kind === "ability" && actor.key === "challenge",
   );
@@ -352,7 +355,7 @@ function applyRestrictions(snapshot: DreamSnapshot, ctx: SpecLayerContext): void
   const active = snapshot.zones.activeLocation
     ? snapshot.cards[snapshot.zones.activeLocation]
     : undefined;
-  const location = active?.contentId ?? null;
+  const location = snapshot.locationTextBlanked ? null : active?.contentId ?? null;
 
   if (location === "grave") decorateGrave(snapshot, mapped);
   else if (location === "prison") decoratePrison(snapshot, mapped);

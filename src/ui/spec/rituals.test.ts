@@ -10,6 +10,9 @@ import {
   type DreamSnapshot,
   type ScoreView,
 } from "../../game/types";
+import { Dream } from "../../game/dream";
+import { HeadlessHost } from "../../game/headless-host";
+import { createRandom } from "../../game/random";
 import { createHarness, takeFirst, type Harness } from "../../test/helpers";
 import { App } from "../app";
 import type { DreamAudio } from "../audio";
@@ -451,6 +454,19 @@ describe("rituals layer — persisted board weight tiers", () => {
     return { dream, board, ctx, sync };
   }
 
+  /** Same snapshot with every memory lying face-up in the scene (piles lie face-down). */
+  function faceUpMemories(source: DreamSnapshot): DreamSnapshot {
+    const snapshot = structuredClone(source);
+    const isMemory = (id: string): boolean => /^[bd]mem:/.test(id);
+    const ids = Object.keys(snapshot.cards).filter(isMemory);
+    const { zones } = snapshot;
+    zones.visions = zones.visions.filter((id) => !isMemory(id));
+    zones.memory = zones.memory.filter((id) => !isMemory(id));
+    zones.lockedRoom = zones.lockedRoom.filter((id) => !isMemory(id));
+    zones.scene = [...zones.scene.filter((id) => !isMemory(id)), ...ids];
+    return snapshot;
+  }
+
   function cardEl(cardId: string): HTMLElement {
     const element = document.querySelector<HTMLElement>(`#stage .card[data-card-id="${cardId}"]`);
     if (!element) throw new Error(`Missing card element: ${cardId}`);
@@ -470,8 +486,13 @@ describe("rituals layer — persisted board weight tiers", () => {
   });
 
   it("sets tiers on bmem/dmem cards from origV, ignoring every other card", async () => {
-    const { sync } = await mountBoard();
+    const { dream, sync } = await mountBoard();
 
+    // Face-down cards never carry a tier: it would tell what is hidden.
+    expect(document.querySelectorAll("#stage .card.down").length).toBeGreaterThan(0);
+    expect(document.querySelectorAll("#stage .card.down[data-weight-tier]")).toHaveLength(0);
+
+    sync(faceUpMemories(dream.snapshot));
     for (const prefix of ["bmem", "dmem"]) {
       expect(cardEl(`${prefix}:0`).dataset.weightTier).toBeUndefined();
       expect(cardEl(`${prefix}:6`).dataset.weightTier).toBeUndefined();
@@ -482,7 +503,7 @@ describe("rituals layer — persisted board weight tiers", () => {
     expect(document.querySelectorAll("#stage .card[data-weight-tier]")).toHaveLength(6);
 
     // A non-memory card with a high template value must never be tagged.
-    const snapshot = structuredClone(createHarness().dream.snapshot);
+    const snapshot = faceUpMemories(createHarness().dream.snapshot);
     const enemy = enemyCardId("boss");
     const location = locationCardId("heaven");
     snapshot.cards[enemy]!.origV = 10;
@@ -496,18 +517,21 @@ describe("rituals layer — persisted board weight tiers", () => {
   it("keeps the assigned tier when a memory is moved or altered, and clears it when origV drops", async () => {
     const { dream, sync } = await mountBoard();
 
-    // Memory pile and scene cards keep their tier (any zone).
-    dream.zones.moveToMemory("bmem:7");
+    // Banished and scene cards lie face-up and keep their tier; the memory pile is face-down.
+    dream.zones.moveToBanished("bmem:7");
     dream.zones.addToScene("bmem:9");
     sync();
     expect(cardEl("bmem:7").dataset.weightTier).toBe("heavy");
     expect(cardEl("bmem:9").dataset.weightTier).toBe("apex");
+    dream.zones.moveToMemory("bmem:7");
+    sync();
+    expect(cardEl("bmem:7").dataset.weightTier).toBeUndefined();
     // Layer is read-only with respect to the game snapshot.
     const before = JSON.stringify(dream.snapshot);
 
     // A value change in the run (e.g. drafted/drained) does not erase the
     // assigned weight: the tier is keyed on origV, not the live v.
-    const altered = structuredClone(dream.snapshot);
+    const altered = faceUpMemories(dream.snapshot);
     altered.cards["dmem:7"]!.v = 0;
     altered.cards["dmem:7"]!.altered.pacified = true;
     altered.cards["dmem:8"]!.v = 3;
@@ -544,8 +568,9 @@ describe("rituals layer — persisted board weight tiers", () => {
       getFast: () => false,
       root: document.getElementById("wrap") as HTMLElement,
     };
-    board.sync(dream.snapshot);
-    ritualsLayer.onSync?.(dream.snapshot, ctx);
+    const snapshot = faceUpMemories(dream.snapshot);
+    board.sync(snapshot);
+    ritualsLayer.onSync?.(snapshot, ctx);
     expect(document.querySelectorAll("#stage .card[data-weight-tier]")).toHaveLength(6);
 
     ritualsLayer.onReset?.(ctx);
@@ -849,6 +874,43 @@ describe("waking ceremony", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
     expect(document.getElementById("waking-ceremony")).toBeNull();
+  });
+
+  it("counts Night Terrors and Depth V ties for the dark, so the steps add up to the engine score", async () => {
+    let dream!: Dream;
+    const host = new HeadlessHost(() => dream.snapshot, takeFirst);
+    const ranks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    dream = new Dream({
+      ranks: { bright: ranks, dark: ranks },
+      host,
+      rng: createRandom(7),
+      expansion: { poolMode: "deep-rem", depth: 5, bossId: "warden", edition: "full", memoryCount: 10 },
+    });
+    const terror = Object.keys(dream.snapshot.cards).find((id) => id.startsWith("terror:"))!;
+    for (const id of ["ally:mom", "enemy:boss", terror]) dream.zones.moveToMemory(id);
+    const snapshot = structuredClone(dream.snapshot);
+    const { score } = snapshot;
+    const tie = score.contests.findIndex((entry) => entry.tieToDark);
+    expect(tie).toBeGreaterThanOrEqual(0);
+    expect(contestDelta(score.contests[tie]!)).toBe(-5);
+    expect(wakingMemoryEntries(snapshot).find((entry) => entry.cardId === terror)?.side).toBe("dark");
+
+    const pending = playWakingCeremony(snapshot);
+    const overlay = overlayEl();
+    const timing = wakingTiming(false);
+    // Just before the reveal beat, which writes the final totals itself.
+    await vi.advanceTimersByTimeAsync(
+      timing.memoryStepMs * wakingMemoryEntries(snapshot).length +
+        timing.contestStepMs * score.contests.length -
+        1,
+    );
+    expect(tallyEl(overlay, "bright").textContent).toBe(String(score.bright));
+    expect(tallyEl(overlay, "dark").textContent).toBe(String(score.dark));
+    expect(overlay.dataset.state).toBe("weighing");
+    expect(stepEl(overlay, tie).textContent).toContain("tie to Dark");
+    expect(deltaEl(overlay, tie).textContent).toBe("-5");
+    clearWakingCeremony();
+    await pending;
   });
 
   it("fast mode compresses memory + contest beats to 8ms each and skips trail/impact theatre", async () => {

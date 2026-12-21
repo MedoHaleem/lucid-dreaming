@@ -20,6 +20,43 @@ async function mountBoard() {
   return { board, dream };
 }
 
+describe("locked-room stack", () => {
+  beforeEach(mountBoardDom);
+
+  it("keeps the whole stack inside the board for 1 to 12 cards", () => {
+    const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+    const base = dream.snapshot;
+    const pool = [...base.zones.lockedRoom, ...base.zones.visions];
+    const wrap = document.getElementById("wrap")!;
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    for (const width of [1000, 1280, 1600]) {
+      Object.defineProperty(wrap, "clientWidth", { value: width, configurable: true });
+      for (let count = 1; count <= 12; count += 1) {
+        board.resetView();
+        board.sync({
+          ...base,
+          zones: {
+            ...base.zones,
+            lockedRoom: pool.slice(0, count),
+            visions: pool.slice(count),
+          },
+        });
+        const lefts = pool.slice(0, count).map((id) => {
+          const element = board.elementFor(id)!;
+          const x = Number(/translate\(\s*(-?[\d.]+)px/.exec(element.style.transform)?.[1]);
+          expect(x + parseFloat(element.style.width), `${count} cards at ${width}px`).toBeLessThan(
+            width,
+          );
+          return x;
+        });
+        // Every card still peeks out from under the next one.
+        expect(new Set(lefts).size).toBe(count);
+      }
+    }
+    board.stopAmbient();
+  });
+});
+
 describe("keyboard and tactile card states", () => {
   beforeEach(mountBoardDom);
 

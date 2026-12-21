@@ -191,20 +191,20 @@ describe("contest balance rail and 44px touch wrapper", () => {
 
     expect(contestBalanceFor(12, 8)).toMatchObject({
       side: "bright",
-      percent: 58.4,
-      tiltDeg: 1.6,
+      percent: 41.6,
+      tiltDeg: -1.6,
     });
-    expect(contestBalanceFor(10, 0)).toMatchObject({ side: "bright", percent: 92, tiltDeg: 8 });
-    expect(contestBalanceFor(0, 10)).toMatchObject({ side: "dark", percent: 8, tiltDeg: -8 });
+    expect(contestBalanceFor(10, 0)).toMatchObject({ side: "bright", percent: 8, tiltDeg: -8 });
+    expect(contestBalanceFor(0, 10)).toMatchObject({ side: "dark", percent: 92, tiltDeg: 8 });
     expect(contestBalanceFor(0, 0)).toMatchObject({ side: "tie", percent: 50, tiltDeg: 0 });
     // Spring overshoot must never clip past the 8%..92% rail.
-    expect(contestBalanceFor(500, 0).percent).toBe(92);
-    expect(contestBalanceFor(0, 500).percent).toBe(8);
+    expect(contestBalanceFor(500, 0).percent).toBe(8);
+    expect(contestBalanceFor(0, 500).percent).toBe(92);
 
     // First paint: placed without the live transition class (no long sweep).
     expect(barEl.classList.contains("is-needle-live")).toBe(false);
-    expect(thumb.style.getPropertyValue("--contest-needle-pos")).toBe("58.4%");
-    expect(thumb.style.getPropertyValue("--contest-needle-tilt")).toBe("1.6deg");
+    expect(thumb.style.getPropertyValue("--contest-needle-pos")).toBe("41.6%");
+    expect(thumb.style.getPropertyValue("--contest-needle-tilt")).toBe("-1.6deg");
     expect(thumb.dataset.side).toBe("bright");
     expect(thumb.classList.contains("is-settled")).toBe(false);
 
@@ -214,6 +214,9 @@ describe("contest balance rail and 44px touch wrapper", () => {
     expect(barEl.querySelectorAll(".contest-balance__needle-sun")).toHaveLength(1);
     expect(barEl.querySelectorAll(".contest-balance__needle-moon")).toHaveLength(1);
     const rail = barEl.querySelector<HTMLElement>(".contest-balance")!;
+    // Low percentages are the Bright end, so the sun has to stand first.
+    expect(rail.firstElementChild?.classList.contains("contest-balance__icon--sun")).toBe(true);
+    expect(rail.lastElementChild?.classList.contains("contest-balance__icon--moon")).toBe(true);
     expect(rail.getAttribute("role")).toBe("img");
     expect(rail.getAttribute("aria-label")).toBe("Balance: Bright 12, Dark 8 — Bright leads by 4");
     expect(contestBalanceLabel(12, 8)).toBe("Balance: Bright 12, Dark 8 — Bright leads by 4");
@@ -222,14 +225,14 @@ describe("contest balance rail and 44px touch wrapper", () => {
     // A later score change springs the needle with the scale spring.
     fixture.sync(makeSnapshot(undefined, 20, 2));
     expect(barEl.classList.contains("is-needle-live")).toBe(true);
-    expect(needle().style.getPropertyValue("--contest-needle-pos")).toBe("84.4%");
-    expect(needle().style.getPropertyValue("--contest-needle-tilt")).toBe("6.5deg");
+    expect(needle().style.getPropertyValue("--contest-needle-pos")).toBe("15.6%");
+    expect(needle().style.getPropertyValue("--contest-needle-tilt")).toBe("-6.5deg");
     expect(needle().dataset.side).toBe("bright");
     expect(rail.getAttribute("aria-label")).toBe("Balance: Bright 20, Dark 2 — Bright leads by 18");
 
     // Sequence settles on the Dark side with identical clamping.
     fixture.sync(makeSnapshot(undefined, 3, 19));
-    expect(needle().style.getPropertyValue("--contest-needle-pos")).toBe("19.5%");
+    expect(needle().style.getPropertyValue("--contest-needle-pos")).toBe("80.5%");
     expect(needle().dataset.side).toBe("dark");
 
     // Reset clears the live class and settled state so a new dream paints

@@ -173,6 +173,7 @@ export function scoreDream(zones: DreamZones, options: ScoreOptions = {}): Score
       brightCount,
       darkCount,
       bonusLine: `${contest.title}: ${brightCount} ${contest.brightLabel}, ${darkCount} ${contest.darkLabel}. ${bonus}`,
+      ...(tally.tieToDark[index] ? { tieToDark: true as const } : {}),
     };
   });
 

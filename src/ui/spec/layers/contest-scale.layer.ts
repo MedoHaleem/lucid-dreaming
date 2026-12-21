@@ -40,9 +40,12 @@ export type ContestBalanceSide = "bright" | "dark" | "tie";
 
 export interface ContestBalancePosition {
   side: ContestBalanceSide;
-  /** 8..92 (% of the balance track), clamped so spring overshoot never clips. */
+  /**
+   * 8..92 (% of the balance track, from the sun on the left to the crescent on
+   * the right), clamped so spring overshoot never clips.
+   */
   percent: number;
-  /** Slight lean, in degrees, matching the side of the lead. */
+  /** Slight lean, in degrees, toward the side of the lead (negative is left). */
   tiltDeg: number;
   /** `(bright - dark) / max(1, bright + dark)`, clamped to -1..1. */
   normalized: number;
@@ -50,15 +53,16 @@ export interface ContestBalancePosition {
 
 /**
  * Pure needle mapping shared by the HUD layer and the waking ceremony.
- * A tie is centred at 50%; an all-Bright / all-Dark score reaches 92% / 8%.
+ * The needle slides toward whoever leads: a tie is centred at 50%, an all-Bright
+ * score reaches the sun at 8% and an all-Dark one the crescent at 92%.
  */
 export function contestBalanceFor(bright: number, dark: number): ContestBalancePosition {
   const b = Number.isFinite(bright) ? bright : 0;
   const d = Number.isFinite(dark) ? dark : 0;
   const diff = b - d;
   const normalized = Math.max(-1, Math.min(1, diff / Math.max(1, b + d)));
-  const percent = Math.round((50 + normalized * 42) * 10) / 10;
-  const tiltDeg = Math.round(normalized * 8 * 10) / 10;
+  const percent = Math.round((50 - normalized * 42) * 10) / 10;
+  const tiltDeg = diff === 0 ? 0 : Math.round(normalized * -8 * 10) / 10;
   return {
     side: diff > 0 ? "bright" : diff < 0 ? "dark" : "tie",
     percent,
@@ -133,6 +137,8 @@ interface ContestView {
   dark: number;
   /** +5 bright wins, -5 dark wins, 0 tie (bright perspective). */
   bonus: number;
+  /** The counts tie, but the dream gives Dark the +5 anyway (Depth V). */
+  tieToDark: boolean;
 }
 
 interface PillRefs {
@@ -283,7 +289,8 @@ function contestViews(snapshot: DreamSnapshot | null): ContestView[] {
     const counts = fallback[index]!;
     const bright = scored ? scored.brightCount : counts.bright;
     const dark = scored ? scored.darkCount : counts.dark;
-    const bonus = bright > dark ? 5 : dark > bright ? -5 : 0;
+    const tieToDark = Boolean(scored?.tieToDark);
+    const bonus = bright > dark ? 5 : dark > bright || tieToDark ? -5 : 0;
     return {
       id: definition.id,
       caption: definition.caption,
@@ -296,6 +303,7 @@ function contestViews(snapshot: DreamSnapshot | null): ContestView[] {
       bright,
       dark,
       bonus,
+      tieToDark,
     };
   });
 }
@@ -329,9 +337,10 @@ function memoryMetrics(snapshot: DreamSnapshot | null, views: readonly ContestVi
   return { brightBase, darkBase, brightBonus, darkBonus };
 }
 
-function bonusWord(bonus: number): string {
-  if (bonus > 0) return "Bright +5";
-  if (bonus < 0) return "Dark +5";
+function bonusWord(view: ContestView): string {
+  if (view.tieToDark) return "Dark +5 (tie)";
+  if (view.bonus > 0) return "Bright +5";
+  if (view.bonus < 0) return "Dark +5";
   return "Tie 0";
 }
 
@@ -340,8 +349,9 @@ function contestAriaLabel(
   delta?: MemoryDeltaContest,
   suffix = "",
 ): string {
-  const lead =
-    view.bonus > 0
+  const lead = view.tieToDark
+    ? "Tie, Dark takes +5"
+    : view.bonus > 0
       ? "Bright wins +5"
       : view.bonus < 0
         ? "Dark wins +5"
@@ -352,8 +362,7 @@ function contestAriaLabel(
 }
 
 function contestTitle(view: ContestView, delta?: MemoryDeltaContest, suffix = ""): string {
-  const lead = view.bonus > 0 ? "Bright +5" : view.bonus < 0 ? "Dark +5" : "Tie 0";
-  let text = `${view.label} — ${view.title}: ${view.bright} : ${view.dark} (${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}) · ${lead}`;
+  let text = `${view.label} — ${view.title}: ${view.bright} : ${view.dark} (${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}) · ${bonusWord(view)}`;
   if (delta?.changed) text += ` · preview ${delta.text}${suffix}`;
   return text;
 }
@@ -765,6 +774,7 @@ function renderBar(
     setReelText(pill.countDark, String(view.dark));
     pill.bonusBright.hidden = view.bonus <= 0;
     pill.bonusDark.hidden = view.bonus >= 0;
+    pill.bonusDark.textContent = view.tieToDark ? "Tie +5" : "+5";
     pill.fillBright.style.flexGrow = String(total === 0 ? 1 : view.bright);
     pill.fillDark.style.flexGrow = String(total === 0 ? 1 : view.dark);
     pill.fillBright.classList.toggle("contest-pill__fill--empty", total === 0);
@@ -777,7 +787,7 @@ function renderBar(
 
     if (row) {
       row.label.textContent = view.label;
-      row.bonus.textContent = bonusWord(view.bonus);
+      row.bonus.textContent = bonusWord(view);
       row.bonus.className = `contest-drawer__bonus contest-drawer__bonus--${
         view.bonus > 0 ? "bright" : view.bonus < 0 ? "dark" : "tie"
       }`;

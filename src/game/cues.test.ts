@@ -209,7 +209,7 @@ describe("new resolver cues", () => {
     expect(findCue(captured, "bullyYankEnemy")).toBeUndefined();
   });
 
-  it("Home emits hearthSweep before removing its dark cards, then a real shuffle clears bookmarks", async () => {
+  it("Home emits hearthSweep before sending its dark cards farthest, without shuffling the visions", async () => {
     const harness = createHarness();
     const top = [powerCardId("dad"), "bmem:2", enemyCardId("boss"), "dmem:0", powerCardId("mom")];
     stackKnownTop(harness.dream, top);
@@ -236,16 +236,14 @@ describe("new resolver cues", () => {
 
     const snapshot = harness.dream.snapshot;
     expect(snapshot.zones.scene).toEqual([powerCardId("dad"), "bmem:2", powerCardId("mom")]);
-    expect(snapshot.zones.visions).toContain(enemyCardId("boss"));
-    expect(snapshot.zones.visions).toContain("dmem:0");
+    expect(snapshot.zones.visions.slice(-3)).toEqual([knownTail, enemyCardId("boss"), "dmem:0"]);
 
     const cues = harness.host.events.flatMap((event) => (event.type === "cue" ? [event.cue] : []));
-    const hearthIndex = cues.findIndex((cue) => cue.kind === "hearthSweep");
-    const shuffleIndex = cues.findIndex((cue) => cue.kind === "deckShuffle");
-    expect(hearthIndex).toBeGreaterThanOrEqual(0);
-    expect(shuffleIndex).toBeGreaterThan(hearthIndex);
-    // Home returns with shuffle:true, so the real shuffle clears every bookmark.
-    expect(snapshot.visionKnowledge.known).toEqual({});
+    expect(cues.some((cue) => cue.kind === "deckShuffle")).toBe(false);
+    // Nothing is shuffled, so old bookmarks stay and the swept cards are known too.
+    expect(Object.keys(snapshot.visionKnowledge.known).sort()).toEqual(
+      [knownTail, enemyCardId("boss"), "dmem:0"].sort(),
+    );
   });
 
   it("Home emits no hearthSweep when nothing dark is in the scene", async () => {

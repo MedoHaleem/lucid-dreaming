@@ -964,8 +964,7 @@ async function optInGyro(): Promise<void> {
   if (gyroListening || gyroPermission === "requesting") return;
   if (gyroPermission === "denied" || gyroPermission === "unavailable") return;
   if (gyroPermission === "granted") {
-    // Permission survives a reset; the next setup gesture only has to
-    // re-attach the listener.
+    // Already allowed, but not listening: only re-attach the listener.
     startGyro();
     return;
   }
@@ -1035,10 +1034,14 @@ const materialityLayer = {
   },
 
   onReset(ctx: SpecLayerContext): void {
-    gyroGeneration += 1;
-    stopGyro();
+    // A dream starts with a board reset, just after the setup click that opted
+    // into the sensor. Re-attach a running one to the fresh board, and leave a
+    // permission prompt that is still open to finish on its own.
+    const wasListening = gyroListening;
+    if (wasListening) stopGyro();
     resetPointerState();
     attachStageIfPresent(ctx);
+    if (wasListening) startGyro();
   },
 
   onSync(snapshot: DreamSnapshot, ctx: SpecLayerContext): void {

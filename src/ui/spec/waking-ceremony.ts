@@ -265,12 +265,12 @@ export function wakingPoseFor(snapshot: DreamSnapshot): WakingPose {
   return "unsure";
 }
 
-/** The +5 bonus the contest awards: +5 bright, -5 dark, 0 on a tie. */
+/** The +5 bonus the contest awards: +5 bright, -5 dark (Depth V ties included), 0 on a tie. */
 export function contestDelta(
-  contest: Pick<ContestResult, "brightCount" | "darkCount">,
+  contest: Pick<ContestResult, "brightCount" | "darkCount" | "tieToDark">,
 ): WakingDelta {
   if (contest.brightCount > contest.darkCount) return 5;
-  if (contest.darkCount > contest.brightCount) return -5;
+  if (contest.darkCount > contest.brightCount || contest.tieToDark) return -5;
   return 0;
 }
 
@@ -285,7 +285,7 @@ export interface WakingMemoryEntry {
 function memorySideOf(card: CardView): WakingTallySide | null {
   if (card.kind === "fear") return "dark";
   if (card.kind === "ally" || card.kind === "bmem") return "bright";
-  if (card.kind === "enemy" || card.kind === "dmem") return "dark";
+  if (card.kind === "enemy" || card.kind === "dmem" || card.kind === "terror") return "dark";
   if (card.kind === "loc") {
     return card.tone === "b" ? "bright" : card.tone === "d" ? "dark" : null;
   }
@@ -348,7 +348,9 @@ function buildSteps(score: ScoreView): WakingStepModel[] {
     label: STEP_LABELS[index] ?? contest.title,
     title: contest.title,
     bonusLine: contest.bonusLine,
-    counts: `${contest.brightCount} ${contest.brightLabel} · ${contest.darkCount} ${contest.darkLabel}`,
+    counts:
+      `${contest.brightCount} ${contest.brightLabel} · ${contest.darkCount} ${contest.darkLabel}` +
+      (contest.tieToDark ? " · tie to Dark" : ""),
     brightCount: contest.brightCount,
     darkCount: contest.darkCount,
     delta: contestDelta(contest),

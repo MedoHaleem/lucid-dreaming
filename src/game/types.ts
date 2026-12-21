@@ -42,6 +42,8 @@ export interface ExpansionSnapshot {
   bossId: BossArchetypeId | null;
   bossName: string | null;
   ranLastScene: boolean;
+  /** True while the consecutive-Run rule blocks Run right now (Depth III+, lifted by Floating Cloudscape). */
+  runBlocked?: boolean;
   breachActive: boolean;
   fullMemories: boolean;
   memoryCount: MemoryCount;
@@ -247,6 +249,8 @@ export interface ZoneView {
   allies: AllySlot[];
   activeLocation: string | null;
   held: string | null;
+  /** Scene cards staying for Round 2 (Time Loop), while the round summary is open. */
+  persisting?: string[];
   finalScene: boolean;
 }
 
@@ -270,6 +274,8 @@ export interface ContestResult {
   brightCount: number;
   darkCount: number;
   bonusLine: string;
+  /** Present only when a tied contest gave Dark its +5 (Depth V). */
+  tieToDark?: true;
 }
 
 export interface ScoreView {
@@ -498,6 +504,8 @@ export interface DreamSnapshot {
   phase: TurnPhase;
   lockedRoomOpened: boolean;
   locationTextBlanked?: boolean;
+  /** True while Nightlight keeps allies from being pushed out of the scene this round. */
+  allyPushBlocked?: boolean;
   log: string[];
   journal: JournalEntry[];
   marks: number[];
@@ -523,6 +531,12 @@ export interface ChoiceOption {
   detail?: string;
 }
 
+/**
+ * What happens to the card picked from a fan. Hosts and bots read this instead
+ * of guessing from the title: "Bring back which banished card?" is not a banish.
+ */
+export type FanIntent = "reveal" | "promote" | "recover" | "push" | "banish" | "swapIn";
+
 export type DreamChoice =
   | {
       kind: "pickOnBoard";
@@ -543,6 +557,7 @@ export type DreamChoice =
       title: string;
       cardIds: string[];
       cancelable: boolean;
+      intent?: FanIntent;
     }
   | {
       kind: "orderCards";

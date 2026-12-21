@@ -1,4 +1,5 @@
-import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot } from "../../../game/types";
+import { computeEndTurnPreview } from "../../../game/preview";
+import type { DreamCue, DreamSnapshot } from "../../../game/types";
 import {
   clearFeelFx,
   getFeelFx,
@@ -18,10 +19,10 @@ import type { SpecLayer, SpecLayerContext } from "../types";
  *   - board.targetingActorId + board.selectionIds → gold targeting arc from
  *     the ability's top edge, pointer-tracked, snapping to the closest
  *     `.card.cand` within 36px and showing a pulsing celestial reticle;
- *   - hovering an in-scene enemy, the Collapse ability card, or #bEnd →
- *     violet dashed intent tethers from each in-scene enemy to the current
- *     highest-value in-scene allies (N = enemies.length, top N allies);
- *   - FEAR_CARD_ID in the scene → crimson `feel-fear-warn` treatment on #bEnd,
+ *   - hovering an in-scene enemy or #bEnd → violet dashed intent tethers from
+ *     each enemy to every ally it may push away, as the end-turn preview sees
+ *     it (none for anchored allies, in Heaven, or while pushes are blocked);
+ *   - the fear (base or boss) in the scene → crimson `feel-fear-warn` treatment on #bEnd,
  *     removed when the fear leaves, on reset and on destroy;
  *   - fallback stardust bursts on imagTransmute / angelBanish /
  *     collapseCrumble / fearCrumble. If effects.ts also emits directly through
@@ -39,47 +40,29 @@ export interface TetherPair {
   allyId: string;
 }
 
-export type TetherHoverIntent = "enemy" | "collapse" | null;
+export type TetherHoverIntent = "enemy" | null;
 
 const FEAR_WARN_CLASS = "feel-fear-warn";
 
-/** Pure: does the scene currently hold YOUR WORST FEAR? */
+/** Pure: does the scene currently hold the fear, base or boss? */
 export function fearInScene(snapshot: DreamSnapshot | null): boolean {
-  return Boolean(snapshot && snapshot.zones.scene.includes(FEAR_CARD_ID));
+  return Boolean(snapshot?.zones.scene.some((id) => snapshot.cards[id]?.kind === "fear"));
 }
 
 /**
- * Pure: pair each in-scene enemy (scene order) with the highest-value
- * in-scene allies sorted by current value (descending; ties keep scene order).
- * N = number of enemies, so only the top N allies are tethered; fewer allies
- * simply yields fewer pairs.
+ * Pure: every enemy → ally push the scene's end may bring. The engine picks the
+ * ally at random, so each enemy is tied to all of its possible victims.
  */
 export function selectTetherPairs(snapshot: DreamSnapshot): TetherPair[] {
-  const scene = snapshot.zones.scene;
-  const enemies: string[] = [];
-  const allies: Array<{ id: string; value: number; order: number }> = [];
-  for (let index = 0; index < scene.length; index += 1) {
-    const cardId = scene[index]!;
-    const card = snapshot.cards[cardId];
-    if (!card) continue;
-    if (card.kind === "enemy") {
-      enemies.push(cardId);
-    } else if (card.kind === "ally") {
-      allies.push({ id: cardId, value: card.v, order: index });
-    }
-  }
-  allies.sort((a, b) => b.value - a.value || a.order - b.order);
-  const pairCount = Math.min(enemies.length, allies.length);
-  const pairs: TetherPair[] = [];
-  for (let index = 0; index < pairCount; index += 1) {
-    pairs.push({ enemyId: enemies[index]!, allyId: allies[index]!.id });
-  }
-  return pairs;
+  return computeEndTurnPreview(snapshot)
+    .threatArcs.filter((arc) => arc.kind === "shove-risk")
+    .map((arc) => ({ enemyId: arc.fromUid, allyId: arc.toUid }));
 }
 
 /**
- * Pure: which hover intent a card represents. Only in-scene enemies and the
- * Collapse ability qualify; an out-of-scene enemy or any other card → null.
+ * Pure: which hover intent a card represents. Only in-scene enemies qualify;
+ * an out-of-scene enemy or any other card → null. Collapse skips the enemy
+ * pushes, so its card shows none.
  */
 export function tetherHoverForCard(
   snapshot: DreamSnapshot | null,
@@ -87,12 +70,7 @@ export function tetherHoverForCard(
 ): TetherHoverIntent {
   if (!snapshot || !cardId) return null;
   const card = snapshot.cards[cardId];
-  if (card && card.kind === "enemy" && snapshot.zones.scene.includes(cardId)) return "enemy";
-  for (const actor of snapshot.actors) {
-    if (actor.id !== cardId) continue;
-    return actor.kind === "ability" && actor.key === "collapse" ? "collapse" : null;
-  }
-  return null;
+  return card?.kind === "enemy" && snapshot.zones.scene.includes(cardId) ? "enemy" : null;
 }
 
 let ctx: SpecLayerContext | null = null;

@@ -1,6 +1,6 @@
 import { ABILITY_KEYS, ABILITY_RULES, type AbilityCost } from "./abilities";
 import type { ActionDescriptor, AskSettings, DreamContext, ShowCardsSettings } from "./contracts";
-import { ENEMY_IDS, ENEMY_RULES } from "./enemies";
+import { collectorRestsAbility, ENEMY_IDS, ENEMY_RULES } from "./enemies";
 import {
   ALL_BRIGHT_MEMORIES,
   ALL_DARK_MEMORIES,
@@ -41,7 +41,9 @@ import {
   type DreamHost,
   type DreamSnapshot,
   type DreamState,
+  type FanIntent,
   type EnemyId,
+  type JournalEntry,
   type JournalEntryKind,
   type JournalFinishKind,
   type LocationId,
@@ -103,6 +105,10 @@ export class Dream implements DreamContext {
   private suppressedShuffleBlock = false;
   /** True when the current play() action executed Fight or Run (directly or borrowed). */
   private playUsedFightOrRun = false;
+  /** The ability or ally being used, until its cost is applied. */
+  private actorInUse: ActorRef | null = null;
+  /** Opening journal lines waiting for something to really happen (see withIntro). */
+  private pendingIntros: JournalEntry[] = [];
 
   constructor(private readonly options: DreamOptions) {
     const preset = options.tutorialPreset;
@@ -250,6 +256,8 @@ export class Dream implements DreamContext {
       abilityUsesThisRound: this.abilityUsesThisRound,
       suppressedShuffleBlock: this.suppressedShuffleBlock,
       playUsedFightOrRun: false,
+      actorInUse: null,
+      pendingIntros: [],
     });
     return clone;
   }
@@ -273,6 +281,7 @@ export class Dream implements DreamContext {
       const cost = this.costFor(actor);
       const wasCloudscapeActive = this.isCloudscapeActive();
       this.playUsedFightOrRun = false;
+      this.actorInUse = actor;
       let result: Resolution;
       try {
         if (actor.kind === "ability") {
@@ -284,6 +293,7 @@ export class Dream implements DreamContext {
 
         if (actor.kind === "ability") this.recordAbilityUsed(actor.key);
         this.applyCost(actor, cost);
+        this.actorInUse = null;
         await this.settle();
         if (
           this.playUsedFightOrRun &&
@@ -301,6 +311,7 @@ export class Dream implements DreamContext {
         if (result === "end") await this.afterScene();
       } finally {
         this.playUsedFightOrRun = false;
+        this.actorInUse = null;
       }
     });
   }
@@ -342,6 +353,7 @@ export class Dream implements DreamContext {
       phase: this.state.phase,
       lockedRoomOpened: this.state.lockedRoomOpened,
       locationTextBlanked: this.state.locationTextBlanked,
+      allyPushBlocked: this.state.allyPushBlocked,
       log: [...this.state.log],
       journal: this.state.journal.map((entry) => ({ ...entry })),
       marks: [...this.state.marks],
@@ -363,6 +375,7 @@ export class Dream implements DreamContext {
     };
     if (this.expansion) {
       snap.expansion = this.expansion.toSnapshot(this.fear.upgradesEarned);
+      snap.expansion.runBlocked = this.isConsecutiveRunBlocked();
     }
     return snap;
   }
@@ -370,8 +383,38 @@ export class Dream implements DreamContext {
   // ── DreamHost boundary helpers ────────────────────────────────────────────
 
   log(kind: JournalEntryKind, text: string): void {
-    this.state.log.push(text);
-    this.state.journal.push({ kind, text });
+    for (const entry of this.pendingIntros.splice(0)) this.writeLog(entry);
+    this.writeLog({ kind, text });
+  }
+
+  private writeLog(entry: JournalEntry): void {
+    this.state.log.push(entry.text);
+    this.state.journal.push({ ...entry });
+  }
+
+  /**
+   * Journal an opening line only once the work it introduces really happens:
+   * it is written just before the first line that follows, or when the work
+   * succeeds silently, and never when the player cancels.
+   */
+  async withIntro(
+    kind: JournalEntryKind,
+    text: string,
+    work: () => Promise<Resolution>,
+  ): Promise<Resolution> {
+    const intro: JournalEntry = { kind, text };
+    this.pendingIntros.push(intro);
+    let result: Resolution = false;
+    try {
+      result = await work();
+    } finally {
+      const index = this.pendingIntros.indexOf(intro);
+      if (index >= 0) {
+        this.pendingIntros.splice(index, 1);
+        if (result) this.writeLog(intro);
+      }
+    }
+    return result;
   }
 
   private async wait(ms: number): Promise<void> {
@@ -422,6 +465,7 @@ export class Dream implements DreamContext {
     title: string,
     cardIds: readonly string[],
     cancelable = true,
+    intent?: FanIntent,
   ): Promise<string | null> {
     const cards = [...cardIds];
     const answer = await this.host.choose({
@@ -429,6 +473,7 @@ export class Dream implements DreamContext {
       title,
       cardIds: cards,
       cancelable,
+      ...(intent ? { intent } : {}),
     });
     if (answer.kind !== "pickFromFan") throw new Error("Host answered the wrong choice");
     if (answer.cardId !== null && !cards.includes(answer.cardId)) {
@@ -682,6 +727,9 @@ export class Dream implements DreamContext {
   }
 
   async leaveLocation(keep: boolean, reason?: "run" | "collapse"): Promise<void> {
+    // Leaving cannot be cancelled any more, so an ability that led here through
+    // an ally (Ask for Help → Best Friend → Run) already counts as used.
+    if (this.actorInUse?.kind === "ability") this.recordAbilityUsed(this.actorInUse.key);
     if (reason === "run") {
       const location = this.zones.activeLocation();
       const locationRule = currentLocationRule(this);
@@ -735,9 +783,35 @@ export class Dream implements DreamContext {
     return activeLoc?.contentId === "cloudscape" && !this.isLocationTextBlanked();
   }
 
+  /** Depth III+: Run cannot be used two scenes in a row, except at Floating Cloudscape. */
+  isConsecutiveRunBlocked(): boolean {
+    return Boolean(
+      this.expansion?.hasNoConsecutiveRun &&
+        this.expansion.ranLastScene &&
+        !this.isCloudscapeActive(),
+    );
+  }
+
   private isStairwellActive(): boolean {
     const activeLoc = this.zones.activeLocation();
     return activeLoc?.contentId === "stairwell" && !this.isLocationTextBlanked();
+  }
+
+  /** Endless Stairwell only lowers a rest to 1; everywhere else a refresh readies the actor. */
+  private refreshedRest(): number {
+    return this.isStairwellActive() ? 1 : 0;
+  }
+
+  /** Resting actors a refresh would really change. */
+  private refreshableActorIds(excludeCardId?: string): string[] {
+    const targetRest = this.refreshedRest();
+    return this.actorIds().filter(
+      (id) => id !== excludeCardId && this.actorRest(id) > targetRest,
+    );
+  }
+
+  canRefreshAny(excludeCardId?: string): boolean {
+    return !this.isTimeLoopActive() && this.refreshableActorIds(excludeCardId).length > 0;
   }
 
   async refresh(title: string): Promise<void> {
@@ -745,11 +819,11 @@ export class Dream implements DreamContext {
       this.log("timeloop_block", "Time Loop blocks refreshing resting abilities and allies.");
       return;
     }
-    const resting = this.actorIds().filter((id) => this.actorRest(id) > 0);
+    const resting = this.refreshableActorIds();
     if (resting.length === 0) return;
     const chosen = await this.pickOnBoard(title, resting, false);
     if (!chosen) return;
-    const targetRest = this.isStairwellActive() ? 1 : 0;
+    const targetRest = this.refreshedRest();
     this.setActorRest(chosen, targetRest);
     this.log(
       targetRest === 1 ? "loc_stairwell_rest" : "actor_ready",
@@ -771,11 +845,9 @@ export class Dream implements DreamContext {
       return 0;
     }
     let refreshed = 0;
-    const targetRest = this.isStairwellActive() ? 1 : 0;
+    const targetRest = this.refreshedRest();
     for (let step = 0; step < count; step++) {
-      const resting = this.actorIds().filter(
-        (id) => id !== options.excludeCardId && this.actorRest(id) > 0,
-      );
+      const resting = this.refreshableActorIds(options.excludeCardId);
       if (resting.length === 0) break;
       const prompt = count === 1 ? title : `${title} (${step + 1} of ${count})`;
       const chosen = await this.pickOnBoard(prompt, resting, true);
@@ -794,10 +866,18 @@ export class Dream implements DreamContext {
     return refreshed;
   }
 
-  async restChosenReadyCoreAbility(title: string, restTurns: number): Promise<string | null> {
-    const candidates = this.actorIds().filter(
-      (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
+  /**
+   * Actors a rest effect can pick. The one being used right now is left out:
+   * its own cost is applied afterwards and would overwrite the effect.
+   */
+  readyActorIds(): string[] {
+    return this.actorIds().filter(
+      (id) => id !== this.actorInUse?.id && this.actorRest(id) === 0,
     );
+  }
+
+  async restChosenReadyCoreAbility(title: string, restTurns: number): Promise<string | null> {
+    const candidates = this.readyActorIds().filter((id) => id.startsWith("ability:"));
     if (candidates.length === 0) return null;
     const chosen = await this.pickOnBoard(title, candidates, false);
     if (!chosen) return null;
@@ -1061,18 +1141,7 @@ export class Dream implements DreamContext {
       if (!chosen) return;
       if (chosen.contentId === "collector") {
         this.log("doppel_echo", "The Doppelgänger echoes your Debt Collector.");
-        const readyAbilities = this.actorIds().filter(
-          (id) => id.startsWith("ability:") && this.actorRest(id) === 0,
-        );
-        if (readyAbilities.length > 0) {
-          const target = this.rng.pick(readyAbilities);
-          this.setActorRest(target, 1);
-          this.log(
-            "enemy_collector_rest",
-            `your Debt Collector rests ${this.actorName(target)} for 1 round.`,
-          );
-          await this.cue({ kind: "bossSlam", actorIds: [target] });
-        }
+        await collectorRestsAbility(this);
         await this.settle(600);
         return;
       }
@@ -1408,11 +1477,15 @@ export class Dream implements DreamContext {
     if (actor.rest > 0) return { playable: false, whyNot: "resting" };
 
     const cost = this.costFor(actor);
-    if (
-      cost.actionPoints > 0 &&
-      this.state.used + cost.actionPoints > 3 + this.state.bonus + this.state.roundBonus
-    ) {
-      return { playable: false, whyNot: "no actions left" };
+    const actionsLeft = 3 + this.state.bonus + this.state.roundBonus - this.state.used;
+    if (cost.actionPoints > 0 && cost.actionPoints > actionsLeft) {
+      return {
+        playable: false,
+        whyNot:
+          actionsLeft > 0
+            ? `costs ${cost.actionPoints} actions, only ${actionsLeft} left`
+            : "no actions left",
+      };
     }
 
     const action: ActionDescriptor =
@@ -1432,9 +1505,7 @@ export class Dream implements DreamContext {
     }
 
     if (
-      this.expansion?.hasNoConsecutiveRun &&
-      this.expansion.ranLastScene &&
-      !this.isCloudscapeActive() &&
+      this.isConsecutiveRunBlocked() &&
       action.kind === "ability" &&
       action.key === "run"
     ) {

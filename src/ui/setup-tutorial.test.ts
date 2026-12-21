@@ -129,6 +129,11 @@ describe("SetupScreen — title mode buttons", () => {
     sound.mockClear();
     screen.showIntro();
     expect(sameDreamerButton()?.disabled).toBe(false);
+    // Expansion ranks are never saved, so the copy names the base game.
+    expect(sameDreamerButton()?.title).toContain("last base dream");
+    expect(document.querySelector(".setup-note")?.textContent).toContain(
+      "reuse the values from your last base dream",
+    );
     sameDreamerButton()?.click();
     expect(sound).toHaveBeenCalledTimes(1);
     expect(onStart).toHaveBeenCalledTimes(1);

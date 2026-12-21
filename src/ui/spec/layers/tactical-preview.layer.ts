@@ -1,5 +1,5 @@
 import { computeEndTurnPreview } from "../../../game/preview";
-import type { EndTurnPreview } from "../../../game/preview";
+import type { EndTurnPreview, TerrorThreat } from "../../../game/preview";
 import type { DreamCue, DreamSnapshot } from "../../../game/types";
 import type { SpecLayer, SpecLayerContext } from "../types";
 
@@ -24,8 +24,22 @@ const PREVIEW_LABEL = "Preview scene end";
 const HIDE_PREVIEW_LABEL = "Hide preview";
 const PREVIEW_BUTTON_ID = "bPreview";
 const FEAR_BANNER_ID = "tactical-fear-banner";
-const FEAR_HINT_TEXT = "Banish it with an ability before you end the scene.";
+const FEAR_FALLBACK_NAME = "YOUR WORST FEAR";
+const FEAR_HINT_TEXT = "It cannot be banished, only driven away: Fight, Run or another ability.";
 const TOY_STORE_PROJECTED_NOTE = "Projected — dark cards resolve first";
+const UNCERTAIN_LOCATION_NOTE = "Hidden cards or chance may still change that";
+/** What the active location may do once every dark card and Night Terror is done. */
+const AFTER_DARK_TEXT: Record<NonNullable<EndTurnPreview["afterDarkEffect"]>, string> = {
+  subway: "may turn a weak bright memory dark",
+  rooftop: "may strengthen a bright memory",
+  mirror: "sides with the strongest card",
+  aquarium: "may ready a resting ability or ally",
+  studio: "may restore a banished memory",
+  basement: "may drain 2 from bright cards",
+  waxmuseum: "may lock away the strongest bright card",
+  crossroads: "may turn bright or dark by the abilities you used",
+  poolrooms: "sides with the stronger half of the scene",
+};
 const PREVIEW_NODE_SELECTOR = [
   ".preview-exec-badge",
   "#tactical-overlay-svg",
@@ -80,13 +94,23 @@ interface Point {
   y: number;
 }
 
+type ArcKind = EndTurnPreview["threatArcs"][number]["kind"] | TerrorThreat["kind"];
+
 /** One "source → possible targets" row of the visible causal legend. */
 interface IntentRow {
   uid: string;
   step: number | null;
-  kind: "shove-risk" | "corrupt-risk";
-  count: number;
+  kind: ArcKind | "after-dark";
   text: string;
+}
+
+/** One drawn line from a card that acts to a card it can hit. */
+interface PreviewArc {
+  fromUid: string;
+  toUid: string;
+  kind: ArcKind;
+  probabilistic: boolean;
+  outcome: string;
 }
 
 /** T3 (audio) exposes this optionally; the layer stays decoupled from that ticket. */
@@ -169,17 +193,80 @@ function pointOnArc(geometry: ArcGeometry, t: number): Point {
   };
 }
 
+/** Every card that will act, in order: the dark cards, then the Night Terrors. */
+function actingOrder(preview: EndTurnPreview): EndTurnPreview["executionOrder"] {
+  const terrors = new Set(preview.terrorThreats.map((threat) => threat.uid));
+  const first = preview.executionOrder.length + 1;
+  return [
+    ...preview.executionOrder,
+    ...[...terrors].map((uid, index) => ({ uid, step: first + index })),
+  ];
+}
+
 function executionSteps(preview: EndTurnPreview): Map<string, number> {
   const steps = new Map<string, number>();
-  for (const entry of preview.executionOrder) steps.set(entry.uid, entry.step);
+  for (const entry of actingOrder(preview)) steps.set(entry.uid, entry.step);
   return steps;
 }
 
+/** What a Night Terror does to one card, e.g. "may be banished" or "loses 2". */
+function terrorOutcome({ kind, probabilistic }: TerrorThreat): string {
+  if (kind === "undertow-drain") return probabilistic ? "may lose 2" : "loses 2";
+  const verb = probabilistic ? "may be" : "is";
+  if (kind === "falling-banish") return `${verb} banished`;
+  if (kind === "undertow-push") return `${verb} pushed back`;
+  return `${verb} locked away`;
+}
+
 /**
- * Turns `preview.threatArcs` into compact causal sentences, grouped by the
- * dark resolver that causes them and ordered by execution step. A dark memory
- * banishes one random bright memory; an enemy pushes one random ally back into
- * the visions. Both are probabilistic, hence "may".
+ * One arc per source and possible victim. Undertow can drain and push the same
+ * ally; those two share a line, drawn as the push.
+ */
+function previewArcs(preview: EndTurnPreview): PreviewArc[] {
+  const terrorArcs = new Map<string, PreviewArc>();
+  for (const threat of preview.terrorThreats) {
+    for (const toUid of threat.targetUids) {
+      const key = `${threat.uid} ${toUid}`;
+      const drained = terrorArcs.get(key);
+      const outcome = terrorOutcome(threat);
+      terrorArcs.set(key, {
+        fromUid: threat.uid,
+        toUid,
+        kind: threat.kind,
+        probabilistic: threat.probabilistic,
+        outcome: drained ? `${drained.outcome}, ${outcome}` : outcome,
+      });
+    }
+  }
+  return [
+    ...preview.threatArcs.map((arc) => ({
+      ...arc,
+      outcome: arc.kind === "shove-risk" ? "may be pushed back" : "may be banished",
+    })),
+    ...terrorArcs.values(),
+  ];
+}
+
+function terrorRowText(threat: TerrorThreat, snapshot: DreamSnapshot): string {
+  const source = snapshot.cards[threat.uid]?.name ?? threat.uid;
+  const count = threat.targetUids.length;
+  if (count === 1) {
+    const uid = threat.targetUids[0]!;
+    return `${source} → ${snapshot.cards[uid]?.name ?? uid} ${terrorOutcome(threat)}`;
+  }
+  if (threat.kind === "undertow-drain") {
+    return `${source} → ${threat.probabilistic ? "up to " : ""}${count} bright cards lose 2`;
+  }
+  const targets = threat.kind === "undertow-push" ? "allies" : "bright cards";
+  return `${source} → 1 of ${count} ${targets} ${terrorOutcome(threat)}`;
+}
+
+/**
+ * Turns the preview into compact causal sentences. The dark resolvers come
+ * first, grouped by card and ordered by execution step: a dark memory banishes
+ * one random bright memory; an enemy pushes one random ally back into the
+ * visions. Both are probabilistic, hence "may". The Night Terrors follow, then
+ * the location's own after-dark effect.
  */
 function intentRows(preview: EndTurnPreview, snapshot: DreamSnapshot): IntentRow[] {
   interface Group {
@@ -213,7 +300,6 @@ function intentRows(preview: EndTurnPreview, snapshot: DreamSnapshot): IntentRow
         uid,
         step,
         kind: "shove-risk",
-        count,
         text: `${name} → ${count} ${count === 1 ? "ally" : "allies"} may be pushed back`,
       });
     }
@@ -223,12 +309,34 @@ function intentRows(preview: EndTurnPreview, snapshot: DreamSnapshot): IntentRow
         uid,
         step,
         kind: "corrupt-risk",
-        count,
         text: `${name} → ${count} bright ${count === 1 ? "memory" : "memories"} may be banished`,
       });
     }
   }
+  for (const threat of preview.terrorThreats) {
+    rows.push({
+      uid: threat.uid,
+      step: steps.get(threat.uid) ?? null,
+      kind: threat.kind,
+      text: terrorRowText(threat, snapshot),
+    });
+  }
+  if (preview.afterDarkEffect !== null && preview.locationId !== null) {
+    const name = snapshot.cards[preview.locationId]?.name ?? preview.locationId;
+    rows.push({
+      uid: preview.locationId,
+      step: null,
+      kind: "after-dark",
+      text: `${name} → ${AFTER_DARK_TEXT[preview.afterDarkEffect]}`,
+    });
+  }
   return rows;
+}
+
+/** The fear in the scene by its own name (a Boss Fear has one), or null without one. */
+function sceneFearName(preview: EndTurnPreview, snapshot: DreamSnapshot): string | null {
+  if (preview.fearUid === null) return null;
+  return snapshot.cards[preview.fearUid]?.name ?? FEAR_FALLBACK_NAME;
 }
 
 /**
@@ -246,17 +354,17 @@ function locationPillLabel(preview: EndTurnPreview): string | null {
 /** Visually-hidden live-region text: the visual overlays above are all aria-hidden. */
 function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): string {
   const parts: string[] = [];
-  if (preview.executionOrder.length === 0) {
+  const acting = actingOrder(preview);
+  if (acting.length === 0) {
     parts.push("No dark cards will act.");
   } else {
-    const order = preview.executionOrder
+    const order = acting
       .map((entry) => `${entry.step}. ${snapshot.cards[entry.uid]?.name ?? entry.uid}`)
       .join("; ");
     parts.push(`Dark resolution order: ${order}.`);
   }
-  parts.push(
-    `${preview.threatArcs.length} threat ${preview.threatArcs.length === 1 ? "arc" : "arcs"}.`,
-  );
+  const arcCount = previewArcs(preview).length;
+  parts.push(`${arcCount} threat ${arcCount === 1 ? "arc" : "arcs"}.`);
   const rows = intentRows(preview, snapshot);
   if (rows.length > 0) {
     const outcomes = rows
@@ -266,6 +374,7 @@ function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): s
   }
   const pillLabel = locationPillLabel(preview);
   parts.push(pillLabel ? `Location: ${pillLabel}.` : "No active location.");
+  if (pillLabel && preview.locTransitionUncertain) parts.push(`${UNCERTAIN_LOCATION_NOTE}.`);
   if (preview.heldByToyStoreUid !== null) {
     const heldName =
       snapshot.cards[preview.heldByToyStoreUid]?.name ?? preview.heldByToyStoreUid;
@@ -275,7 +384,8 @@ function previewSummaryText(preview: EndTurnPreview, snapshot: DreamSnapshot): s
         : `Toy Store: ${heldName} — Held by Toy Store into Round 2.`,
     );
   }
-  if (preview.fearInScene) parts.push("Jolt Awake: YOUR WORST FEAR is in the scene.");
+  const fearName = sceneFearName(preview, snapshot);
+  if (fearName !== null) parts.push(`Jolt Awake: ${fearName} is in the scene.`);
   return parts.join(" ");
 }
 
@@ -354,7 +464,7 @@ function removeDescribedBy(target: HTMLElement, id: string): void {
   else target.removeAttribute("aria-describedby");
 }
 
-function buildFearBanner(): HTMLElement {
+function buildFearBanner(fearName: string): HTMLElement {
   const banner = document.createElement("p");
   banner.id = FEAR_BANNER_ID;
   banner.className = "tactical-fear-banner";
@@ -368,7 +478,7 @@ function buildFearBanner(): HTMLElement {
   const body = document.createElement("span");
   body.className = "tactical-fear-banner__body";
   const lead = document.createElement("strong");
-  lead.textContent = "YOUR WORST FEAR";
+  lead.textContent = fearName;
   body.append(lead, document.createTextNode(` is in the scene — ending the scene wakes you now. `));
   const hint = document.createElement("span");
   hint.className = "tactical-fear-banner__hint";
@@ -391,6 +501,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
   let previewing = false;
   let longPressTimer: number | null = null;
   let warningActive = false;
+  let warnedFearName = FEAR_FALLBACK_NAME;
   let lastHeartbeatAt = Number.NEGATIVE_INFINITY;
   let badges: HTMLElement[] = [];
   let pills: HTMLElement[] = [];
@@ -554,7 +665,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
     }
     if (!banner) {
       const existing = document.getElementById(FEAR_BANNER_ID);
-      banner = existing ?? buildFearBanner();
+      banner = existing ?? buildFearBanner(warnedFearName);
       fearBanner = banner;
     }
     const ctl = document.getElementById("ctl");
@@ -592,14 +703,15 @@ export function createTacticalPreviewLayer(): SpecLayer {
     warningActive = false;
   }
 
-  function applyFearWarning(fear: boolean): void {
+  function applyFearWarning(fearName: string | null): void {
     const target = ensureChrome();
     if (!target) {
       restoreEndButton(button);
       removeFearBanner();
       return;
     }
-    if (fear) {
+    if (fearName !== null) {
+      warnedFearName = fearName;
       if (readEndLabel(target) !== FEAR_LABEL) writeEndLabel(target, FEAR_LABEL);
       target.classList.add("btn-fear-warning");
       warningActive = true;
@@ -655,8 +767,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
     if (!stage) return;
     const steps = executionSteps(preview);
 
-    // 1. Execution-order badges on the dark resolvers that will act.
-    for (const entry of preview.executionOrder) {
+    // 1. Execution-order badges on every dark card and Night Terror that will act.
+    for (const entry of actingOrder(preview)) {
       const card = findCard(entry.uid);
       if (!card) continue;
       const badge = document.createElement("span");
@@ -671,7 +783,8 @@ export function createTacticalPreviewLayer(): SpecLayer {
 
     // 2. SVG threat layer: one quadratic arc for every possible victim pair,
     //    with a numbered roundel matching the source's execution step.
-    if (preview.threatArcs.length > 0) {
+    const arcs = previewArcs(preview);
+    if (arcs.length > 0) {
       const stageRect = stage.getBoundingClientRect();
       const originX = stageRect.left + (stage.clientLeft || 0);
       const originY = stageRect.top + (stage.clientTop || 0);
@@ -700,7 +813,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
         stage.appendChild(overlay);
         const namespace = overlay.namespaceURI ?? "";
         const labelsPerSource = new Map<string, number>();
-        for (const arc of preview.threatArcs) {
+        for (const arc of arcs) {
           const fromElement = findCard(arc.fromUid);
           const toElement = findCard(arc.toUid);
           if (!fromElement || !toElement) continue;
@@ -708,7 +821,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
           const toBox = boxOf(toElement, originX, originY);
           if (!fromBox || !toBox) continue;
           const geometry = arcGeometry(fromBox, toBox);
-          const kind = arc.kind === "corrupt-risk" ? "corrupt" : "shove";
+          const kind = arc.kind === "shove-risk" || arc.kind === "undertow-push" ? "shove" : "corrupt";
           const step = steps.get(arc.fromUid);
           const fromName = snapshot.cards[arc.fromUid]?.name ?? arc.fromUid;
           const toName = snapshot.cards[arc.toUid]?.name ?? arc.toUid;
@@ -730,9 +843,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
           // The overlay itself is aria-hidden; this title only enriches the SVG
           // (and any exported markup) without adding a second announcement.
           const arcTitle = document.createElementNS(namespace, "title");
-          arcTitle.textContent =
-            `${fromName} → ${toName}: ` +
-            (arc.kind === "shove-risk" ? "may be pushed back" : "may be banished");
+          arcTitle.textContent = `${fromName} → ${toName}: ${arc.outcome}`;
           path.appendChild(arcTitle);
           overlay.appendChild(path);
           if (step !== undefined) {
@@ -766,6 +877,11 @@ export function createTacticalPreviewLayer(): SpecLayer {
         pill.dataset.locTransition = preview.locTransition;
         pill.dataset.locationRound = String(preview.locationRound);
         pill.textContent = pillLabel;
+        if (preview.locTransitionUncertain) {
+          pill.dataset.uncertain = "true";
+          pill.textContent = `${pillLabel}?`;
+          pill.title = `${UNCERTAIN_LOCATION_NOTE}.`;
+        }
         if (preview.locTransition === "DRIFT_TO_MEMORY") {
           pill.classList.add("preview-location-pill--drift");
         } else if (preview.locTransition === "BANISHED_BY_NEIGHBOR") {
@@ -826,7 +942,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
     const preview = computeEndTurnPreview(snapshot);
     clearPreviewDom();
     previewing = true;
-    applyFearWarning(preview.fearInScene);
+    applyFearWarning(sceneFearName(preview, snapshot));
     renderPreview(preview, snapshot);
     if (preview.fearInScene) {
       mountEyelid();
@@ -1040,14 +1156,14 @@ export function createTacticalPreviewLayer(): SpecLayer {
       document.addEventListener("click", onDocumentPointer, true);
       document.addEventListener("pointerdown", onDocumentPointer, true);
       const snapshot = ctx.getSnapshot();
-      applyFearWarning(snapshot ? computeEndTurnPreview(snapshot).fearInScene : false);
+      applyFearWarning(snapshot ? sceneFearName(computeEndTurnPreview(snapshot), snapshot) : null);
     },
 
     onReset(nextCtx: SpecLayerContext): void {
       ctx = nextCtx;
       ensureChrome();
       hidePreview();
-      applyFearWarning(false);
+      applyFearWarning(null);
     },
 
     onSync(snapshot: DreamSnapshot, nextCtx: SpecLayerContext): void {
@@ -1056,7 +1172,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
       // A sync means the board (selection, flow, round) changed under any open
       // preview: clear it, then re-derive the persistent fear warning.
       hidePreview();
-      applyFearWarning(computeEndTurnPreview(snapshot).fearInScene);
+      applyFearWarning(sceneFearName(computeEndTurnPreview(snapshot), snapshot));
     },
 
     onCue(_cue: DreamCue, snapshot: DreamSnapshot, nextCtx: SpecLayerContext): void {
@@ -1065,7 +1181,7 @@ export function createTacticalPreviewLayer(): SpecLayer {
       // A cue means the board is animating a resolution: drop any open preview
       // and rebuild the persistent warning from the snapshot handed with the cue.
       hidePreview();
-      applyFearWarning(computeEndTurnPreview(snapshot).fearInScene);
+      applyFearWarning(sceneFearName(computeEndTurnPreview(snapshot), snapshot));
     },
 
     destroy(): void {

@@ -34,8 +34,8 @@
  *     auto-answered by the host layer (ticket 04) and is deliberately NOT part
  *     of Step 6's `allowedInput`; Step 6 only allows `ability:challenge` and
  *     advances on the resolved `ACTOR_PLAYED`.
- *   - Step 10 is informational about the Locked Room: the preset never puts a
- *     card there and there is no ally swap, so the copy mentions the rule and
+ *   - Step 10 is informational about the Locked Room: the preset deals no card
+ *     there (normal dreams start with some), so the copy mentions the rule and
  *     the three real Contests but only asks the player to End Turn.
  *   - Step 13 allows any upgrade option (including the ability-list ids and
  *     the first dialog's "upgrade"/"act"/"ally") and Back (`null`); see
@@ -230,8 +230,9 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     scene: 2,
     title: "Contests & The Locked Room",
     bodyHtml:
-      "The game has <b>three Contests</b> — <b>Allies and enemies</b>, <b>Memories</b>, and <b>Places</b> — and winning each awards <b>+5 bonus points</b>. If an ally swap ever sends a card to the <b>Locked Room</b>, opening it refreshes an ability for free; this run has no swap, so click <b>End Turn</b> to reach the final scene.",
-    dockPosition: "top",
+      "The game has <b>three Contests</b> — <b>Allies and enemies</b>, <b>Memories</b>, and <b>Places</b> — and winning each awards <b>+5 bonus points</b>. Most dreams also start with cards in the <b>Locked Room</b>: opening it brings them all into the scene, dark ones too, and refreshes 1 ability. This one is empty, so click <b>End Turn</b> to move on to the next place.",
+    // The highlighted contest bar spans the full width at the top.
+    dockPosition: "bottom",
     strictGate: true,
     spotlightSelectors: ["#locked-room-zone", "#contest-hud"],
     allowedInput: { allowEndTurn: true },

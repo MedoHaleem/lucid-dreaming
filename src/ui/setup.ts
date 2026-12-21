@@ -254,13 +254,13 @@ export class SetupScreen {
       '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
       `<h1>Lucid Dreaming</h1>` +
       `<p class="lede">A solo card game. Wake with more bright than dark in your memory.</p>` +
-      `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Choose <b>New Dreamer</b> to assign fresh values, or <b>Same Dreamer</b> to reuse your last game’s values.</p>` +
+      `<p class="mute setup-note">Before you fall asleep, you decide how much each memory weighs. Choose <b>New Dreamer</b> to assign fresh values, or <b>Same Dreamer</b> to reuse the values from your last base dream.</p>` +
       `<div class="row setup-actions setup-actions--modes">` +
       `<button type="button" class="go" data-action="begin">New Dreamer</button>` +
       `<button type="button" class="same-dreamer" data-action="same-dreamer"${
         savedRanks
-          ? ' title="Start with the memory values from your last game"'
-          : ' disabled aria-label="Same Dreamer (unavailable until you rank memories once)" title="Complete one New Dreamer ranking first to reuse those values"'
+          ? ' title="Start with the memory values from your last base dream"'
+          : ' disabled aria-label="Same Dreamer (unavailable until you rank memories for a base dream)" title="Complete one New Dreamer ranking first to reuse those values"'
       }>Same Dreamer</button>` +
       `<button type="button" class="tut-entry" data-action="tutorial">Guided Tutorial` +
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +

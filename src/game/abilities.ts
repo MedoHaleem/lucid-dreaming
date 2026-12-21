@@ -60,11 +60,17 @@ const HELP: AbilityRule = {
       : "no ally in the scene",
   async resolve(ctx, _upgraded, resolveOptions) {
     const excludeCardId = resolveOptions?.excludeCardId;
+    const intruderActive = ctx.zones.hasInScene(terrorCardId("intruder"));
     const helperId = await ctx.pickOnBoard(
       "Whom do you ask for help?",
       ctx.zones
         .sceneCards()
-        .filter((card) => card.kind === "ally" && card.id !== excludeCardId)
+        .filter(
+          (card) =>
+            card.kind === "ally" &&
+            card.id !== excludeCardId &&
+            (!intruderActive || ctx.canUsePower(card.id)),
+        )
         .map((card) => card.id),
       true,
     );
@@ -77,7 +83,6 @@ const HELP: AbilityRule = {
     if (ctx.canUsePower(helper.id)) {
       options.push({ id: "use", label: `Use its power once. ${helper.name} stays in the scene` });
     }
-    const intruderActive = ctx.zones.hasInScene(terrorCardId("intruder"));
     if (!intruderActive) {
       options.push({
         id: "recruit",
@@ -109,8 +114,9 @@ const HELP: AbilityRule = {
       return true;
     }
 
-    ctx.log("ability_ask_help", `You ask ${helper.name} for help.`);
-    return ctx.usePower(helperId);
+    return ctx.withIntro("ability_ask_help", `You ask ${helper.name} for help.`, () =>
+      ctx.usePower(helperId),
+    );
   },
 };
 
@@ -229,7 +235,7 @@ const CHALLENGE: AbilityRule = {
       const top = ctx.zones.visionIdsInOrder.slice(0, 2);
       // Lucid Sight shows both identities to the player and requires choosing one.
       ctx.zones.markVisionsKnown(top);
-      const chosen = await ctx.pickFromFan("Lucid Sight: which vision do you reveal?", top, false);
+      const chosen = await ctx.pickFromFan("Lucid Sight: which vision do you reveal?", top, false, "reveal");
       if (!chosen) return false;
       cardId = ctx.takeVision(chosen);
     } else {
@@ -279,6 +285,14 @@ const RUN: AbilityRule = {
     } else {
       drift = ctx.rng.shuffle([...sceneIds]).slice(0, count);
     }
+    // Escaping The Marionette pushes away the highest bright card still here, so
+    // the cards already chosen to drift leave first.
+    if (ctx.fear.bossId === "marionette") {
+      drift = [
+        ...drift.filter((id) => !ctx.fear.isFear(id)),
+        ...drift.filter((id) => ctx.fear.isFear(id)),
+      ];
+    }
 
     const clockInScene = ctx.fear.bossId === "clock" && ctx.fear.inScene();
     ctx.recordAbilityUsed("run");
@@ -313,9 +327,10 @@ const COLLAPSE: AbilityRule = {
   possible: () => true,
   whyNot: () => "blocked by the Grave",
   async resolve(ctx, upgraded) {
-    ctx.log("ability_collapse", "The scene collapses.");
-    if (ctx.expansion?.hasPostDarkCollapse && !upgraded) {
-      await ctx.runHighestSurvivingEnemy();
+    // Reshape can still be cancelled at its pick, so it is journaled after that.
+    if (!upgraded) {
+      ctx.log("ability_collapse", "The scene collapses.");
+      if (ctx.expansion?.hasPostDarkCollapse) await ctx.runHighestSurvivingEnemy();
     }
 
     const voidProtected = !upgraded && ctx.fear.bossId === "void";
@@ -330,6 +345,7 @@ const COLLAPSE: AbilityRule = {
     } else if (candidates.length > 0) {
       chosen = ctx.rng.pick(candidates);
     }
+    if (upgraded) ctx.log("ability_collapse", "The scene collapses.");
 
     const crumbleIds: string[] = [];
     if (ctx.zones.activeLocationId) crumbleIds.push(ctx.zones.activeLocationId);

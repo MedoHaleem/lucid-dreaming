@@ -104,7 +104,13 @@ const TAU = Math.PI * 2;
 export function cardRibbonTone(card: CardView | undefined): RibbonTone {
   if (!card) return "uncertain";
   if (card.kind === "bmem" || card.kind === "ally" || card.tone === "b") return "bright";
-  if (card.kind === "dmem" || card.kind === "enemy" || card.kind === "fear" || card.tone === "d") {
+  if (
+    card.kind === "dmem" ||
+    card.kind === "enemy" ||
+    card.kind === "terror" ||
+    card.kind === "fear" ||
+    card.tone === "d"
+  ) {
     return "dark";
   }
   return "uncertain";

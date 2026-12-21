@@ -504,14 +504,15 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expect(document.querySelectorAll("#stage .actor-dim--playground")).toHaveLength(6);
     });
 
-    it("clears the spotlight and dimming as soon as an action is spent or Challenge is no longer ready", () => {
+    it("clears the spotlight and dimming once Challenge is used or no longer ready", () => {
       const { board, dream } = mountRestrictions("school");
       const base = dream.snapshot;
       expect(card(abilityActorId("challenge")).classList.contains("actor-spotlight--playground")).toBe(true);
       expect(document.querySelectorAll("#stage .actor-dim--playground")).toHaveLength(5);
 
-      // uses > 0 (a spent action) ends the "must act first" window.
-      board.sync(spentSnapshot(base));
+      // Challenge used: the engine lifts "Challenge first" from the other actors.
+      dream.state.challenged = true;
+      board.sync(spentSnapshot(dream.snapshot));
       expect(
         document.querySelectorAll(
           ".actor-spotlight--playground, .actor-dim--playground, .actor-spotlight-tag, .actor-spotlight-ring",
@@ -522,7 +523,13 @@ describe("Phase 2.2 diegetic location restrictions", () => {
       expectBoardDefaultHud(acts, 2);
       expect(acts.querySelectorAll(".ap-pip")).toHaveLength(0);
 
-      // uses back at 0 but Challenge resting: no spotlight either.
+      // An earlier use does not lift the rule while Challenge is still owed.
+      dream.state.challenged = false;
+      board.sync(spentSnapshot(dream.snapshot));
+      expect(card(abilityActorId("challenge")).classList.contains("actor-spotlight--playground")).toBe(true);
+      expect(document.querySelectorAll("#stage .actor-dim--playground")).toHaveLength(5);
+
+      // Still owed but Challenge resting: no spotlight.
       const restingChallenge: DreamSnapshot = {
         ...base,
         actors: base.actors.map((actor) =>
@@ -552,7 +559,7 @@ describe("Phase 2.2 diegetic location restrictions", () => {
         ),
       ).toHaveLength(0);
 
-      // Ready again at uses === 0 restores the spotlight and dimming.
+      // Ready again restores the spotlight and dimming.
       board.sync(base);
       expect(card(abilityActorId("challenge")).classList.contains("actor-spotlight--playground")).toBe(true);
       expect(document.querySelectorAll("#stage .actor-dim--playground")).toHaveLength(5);
@@ -561,6 +568,22 @@ describe("Phase 2.2 diegetic location restrictions", () => {
   });
 
   describe("switching locations, reset and teardown", () => {
+    it("draws no rule at all while the location's text is hushed", () => {
+      const { board, dream } = mountRestrictions();
+      const marks = "#stage :is([class*='actor-locked--'], [class*='actor-dim--'], [class*='actor-spotlight'])";
+      for (const id of ["grave", "prison", "school", "hospital"] as const) {
+        activate(dream, id);
+        board.sync(dream.snapshot);
+        expect(actsElement().dataset.restriction).toBe(id);
+        expect(document.querySelectorAll(marks).length > 0, id).toBe(id !== "hospital");
+
+        board.sync({ ...dream.snapshot, locationTextBlanked: true });
+        expect(document.querySelectorAll(marks), id).toHaveLength(0);
+        expect(actsElement().dataset.restriction, id).toBeUndefined();
+        expectBoardDefaultHud(actsElement(), 3);
+      }
+    });
+
     it("clears every previous restriction when the active location changes", () => {
       const { board, dream } = mountRestrictions();
       dream.zones.addToScene(powerCardId("dad"));

@@ -14,6 +14,9 @@ export interface EscapeOptions {
   grantUpgrade?: boolean;
 }
 
+/** Mom pushes The Warden only this deep instead of farthest. */
+const WARDEN_MOM_DEPTH = 5;
+
 const BOSS_ENTRY_EFFECTS: Record<
   BossArchetypeId,
   (ctx: DreamContext, fear: FearLifecycle) => Promise<void>
@@ -324,7 +327,16 @@ export class FearLifecycle {
 
   async hideFromMom(ctx: DreamContext): Promise<void> {
     const isWarden = this.bossId === "warden" || this.cardId === bossCardId("warden");
-    if (isWarden) ctx.zones.moveVisionAtDepth(this.cardId, 5);
+    // Mom only ever pushes the fear away, never nearer.
+    const wardenDeepAlready =
+      isWarden && ctx.zones.visionIdsInOrder.indexOf(this.cardId) >= WARDEN_MOM_DEPTH;
+    if (wardenDeepAlready) {
+      this.momUsed = true;
+      ctx.log("mom_push_warden", "your Mom checks on The Warden. It is already deep in the visions.");
+      await ctx.settle();
+      return;
+    }
+    if (isWarden) ctx.zones.moveVisionAtDepth(this.cardId, WARDEN_MOM_DEPTH);
     else ctx.zones.moveVisionToBottom(this.cardId);
     this.momUsed = true;
     await ctx.cue({

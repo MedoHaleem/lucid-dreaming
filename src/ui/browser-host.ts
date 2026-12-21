@@ -11,6 +11,8 @@ import { sceneActorBalance } from "./stem-mixer";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
+import { sceneHasTerrorOrBoss } from "./expansion-audio";
+import type { LucidityDial } from "./lucidity-dial";
 import { scaledDuration } from "./pacing";
 import type { TutorialDirector } from "./tutorial/director";
 import { isBrightRefreshPromptTitle, isUpgradePromptTitle } from "./tutorial/prompts";
@@ -22,11 +24,30 @@ import { isBrightRefreshPromptTitle, isUpgradePromptTitle } from "./tutorial/pro
  */
 const TUTORIAL_SUMMARY_BEAT_MS = 1200;
 
+/** Feeds the score, scene and place to the soundtrack of this run (base or expansion). */
+export function syncMood(audio: DreamAudio, snapshot: DreamSnapshot): void {
+  if (snapshot.expansion) {
+    audio.updateExpansionMood(
+      snapshot.score,
+      sceneHasTerrorOrBoss(snapshot),
+      activeLocationContentId(snapshot),
+    );
+  } else {
+    audio.updateMood(
+      snapshot.score,
+      activeLocationContentId(snapshot),
+      sceneActorBalance(snapshot),
+    );
+  }
+}
+
 export interface BrowserHostDeps {
   board: Board;
   getDream(): Dream | null;
   onFinished(snapshot: DreamSnapshot): void;
   audio?: DreamAudio;
+  /** Expansion reference card, kept in step with every render and prompt. */
+  dial?: Pick<LucidityDial, "update">;
   fast?: boolean;
   /**
    * Present only for Guided Tutorial runs. When supplied the host enforces the
@@ -115,6 +136,11 @@ export class BrowserHost implements DreamHost {
     return this.disposed;
   }
 
+  /** True while an open board picker may be cancelled by clicking an empty space. */
+  get canCancelSelection(): boolean {
+    return this.activeSelection?.cancelable ?? false;
+  }
+
   /** The director this host reports to, if this is a tutorial host. */
   get director(): TutorialDirector | undefined {
     return this.deps.director;
@@ -157,11 +183,8 @@ export class BrowserHost implements DreamHost {
     // The run may have been exited/replaced while the board transition was in
     // flight; never touch the mood (or a new run's board) from a stale host.
     if (this.disposed) return null;
-    this.deps.audio?.updateMood(
-      snapshot.score,
-      activeLocationContentId(snapshot),
-      sceneActorBalance(snapshot),
-    );
+    if (this.deps.audio) syncMood(this.deps.audio, snapshot);
+    this.deps.dial?.update(snapshot);
     return snapshot;
   }
 
@@ -221,6 +244,7 @@ export class BrowserHost implements DreamHost {
       case "summary": {
         // The dark turn is over: let the low-pass surface for the summary.
         this.deps.audio?.setDarkTurn(false);
+        this.deps.dial?.update(this.snapshot());
         // All four tutorial summaries auto-dismiss (H2): the engine awaits
         // this promise, so a click must never be required to reach the next
         // round / finished / waking screen. Standard runs keep "Go on".
@@ -251,6 +275,7 @@ export class BrowserHost implements DreamHost {
 
   async choose(request: DreamChoice): Promise<DreamAnswer> {
     if (this.disposed) return this.abortedAnswer(request);
+    this.deps.dial?.update(this.snapshot());
     const director = this.deps.director;
     switch (request.kind) {
       case "pickOnBoard": {

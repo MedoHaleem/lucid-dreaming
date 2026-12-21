@@ -304,7 +304,13 @@ export class DreamAudio {
   private locationContext: string | null | undefined = undefined;
   private readonly onUnlock: (() => void) | null = null;
 
+  /** A hidden tab stays silent: cues that play out behind it are dropped, not queued. */
+  private isTabHidden(): boolean {
+    return typeof document !== "undefined" && document.hidden;
+  }
+
   private resumeIfNeeded(ctx: AudioContext): void {
+    if (this.isTabHidden()) return;
     const state = ctx.state as string;
     if (state !== "running" && state !== "closed") {
       void ctx.resume?.().catch(() => {});
@@ -314,7 +320,8 @@ export class DreamAudio {
   private readonly onVisibilityChange = (): void => {
     if (this.disposed || !this.ctx || typeof document === "undefined") return;
     if (document.hidden) {
-      if (this.ctx.state === "running") {
+      // Not only a running one: a resume that is still pending must not land later.
+      if (this.ctx.state !== "closed") {
         void this.ctx.suspend?.().catch(() => {});
       }
     } else if (!this.muted) {
@@ -524,10 +531,12 @@ export class DreamAudio {
 
     this.cancelSlot(this.expSlot);
     this.targetExpTrack = "exp_core";
-    if (this.wakingActive) return;
     if (this.stemMixer?.isActive) {
+      if (this.wakingActive) return;
       this.stemMixer.setWeights(computeStemMix(this.lastScore, this.lastSceneBalance));
     } else if (this.unlocked && !this.stemBooted && this.ctx) {
+      // Boot even while a waking plays: bootMusic starts the stems silent then,
+      // and the resetMood() that ends the waking raises them.
       void this.bootMusic(this.ctx);
     }
   }
@@ -669,7 +678,7 @@ export class DreamAudio {
    * never throws when Web Audio is missing.
    */
   playProcedural(name: ProceduralName): void {
-    if (this.silent || this.muted) return;
+    if (this.silent || this.muted || this.isTabHidden()) return;
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.proceduralBus) return;
@@ -725,7 +734,7 @@ export class DreamAudio {
   }
 
   private withSynth(work: (synth: DreamSynth) => boolean): boolean {
-    if (this.silent || this.muted) return false;
+    if (this.silent || this.muted || this.isTabHidden()) return false;
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.synth) return false;
@@ -738,7 +747,7 @@ export class DreamAudio {
   }
 
   playSfx(key: SfxKey, gainScale = 1): void {
-    if (this.silent || this.muted) return;
+    if (this.silent || this.muted || this.isTabHidden()) return;
     if (key === "ability_refresh") {
       const nowMs = Date.now();
       if (nowMs - this.lastRefreshSfxAt < 260) return;
@@ -753,7 +762,7 @@ export class DreamAudio {
       return;
     }
     void this.loadSfx(ctx, key).then((buffer) => {
-      if (buffer && !this.disposed && !this.muted && this.ctx === ctx) {
+      if (buffer && !this.disposed && !this.muted && !this.isTabHidden() && this.ctx === ctx) {
         this.triggerBuffer(ctx, buffer, gainScale);
       }
     });
@@ -766,7 +775,7 @@ export class DreamAudio {
       let darkResolve = true;
       if (snapshot) {
         darkResolve =
-          activeLocationContentId(snapshot) !== "heaven" &&
+          (activeLocationContentId(snapshot) !== "heaven" || snapshot.locationTextBlanked === true) &&
           snapshot.zones.scene.some((id) => {
             const kind = snapshot.cards[id]?.kind;
             return kind === "dmem" || kind === "enemy" || kind === "terror";

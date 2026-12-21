@@ -2,6 +2,61 @@
 
 All notable changes to **Lucid Dreaming** are recorded here. Entries put what players will notice first, with the engineering details underneath.
 
+## Unreleased — Rules, preview and simulator bug sweep
+
+*51 findings from a full audit of the engine, board, sound, simulator and build scripts.*
+
+### Rules & cards
+
+- **Dark-phase rests now cost a round.** Debt Collector (also when The Doppelgänger echoes it) and Saboteur keep the actor out for the whole next round. Before, the rest had worn off by the time you could act.
+- **Rests never land on the ability in use.** A Boss Fear revealed by Challenge, and your Boss acting during Post-Dark Collapse, now pick other actors; the ability's own cost used to overwrite the rest.
+- **Childhood Home sends dark cards farthest from you** again, as in the prototype, and shuffles only the fear.
+- **Mom never pulls The Warden closer.** A Warden already five or more cards deep stays where it is.
+- **Dad's power is spent once you have seen the five visions**, even if you keep their order.
+- **Run from The Marionette** pushes away three different cards instead of spending one drift on a card that was leaving anyway.
+- **Crossroads** counts Ask for Help when it leads to Run through your Best Friend.
+- **No more wasted offers.** The Campfire asks for a memory only when something can be refreshed, Endless Stairwell refreshes skip actors already at rest 1, and Best Friend, Ask for Help and Travel Companion are not offered when Shadow Intruder or Time Loop leaves them nothing to do.
+- **Cancelled plays leave no journal line**, and an action you cannot afford says what it costs and how many actions are left.
+- **Card wording.** Time Loop says it keeps the locked room closed, Heaven says dark cards do not act when the scene ends, and Debt Collector says it rests an ability for 1 round. The rule that the locked room opens once per run is now written down in the README and glossary.
+
+### Board, preview & setup
+
+- **The end-turn preview** covers Night Terrors, follows Backseat Driver, Landlord and Neighbor in acting order, shows no pushes at Sunken Aquarium or after Nightlight, and respects a hushed location.
+- **Waking ceremony and contest scale** count Night Terrors and show Dark winning tied contests at Depth V.
+- **The balance marker slides toward the side that leads**: the sun for Bright, the crescent for Dark. It used to move the opposite way.
+- **Face-down cards no longer show weight-tier rims** that gave away their value.
+- **Boss Fears** are named correctly, trigger the pile and End turn warnings, and no longer come with advice to banish them.
+- **Lucidity Dial** counts only face-up locked cards, shows the right Run status at Floating Cloudscape, uses the numbers of the active mode, stays current while a prompt is open, and hides its far side from keyboard and screen reader.
+- **Start wizard** shows the right card counts for Wave 2 with Deep REM and for Dream-Weave.
+- **Locked rooms of 6–8 cards** stay on the board, required card pickers open with keyboard focus inside, the touch hint offers cancel only when you can cancel, and the phone tilt shimmer survives the start of the dream.
+- **Tutorial Step 10** describes the Locked Room and the next place correctly, and its coach panel no longer covers the contest bar it points at.
+- **Smaller fixes.** The order sheet's way out reads “Keep this order”, Same Dreamer says it reuses your last base dream, and the School Playground's “Must Act First” marker follows the real rule.
+
+### Sound
+
+- Music no longer restarts in a hidden tab, and the base game's layered music returns after an expansion dream.
+
+### Simulator & build
+
+- **Simulator.** Pet, Soul Mate and Therapist are played properly, the lookahead no longer sees face-down locked-room cards, card audits list all eight Night Terrors and repeat with the same seed, "bright points drained" leaves out allies the bot replaced, and bad command-line input is an error. Balance figures printed by earlier versions, including those further down this file, are not comparable.
+- **Build scripts.** Art scripts fail when generation fails, the release `media/` folder includes the music, and packaging checks the expected asset counts.
+- **Smoke tests** match the current tutorial and board.
+
+### Engineering
+
+- `DreamSnapshot` gains `allyPushBlocked`, `expansion.runBlocked`, `zones.persisting` and `ContestResult.tieToDark`; `pickFromFan` requests carry an `intent` so hosts and bots no longer read titles.
+- `EndTurnPreview` gains `terrorThreats`, `pushesBlocked` and `locTransitionUncertain`; `fallingBanishUid` is null while a dark card may still change the target.
+- `DreamZones.fork({ shuffleUnknownVisions })` reshuffles face-down locked-room cards together with unknown visions.
+- `--mode cards --json` writes one table per depth (`tables.cards_d2`) instead of `tables.cards`; `visual-audit.mjs` accepts `VISUAL_HTML` and `VISUAL_OUT_DIR`.
+- New test files: `src/game/rule-regressions.test.ts`, `src/game/sim.test.ts`, `src/ui/spec/expansion-layers.test.ts` and `src/ui/spec/weight-tiers.test.ts`.
+
+### Verification
+
+- **Type check and tests:** clean, with **789 tests across 65 files**.
+- **Browser:** the e2e, tutorial, media and visual smokes pass on a fresh build, and a Deep REM 20+20 dream at Depth V plays through to waking without errors.
+- **Preview against the engine:** in 15,000 random dreams (about 75,000 turns) the end-turn preview missed a Night Terror or push only when a card dragged in mid-turn caused it.
+- **Balance, Full Mode A, 1000 runs per depth, seed 20261219:** lookahead wins **71.7% / 71.5% / 69.5% / 65.2% / 34.1% / 21.0%** across Depths 0–V (greedy 71.6 / 66.6 / 50.4 / 43.8 / 6.5 / 4.6). Mode B at Depth V, 700 runs: 15+15 **21.3%**, 20+20 **18.9%**. The eight bosses span 63.7–68.3% at Depth III and 18.3–26.0% at Depth V (400 runs each). No card values were changed.
+
 ## Unreleased — Expansion start wizard
 
 *A full-screen five-step setup wizard with seven gflow-generated illustrations replaces the inline expansion configurator.*

@@ -82,8 +82,9 @@ export class DreamZones {
 
   /**
    * Independent zone copy for rollouts and tools. Known Lucid Bookmarks keep
-   * their positions; `shuffleUnknownVisions` permutes only unbookmarked cards
-   * with the supplied RNG so callers never learn hidden vision order.
+   * their positions; `shuffleUnknownVisions` permutes unbookmarked visions and
+   * face-down locked-room cards together with the supplied RNG, so callers never
+   * learn hidden vision order or what is in the locked room.
    */
   fork(
     rng: RandomSource,
@@ -113,21 +114,21 @@ export class DreamZones {
       [...this.knownVisions.entries()].map(([id, bookmark]) => [id, { ...bookmark }]),
     );
     if (options.shuffleUnknownVisions) {
-      const unknownPositions: number[] = [];
-      const unknownIds: string[] = [];
-      for (let index = 0; index < clone.visionIds.length; index += 1) {
-        const id = clone.visionIds[index]!;
-        if (!clone.knownVisions.has(id)) {
-          unknownPositions.push(index);
-          unknownIds.push(id);
-        }
-      }
-      if (unknownIds.length > 1) {
-        rng.shuffle(unknownIds);
-        for (let index = 0; index < unknownPositions.length; index += 1) {
-          clone.visionIds[unknownPositions[index]!] = unknownIds[index]!;
-        }
-      }
+      const isUnknownVision = (id: string): boolean => !clone.knownVisions.has(id);
+      const faceDownRoom = new Set(clone.roomIds.filter((id) => !clone.card(id).seen));
+      const pool = [...clone.visionIds.filter(isUnknownVision), ...faceDownRoom];
+      rng.shuffle(pool);
+      // The fear is never dealt into the locked room, so other cards refill those slots.
+      const forRoom = pool
+        .filter((id) => clone.card(id).kind !== "fear")
+        .slice(0, faceDownRoom.size);
+      const forVisions = pool.filter((id) => !forRoom.includes(id));
+      // A card once seen in the room can sit in the visions again: here it is face-down.
+      for (const id of forRoom) clone.card(id).seen = false;
+      clone.roomIds = clone.roomIds.map((id) => (faceDownRoom.has(id) ? forRoom.shift()! : id));
+      clone.visionIds = clone.visionIds.map((id) =>
+        isUnknownVision(id) ? forVisions.shift()! : id,
+      );
     }
     if (options.shuffleLocations) rng.shuffle(clone.locationIds);
     return clone;
@@ -257,6 +258,7 @@ export class DreamZones {
     if (this.alliedSlots.some((slot) => slot.cardId === cardId)) return "allies";
     if (this.activePlaceId === cardId) return "activeLocation";
     if (this.heldPlaceId === cardId) return "held";
+    if (this.persistingSceneIds.includes(cardId)) return "held";
     return "unplaced";
   }
 
@@ -277,7 +279,11 @@ export class DreamZones {
       this.activePlaceId = null;
       return;
     }
-    if (this.heldPlaceId === cardId) this.heldPlaceId = null;
+    if (this.heldPlaceId === cardId) {
+      this.heldPlaceId = null;
+      return;
+    }
+    removeOne(this.persistingSceneIds, cardId);
   }
 
   resetCard(cardId: string): void {
@@ -590,6 +596,7 @@ export class DreamZones {
       allies: this.alliedSlots.map((slot) => ({ ...slot })),
       activeLocation: this.activePlaceId,
       held: this.heldPlaceId,
+      persisting: [...this.persistingSceneIds],
       finalScene: this._finalScene,
     };
   }

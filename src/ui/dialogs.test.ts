@@ -107,7 +107,7 @@ describe("browser dialogs", () => {
     expect(await picked).toBe(first);
     expect(document.getElementById("veil")?.hidden).toBe(true);
 
-    // Order sheet: no Cancel in strict mode; a guarded card click is ignored,
+    // Order sheet: no "Keep this order" in strict mode; a guarded card click is ignored,
     // then the same card toggles once the gate allows it.
     let allowSecond = false;
     const ordered = dialogs.orderCards(snapshot, "Order these", [first, second], {
@@ -140,6 +140,8 @@ describe("browser dialogs", () => {
 
     const picked = dialogs.pickFromFan(snapshot, "Forced", [first], false);
     expect([...document.querySelectorAll("#dlg button")].map((item) => item.textContent)).toEqual([]);
+    // Keyboard focus must land inside the sheet even without a button in it.
+    expect(document.activeElement).toBe(document.querySelector("#dlg .fanc"));
     document.querySelector<HTMLElement>("#dlg .fanc")?.click();
     expect(await picked).toBe(first);
 
@@ -148,6 +150,34 @@ describe("browser dialogs", () => {
     button("Continue").click();
     await shown;
     expect(document.getElementById("veil")?.hidden).toBe(true);
+  });
+
+  it("opens optional fans on the first card, and a held Enter never picks it", async () => {
+    const { dream } = createHarness();
+    const snapshot = dream.snapshot;
+    const [first, second] = snapshot.zones.visions;
+    if (!first || !second) throw new Error("Need two visions");
+    const enter = (repeat: boolean) =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat }),
+      );
+
+    const picked = dialogs.pickFromFan(snapshot, "Pick one", [first, second], true);
+    expect(document.activeElement).toBe(document.querySelector("#dlg .fanc"));
+    enter(true);
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    enter(false);
+    expect(await picked).toBe(first);
+
+    const ordered = dialogs.orderCards(snapshot, "Order these", [first, second]);
+    expect(document.activeElement).toBe(document.querySelector("#dlg .fanc"));
+    // Declining an order is not an undo: the button says what happens.
+    expect([...document.querySelectorAll("#dlg button")].map((item) => item.textContent)).toEqual([
+      "Done",
+      "Keep this order",
+    ]);
+    button("Keep this order").click();
+    expect(await ordered).toBeNull();
   });
 
   it("showSummary renders paper lines and resolves on Go on", async () => {

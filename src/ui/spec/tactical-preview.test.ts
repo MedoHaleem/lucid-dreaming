@@ -569,6 +569,22 @@ describe("tactical end-turn preview layer", () => {
     expect(srSummary()).toBeNull();
   });
 
+  it("shows the dark cards acting again while Heaven's text is hushed", () => {
+    const { dream } = createHarness();
+    setActiveLocation(dream, "heaven");
+    for (const id of ["dmem:0", "bmem:0"]) dream.zones.addToScene(id);
+    const board = makeBoard();
+    const snapshot: DreamSnapshot = { ...dream.snapshot, locationTextBlanked: true };
+    board.sync(snapshot);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(makeContext(board, dream, { getSnapshot: () => snapshot }));
+
+    hover(endButton());
+    expect(stepBadges()).toHaveLength(1);
+    expect(arcPaths()).toHaveLength(1);
+    expect(srSummary()?.textContent).not.toContain("No dark cards will act.");
+  });
+
   it("does not alter #bEnd's disabled state or swallow clicks, and skips preview while it is disabled", () => {
     const { dream } = createHarness();
     arrangeHomeStandoff(dream);
@@ -1229,7 +1245,7 @@ describe("tactical preview — persistent fear banner", () => {
     zones.addToScene(FEAR_CARD_ID);
   }
 
-  it("shows a persistent status banner with a banish hint, links it from Jolt Awake and reuses one live region", () => {
+  it("shows a persistent status banner with a hint on how the fear leaves, links it from Jolt Awake and reuses one live region", () => {
     const { dream } = createHarness();
     const { zones } = dream;
     const home = setActiveLocation(dream, "home");
@@ -1261,7 +1277,8 @@ describe("tactical preview — persistent fear banner", () => {
     expect(banner?.textContent).toContain(
       "YOUR WORST FEAR is in the scene — ending the scene wakes you now.",
     );
-    expect(banner?.textContent?.toLowerCase()).toContain("banish");
+    // Nothing can banish the fear, so the hint names what does work.
+    expect(banner?.textContent).toContain("It cannot be banished, only driven away: Fight, Run");
     expect(button.textContent).toBe("Jolt Awake");
     expect(button.classList.contains("btn-fear-warning")).toBe(true);
     // The pre-existing description survives; the banner id is appended.

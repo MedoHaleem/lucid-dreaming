@@ -381,6 +381,7 @@ function main() {
   mkdirSync(outDir, { recursive: true });
 
   let quotaStopped = false;
+  const failures = [];
   if (!opts.processOnly) {
     const auth = checkGflowAuth(gflowBin);
     if (!auth.ok) {
@@ -392,7 +393,6 @@ function main() {
     }
     const toGen = selected.filter((item) => opts.force || !findRawFile(item.stem));
     console.log(`[generate] ${toGen.length} raw image(s) to generate (${selected.length - toGen.length} already present).`);
-    const failures = [];
     for (const [idx, item] of toGen.entries()) {
       const requestedOut = path.join(rawDir, `${item.stem}.png`);
       console.log(`[generate] (${idx + 1}/${toGen.length}) ${item.stem}...`);
@@ -463,11 +463,11 @@ function main() {
   }
 
   console.log(
-    `[done] converted=${converted}, up_to_date=${skipped}, missing_raw=${missingRaw}, shipped_total=${(totalBytes / 1024 / 1024).toFixed(2)} MB${quotaStopped ? " (stopped early on quota/429)" : ""}`,
+    `[done] converted=${converted}, up_to_date=${skipped}, missing_raw=${missingRaw}, generation_failed=${failures.length}, shipped_total=${(totalBytes / 1024 / 1024).toFixed(2)} MB${quotaStopped ? " (stopped early on quota/429)" : ""}`,
   );
   if (quotaStopped) {
     process.exitCode = 42;
-  } else if (missingRaw > 0 && !opts.processOnly) {
+  } else if (failures.length > 0 || (missingRaw > 0 && !opts.processOnly)) {
     process.exitCode = 1;
   }
 }

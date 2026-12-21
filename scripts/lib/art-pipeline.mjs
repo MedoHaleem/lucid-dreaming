@@ -398,7 +398,7 @@ export function runArtBuild({
   }
 
   console.log(
-    `[done] converted=${converted}, up_to_date=${upToDate}, missing_raw=${missingRaw}, shipped_total=${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
+    `[done] converted=${converted}, up_to_date=${upToDate}, missing_raw=${missingRaw}, generation_failed=${generationFailures.length}, shipped_total=${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
   );
   return { dryRun: false, converted, upToDate, missingRaw, totalBytes, generationFailures };
 }

@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   - coach panel / modal layering (panel above the veil, Exit clickable);
  *   - Escape + outside click keep a strict picker open;
  *   - rapid same-tick double-clicks cannot skip or duplicate steps;
- *   - clean mid-prompt Exit teardown and an ungated standard Start Dream;
+ *   - clean mid-prompt Exit teardown and an ungated standard New Dreamer;
  *   - completion persistence (badge gone, Guided Tutorial stays top-level);
  *   - deterministic replay from Title, the Replay Tutorial CTA and the
  *     direct-End-Turn ending path;
@@ -468,7 +468,7 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  // Seed Math.random only for the standard Start Dream check; the tutorial
+  // Seed Math.random only for the standard New Dreamer check; the tutorial
   // engine uses its own seeded PRNG and never depends on Math.random.
   const seed = Number(process.env.E2E_SEED ?? 20261217) >>> 0;
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -702,7 +702,7 @@ try {
     assert(state.appHidden === false, `${label}: #app should be visible`);
     assert(state.wrapHidden === true, `${label}: #wrap should be hidden`);
     assert(state.veilHidden === true, `${label}: #veil should be hidden`);
-    assert(state.start === "Start Dream", `${label}: Start Dream CTA missing (${state.start})`);
+    assert(state.start === "New Dreamer", `${label}: New Dreamer CTA missing (${state.start})`);
     assert(state.tutorial && state.tutorial.includes("Guided Tutorial"), `${label}: Guided Tutorial CTA missing (${state.tutorial})`);
     assert(state.tutorialCount === 1, `${label}: expected exactly one top-level Guided Tutorial button`);
     if (completed) {
@@ -947,8 +947,8 @@ try {
     assert(audit.ap.includes("Actions left 0"), `${runLabel} step 7: expected 0 AP after Challenge, got ${audit.ap}`);
     assert(audit.scoreHud === "Bright 11 · Dark 0", `${runLabel} step 7: score HUD ${audit.scoreHud}`);
     assert(audit.cards["ability:embrace"]?.rest === "0", `${runLabel} step 7: Bright refresh should have readied Embrace (rest ${audit.cards["ability:embrace"]?.rest})`);
-    assert(audit.cards["ability:challenge"]?.rest === "2", `${runLabel} step 7: Challenge should rest 2 (rest ${audit.cards["ability:challenge"]?.rest})`);
-    console.log(`[${runLabel}] Step 6 Challenge: refresh auto-resolved (Embrace rest 0, Challenge rest 2), no picker-> Step 7`);
+    assert(audit.cards["ability:challenge"]?.rest === "1", `${runLabel} step 7: Challenge should rest 1 (rest ${audit.cards["ability:challenge"]?.rest})`);
+    console.log(`[${runLabel}] Step 6 Challenge: refresh auto-resolved (Embrace rest 0, Challenge rest 1), no picker-> Step 7`);
     await waitBoardIdle(`${runLabel} step 7`);
     await sameTickDoubleClick("#bEnd", "End Turn (Step 7)");
 
@@ -1031,8 +1031,8 @@ try {
       cands: [...document.querySelectorAll("#stage .card.cand")].length,
     })`);
     // Step 10 activates right after the Angel resolves, still inside Round 2:
-    // both Ask for Help and the Angel have just been played and rest 2.
-    assert(step10State.helpRest === "2", `${runLabel} step 10: Ask for Help should be resting 2 in Round 2 (rest ${step10State.helpRest})`);
+    // Ask for Help is a Light Rest (1); the Angel has just been played and rests 2.
+    assert(step10State.helpRest === "1", `${runLabel} step 10: Ask for Help should be resting 1 in Round 2 (rest ${step10State.helpRest})`);
     assert(step10State.angelRest === "2", `${runLabel} step 10: Guardian Angel should be resting 2 in Round 2 (rest ${step10State.angelRest})`);
     assert(step10State.ap.includes("Actions left 1"), `${runLabel} step 10: AP after angel ${step10State.ap}`);
     assert(step10State.veilOpen === false && step10State.cands === 0, `${runLabel} step 10: Step 10 should start idle with no prompt`);
@@ -1235,7 +1235,7 @@ try {
   assert(preStored === null, `Expected a clean localStorage, got ld_tutorial_completed=${JSON.stringify(preStored)}`);
   let title = await waitTitle({ label: "initial", completed: false });
   assert(title.tutorial.includes("First Time?"), `Initial title: Guided Tutorial button should contain the First Time? badge (${title.tutorial})`);
-  console.log(`✓ Clean title: "Start Dream" + top-level "Guided Tutorial" with .tut-badge "First Time?"; ld_tutorial_completed absent`);
+  console.log(`✓ Clean title: "New Dreamer" + top-level "Guided Tutorial" with .tut-badge "First Time?"; ld_tutorial_completed absent`);
   await shot("00-title-clean");
 
   await domClick('[data-action="tutorial"]', "Guided Tutorial");
@@ -1250,14 +1250,14 @@ try {
   // ── Main Menu → persistent top-level entry without badge ─────────────────
   await domClick('#dlg [data-action="main-menu"]', "Main Menu");
   title = await waitTitle({ label: "after Main Menu", completed: true });
-  assert(title.start === "Start Dream" && title.tutorial.includes("Guided Tutorial"), "Top-level buttons missing after completion");
+  assert(title.start === "New Dreamer" && title.tutorial.includes("Guided Tutorial"), "Top-level buttons missing after completion");
   assert(title.badgeCount === 0 && title.badge === null, "First Time? badge should be gone after completion");
-  console.log(`✓ Main Menu → Title: .tut-badge gone, "Guided Tutorial" still top-level next to "Start Dream"; ld_tutorial_completed="1"; no tutorial leftovers`);
+  console.log(`✓ Main Menu → Title: .tut-badge gone, "Guided Tutorial" still top-level next to "New Dreamer"; ld_tutorial_completed="1"; no tutorial leftovers`);
   evidence.steps["A-title-after-completion"] = title;
   await shot("12-title-after-completion");
 
   // ── 2. Replay from Title → deterministic fresh run + mid-prompt exit ─────
-  console.log("── Run B: replay from Title, deterministic reset, Escape/outside-click resilience, mid-prompt Exit, standard Start Dream ──");
+  console.log("── Run B: replay from Title, deterministic reset, Escape/outside-click resilience, mid-prompt Exit, standard New Dreamer ──");
   await domClick('[data-action="tutorial"]', "Guided Tutorial (replay)");
   let replayAudit = await waitStepAudit(1);
   assertStepAudit(1, replayAudit, { runLabel: "B", screenshots: true });
@@ -1420,8 +1420,8 @@ try {
   console.log(`✓ Real mouse click on Exit Tutorial mid-picker → Title clean: 0 tutorial-* artifacts, no #score-hud/#memory-zone/#locked-room-zone/#contest-hud/#ap-counter, veil hidden, #dlg empty, no .cand/.dim; ld_tutorial_completed="1"`);
   await shot("16-title-after-mid-prompt-exit");
 
-  // ── Standard Start Dream after the aborted tutorial: board must be ungated ─
-  await domClick('[data-action="begin"]', "Start Dream");
+  // ── Standard New Dreamer after the aborted tutorial: board must be ungated ─
+  await domClick('[data-action="begin"]', "New Dreamer");
   await waitFor(`document.querySelector("#app h2")?.textContent.trim() === "Your bright memories"`, "standard bright ranking after tutorial exit");
   const rankLeftovers = await cdp.evaluate(`document.querySelectorAll(".tutorial-focus, .tutorial-coach-panel, .tutorial-backdrop, #score-hud, #memory-zone, #locked-room-zone, #contest-hud, #ap-counter, .tutorial-active").length`);
   assert(rankLeftovers === 0, `Standard ranking inherited ${rankLeftovers} tutorial artifact(s)`);
@@ -1522,9 +1522,9 @@ try {
     })`);
     assert(afterStandard.ap.includes("Actions left 2"), `Standard board action should spend 1 AP without tutorial gating (${afterStandard.ap})`);
     assert(afterStandard.tutorialArtifacts === 0, "Standard board action produced tutorial artifacts");
-    console.log(`✓ Start Dream after Exit → ranking → standard board (${standardBoard.cardCount} cards); ${playableSimple} played with a normal picker → AP 3→2, no coach/nudge/backdrop/anchors (fully ungated)`);
+    console.log(`✓ New Dreamer after Exit → ranking → standard board (${standardBoard.cardCount} cards); ${playableSimple} played with a normal picker → AP 3→2, no coach/nudge/backdrop/anchors (fully ungated)`);
   } else {
-    console.log(`✓ Start Dream after Exit → ranking → standard board (${standardBoard.cardCount} cards); normal End Turn worked with no tutorial artifacts; no simple ability was ready in either opening round (board is ungated, no coach/nudge/backdrop/anchors)`);
+    console.log(`✓ New Dreamer after Exit → ranking → standard board (${standardBoard.cardCount} cards); normal End Turn worked with no tutorial artifacts; no simple ability was ready in either opening round (board is ungated, no coach/nudge/backdrop/anchors)`);
   }
   evidence.steps["B-standard-board"] = { standardBoard, playableSimple };
 

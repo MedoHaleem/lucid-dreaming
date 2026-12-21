@@ -1,7 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ExpansionRuntime,
+  buildExpansionPool,
+  type LucidityDepth,
+  type MemoryCount,
+  type PoolMode,
+} from "../game/expansion";
 import { createRandom } from "../game/random";
-import { freshAlterations, type CardView, type DreamSnapshot } from "../game/types";
+import {
+  freshAlterations,
+  type CardView,
+  type DreamSnapshot,
+  type ExpansionSnapshot,
+} from "../game/types";
 import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import type { WizardStepId } from "./expansion-config";
 import { cardBackElement, cardBackMarkup, faceFor, staticFaceElement } from "./card-face";
@@ -221,6 +233,65 @@ describe("Shadows of the Subconscious — SetupScreen wizard", () => {
     expect(root.querySelectorAll("[data-review-step]")).toHaveLength(4);
     expect(rail().every((button) => !button.disabled)).toBe(true);
     expect(rail()[4]?.getAttribute("aria-current")).toBe("step");
+  });
+
+  it.each(["full", "wave2"] as const)("quotes the pools the engine deals for the %s edition", (edition) => {
+    const facts = (poolMode: PoolMode, memoryCount: MemoryCount, depth: LucidityDepth) => {
+      const config = { poolMode, depth, bossId: "random", edition, memoryCount } as const;
+      const pool = buildExpansionPool(config, createRandom(3));
+      const memories = pool.brightIndices.length + pool.darkIndices.length;
+      return {
+        pool,
+        visions: pool.allyIds.length + pool.enemyIds.length + memories + pool.terrorIds.length,
+        lockedRoom: new ExpansionRuntime(config, pool.bossId, pool.brightIndices, pool.darkIndices)
+          .lockedRoomSize,
+      };
+    };
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+    root.querySelector<HTMLButtonElement>(`[data-edition="${edition}"]`)?.click();
+    advanceWizardTo(root, "pool");
+    const detail = (): string => root.querySelector(".exp-detail")?.textContent ?? "";
+
+    const draft = facts("dream-weave", 10, 5);
+    expect(detail()).toContain(
+      `${facts("dream-weave", 10, 0).lockedRoom}–${draft.lockedRoom} locked-room cards`,
+    );
+    expect(detail()).toContain(`${draft.pool.locationIds.length} places`);
+    expect(detail()).toContain(`/${draft.pool.terrorIds.length}*`);
+
+    root.querySelector<HTMLButtonElement>('[data-pool-mode="deep-rem"]')?.click();
+    const counts: MemoryCount[] = edition === "wave2" ? [10, 15] : [10, 15, 20];
+    const deep = facts("deep-rem", counts.at(-1)!, 5);
+    expect(detail()).toContain(
+      `All ${deep.pool.allyIds.length} allies, ${deep.pool.enemyIds.length} enemies, ${deep.pool.locationIds.length} places`,
+    );
+    expect(detail()).toContain(
+      `${facts("deep-rem", 10, 0).lockedRoom}–${deep.lockedRoom} locked-room cards`,
+    );
+    expect(detail()).toContain(`/${deep.pool.terrorIds.length}* · Fear`);
+    for (const count of counts) {
+      root.querySelector<HTMLButtonElement>(`[data-memory-count="${count}"]`)?.click();
+      const [low, high] = [facts("deep-rem", count, 0), facts("deep-rem", count, 5)];
+      expect(detail()).toContain(`${low.visions}–${high.visions} visions`);
+    }
+
+    advanceWizardTo(root, "depth");
+    root.querySelector<HTMLButtonElement>('[data-depth="5"]')?.click();
+    expect(root.querySelector('[data-depth="5"] .exp-depth-rung__meta')?.textContent).toContain(
+      `Mode B ${deep.pool.terrorIds.length}*`,
+    );
+    expect(root.querySelector(".exp-detail")?.textContent).toContain(
+      `${deep.pool.terrorIds.length}* (Mode B)`,
+    );
+  });
+
+  it("reviews Dream-Weave with its own vision count, not Deep REM's", () => {
+    const { root } = setupScreenWithExpansion();
+    openExpansionWizardFromTitle(root);
+    advanceWizardTo(root, "summary");
+    expect(root.textContent).toContain("36–40 visions · Fear crumbles on the 4th");
+    expect(root.textContent).not.toContain("52–60");
   });
 
   it("renders choice artwork and keeps full rule details in the selected-option panel", () => {
@@ -1314,6 +1385,7 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
         bossId: "warden",
         bossName: "The Warden",
         ranLastScene: true,
+        runBlocked: true,
         breachActive: true,
         fullMemories: false,
         memoryCount: 10,
@@ -1348,6 +1420,139 @@ describe("Shadows of the Subconscious — Lucidity Dial & Audio", () => {
       ?.click();
     expect(dial.isFlipped).toBe(false);
     expect(dial.card.classList.contains("is-flipped")).toBe(false);
+  });
+
+  /** A Depth V run with one face-up and two face-down cards in the Locked Room. */
+  function dialSnapshot(
+    expansion: Partial<ExpansionSnapshot> = {},
+    lockedSeen: [boolean, boolean, boolean] = [true, false, false],
+  ): DreamSnapshot {
+    const locked = ["enemy:critic", "dmem:3", "bmem:3"];
+    return baseSnapshot({
+      cards: {
+        "enemy:critic": makeCard({
+          id: "enemy:critic",
+          kind: "enemy",
+          name: "The Critic",
+          seen: lockedSeen[0],
+        }),
+        "dmem:3": makeCard({ id: "dmem:3", kind: "dmem", name: "Dark", seen: lockedSeen[1] }),
+        "bmem:3": makeCard({ id: "bmem:3", kind: "bmem", name: "Bright", seen: lockedSeen[2] }),
+      },
+      zones: { ...baseSnapshot().zones, lockedRoom: locked },
+      expansion: {
+        poolMode: "deep-rem",
+        edition: "wave2",
+        depth: 5,
+        depthName: "The Abyss",
+        bossId: "warden",
+        bossName: "The Warden",
+        ranLastScene: false,
+        runBlocked: false,
+        breachActive: false,
+        fullMemories: false,
+        memoryCount: 10,
+        lockedRoomSize: 6,
+        fearCrumbleAt: 5,
+        upgradeCap: 2,
+        upgradesEarned: 0,
+        darkPlaceFatigueUsed: false,
+        darkPlaceFatigueCount: 0,
+        darkPlaceFatigueLimit: "all",
+        breachLimit: "all",
+        memoryBrightIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        memoryDarkIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        ...expansion,
+      },
+    });
+  }
+
+  function mountDial(): LucidityDial {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const dial = new LucidityDial();
+    dial.mount(parent);
+    return dial;
+  }
+
+  it("counts only face-up dark cards in the Locked Room and never hints at the face-down ones", () => {
+    const dial = mountDial();
+    dial.update(dialSnapshot());
+    expect(dial.card.textContent).toContain("At risk · 1 dark face-up · 2 face-down");
+
+    // Nothing dark is face-up: the same markup whether the hidden cards are dark or bright.
+    const hidden = dialSnapshot({}, [false, false, false]);
+    dial.update(hidden);
+    expect(dial.card.textContent).toContain("Unknown · 0 dark face-up · 3 face-down");
+    const darkMarkup = dial.card.innerHTML;
+    const bright = structuredClone(hidden);
+    for (const id of bright.zones.lockedRoom) bright.cards[id]!.kind = "bmem";
+    const other = mountDial();
+    other.update(bright);
+    expect(other.card.innerHTML).toBe(darkMarkup);
+  });
+
+  it("reads the Run tracker from the engine's block, not from the depth", () => {
+    const dial = mountDial();
+    dial.update(dialSnapshot({ ranLastScene: true, runBlocked: true }));
+    expect(dial.card.textContent).toContain("Blocked (ran last scene)");
+    // Floating Cloudscape or a hushed place lifts the rule: Run is allowed again.
+    dial.update(dialSnapshot({ ranLastScene: true, runBlocked: false }));
+    expect(dial.card.textContent).not.toContain("Blocked");
+    expect(dial.card.textContent).toContain("rule lifted here");
+  });
+
+  it("quotes this run's own breach and fatigue limits in the reminder", () => {
+    const dial = mountDial();
+    const reminder = (): string => dial.card.textContent ?? "";
+    dial.update(dialSnapshot());
+    expect(reminder()).toContain("every dark card left in the Locked Room breaches");
+    expect(reminder()).toContain("every dark location's first arrival");
+    dial.update(dialSnapshot({ depth: 3, breachLimit: 4, darkPlaceFatigueLimit: 2 }));
+    expect(reminder()).toContain("up to 4 highest-value dark cards");
+    expect(reminder()).toContain("the first 2 dark locations this run");
+    expect(reminder()).not.toMatch(/up to two/);
+    dial.update(dialSnapshot({ depth: 3, breachLimit: 2, darkPlaceFatigueLimit: 1 }));
+    expect(reminder()).toContain("up to 2 highest-value dark cards");
+    expect(reminder()).toContain("the first dark location this run");
+  });
+
+  it("quotes only the Night Terrors the Wave 2 pool really has on Side A", () => {
+    const dial = mountDial();
+    dial.update(dialSnapshot());
+    expect(dial.card.textContent).toContain("4* (Mode B)");
+    expect(dial.card.textContent).not.toContain("8* (Mode B)");
+    dial.update(dialSnapshot({ edition: "full" }));
+    expect(dial.card.textContent).toContain("8* (Mode B)");
+  });
+
+  it("takes the hidden face out of the tab order and keeps focus on the visible flip button", () => {
+    const dial = mountDial();
+    dial.update(dialSnapshot());
+    const face = (side: "front" | "back"): HTMLElement =>
+      dial.card.querySelector<HTMLElement>(`.lucidity-dial__face--${side}`)!;
+    const flipButton = (side: "front" | "back"): HTMLButtonElement =>
+      face(side).querySelector<HTMLButtonElement>('[data-action="flip-dial"]')!;
+    const expectVisible = (visible: "front" | "back", hidden: "front" | "back"): void => {
+      expect(face(visible).hasAttribute("inert")).toBe(false);
+      expect(face(visible).hasAttribute("aria-hidden")).toBe(false);
+      expect(face(hidden).hasAttribute("inert")).toBe(true);
+      expect(face(hidden).getAttribute("aria-hidden")).toBe("true");
+    };
+    expectVisible("front", "back");
+
+    flipButton("front").focus();
+    flipButton("front").click();
+    expectVisible("back", "front");
+    expect(document.activeElement).toBe(flipButton("back"));
+
+    // A refresh rebuilds the faces: focus stays on the same control.
+    dial.update(dialSnapshot({ ranLastScene: true, runBlocked: true }));
+    expect(document.activeElement).toBe(flipButton("back"));
+
+    dial.update(baseSnapshot());
+    dial.update(dialSnapshot());
+    expectVisible("front", "back");
   });
 
   it("selects expansion tracks by score and scene terror/boss presence without throwing when empty", () => {

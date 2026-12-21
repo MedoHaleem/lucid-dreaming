@@ -61,6 +61,8 @@ interface BookmarkView {
   summary: string;
   knownCount: number;
   threat: boolean;
+  /** "<fear's name> is on top", or empty when no known fear is. */
+  threatText: string;
 }
 
 interface Box {
@@ -132,7 +134,7 @@ const OVERLAY_MARKUP = [
   '<span class="vision-bookmarks-popover__title">Lucid Bookmarks</span>',
   '<span class="vision-bookmarks-popover__legend">what the dream lets you remember</span>',
   "</div>",
-  '<p class="vision-bookmarks-popover__warning" hidden>YOUR WORST FEAR is on top</p>',
+  '<p class="vision-bookmarks-popover__warning" hidden></p>',
   '<ul class="vision-bookmarks-popover__list"></ul>',
   "</div>",
   '<p class="vision-bookmarks-sr" aria-live="polite"></p>',
@@ -251,15 +253,17 @@ function buildBookmarkView(
     });
   }
 
+  // The bookmark carries the fear's own name, so a Boss Fear is named as itself.
+  const threatText = threat ? `${knownMap[visions[0]!]?.label ?? "The fear"} is on top` : "";
   let summary: string;
   if (entries.length === 0) {
     summary = "Lucid Bookmarks. No visions remain in the pile.";
   } else {
-    const intro = threat ? "YOUR WORST FEAR is on top. " : "";
+    const intro = threat ? `${threatText}. ` : "";
     summary = `Lucid Bookmarks. ${intro}${entries.map((entry) => `${entry.text}.`).join(" ")}`;
   }
 
-  return { entries, slices, summary, knownCount: Object.keys(knownMap).length, threat };
+  return { entries, slices, summary, knownCount: Object.keys(knownMap).length, threat, threatText };
 }
 
 function zoneOf(ctx: SpecLayerContext): Box | null {
@@ -524,7 +528,10 @@ function renderBookmarks(view: BookmarkView, zone: Box | null): void {
     }
     state.popoverList.replaceChildren(...rows);
   }
-  if (state.popoverThreat) state.popoverThreat.hidden = !view.threat;
+  if (state.popoverThreat) {
+    state.popoverThreat.hidden = !view.threat;
+    state.popoverThreat.textContent = view.threatText;
+  }
   if (state.sr) state.sr.textContent = view.summary;
 
   state.popover.classList.toggle("is-open", state.open);

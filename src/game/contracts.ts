@@ -3,6 +3,7 @@ import type {
   ChoiceOption,
   DreamCue,
   DreamState,
+  FanIntent,
   JournalEntryKind,
   RandomSource,
   Resolution,
@@ -35,13 +36,24 @@ export interface DreamContext {
   readonly expansion: ExpansionRuntime | null;
 
   log(kind: JournalEntryKind, text: string): void;
+  /** Journal `text` just before the work's first line, and not at all when the work is cancelled. */
+  withIntro(
+    kind: JournalEntryKind,
+    text: string,
+    work: () => Promise<Resolution>,
+  ): Promise<Resolution>;
   settle(ms?: number): Promise<void>;
   spot(cardId: string, caption: string, tone?: SpotTone): Promise<void>;
   unspot(): Promise<void>;
   cue(cue: DreamCue): Promise<void>;
 
   pickOnBoard(title: string, candidateIds: readonly string[], cancelable?: boolean): Promise<string | null>;
-  pickFromFan(title: string, cardIds: readonly string[], cancelable?: boolean): Promise<string | null>;
+  pickFromFan(
+    title: string,
+    cardIds: readonly string[],
+    cancelable?: boolean,
+    intent?: FanIntent,
+  ): Promise<string | null>;
   orderCards(title: string, cardIds: readonly string[]): Promise<string[] | null>;
   ask(title: string, options: readonly ChoiceOption[], settings?: AskSettings): Promise<string | null>;
   showCards(title: string, cardIds: readonly string[], settings?: ShowCardsSettings): Promise<void>;
@@ -50,6 +62,8 @@ export interface DreamContext {
   refreshUpTo(count: number, title: string, options?: { excludeCardId?: string }): Promise<number>;
   restChosenReadyCoreAbility(title: string, restTurns: number): Promise<string | null>;
   grantRoundActionBonus(amount?: number): void;
+  /** Depth III+: Run was used last scene and nothing lifts the cooldown. */
+  isConsecutiveRunBlocked(): boolean;
   takeVision(cardId?: string): string | null;
   checkFinalScene(): void;
   revealVision(cardId: string): Promise<void>;
@@ -74,6 +88,10 @@ export interface DreamContext {
   blankLocationTextForRound(): void;
   /** True while Time Loop is active in the scene (blocks all refreshes). */
   isTimeLoopActive(): boolean;
+  /** True when a refresh would change at least one resting actor (Time Loop and Endless Stairwell count). */
+  canRefreshAny(excludeCardId?: string): boolean;
+  /** Ready actors a rest effect can pick; leaves out the one being used right now. */
+  readyActorIds(): string[];
 
   /** Run the highest-value surviving enemy's dark effect (used by unupgraded Post-Dark Collapse). */
   runHighestSurvivingEnemy(): Promise<void>;

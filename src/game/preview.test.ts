@@ -65,11 +65,14 @@ describe("computeEndTurnPreview", () => {
     const empty = computeEndTurnPreview(dream.snapshot);
     expect(empty).toEqual({
       heavenActive: false,
+      pushesBlocked: false,
       fearInScene: false,
       fearUid: null,
       executionOrder: [],
       threatArcs: [],
+      terrorThreats: [],
       locTransition: "NONE",
+      locTransitionUncertain: false,
       locationRound: 0,
       heldByToyStoreUid: null,
       heldByToyStoreProjected: false,
@@ -449,7 +452,11 @@ describe("computeEndTurnPreview", () => {
     zones.addToScene(falling);
     setActiveLocation(dream, "subway");
     preview = computeEndTurnPreview(dream.snapshot);
-    expect(preview.fallingBanishUid).toBe(bright);
+    // The dark memory and the Collector act first, so the target is still open.
+    expect(preview.fallingBanishUid).toBeNull();
+    expect(preview.terrorThreats).toEqual([
+      { uid: falling, kind: "falling-banish", targetUids: [bright, ally], probabilistic: true },
+    ]);
     expect(preview.afterDarkEffect).toBe("subway");
 
     dream.state.locationTextBlanked = true;

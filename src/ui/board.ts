@@ -1816,7 +1816,16 @@ export class Board {
     if (index !== undefined) {
       // Mobile pile rails are flush with the stage safe edge, so keep the
       // stack aligned to its zone instead of stepping past the right margin.
-      const stackStep = L.mode === "mobile" ? 0 : Math.round(L.cw * 0.16);
+      // On wide boards the step tightens with the count, so the last card
+      // never leaves the right margin (`#stage` clips its overflow).
+      const stackRoom = L.W - L.pad - L.zRoom.x - L.cw;
+      const stackStep =
+        L.mode === "mobile"
+          ? 0
+          : Math.min(
+              Math.round(L.cw * 0.16),
+              Math.floor(stackRoom / Math.max(1, z.lockedRoom.length - 1)),
+            );
       return {
         x: L.zRoom.x + index * stackStep,
         y: L.zRoom.y + index * (L.mode === "mobile" ? 2 : 3),

@@ -1,10 +1,16 @@
 import {
+  ALLY_BRACKETS,
   BOSS_ARCHETYPES,
+  ExpansionRuntime,
   LUCIDITY_DEPTHS,
+  TERROR_IDS,
   WAVE2_BOSS_ARCHETYPE_IDS,
+  WAVE2_TERROR_IDS,
+  buildExpansionPool,
   clampMemoryCountForEdition,
   resolveMemoryCount,
   sampleExpansionMemories,
+  type LucidityDepthMeta,
   type SampledMemories,
 } from "../game/expansion";
 import { createRandom } from "../game/random";
@@ -75,6 +81,50 @@ const WIZARD_STEPS: readonly WizardStepMeta[] = [
   },
 ];
 
+interface PoolFacts {
+  allies: number;
+  enemies: number;
+  places: number;
+  lockedRoom: number;
+  /** Vision cards apart from the Fear, locked-room cards included. */
+  visions: number;
+}
+
+/** Deals one setup through the real pool builder, so the wizard always quotes the engine. */
+function poolFacts(
+  edition: ExpansionEdition,
+  poolMode: PoolMode,
+  memoryCount: MemoryCount,
+  depth: LucidityDepth,
+): PoolFacts {
+  const config: ExpansionConfig = { poolMode, depth, bossId: "random", edition, memoryCount };
+  const pool = buildExpansionPool(config, createRandom(0));
+  const runtime = new ExpansionRuntime(config, pool.bossId, pool.brightIndices, pool.darkIndices);
+  return {
+    allies: pool.allyIds.length,
+    enemies: pool.enemyIds.length,
+    places: pool.locationIds.length,
+    lockedRoom: runtime.lockedRoomSize,
+    visions:
+      pool.allyIds.length +
+      pool.enemyIds.length +
+      pool.brightIndices.length +
+      pool.darkIndices.length +
+      pool.terrorIds.length,
+  };
+}
+
+/** "52–60": the vision count at Depth 0 and at Depth V. */
+function visionRange(
+  edition: ExpansionEdition,
+  poolMode: PoolMode,
+  memoryCount: MemoryCount,
+): string {
+  return `${poolFacts(edition, poolMode, memoryCount, 0).visions}–${poolFacts(edition, poolMode, memoryCount, 5).visions}`;
+}
+
+const WAVE2_POOL = poolFacts("wave2", "deep-rem", 10, 0);
+
 const EDITION_META: Record<
   ExpansionEdition,
   { name: string; tag: string; summary: string; detail: string; review: string }
@@ -91,62 +141,45 @@ const EDITION_META: Record<
     name: "Wave 2 Standalone",
     tag: "Wave 2",
     summary:
-      "Base + Architects of the Liminal (8+8, 15 places, 4 Night Terrors & 4 Boss Fears) · Wave 2 Lyria 4 soundtrack",
+      `Base + Architects of the Liminal (${WAVE2_POOL.allies} allies, ${WAVE2_POOL.enemies} enemies, ${WAVE2_POOL.places} places, 4 Night Terrors & 4 Boss Fears) · Wave 2 Lyria 4 soundtrack`,
     detail:
-      "Base + Architects of the Liminal: 8 allies, 8 enemies, 15 places, 4 Night Terrors and the 4 Wave 2 Boss Fears, with the Wave 2 Lyria 4 soundtrack. Deep REM memory counts cap at 15+15.",
+      `Base + Architects of the Liminal: ${WAVE2_POOL.allies} allies, ${WAVE2_POOL.enemies} enemies, ${WAVE2_POOL.places} places, 4 Night Terrors and the 4 Wave 2 Boss Fears, with the Wave 2 Lyria 4 soundtrack. Deep REM memory counts cap at 15+15.`,
     review: "Base + Wave 2 · 4 Boss Fears · Wave 2 soundtrack",
   },
 };
 
-const POOL_META: Record<
-  PoolMode,
-  { tag: string; name: string; summary: string; detail: string }
-> = {
+const POOL_META: Record<PoolMode, { tag: string; name: string }> = {
   "dream-weave": {
     tag: "Mode A",
     name: "Dream-Weave Draft",
-    summary: "Draft a trimmed pool — 8+8 allies & enemies, 15 places, 10+10 memories, 3–4 locked-room cards.",
-    detail:
-      "2 of 4 allies & enemies per bracket (8+8) · 15 places · 10+10 sampled memories · 3–4 locked-room cards · Night Terrors 0/1/2*/3/4*/4* · Fear crumbles on the 4th appearance.",
   },
   "deep-rem": {
     tag: "Mode B",
     name: "Deep REM Marathon",
-    summary: "Walk the full pools — 16 allies, 16 enemies, 36 places, and 10/15/20 memories per side.",
-    detail:
-      "All 16 allies, 16 enemies, 36 places · 10+10, 15+15, or 20+20 memories · 4–8 locked-room cards · Night Terrors 0/2*/4*/5/6*/8* · Fear crumbles on the 5th (6th at 20+20) appearance.",
   },
 };
 
-const DEEP_REM_WAVE2_SUMMARY =
-  "Walk the full pools — 16 allies, 16 enemies, 36 places, and 10 or 15 memories per side.";
-const DEEP_REM_WAVE2_DETAIL =
-  "All 16 allies, 16 enemies, 36 places · 10+10 or 15+15 memories (Wave 2 Standalone caps at 15+15) · 4–8 locked-room cards · Night Terrors 0/2*/4*/5/6*/8* · Fear crumbles on the 5th appearance.";
-
 const MEMORY_META: Record<
   MemoryCount,
-  { name: string; visions: string; short: string; text: string; review: string }
+  { name: string; short: string; text: string; crumble: string }
 > = {
   10: {
     name: "10+10 Sampled",
-    visions: "52–60",
     short: "Ranks 1–10 (sum 55) · crumble on 5th",
-    text: "52–60 visions · ranks 1–10 (sum 55) · Fear crumbles on the 5th appearance.",
-    review: "52–60 visions · crumble on 5th",
+    text: "ranks 1–10 (sum 55) · Fear crumbles on the 5th appearance.",
+    crumble: "crumble on 5th",
   },
   15: {
     name: "15+15 Extended",
-    visions: "62–70",
     short: "15-slot multiset (sum 83) · crumble on 5th",
-    text: "62–70 visions · 15-slot multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (sum 83) · Fear crumbles on the 5th appearance.",
-    review: "62–70 visions · crumble on 5th",
+    text: "15-slot multiset 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 9, 10 (sum 83) · Fear crumbles on the 5th appearance.",
+    crumble: "crumble on 5th",
   },
   20: {
     name: "20+20 Uncut Memories",
-    visions: "72–80",
     short: "All 20 bright & 20 dark · two 1–10 sets",
-    text: "All 20 bright & 20 dark memories · two 1–10 sets (sum 110; 72–80 visions) · Fear crumbles on the 6th appearance.",
-    review: "72–80 visions · crumble on 6th",
+    text: "All 20 bright & 20 dark memories · two 1–10 sets (sum 110) · Fear crumbles on the 6th appearance.",
+    crumble: "crumble on 6th",
   },
 };
 
@@ -159,11 +192,56 @@ function terrorCountText(count: number): string {
   return count > 0 && count % 2 === 0 ? `${count}*` : String(count);
 }
 
-function poolReview(mode: PoolMode, memoryCount: MemoryCount): string {
+/** Night Terrors a depth really deals: Wave 2 Standalone only owns four of them. */
+function terrorCountFor(edition: ExpansionEdition, count: number): string {
+  const pool = edition === "wave2" ? WAVE2_TERROR_IDS : TERROR_IDS;
+  return terrorCountText(Math.min(pool.length, count));
+}
+
+/** Depth rules text with the Mode B terror count of the chosen edition. */
+export function depthSummaryFor(
+  entry: Pick<LucidityDepthMeta, "summary" | "modeBTerrors">,
+  edition: ExpansionEdition,
+): string {
+  return entry.summary.replace(
+    `${terrorCountText(entry.modeBTerrors)} (Mode B)`,
+    `${terrorCountFor(edition, entry.modeBTerrors)} (Mode B)`,
+  );
+}
+
+function lockedRoomRange(edition: ExpansionEdition, mode: PoolMode): string {
+  const most = clampMemoryCountForEdition(edition, 20);
+  return `${poolFacts(edition, mode, 10, 0).lockedRoom}–${poolFacts(edition, mode, most, 5).lockedRoom}`;
+}
+
+function poolSummary(edition: ExpansionEdition, mode: PoolMode): string {
+  const pool = poolFacts(edition, mode, 10, 0);
+  return mode === "dream-weave"
+    ? `Draft a trimmed pool — ${pool.allies}+${pool.enemies} allies & enemies, ${pool.places} places, 10+10 memories, ${lockedRoomRange(edition, mode)} locked-room cards.`
+    : `Walk the full pools — ${pool.allies} allies, ${pool.enemies} enemies, ${pool.places} places, and ${edition === "wave2" ? "10 or 15" : "10/15/20"} memories per side.`;
+}
+
+function poolDetail(edition: ExpansionEdition, mode: PoolMode): string {
+  const pool = poolFacts(edition, mode, 10, 0);
+  const shared = (terrorKey: "modeATerrors" | "modeBTerrors"): string =>
+    `${lockedRoomRange(edition, mode)} locked-room cards · Night Terrors ${LUCIDITY_DEPTHS.map(
+      (entry) => terrorCountFor(edition, entry[terrorKey]),
+    ).join("/")}`;
   if (mode === "dream-weave") {
-    return `${MEMORY_META[10].name} · ${MEMORY_META[10].visions} visions · Fear crumbles on the 4th`;
+    const perBracket = poolFacts(edition, "deep-rem", 10, 0).allies / ALLY_BRACKETS.length;
+    return `2 of ${perBracket} allies & enemies per bracket (${pool.allies}+${pool.enemies}) · ${pool.places} places · 10+10 sampled memories · ${shared("modeATerrors")} · Fear crumbles on the 4th appearance.`;
   }
-  return `${MEMORY_META[memoryCount].name} · ${MEMORY_META[memoryCount].review}`;
+  const memories =
+    edition === "wave2"
+      ? "10+10 or 15+15 memories (Wave 2 Standalone caps at 15+15)"
+      : "10+10, 15+15, or 20+20 memories";
+  return `All ${pool.allies} allies, ${pool.enemies} enemies, ${pool.places} places · ${memories} · ${shared("modeBTerrors")} · Fear crumbles on the 5th${edition === "wave2" ? "" : " (6th at 20+20)"} appearance.`;
+}
+
+function poolReview(edition: ExpansionEdition, mode: PoolMode, memoryCount: MemoryCount): string {
+  const count = mode === "dream-weave" ? 10 : memoryCount;
+  const crumble = mode === "dream-weave" ? "Fear crumbles on the 4th" : MEMORY_META[count].crumble;
+  return `${MEMORY_META[count].name} · ${visionRange(edition, mode, count)} visions · ${crumble}`;
 }
 
 export interface ExpansionWizardCallbacks {
@@ -548,7 +626,7 @@ export class ExpansionWizard {
       case "pool":
         return this.poolDetailMarkup(view);
       case "depth":
-        return this.depthDetailMarkup(view.cfg.depth);
+        return this.depthDetailMarkup(view);
       case "boss":
         return this.bossDetailMarkup(view);
       case "summary":
@@ -603,9 +681,7 @@ export class ExpansionWizard {
             `<button type="button" class="exp-choice exp-choice--text" data-pool-mode="${modeId}" aria-pressed="${mode === modeId}">` +
             `<span class="exp-choice__tag">${escapeHtml(meta.tag)}</span>` +
             `<span class="exp-choice__title">${escapeHtml(meta.name)}</span>` +
-            `<span class="exp-choice__summary">${escapeHtml(
-              modeId === "deep-rem" && view.isWave2Only ? DEEP_REM_WAVE2_SUMMARY : meta.summary,
-            )}</span>` +
+            `<span class="exp-choice__summary">${escapeHtml(poolSummary(view.edition, modeId))}</span>` +
             "</button>"
           );
         })
@@ -651,11 +727,11 @@ export class ExpansionWizard {
           : "Dream-Weave Draft (Mode A)"
       }</p>` +
       `<h3 class="exp-detail__title">${escapeHtml(modeMeta.name)}</h3>` +
-      `<p class="exp-detail__text">${escapeHtml(
-        mode === "deep-rem" && view.isWave2Only ? DEEP_REM_WAVE2_DETAIL : modeMeta.detail,
-      )}</p>` +
+      `<p class="exp-detail__text">${escapeHtml(poolDetail(view.edition, mode))}</p>` +
       (mode === "deep-rem"
-        ? `<p class="exp-detail__text">${escapeHtml(MEMORY_META[view.memoryCount].text)}</p>`
+        ? `<p class="exp-detail__text">${escapeHtml(
+            `${visionRange(view.edition, mode, view.memoryCount)} visions · ${MEMORY_META[view.memoryCount].text}`,
+          )}</p>`
         : "")
     );
   }
@@ -674,28 +750,29 @@ export class ExpansionWizard {
           `<span class="exp-depth-rung__numeral"><span class="exp-depth-rung__depth-word">Depth</span>${escapeHtml(entry.numeral)}</span>` +
           '<span class="exp-depth-rung__body">' +
           `<span class="exp-depth-rung__name">${escapeHtml(entry.name)}</span>` +
-          `<span class="exp-depth-rung__meta">Night Terrors · Mode A ${terrorCountText(entry.modeATerrors)} · Mode B ${terrorCountText(entry.modeBTerrors)}</span>` +
+          `<span class="exp-depth-rung__meta">Night Terrors · Mode A ${terrorCountFor(view.edition, entry.modeATerrors)} · Mode B ${terrorCountFor(view.edition, entry.modeBTerrors)}</span>` +
           "</span>" +
           "</button>",
       ).join("") +
       "</div>" +
       "</div>" +
-      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.depthDetailMarkup(view.cfg.depth)}</section>`
+      `<section class="exp-detail" data-detail-slot aria-live="polite">${this.depthDetailMarkup(view)}</section>`
     );
   }
 
-  private depthDetailMarkup(depth: LucidityDepth): string {
+  private depthDetailMarkup(view: WizardView): string {
+    const { depth } = view.cfg;
     const current = LUCIDITY_DEPTHS[depth]!;
     const activeDepths = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= depth);
     return (
       '<p class="exp-detail__eyebrow">Selected depth</p>' +
       `<h3 class="exp-detail__title">Depth ${escapeHtml(current.numeral)} · ${escapeHtml(current.name)}</h3>` +
-      `<p class="exp-detail__text">${escapeHtml(current.summary)}</p>` +
+      `<p class="exp-detail__text">${escapeHtml(depthSummaryFor(current, view.edition))}</p>` +
       `<div class="exp-depth-summary__title">Active through Depth ${escapeHtml(current.numeral)} · ${escapeHtml(current.name)}</div>` +
       `<ul class="exp-depth-summary__list">${activeDepths
         .map(
           (entry) =>
-            `<li><b>Depth ${escapeHtml(entry.numeral)}:</b> ${escapeHtml(entry.summary)}</li>`,
+            `<li><b>Depth ${escapeHtml(entry.numeral)}:</b> ${escapeHtml(depthSummaryFor(entry, view.edition))}</li>`,
         )
         .join("")}</ul>`
     );
@@ -769,9 +846,9 @@ export class ExpansionWizard {
           : `Surprise boss at Depth ${depthMeta.numeral} (III+)`
         : "Classic Fear at Depth 0–II — boss pick applies from Depth III+";
     const poolValue = `${poolMeta.name} (${poolMeta.tag})`;
-    const poolNote = poolReview(cfg.poolMode, view.memoryCount);
+    const poolNote = poolReview(view.edition, cfg.poolMode, view.memoryCount);
     const depthValue = `Depth ${depthMeta.numeral} · ${depthMeta.name}`;
-    const depthNote = `Night Terrors ${terrorCountText(depthMeta.modeATerrors)} (A) / ${terrorCountText(depthMeta.modeBTerrors)} (B)`;
+    const depthNote = `Night Terrors ${terrorCountFor(view.edition, depthMeta.modeATerrors)} (A) / ${terrorCountFor(view.edition, depthMeta.modeBTerrors)} (B)`;
     const activeNumerals = LUCIDITY_DEPTHS.filter((entry) => entry.depth <= cfg.depth).map(
       (entry) => entry.numeral,
     );

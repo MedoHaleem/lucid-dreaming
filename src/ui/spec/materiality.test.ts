@@ -521,7 +521,7 @@ describe("mobile gyroscope shimmer", () => {
     expect(ally.style.getPropertyValue("--px")).toBe("");
   });
 
-  it("opts in on touch from a setup gesture, clamps/lerps into foil tilt, and tears down on reset/destroy", async () => {
+  it("opts in on touch from a setup gesture, clamps/lerps into foil tilt, survives a reset and tears down on destroy", async () => {
     stubMedia({ coarse: true });
     const requestPermission = vi.fn(async () => "granted" as const);
     stubOrientation(requestPermission);
@@ -575,10 +575,11 @@ describe("mobile gyroscope shimmer", () => {
     expect(cardEl("dmem:2").classList.contains("is-tilting")).toBe(false);
     expect(cardEl("dmem:2").style.getPropertyValue("--px")).toBe("");
 
-    // Reset tears down the sensor listener, loop, classes and values.
+    // A dream starts with a board reset right after the setup click: the loop
+    // and the values clear, but the sensor stays on.
     materialityLayer.onReset?.(ctx);
-    expect(orientationCalls(removeSpy)).toBe(1);
-    expect(stage.classList.contains("is-gyro")).toBe(false);
+    expect(orientationCalls(addSpy) - orientationCalls(removeSpy)).toBe(1);
+    expect(stage.classList.contains("is-gyro")).toBe(true);
     expect(ally.classList.contains("is-tilting")).toBe(false);
     expect(ally.classList.contains("is-gyro")).toBe(false);
     expect(ally.style.getPropertyValue("--px")).toBe("");
@@ -586,12 +587,10 @@ describe("mobile gyroscope shimmer", () => {
     expect(spectral.style.getPropertyValue("--px")).toBe("");
     expect(frames.pending()).toBe(0);
 
-    // A later orientation event is ignored once the listener is gone.
+    // The next tilt drives the fresh board without another gesture or prompt.
     fireOrientation(45, 45);
-    frames.flush();
-    expect(ally.style.getPropertyValue("--px")).toBe("");
-
-    // A fresh setup gesture re-arms the sensor without prompting again.
+    for (let index = 0; index < 80; index += 1) frames.flush();
+    expect(ally.style.getPropertyValue("--px")).toBe("90.0%");
     addSetupTrigger("done").click();
     await flushPromises();
     expect(requestPermission).toHaveBeenCalledTimes(1);
@@ -609,6 +608,41 @@ describe("mobile gyroscope shimmer", () => {
     fireOrientation(30, 30);
     frames.flush();
     expect(ally.style.getPropertyValue("--px")).toBe("");
+  });
+
+  it("honours a permission prompt that is still open when the board replaces the setup", async () => {
+    stubMedia({ coarse: true });
+    let answer!: (result: "granted") => void;
+    const requestPermission = vi.fn(
+      () => new Promise<"granted" | "denied">((resolvePrompt) => (answer = resolvePrompt)),
+    );
+    stubOrientation(requestPermission);
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    const { ctx } = await mountBoard();
+    const frames = stubFrames();
+
+    addSetupTrigger("begin").click();
+    materialityLayer.onReset?.(ctx);
+    expect(orientationCalls(addSpy)).toBe(0);
+    answer("granted");
+    await flushPromises();
+    expect(orientationCalls(addSpy)).toBe(1);
+    expect(document.getElementById("stage")!.classList.contains("is-gyro")).toBe(true);
+    fireOrientation(45, 45);
+    for (let index = 0; index < 80; index += 1) frames.flush();
+    expect(cardEl("ally:imag").style.getPropertyValue("--px")).toBe("90.0%");
+
+    // An answer after teardown must not start the sensor.
+    materialityLayer.destroy?.();
+    materialityLayer.init?.(ctx);
+    addSetupTrigger("done").click();
+    expect(requestPermission).toHaveBeenCalledTimes(2);
+    materialityLayer.destroy?.();
+    answer("granted");
+    await flushPromises();
+    expect(orientationCalls(addSpy)).toBe(1);
+    expect(orientationCalls(removeSpy)).toBe(1);
   });
 
   it("respects prefers-reduced-motion at opt-in and when it toggles at runtime", async () => {

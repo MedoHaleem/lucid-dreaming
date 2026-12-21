@@ -61,6 +61,16 @@ function fail(message) {
   process.exit(1);
 }
 
+function listFiles(directory, prefix = "") {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...listFiles(path.join(directory, entry.name), relative));
+    else files.push(relative);
+  }
+  return files;
+}
+
 if (!existsSync(distFile)) fail("dist/index.html is missing; run `vite build` first.");
 
 const html = readFileSync(distFile);
@@ -94,21 +104,35 @@ if (externalCssUrls.length > 0) {
   fail(`the inlined CSS still requests external files: ${externalCssUrls.slice(0, 5).join(", ")}`);
 }
 if (/https?:\/\//i.test(htmlText)) fail("the page still contains an http(s) URL");
-if (!htmlText.includes("data:font/woff2")) fail("the bundled WOFF2 fonts were not inlined");
 if (!/<script[^>]*type=["']module["'][^>]*>/i.test(htmlText)) fail("the inlined game module is missing");
 if (!/<style[^>]*>/i.test(htmlText)) fail("the inlined stylesheet is missing");
 
 const embeddedImages = (htmlText.match(/data:image\/webp/g) ?? []).length;
 const embeddedAudio = (htmlText.match(/data:audio\/[a-z0-9.+-]+/gi) ?? []).length;
 const embeddedVideos = (htmlText.match(/data:video\/webm/gi) ?? []).length;
-if (embeddedImages < 80) fail(`expected at least 80 embedded WebP images, found ${embeddedImages}`);
-if (embeddedAudio < 42) fail(`expected at least 42 embedded audio tracks, found ${embeddedAudio}`);
-if (embeddedVideos < 10) fail(`expected at least 10 embedded WebM videos, found ${embeddedVideos}`);
+const embeddedFonts = (htmlText.match(/data:font\/woff2/gi) ?? []).length;
+
+// ── Guard: every media file in src/assets is embedded, byte for byte. ────────
+const assetsDir = path.join(root, "src", "assets");
+const embeddedMedia = new Set(
+  [...htmlText.matchAll(/data:(?:image\/webp|audio\/[a-z0-9.+-]+|video\/webm|font\/woff2);base64,([a-z0-9+/=]+)/gi)].map(
+    (match) => match[1],
+  ),
+);
+const sourceMedia = listFiles(assetsDir).filter((file) => /\.(?:webp|mp3|ogg|webm|woff2)$/i.test(file));
+if (sourceMedia.length === 0) fail("src/assets holds no media files");
+const notEmbedded = sourceMedia.filter(
+  (file) => !embeddedMedia.has(readFileSync(path.join(assetsDir, file)).toString("base64")),
+);
+if (notEmbedded.length > 0) {
+  fail(
+    `${notEmbedded.length} of ${sourceMedia.length} media files in src/assets are not embedded in dist/index.html: ${notEmbedded.slice(0, 5).join(", ")}${notEmbedded.length > 5 ? ", …" : ""}`,
+  );
+}
 
 // ── Guard: validate embedded studio asset manifest & budgets in src/assets/studio/. ──
 const studioSourceDir = path.join(root, "src", "assets", "studio");
 const manifestFile = path.join(studioSourceDir, "manifest.json");
-let studioAssetCount = 0;
 if (!existsSync(manifestFile)) {
   fail("src/assets/studio/manifest.json is missing; run `npm run build:studio-assets` first.");
 } else {
@@ -120,7 +144,6 @@ if (!existsSync(manifestFile)) {
     if (!existsSync(abs)) fail(`missing studio asset for ${label}: ${relUrl}`);
     const sz = statSync(abs).size;
     if (sz > maxBytes) fail(`${label} exceeds budget (${sz} > ${maxBytes} bytes): ${relUrl}`);
-    studioAssetCount += 1;
   };
   const loopEntries = Object.entries(manifest.loops ?? {});
   const morphEntries = Object.entries(manifest.morphs ?? {});
@@ -159,7 +182,7 @@ if (wantSingle) {
     console.log("\nStandalone single HTML ready:");
     console.log(`  release/${releaseName}.html  (${mb(html.length)}, art + music + font embedded — double-click to play)`);
     console.log(
-      `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
+      `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, ${embeddedFonts} fonts — 0 external asset references`,
     );
     console.log("  share just this one file; no folder, zip or sibling assets are needed.");
     process.exit(0);
@@ -172,17 +195,11 @@ copyFileSync(distFile, path.join(stageDir, "index.html"));
 // Optional copies of the same art / music that is embedded in index.html.
 // Shipping them in the folder makes the media easy to inspect, while the game
 // itself still works if someone deletes media/ and shares only index.html.
-const assetTypes = ["cards", "backgrounds", "journal", "sfx", "fonts"];
-let mediaFiles = 0;
+const assetTypes = ["cards", "backgrounds", "journal", "music", "sfx", "fonts"];
 for (const type of assetTypes) {
-  const source = path.join(root, "src", "assets", type);
+  const source = path.join(assetsDir, type);
   if (!existsSync(source)) continue;
-  const target = path.join(stageDir, "media", type);
-  mkdirSync(target, { recursive: true });
-  for (const file of readdirSync(source, { withFileTypes: true }).filter((entry) => entry.isFile())) {
-    copyFileSync(path.join(source, file.name), path.join(target, file.name));
-    mediaFiles++;
-  }
+  cpSync(source, path.join(stageDir, "media", type), { recursive: true });
 }
 if (existsSync(studioSourceDir)) {
   const studioStageDir = path.join(stageDir, "media", "studio");
@@ -202,15 +219,15 @@ if (existsSync(studioSourceDir)) {
     const manifestJson = JSON.parse(readFileSync(releaseManifestPath, "utf8"));
     writeFileSync(releaseManifestPath, JSON.stringify(rewriteUrls(manifestJson), null, 2) + "\n", "utf8");
   }
-  mediaFiles += studioAssetCount + 1;
 }
+const mediaFiles = listFiles(path.join(stageDir, "media")).length;
 
 const readme = [
   "LUCID DREAMING",
   "A solo card game about waking with more bright than dark in your memory.",
   "",
   "WHAT'S INSIDE",
-  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, journal stamps, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and four fonts (Caveat + Cinzel) are embedded inside this one file.`,
+  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, journal stamps, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and ${embeddedFonts} fonts (Caveat + Cinzel) are embedded inside this one file.`,
   "- media/: optional copies of the embedded art, studio loops/morphs/parallax/stems and audio, included for inspection or reuse.",
   "- README.txt: this file.",
   "",
@@ -285,17 +302,7 @@ function zipEntry(fileName, data) {
   return { name, data, compressed, checksum, local: Buffer.concat([local, name]) };
 }
 
-function listStageFiles(directory, prefix = "") {
-  const files = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) files.push(...listStageFiles(path.join(directory, entry.name), relative));
-    else files.push(relative);
-  }
-  return files;
-}
-
-const stagedFiles = listStageFiles(stageDir);
+const stagedFiles = listFiles(stageDir);
 stagedFiles.sort((a, b) => {
   if (a === "index.html") return -1;
   if (b === "index.html") return 1;
@@ -360,7 +367,7 @@ if (wantSingle) {
   console.log(`  release/${releaseName}.html        (${mb(html.length)}, standalone single HTML — everything embedded)`);
 }
 console.log(
-  `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, 4 fonts — 0 external asset references`,
+  `  embedded: ${embeddedImages} images, ${embeddedVideos} videos, ${embeddedAudio} audio tracks, ${embeddedFonts} fonts — 0 external asset references`,
 );
 console.log(
   wantSingle

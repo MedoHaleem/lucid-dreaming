@@ -153,6 +153,7 @@ describe("particle mechanic choreographies", () => {
     };
     expect(cardRibbonTone({ id: "bmem:0", contentId: "0", kind: "bmem", name: "", v: 1, text: "", seen: true, ...fresh })).toBe("bright");
     expect(cardRibbonTone({ id: "dmem:0", contentId: "0", kind: "dmem", name: "", v: 1, text: "", seen: true, ...fresh })).toBe("dark");
+    expect(cardRibbonTone({ id: "terror:intruder", contentId: "intruder", kind: "terror", name: "", v: 5, text: "", seen: true, ...fresh })).toBe("dark");
     expect(cardRibbonTone({ id: "loc:dorm", contentId: "dorm", kind: "loc", name: "", v: 1, text: "", seen: true, tone: "?", ...fresh })).toBe("uncertain");
   });
 

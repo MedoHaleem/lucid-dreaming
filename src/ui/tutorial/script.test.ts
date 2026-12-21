@@ -153,9 +153,10 @@ describe("TUTORIAL_STEPS schema", () => {
     });
   });
 
-  it("docks the panel at the bottom for step 1 (top HUD) and at the top for the rest", () => {
+  it("docks the panel at the bottom for steps 1 and 10 (top HUD) and at the top for the rest", () => {
     TUTORIAL_STEPS.forEach((step, index) => {
-      expect(step.dockPosition, step.stepLabel).toBe(index === 0 ? "bottom" : "top");
+      // Step 10 spotlights the full-width contest bar: a top panel always covers part of it.
+      expect(step.dockPosition, step.stepLabel).toBe(index === 0 || index === 9 ? "bottom" : "top");
     });
   });
 
@@ -247,7 +248,12 @@ describe("TUTORIAL_STEPS schema", () => {
     expect(body(10)).toMatch(/three Contests/);
     expect(body(10)).toContain("Locked Room");
     expect(body(10)).toContain("End Turn");
-    expect(body(10)).toContain("final scene");
+    // The next place is Hell, not the final scene; the Locked Room rule is the normal one.
+    expect(body(10)).not.toContain("final scene");
+    expect(body(10)).toContain("next place");
+    expect(body(10)).toMatch(/start with cards in the <b>Locked Room<\/b>/);
+    expect(body(10)).toMatch(/into the scene, dark ones too, and refreshes 1 ability/);
+    expect(body(10)).not.toMatch(/ally swap/i);
     // Informational only: no promise of an interactive locked-room swap this run.
     expect(body(10)).not.toMatch(/open the Locked Room|click the Locked Room|swap your ally/i);
     expect(body(11)).toContain("YOUR WORST FEAR");

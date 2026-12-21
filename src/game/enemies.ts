@@ -14,14 +14,30 @@ export interface EnemyRule {
   resolveDark(ctx: DreamContext, selfCard?: Card): Promise<void>;
 }
 
+/**
+ * Rests are lowered when the next round starts, before the player acts, so a
+ * rest given in the dark phase needs 2 to cost the player one round.
+ */
+const REST_ONE_ROUND = 2;
+
+/** Debt Collector at value 6, also when The Doppelgänger echoes it. */
+export async function collectorRestsAbility(ctx: DreamContext): Promise<void> {
+  const ready = ctx.readyActorIds().filter((id) => id.startsWith("ability:"));
+  if (ready.length === 0) return;
+  const target = ctx.rng.pick(ready);
+  ctx.setActorRest(target, REST_ONE_ROUND);
+  ctx.log("enemy_collector_rest", `your Debt Collector rests ${ctx.actorName(target)} for 1 round.`);
+  await ctx.cue({ kind: "bossSlam", actorIds: [target] });
+}
+
 const BOSS: EnemyRule = {
   id: "boss",
   name: "your Boss",
   value: 4,
   text: "Exhausts 2 ready abilities.",
   async resolveDark(ctx) {
-    const ready = ctx.rng.shuffle(ctx.actorIds().filter((id) => ctx.actorRest(id) === 0)).slice(0, 2);
-    for (const actorId of ready) ctx.setActorRest(actorId, 2);
+    const ready = ctx.rng.shuffle(ctx.readyActorIds()).slice(0, 2);
+    for (const actorId of ready) ctx.setActorRest(actorId, REST_ONE_ROUND);
     if (ready.length > 0) {
       ctx.log("enemy_boss_exhaust", `your Boss exhausts ${ready.map((id) => ctx.actorName(id)).join(" and ")}.`);
       await ctx.cue({ kind: "bossSlam", actorIds: ready });
@@ -290,7 +306,7 @@ const COLLECTOR: EnemyRule = {
   id: "collector",
   name: "your Debt Collector",
   value: 2,
-  text: "If Debt Collector's value is below 6, increase its value by 2 and place it two cards beneath the top of the visions (it does not push an ally or enter memory this round). Otherwise (at value 6), rest one random ready core ability for 1.",
+  text: "If Debt Collector's value is below 6, increase its value by 2 and place it two cards beneath the top of the visions (it does not push an ally or enter memory this round). Otherwise (at value 6), rest one random ready core ability for 1 round.",
   async resolveDark(ctx, selfCard) {
     const cardId = selfCard?.id ?? enemyCardId("collector");
     if (ctx.zones.zoneOf(cardId) !== "scene") return;
@@ -305,13 +321,7 @@ const COLLECTOR: EnemyRule = {
       await ctx.settle(600);
       return;
     }
-    const ready = ctx.actorIds().filter((id) => id.startsWith("ability:") && ctx.actorRest(id) === 0);
-    if (ready.length > 0) {
-      const target = ctx.rng.pick(ready);
-      ctx.setActorRest(target, 1);
-      ctx.log("enemy_collector_rest", `your Debt Collector rests ${ctx.actorName(target)} for 1 round.`);
-      await ctx.cue({ kind: "bossSlam", actorIds: [target] });
-    }
+    await collectorRestsAbility(ctx);
     await ctx.settle(600);
   },
 };
@@ -435,10 +445,10 @@ const SABOTEUR: EnemyRule = {
         ctx.zones.markVisionsKnown([topId]);
       }
     }
-    const ready = ctx.actorIds().filter((id) => ctx.actorRest(id) === 0);
+    const ready = ctx.readyActorIds();
     if (ready.length > 0) {
       const target = ctx.rng.pick(ready);
-      ctx.setActorRest(target, 1);
+      ctx.setActorRest(target, REST_ONE_ROUND);
       ctx.log("enemy_saboteur_rest", `your Saboteur rests ${ctx.actorName(target)} for 1 round.`);
       await ctx.cue({ kind: "bossSlam", actorIds: [target] });
     }

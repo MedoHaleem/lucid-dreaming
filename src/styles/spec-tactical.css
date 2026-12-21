@@ -107,6 +107,11 @@
   color: #fb7185;
 }
 
+/* Hidden cards or chance can still change what the pill says. */
+.preview-location-pill[data-uncertain="true"] {
+  border-style: dashed;
+}
+
 /* ── Toy Store's held bright card ────────────────────────────────────────── */
 
 .card.toystore-held-pin {

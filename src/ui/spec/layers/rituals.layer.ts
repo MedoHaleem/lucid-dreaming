@@ -7,9 +7,9 @@ import type { SpecLayer, SpecLayerContext } from "../types";
  * The setup screen tags each ranked memory with `data-weight-tier="heavy"`
  * (assigned 8–9) or `="apex"` (assigned 10). Memory cards keep their assigned
  * rank as `origV`, so this presentation-only layer copies the same tier onto
- * every board element for a bright or dark memory, wherever the card sits
- * (visions, scene, memory, banished, locked room). Face-down cards only show
- * the tier through their CSS rim; face-up cards also get the numeral treatment.
+ * every face-up board element for a bright or dark memory (scene, banished pile,
+ * opened locked-room cards). A face-down card, in any pile, never
+ * carries a tier: its rim would tell the player what is hidden.
  *
  * `spec-rituals.css` owns every visual; this module only keeps attributes in
  * sync and never mutates the snapshot.
@@ -40,8 +40,9 @@ function applyTiers(snapshot: DreamSnapshot, root: ParentNode): void {
     seen.add(element);
     const cardId = element.dataset.cardId;
     const card = cardId ? snapshot.cards[cardId] : undefined;
+    const faceUp = !element.classList.contains("down");
     const tier =
-      card && (card.kind === "bmem" || card.kind === "dmem") ? weightTierFor(card.origV) : null;
+      faceUp && card && (card.kind === "bmem" || card.kind === "dmem") ? weightTierFor(card.origV) : null;
     if (tier) element.dataset.weightTier = tier;
     else delete element.dataset.weightTier;
   }

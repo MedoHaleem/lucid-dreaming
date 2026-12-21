@@ -1,12 +1,10 @@
 import { Dream } from "../game/dream";
 import type { DreamSnapshot, ExpansionConfig, MemoryRanks } from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
-import { activeLocationContentId, DreamAudio } from "./audio";
-import { sceneHasTerrorOrBoss } from "./expansion-audio";
+import { DreamAudio } from "./audio";
 import { LucidityDial } from "./lucidity-dial";
-import { sceneActorBalance } from "./stem-mixer";
 import { Board } from "./board";
-import { BrowserHost } from "./browser-host";
+import { BrowserHost, syncMood } from "./browser-host";
 import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
 import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
@@ -267,6 +265,7 @@ export class App {
         void this.showEnd(snapshot);
       },
       audio: this.audio,
+      dial: this.lucidityDial,
       fast: this.fast,
       director: director ?? undefined,
     });
@@ -549,19 +548,7 @@ export class App {
       }
       this.board.sync(snapshot);
       this.lucidityDial.update(snapshot);
-      if (snapshot.expansion) {
-        this.audio.updateExpansionMood(
-          snapshot.score,
-          sceneHasTerrorOrBoss(snapshot),
-          activeLocationContentId(snapshot),
-        );
-      } else {
-        this.audio.updateMood(
-          snapshot.score,
-          activeLocationContentId(snapshot),
-          sceneActorBalance(snapshot),
-        );
-      }
+      syncMood(this.audio, snapshot);
     }
   }
 
@@ -663,7 +650,9 @@ export class App {
         "Tap again to choose",
         card?.name ?? actor?.name ?? "Memory",
         card?.text ?? actor?.text ?? "",
-        "Flick up or tap again to choose. Tap an empty space to cancel.",
+        `Flick up or tap again to choose.${
+          this.host?.canCancelSelection ? " Tap an empty space to cancel." : ""
+        }`,
         this.touchDeltaFor(cardId, snapshot),
       );
       return;

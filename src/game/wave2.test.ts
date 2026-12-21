@@ -366,7 +366,7 @@ describe("Wave 2: enemies", () => {
     await ENEMY_RULES.saboteur.resolveDark(dream);
     expect(dream.zones.zoneOf(topBright.id)).toBe("lockedRoom");
     expect(topBright.seen).toBe(true);
-    expect(dream.actorIds().some((id) => dream.actorRest(id) === 1)).toBe(true);
+    expect(dream.actorIds().filter((id) => dream.actorRest(id) === 2)).toHaveLength(1);
   });
 
   it("your Backseat Driver forces bright location to final round (uncertain if no ally) else drains 3", async () => {

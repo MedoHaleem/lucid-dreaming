@@ -332,7 +332,7 @@ export const TERROR_RULES: Record<TerrorId, TerrorRule> = {
     name: "Time Loop",
     value: 5,
     contestIndex: 1,
-    text: "On reveal, draw 1 additional vision and move the farthest vision to the top of the pile. While present, resting abilities and recruited allies cannot be refreshed. At the end of Round 1 of a 2-round location (unless the dream ends), keep Time Loop on the active location into Round 2 instead of moving it to memory.",
+    text: "On reveal, draw 1 additional vision and move the farthest vision to the top of the pile. While present, resting abilities and recruited allies cannot be refreshed, and the locked room cannot be opened. At the end of Round 1 of a 2-round location (unless the dream ends), keep Time Loop on the active location into Round 2 instead of moving it to memory.",
   },
 };
 

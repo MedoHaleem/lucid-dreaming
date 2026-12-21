@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dream } from "../game/dream";
-import type { DreamSnapshot } from "../game/types";
+import { createRandom } from "../game/random";
+import type { DreamSnapshot, ExpansionConfig, MemoryRanks } from "../game/types";
 import { App } from "./app";
+import type { DreamAudio } from "./audio";
 import type { BrowserHost } from "./browser-host";
 import { chooseOption } from "./dialogs";
 import { getPacingRate, resetPacingForTests } from "./pacing";
@@ -485,7 +487,7 @@ describe("App tutorial exit — clean teardown at every kind of pause", () => {
           document.getElementById("app")?.hidden === true,
         "standard board",
       );
-      await waitFor(() => !internals(app).busy, "standard dream start", 4000);
+      await answerOpening(app);
       expect(internals(app).director).toBeNull();
       expect(internals(app).overlay).toBeNull();
       expect(internals(app).host?.director).toBeUndefined();
@@ -742,7 +744,7 @@ describe("App tutorial completion — any ending and the primary CTA", () => {
           document.getElementById("app")?.hidden === true,
         "standard board after tutorial CTA",
       );
-      await waitFor(() => !internals(app).busy, "standard dream start after CTA", 4000);
+      await answerOpening(app);
       expect(internals(app).director).toBeNull();
       expect(internals(app).overlay).toBeNull();
       expect(internals(app).host?.director).toBeUndefined();
@@ -884,7 +886,26 @@ describe("App tutorial chrome gating — strict steps vs free play", () => {
   );
 });
 
+/** The first place may open sheets or pickers: press a button, else take the first card. */
+async function answerOpening(app: App): Promise<void> {
+  await waitFor(() => {
+    if (!internals(app).busy) return true;
+    const answer =
+      document.querySelector<HTMLElement>("#veil:not([hidden]) #dlg button:not(:disabled)") ??
+      document.querySelector<HTMLElement>('#veil:not([hidden]) #dlg .fanc[role="button"]') ??
+      document.querySelector<HTMLElement>("#stage .card.cand");
+    answer?.click();
+    return false;
+  }, "opening scene");
+}
+
+/** A fixed deal: a random first place may block the ability a test plays (the Courtroom). */
+function fixDeal(): void {
+  vi.spyOn(Math, "random").mockImplementation(createRandom(1).next);
+}
+
 async function startStandardBoard(app: App): Promise<void> {
+  fixDeal();
   requireElement<HTMLButtonElement>('[data-action="begin"]').click();
   await waitFor(
     () => document.querySelector(".setup-rank h2")?.textContent === "Your bright memories",
@@ -908,7 +929,7 @@ async function startStandardBoard(app: App): Promise<void> {
       document.getElementById("app")?.hidden === true,
     "standard board",
   );
-  await waitIdle(app);
+  await answerOpening(app);
 }
 
 describe("App standard-run chrome — tutorial gating never leaks", () => {
@@ -990,6 +1011,9 @@ describe("App standard-run chrome — tutorial gating never leaks", () => {
       firstCand.dispatchEvent(touchDown);
       firstCand.click();
       expect(document.getElementById("touch-peek")).not.toBeNull();
+      expect(document.getElementById("touch-peek")?.textContent).toContain(
+        "Tap an empty space to cancel.",
+      );
       expect(document.querySelectorAll("#stage .card.cand").length).toBeGreaterThan(0);
 
       // Escape while Dream journal is open closes the journal without cancelling the picker.
@@ -1050,6 +1074,97 @@ describe("App standard-run chrome — tutorial gating never leaks", () => {
       expect(document.querySelector("#dlg h2")?.textContent).toBe("You grow stronger");
       requireElement<HTMLButtonElement>('#dlg button[data-option-id="act"]').click();
       expect(await pending).toBe("act");
+    },
+    15000,
+  );
+
+  it(
+    "offers no touch cancel while a pick is required",
+    async () => {
+      const app = new App();
+      apps.push(app);
+      await startStandardBoard(app);
+      await waitIdle(app);
+      const cardId = internals(app).dream!.snapshot.zones.scene[0]!;
+      const answer = internals(app).host!.choose({
+        kind: "pickOnBoard",
+        title: "Which card?",
+        candidateIds: [cardId],
+        cancelable: false,
+      });
+      await waitFor(() => document.querySelector("#stage .card.cand") !== null, "required picker");
+      const card = requireElement<HTMLElement>("#stage .card.cand");
+      const touchDown = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(touchDown, "pointerType", { value: "touch" });
+      card.dispatchEvent(touchDown);
+      card.click();
+      const hint = document.getElementById("touch-peek")?.textContent ?? "";
+      expect(hint).toContain("Flick up or tap again to choose.");
+      expect(hint).not.toContain("cancel");
+      card.click();
+      expect(await answer).toEqual({ kind: "pickOnBoard", cardId });
+    },
+    15000,
+  );
+});
+
+describe("App expansion wiring — Lucidity Dial and music follow the run", () => {
+  it(
+    "refreshes the dial and the terror music on every render, prompt and summary",
+    async () => {
+      fixDeal();
+      const app = new App();
+      apps.push(app);
+      const ranks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const indices = ranks.map((rank) => rank - 1);
+      (
+        app as unknown as {
+          startExpansionDream(
+            ranks: MemoryRanks,
+            config: ExpansionConfig,
+            indices: { bright: number[]; dark: number[] },
+          ): void;
+        }
+      ).startExpansionDream(
+        { bright: ranks, dark: ranks },
+        { poolMode: "deep-rem", depth: 4, bossId: "warden", edition: "full", memoryCount: 10 },
+        { bright: indices, dark: [...indices] },
+      );
+      await waitFor(() => internals(app).dream !== null, "expansion run");
+      await answerOpening(app);
+      const { dream, host } = internals(app);
+      const audio = (app as unknown as { audio: DreamAudio }).audio;
+      const dialText = (): string => document.querySelector(".lucidity-dial")?.textContent ?? "";
+      const expansionMood = vi.spyOn(audio, "updateExpansionMood");
+      const baseMood = vi.spyOn(audio, "updateMood");
+
+      // The engine changes in the middle of a flow: no end-of-flow sync has run yet.
+      expect(dialText()).toContain("Run available");
+      dream!.expansion!.ranLastScene = true;
+      const terror = Object.keys(dream!.snapshot.cards).find((id) => id.startsWith("terror:"))!;
+      dream!.zones.addToScene(terror);
+      await host!.present({ type: "render" });
+      expect(dialText()).not.toContain("Run available");
+      expect(expansionMood).toHaveBeenLastCalledWith(expect.anything(), true, expect.anything());
+      expect(baseMood).not.toHaveBeenCalled();
+
+      dream!.expansion!.ranLastScene = false;
+      const answer = host!.choose({
+        kind: "chooseOption",
+        title: "A prompt",
+        options: [{ id: "ok", label: "Fine" }],
+        cancelable: false,
+      });
+      expect(dialText()).toContain("Run available");
+      requireElement<HTMLButtonElement>('#dlg button[data-option-id="ok"]').click();
+      await answer;
+
+      dream!.expansion!.ranLastScene = true;
+      const summary = host!.present({ type: "summary", lines: ["The scene ends."] });
+      expect(dialText()).not.toContain("Run available");
+      await waitFor(() => document.querySelector("#dlg li") !== null, "summary sheet");
+      [...document.querySelectorAll<HTMLButtonElement>("#dlg button")].at(-1)?.click();
+      await summary;
     },
     15000,
   );

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEAR_CARD_ID, type DreamCue, type DreamSnapshot } from "../game/types";
+import { createHarness, setActiveLocation } from "../test/helpers";
 import type { Board } from "./board";
 import {
   FEEL_MAX_PARTICLES,
@@ -218,75 +219,31 @@ describe("feel-canvas pure helpers", () => {
     expect(snapPointToCandidates({ x: 80, y: 25 }, candidates)?.index).toBe(1);
   });
 
-  it("orders intent tethers by enemy scene order and ally value descending", () => {
-    const snapshot = {
-      cards: {
-        "enemy:b": { kind: "enemy", v: 4 },
-        "enemy:a": { kind: "enemy", v: 6 },
-        "ally:low": { kind: "ally", v: 2 },
-        "ally:high": { kind: "ally", v: 9 },
-        "ally:mid": { kind: "ally", v: 6 },
-        "ally:extra": { kind: "ally", v: 1 },
-        "ally:tie": { kind: "ally", v: 6 },
-        "bmem:1": { kind: "bmem", v: 10 },
-        "fear:worst": { kind: "fear", v: 11 },
-      },
-      zones: {
-        scene: [
-          "enemy:b",
-          "ally:low",
-          "ally:high",
-          "enemy:a",
-          "ally:mid",
-          "ally:extra",
-          "ally:tie",
-          "bmem:1",
-          "fear:worst",
-        ],
-      },
-      actors: [],
-    } as unknown as DreamSnapshot;
+  it("ties each enemy to every ally it may push, as the engine picks at random", () => {
+    const { dream } = createHarness();
+    for (const id of ["enemy:ex", "ally:pet", "ally:mom", "enemy:boss", "ally:toy", "bmem:1"]) {
+      dream.zones.addToScene(id);
+    }
+    const every = ["enemy:ex", "enemy:boss"].flatMap((enemyId) =>
+      ["ally:pet", "ally:mom", "ally:toy"].map((allyId) => ({ enemyId, allyId })),
+    );
+    const pairs = selectTetherPairs(dream.snapshot);
+    expect(pairs).toHaveLength(6);
+    expect(pairs).toEqual(expect.arrayContaining(every));
 
-    expect(selectTetherPairs(snapshot)).toEqual([
-      { enemyId: "enemy:b", allyId: "ally:high" },
-      { enemyId: "enemy:a", allyId: "ally:mid" },
-    ]);
+    // An anchored ally cannot be pushed, so nothing points at it.
+    const anchored = structuredClone(dream.snapshot);
+    anchored.cards["ally:mom"]!.altered.anchored = true;
+    expect(selectTetherPairs(anchored).map((pair) => pair.allyId)).not.toContain("ally:mom");
+    expect(selectTetherPairs(anchored)).toHaveLength(4);
+
+    // Nightlight keeps every ally in the scene, and Heaven stops the dark cards.
+    expect(selectTetherPairs({ ...dream.snapshot, allyPushBlocked: true })).toEqual([]);
+    setActiveLocation(dream, "heaven");
+    expect(selectTetherPairs(dream.snapshot)).toEqual([]);
   });
 
-  it("keeps scene order for equal ally values and returns fewer pairs when allies run out", () => {
-    const snapshot = {
-      cards: {
-        "enemy:1": { kind: "enemy", v: 1 },
-        "enemy:2": { kind: "enemy", v: 1 },
-        "enemy:3": { kind: "enemy", v: 1 },
-        "ally:first": { kind: "ally", v: 5 },
-        "ally:second": { kind: "ally", v: 5 },
-        "ally:third": { kind: "ally", v: 5 },
-      },
-      zones: {
-        scene: ["enemy:1", "ally:first", "enemy:2", "ally:second", "enemy:3", "ally:third"],
-      },
-      actors: [],
-    } as unknown as DreamSnapshot;
-    expect(selectTetherPairs(snapshot)).toEqual([
-      { enemyId: "enemy:1", allyId: "ally:first" },
-      { enemyId: "enemy:2", allyId: "ally:second" },
-      { enemyId: "enemy:3", allyId: "ally:third" },
-    ]);
-
-    const short = {
-      cards: {
-        "enemy:1": { kind: "enemy", v: 1 },
-        "enemy:2": { kind: "enemy", v: 1 },
-        "ally:only": { kind: "ally", v: 5 },
-      },
-      zones: { scene: ["enemy:1", "ally:only", "enemy:2"] },
-      actors: [],
-    } as unknown as DreamSnapshot;
-    expect(selectTetherPairs(short)).toEqual([{ enemyId: "enemy:1", allyId: "ally:only" }]);
-  });
-
-  it("classifies only in-scene enemies and the Collapse ability as tether hovers", () => {
+  it("classifies only in-scene enemies as tether hovers, never Collapse", () => {
     const snapshot = {
       cards: {
         "enemy:in": { kind: "enemy", v: 5 },
@@ -302,7 +259,8 @@ describe("feel-canvas pure helpers", () => {
     expect(tetherHoverForCard(snapshot, "enemy:in")).toBe("enemy");
     expect(tetherHoverForCard(snapshot, "enemy:out")).toBeNull();
     expect(tetherHoverForCard(snapshot, "ally:in")).toBeNull();
-    expect(tetherHoverForCard(snapshot, "ability:collapse")).toBe("collapse");
+    // Collapse skips the enemy pushes, so its card previews none.
+    expect(tetherHoverForCard(snapshot, "ability:collapse")).toBeNull();
     expect(tetherHoverForCard(snapshot, "ability:fight")).toBeNull();
     expect(tetherHoverForCard(snapshot, null)).toBeNull();
     expect(tetherHoverForCard(null, "enemy:in")).toBeNull();
@@ -470,6 +428,14 @@ describe("feel-canvas pooled overlay", () => {
     expect(fakeCtx.setLineDash).toHaveBeenCalledWith([6, 7]);
     expect(fakeCtx.quadraticCurveTo).toHaveBeenCalled();
 
+    // A crowded scene keeps every enemy → ally line (4 × 5).
+    const rect = (x: number, y: number): FeelRect => ({ x, y, w: 10, h: 10 });
+    const pairs = [0, 1, 2, 3].flatMap((enemy) =>
+      [0, 1, 2, 3, 4].map((ally) => ({ from: rect(enemy * 20, 0), to: rect(ally * 20, 200) })),
+    );
+    fx.setTethers(pairs);
+    expect(fx.getStats().tethers).toBe(20);
+
     fx.setTethers(null);
     expect(fx.getStats().tethers).toBe(0);
     stepFrame(16);
@@ -545,7 +511,11 @@ function miniSnapshot(
   cards: Record<string, MiniCard>,
   actors: Array<{ id: string; kind: string; key?: string }> = [],
 ): DreamSnapshot {
-  return { cards, zones: { scene }, actors } as unknown as DreamSnapshot;
+  const full = Object.fromEntries(
+    Object.entries(cards).map(([id, card]) => [id, { id, name: id, altered: {}, ...card }]),
+  );
+  const zones = { scene, memory: [], visions: [], lockedRoom: [], banished: [], activeLocation: null };
+  return { cards: full, zones, actors } as unknown as DreamSnapshot;
 }
 
 interface LayerHarness {
@@ -673,13 +643,14 @@ function tetherScenario(): { snapshot: DreamSnapshot; harness: LayerHarness } {
 }
 
 describe("feel-canvas layer", () => {
-  it("shows enemy→ally tethers on enemy / Collapse / #bEnd hover and hides them on leave", () => {
+  it("shows enemy→ally tethers on enemy / #bEnd hover and hides them on leave", () => {
     const { harness } = tetherScenario();
     const fx = getFeelFx();
     expect(fx.getStats().tethers).toBe(0);
 
+    // Two enemies, four allies: every push the engine could draw.
     pointerOver(harness.elements.get("enemy:a")!);
-    expect(fx.getStats().tethers).toBe(2);
+    expect(fx.getStats().tethers).toBe(8);
     pointerOut(harness.elements.get("enemy:a")!);
     expect(fx.getStats().tethers).toBe(0);
 
@@ -688,15 +659,15 @@ describe("feel-canvas layer", () => {
     expect(fx.getStats().tethers).toBe(0);
     pointerOut(harness.elements.get("ally:low")!);
 
-    // Collapse ability card previews the same intent tethers.
+    // Collapse never pushes an ally, so its card draws no line.
     pointerOver(harness.elements.get("ability:collapse")!);
-    expect(fx.getStats().tethers).toBe(2);
+    expect(fx.getStats().tethers).toBe(0);
     pointerOut(harness.elements.get("ability:collapse")!);
     expect(fx.getStats().tethers).toBe(0);
 
     // #bEnd previews them too.
     pointerOver(harness.endButton);
-    expect(fx.getStats().tethers).toBe(2);
+    expect(fx.getStats().tethers).toBe(8);
     pointerOut(harness.endButton);
     expect(fx.getStats().tethers).toBe(0);
 
@@ -726,6 +697,11 @@ describe("feel-canvas layer", () => {
     harness.sync(withoutFear);
     expect(harness.endButton.classList.contains("feel-fear-warn")).toBe(false);
     expect(harness.endButton.dataset.feelFear).toBeUndefined();
+
+    // A Boss Fear has its own card id and warns just the same.
+    harness.sync(miniSnapshot(["fear:warden"], { "fear:warden": { kind: "fear", v: 11 } }));
+    expect(harness.endButton.classList.contains("feel-fear-warn")).toBe(true);
+    harness.sync(withoutFear);
 
     harness.sync(withFear);
     expect(harness.endButton.classList.contains("feel-fear-warn")).toBe(true);
@@ -845,7 +821,7 @@ describe("feel-canvas layer", () => {
   it("cleans up listeners, warning, state and the canvas on destroy", () => {
     const { harness, snapshot } = tetherScenario();
     pointerOver(harness.elements.get("enemy:a")!);
-    expect(getFeelFx().getStats().tethers).toBe(2);
+    expect(getFeelFx().getStats().tethers).toBe(8);
     expect(document.getElementById("fx-canvas")).not.toBeNull();
 
     feelCanvasLayer.onReset?.(harness.ctx);
@@ -855,7 +831,7 @@ describe("feel-canvas layer", () => {
     // The board re-renders after a reset; hover previews should work again.
     harness.sync(snapshot);
     pointerOver(harness.elements.get("enemy:a")!);
-    expect(getFeelFx().getStats().tethers).toBe(2);
+    expect(getFeelFx().getStats().tethers).toBe(8);
 
     feelCanvasLayer.destroy?.();
     expect(document.getElementById("fx-canvas")).toBeNull();

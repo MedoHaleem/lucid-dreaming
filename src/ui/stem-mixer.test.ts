@@ -341,6 +341,124 @@ describe("StemMixer", () => {
     audio.dispose();
   });
 
+  it("brings the stem mix back for a base dream after an expansion ending", async () => {
+    setStudioManifestForTest(TEST_MANIFEST);
+    const fake = makeFakeAudioContext();
+    vi.stubGlobal("AudioContext", function FakeAudioCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(16),
+      })),
+    );
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const playingLoops = () =>
+      fake.sources.filter((src) => src.loop && src.start.mock.calls.length > 0 && src.stop.mock.calls.length === 0);
+
+    const audio = new DreamAudio(false);
+    document.dispatchEvent(new Event("pointerdown"));
+    await settle();
+    expect(playingLoops()).toHaveLength(4);
+
+    audio.setSoundtrackMode("expansion");
+    audio.resetMood();
+    await settle();
+    audio.playWaking({ bright: 20, dark: 5 });
+    await settle();
+    expect(playingLoops().length).toBeLessThan(4);
+
+    // "Dream again" returns to the title while the ending music still plays.
+    audio.setSoundtrackMode("base");
+    audio.resetMood();
+    await settle();
+    const stems = playingLoops();
+    expect(stems).toHaveLength(4);
+    expect(new Set(stems.map((src) => src.start.mock.calls[0]![0])).size).toBe(1);
+
+    // Only those four loops: no single-track fallback plays on top of them.
+    audio.updateMood({ bright: 20, dark: 2 }, "home", { allies: 1, enemies: 0 });
+    await settle();
+    expect(playingLoops()).toEqual(stems);
+    const stemGains = stems.map((src) => fake.edges.find((edge) => edge.from === src)!.to as { gain: { value: number } });
+    expect(stemGains[0]!.gain.value).toBeCloseTo(0.78, 2);
+    expect(stemGains[1]!.gain.value).toBeGreaterThan(0);
+    audio.dispose();
+  });
+
+  it("stays silent while the tab is hidden, whatever plays, and returns unless muted", async () => {
+    setStudioManifestForTest(TEST_MANIFEST);
+    const fake = makeFakeAudioContext();
+    const ctx = fake.ctx as unknown as { state: string; resume(): Promise<void>; suspend(): Promise<void> };
+    ctx.resume = vi.fn(async () => {
+      ctx.state = "running";
+    });
+    ctx.suspend = vi.fn(async () => {
+      ctx.state = "suspended";
+    });
+    vi.stubGlobal("AudioContext", function FakeAudioCtor() {
+      return fake.ctx;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(16),
+      })),
+    );
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    const setHidden = (value: boolean): void => {
+      hidden = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+
+    const audio = new DreamAudio(false);
+    try {
+      document.dispatchEvent(new Event("pointerdown"));
+      await settle();
+      setHidden(true);
+      expect(ctx.state).toBe("suspended");
+
+      // Every way a cue can sound: a sample, a synth voice, a chime and the ending.
+      const sources = fake.sources.length;
+      audio.playSfx("ability_refresh");
+      audio.playProcedural("wakingChime");
+      audio.playChime(1, "bright");
+      audio.playCue({ kind: "darkSinge", cardId: "bmem:0" });
+      await settle();
+      expect(fake.sources).toHaveLength(sources);
+      audio.playWaking({ bright: 20, dark: 5 });
+      audio.resetMood();
+      await settle();
+      expect(ctx.state).toBe("suspended");
+      expect(ctx.resume).not.toHaveBeenCalled();
+
+      setHidden(false);
+      expect(ctx.state).toBe("running");
+
+      // Hidden while a resume is still pending: that one is called off too.
+      ctx.state = "suspended";
+      const suspends = vi.mocked(ctx.suspend).mock.calls.length;
+      setHidden(true);
+      expect(ctx.suspend).toHaveBeenCalledTimes(suspends + 1);
+      setHidden(false);
+
+      // Muted before the return: it stays silent.
+      setHidden(true);
+      audio.toggleMute();
+      setHidden(false);
+      await settle();
+      expect(ctx.state).toBe("suspended");
+    } finally {
+      audio.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("ignores a late-resolving waking stinger after resetMood", async () => {
     setStudioManifestForTest(TEST_MANIFEST);
     const fake = makeFakeAudioContext();
