@@ -269,6 +269,7 @@
   text-decoration-color: rgba(207, 198, 230, 0.42);
   text-underline-offset: 3px;
   text-align: right;
+  text-shadow: none;
   cursor: pointer;
 }
 
@@ -277,12 +278,21 @@
   background: rgba(255, 209, 102, 0.08);
   color: #fff1cc;
   translate: none;
+  rotate: none;
+  filter: none;
   box-shadow: none;
+}
+
+.tutorial-exit:active:not(:disabled) {
+  translate: none;
+  rotate: none;
+  filter: none;
 }
 
 .tutorial-exit:focus-visible {
   outline: 2px solid var(--focus, #ffd166);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 .tutorial-coach-title {
@@ -314,7 +324,6 @@
 .tutorial-continue {
   min-width: 132px;
   padding: 9px 18px;
-  border-radius: 10px;
   font-size: 14px;
   text-align: center;
 }
@@ -503,86 +512,67 @@
 .setup-actions--modes .go,
 .setup-actions--modes .same-dreamer,
 .setup-actions--modes .tut-entry {
-  flex: 1 1 0;
-  min-width: 152px;
-  min-height: 44px;
-  padding: 12px 18px;
+  flex: 1 1 auto;
+  min-width: 148px;
+  min-height: 48px;
+  padding: 12px 24px 12px 20px;
   font-size: 15px;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.setup-actions--modes .tut-entry {
+  padding-right: 26px;
 }
 
 .same-dreamer {
+  --brush-ink: #eef2ff;
+  --brush-deep: #0b1e48;
+  --brush-mid: #1a3b78;
+  --brush-bright: #2e5ea3;
+  --brush-glow: rgba(126, 214, 235, 0.24);
+  --brush-warm: rgba(214, 158, 78, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid rgba(182, 198, 236, 0.56);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(39, 46, 94, 0.94), rgba(18, 22, 54, 0.97));
-  color: #e4ebff;
   font-family: var(--serif);
   font-size: 15px;
   font-weight: 700;
   font-style: italic;
   text-align: center;
-  box-shadow: 0 0 0 1px rgba(159, 186, 236, 0.14), 0 10px 24px rgba(5, 8, 24, 0.34),
-    inset 0 1px 0 rgba(226, 236, 255, 0.14);
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.2s ease,
-    translate 0.18s ease;
 }
 
 .same-dreamer:hover:not(:disabled) {
-  border-color: #d6e2ff;
-  background: linear-gradient(180deg, rgba(50, 60, 118, 0.96), rgba(24, 30, 68, 0.98));
-  color: #f4f7ff;
-  box-shadow: 0 0 0 1px rgba(182, 206, 250, 0.28), 0 0 22px rgba(145, 178, 240, 0.28),
-    inset 0 1px 0 rgba(235, 242, 255, 0.2);
-}
-
-.same-dreamer:focus-visible {
-  outline: 3px solid var(--focus, #ffd166);
-  outline-offset: 3px;
+  color: #f7f9ff;
 }
 
 .same-dreamer:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 .tut-entry {
+  --brush-ink: #fff0c4;
+  --brush-deep: #14103a;
+  --brush-mid: #282061;
+  --brush-bright: #42368e;
+  --brush-glow: rgba(132, 218, 236, 0.22);
+  --brush-warm: rgba(232, 174, 88, 0.16);
+  --brush-glow-shadow: rgba(255, 211, 106, 0.28);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid rgba(255, 209, 102, 0.72);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(54, 46, 100, 0.94), rgba(23, 21, 58, 0.97));
-  color: #ffe9b6;
   font-family: var(--serif);
   font-size: 15px;
   font-weight: 700;
   font-style: italic;
   text-align: center;
-  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.18), 0 0 24px rgba(255, 209, 102, 0.24),
-    inset 0 1px 0 rgba(255, 241, 210, 0.14);
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.2s ease,
-    translate 0.18s ease;
 }
 
 .tut-entry:hover:not(:disabled) {
-  border-color: #ffe3a0;
-  background: linear-gradient(180deg, rgba(66, 55, 118, 0.96), rgba(30, 26, 70, 0.98));
-  color: #fff5da;
-  box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.32), 0 0 32px rgba(255, 209, 102, 0.42),
-    inset 0 1px 0 rgba(255, 241, 210, 0.18);
-}
-
-.tut-entry:focus-visible {
-  outline: 3px solid var(--focus, #ffd166);
-  outline-offset: 3px;
+  color: #fff8e2;
 }
 
 .tut-badge {

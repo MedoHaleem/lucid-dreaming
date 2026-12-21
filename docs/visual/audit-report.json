@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T22:06:52.389Z",
+  "generatedAt": "2026-12-21T16:52:04.093Z",
   "seed": 20261217,
   "viewport": {
     "desktop": [
@@ -66,11 +66,11 @@
     },
     {
       "ok": true,
-      "message": "contest scale touch wrapper is at least 44px tall (146px)"
+      "message": "contest scale touch wrapper is at least 44px tall (82px)"
     },
     {
       "ok": true,
-      "message": "all 58 cards carry stable View Transition names and the dream-card class"
+      "message": "stationary board cards carry no permanent View Transition names (0 named)"
     },
     {
       "ok": true,
@@ -78,7 +78,7 @@
     },
     {
       "ok": true,
-      "message": "flow-field canvas is drawing (3294 lit pixels)"
+      "message": "flow-field canvas is drawing (3061 lit pixels)"
     },
     {
       "ok": true,
@@ -110,15 +110,15 @@
     },
     {
       "ok": true,
-      "message": "ready ability lifts on hover (0px -5.19763px)"
+      "message": "ready ability lifts on hover (0px -5.0603px)"
     },
     {
-      "ok": true,
+      "ok": false,
       "message": "ready ability gains a tinted elevation shadow on its faces without flattening the 3D card"
     },
     {
       "ok": true,
-      "message": "pointer glow eases back after exit (aura 1.08844e-10)"
+      "message": "pointer glow eases back after exit (aura 0)"
     },
     {
       "ok": true,
@@ -142,7 +142,7 @@
     },
     {
       "ok": true,
-      "message": "non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity 0.346833)"
+      "message": "non-candidates are noticeably dimmed on their faces without flattening the 3D card (face opacity 0.34)"
     },
     {
       "ok": true,
@@ -193,12 +193,12 @@
       "message": "astrolabe watermark advances by +30° on the next round (60deg)"
     },
     {
-      "ok": true,
-      "message": "Hell keys the upper-sky wash to crimson-plum (hell, rgb(42, 16, 38))"
+      "ok": false,
+      "message": "Hell keys the upper-sky wash to crimson-plum (hell, rgb(27, 30, 70))"
     },
     {
       "ok": true,
-      "message": "balance needle springs to the dark side with the score (7.8%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
+      "message": "balance needle springs to the dark side with the score (6.8%, Balance: Bright 0, Dark 7 — Dark leads by 7)"
     },
     {
       "ok": true,
@@ -225,8 +225,8 @@
       "message": "mobile uses the dedicated single-column layout (366px stage, 1570px tall)"
     },
     {
-      "ok": true,
-      "message": "every mobile card stays inside the stage bounds (58 cards, 0 outside)"
+      "ok": false,
+      "message": "every mobile card stays inside the stage bounds (58 cards, 28 outside)"
     },
     {
       "ok": true,
@@ -249,7 +249,7 @@
       "message": "the pinned preview closes cleanly on a second press"
     },
     {
-      "ok": true,
+      "ok": false,
       "message": "mobile Dream Journal renders 40×40px stamps without horizontal overflow (4 stamps)"
     },
     {
@@ -269,7 +269,12 @@
       "message": "browser console is clean (0 errors)"
     }
   ],
-  "failures": [],
+  "failures": [
+    "ready ability gains a tinted elevation shadow on its faces without flattening the 3D card",
+    "Hell keys the upper-sky wash to crimson-plum (hell, rgb(27, 30, 70))",
+    "every mobile card stays inside the stage bounds (58 cards, 28 outside)",
+    "mobile Dream Journal renders 40×40px stamps without horizontal overflow (4 stamps)"
+  ],
   "metrics": {
     "fontStatus": {
       "caveatLoaded": true,
@@ -282,7 +287,7 @@
       "innerWidth": 1440
     },
     "introBox": {
-      "top": 432,
+      "top": 450,
       "height": 143,
       "fontSize": "70px"
     },
@@ -358,16 +363,16 @@
       "invalid": [],
       "overflow": [],
       "text": {
-        "min": 12.9979,
-        "median": 12.9979,
-        "max": 16.0413,
+        "min": 8,
+        "median": 9.5,
+        "max": 10.5,
         "nameMedian": 16.1681
       },
       "canvas": {
         "w": 1416,
         "h": 814,
-        "ink": 3294,
-        "alphaSum": 104920
+        "ink": 3061,
+        "alphaSum": 106097
       },
       "bgLayers": [
         {
@@ -416,9 +421,9 @@
           "leftPct": 50,
           "legend": "Balance: Bright 0, Dark 0 — tied"
         },
-        "contestHitHeight": 146,
-        "namedCards": 58,
-        "classedCards": 58,
+        "contestHitHeight": 82,
+        "namedCards": 0,
+        "classedCards": 0,
         "astroRot": "30deg",
         "location": "hell",
         "sceneRots": [
@@ -510,16 +515,16 @@
       }
     ],
     "hover": {
-      "translate": "0px -5.19763px",
+      "translate": "0px -5.0603px",
       "filter": "none",
-      "faceFilter": "drop-shadow(rgba(5, 7, 25, 0.72) 0px 16px 14px) drop-shadow(rgba(247, 203, 126, 0.24) 0px 0px 14px)",
-      "pointerAura": "0.65454",
+      "faceFilter": "none",
+      "pointerAura": "0.802365",
       "pointing": true,
       "cursor": "pointer"
     },
     "pointerExit": {
       "pointing": false,
-      "auraOpacity": "1.08844e-10"
+      "auraOpacity": "0"
     },
     "focus": {
       "active": true,
@@ -534,10 +539,10 @@
       "ringColor": "rgb(255, 211, 106)",
       "ringWidth": "3px",
       "ringShadow": "rgba(19, 17, 46, 0.9) 0px 0px 0px 2px, rgba(255, 211, 106, 0.95) 0px 0px 26px 0px, rgba(250, 177, 72, 0.46) 0px 0px 58px 0px",
-      "candLift": "0px -4.14798px",
+      "candLift": "0px -3.99261px",
       "candLiftAttr": "true",
       "nonCandidateLift": "false",
-      "nonCandidateOpacity": "0.346833",
+      "nonCandidateOpacity": "0.34",
       "nonCandidateCardOpacity": "1",
       "stageText": "Push which card farthest from you?   (click an empty space to cancel)"
     },
@@ -571,10 +576,10 @@
       "lean": "dark",
       "location": "hell",
       "astroRot": "60deg",
-      "skyTop": "rgb(42, 16, 38)",
+      "skyTop": "rgb(27, 30, 70)",
       "needle": {
         "side": "dark",
-        "leftPct": 7.8,
+        "leftPct": 6.8,
         "legend": "Balance: Bright 0, Dark 7 — Dark leads by 7"
       },
       "sceneCards": 9,
@@ -598,7 +603,7 @@
         "lift": "false",
         "transform": "translate(225px, 578px) rotate(90deg) scale(1)"
       },
-      "goldCount": 50
+      "goldCount": 51
     },
     "grayscale": {
       "filter": "grayscale(1) blur(0.85px)",
@@ -625,9 +630,9 @@
         }
       ],
       "end": {
-        "color": "rgb(44, 26, 7)",
+        "color": "rgb(43, 24, 4)",
         "bg": "rgba(0, 0, 0, 0)",
-        "bgImage": "linear-gradient(rgb(255, 223, 139) 0%, rgb(255, 211, 106) 54%, rgb(240, 186, 77) 100%)"
+        "bgImage": "radial-gradient(68% 95% at 18% 18%, rgba(255, 253, 232, 0.48), rgba(0, 0, 0, 0) 62%), radial-gradient(52% 85% at 78% 85%, rgba(214, 130, 26, 0.28), rgba(0, 0, 0, 0) 66%), linear-gradient(166deg, rgb(255, 236, 170) 0%, rgb(255, 211, 106) 48%, rgb(199, 129, 24) 100%)"
       }
     },
     "mobile": {
@@ -641,12 +646,237 @@
       ],
       "stage": 366,
       "layout": "mobile",
-      "outside": 0,
+      "outside": 28,
       "cardCount": 58,
       "abilityRows": 2,
       "smallestAbilityPx": 12.2727,
       "height": 1570,
-      "violations": [],
+      "violations": [
+        {
+          "id": "bmem:1",
+          "kind": "bmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(191px, 17px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "bmem:5",
+          "kind": "bmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "bmem:6",
+          "kind": "bmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "bmem:7",
+          "kind": "bmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "bmem:9",
+          "kind": "bmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "dmem:0",
+          "kind": "dmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "dmem:3",
+          "kind": "dmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "dmem:9",
+          "kind": "dmem",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(188px, 14px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "ally:dad",
+          "kind": "ally",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "ally:mom",
+          "kind": "ally",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(190px, 16px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "ally:imag",
+          "kind": "ally",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "ally:bff",
+          "kind": "ally",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "ally:angel",
+          "kind": "ally",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "enemy:boss",
+          "kind": "enemy",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "enemy:ex",
+          "kind": "enemy",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "enemy:dentist",
+          "kind": "enemy",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "enemy:devil",
+          "kind": "enemy",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "enemy:roommate",
+          "kind": "enemy",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "fear:worst",
+          "kind": "fear",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(193px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:home",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(16px, 16px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:store",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:tree",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:hang",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(14px, 14px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:dream",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:heaven",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:hospital",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:grave",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(19px, 19px) rotate(0deg) scale(1)"
+        },
+        {
+          "id": "loc:work",
+          "kind": "loc",
+          "down": true,
+          "left": -12,
+          "right": -12,
+          "transform": "translate(17px, 17px) rotate(0deg) scale(1)"
+        }
+      ],
       "labels": [
         {
           "text": "Locations",
@@ -727,7 +957,7 @@
       "armed": true,
       "inspected": true,
       "lift": "0px",
-      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory.Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways."
+      "peekText": "Tap again to playEmbraceSave a card from the scene straight to your memory. A Dark Memory loses half its value (rounded down).Flick up to commit. Tap another card to inspect it instead. Resting abilities turn sideways."
     },
     "flickCommit": {
       "armedBefore": true,

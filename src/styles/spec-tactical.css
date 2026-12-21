@@ -170,17 +170,22 @@
 /* ── Worst-fear warning on #bEnd ─────────────────────────────────────────── */
 
 #ctl #bEnd.btn-fear-warning {
-  border-color: #f43f5e;
-  color: #3b0a12;
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.55), 0 0 18px rgba(244, 63, 94, 0.45),
-    inset 0 1px 0 rgba(255, 252, 238, 0.55);
+  --brush-deep: #c45424;
+  --brush-mid: var(--gold);
+  --brush-bright: #ffe8ad;
+  --brush-glow: rgba(255, 200, 208, 0.46);
+  --brush-warm: rgba(224, 58, 86, 0.34);
+  --brush-fringe-shadow: rgba(96, 12, 28, 0.56);
+  --brush-glow-shadow: rgba(244, 63, 94, 0.55);
+  color: #3c0811;
+  filter: drop-shadow(0 0 9px rgba(244, 63, 94, 0.55))
+    drop-shadow(0 5px 9px var(--brush-fringe-shadow));
 }
 
 #ctl #bEnd.btn-fear-warning:hover:not(:disabled),
 #ctl #bEnd.btn-fear-warning:focus-visible {
-  border-color: #fb7185;
-  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.62), 0 9px 24px rgba(190, 24, 45, 0.4),
-    inset 0 0 14px rgba(190, 24, 45, 0.24);
+  filter: brightness(1.06) saturate(1.08) drop-shadow(0 0 12px rgba(244, 63, 94, 0.62))
+    drop-shadow(0 6px 10px var(--brush-fringe-shadow));
 }
 
 /* ── Eyelid vignette (fear preview only) ─────────────────────────────────── */
@@ -350,26 +355,22 @@ body:has(> .eyelid-vignette) #wrap {
 /* ── Preview toggle (#bPreview, created by the layer inside #ctl) ─────────── */
 
 #ctl #bPreview {
-  min-width: 132px;
-  padding-inline: 14px;
-  background: rgba(18, 21, 51, 0.76);
-  color: #e5dcc5;
+  min-width: 148px;
+  padding: 10px 26px 10px 22px;
   font-size: 13px;
   text-align: center;
   white-space: nowrap;
 }
 
 #ctl #bPreview[aria-pressed="true"] {
-  border-color: rgba(251, 113, 133, 0.72);
-  background: linear-gradient(180deg, rgba(88, 20, 36, 0.95), rgba(38, 10, 22, 0.97));
-  color: #ffe4e6;
-  box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.26), 0 0 16px rgba(244, 63, 94, 0.24),
-    inset 0 1px 0 rgba(255, 228, 230, 0.08);
-}
-
-#ctl #bPreview[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: #fda4af;
-  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.34), 0 6px 18px rgba(8, 11, 32, 0.45);
+  --brush-ink: #ffe9ec;
+  --brush-deep: #2c0816;
+  --brush-mid: #621530;
+  --brush-bright: #942648;
+  --brush-glow: rgba(255, 184, 198, 0.28);
+  --brush-warm: rgba(232, 112, 134, 0.16);
+  --brush-fringe-shadow: rgba(28, 4, 12, 0.56);
+  --brush-glow-shadow: rgba(244, 63, 94, 0.36);
 }
 
 /* ── Causal intent legend (inside #stage, top-centre, never interactive) ──── */

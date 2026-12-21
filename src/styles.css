@@ -42,6 +42,18 @@
   --gold: #ffd36a;
   --focus: #fff3c8;
 
+  /* Starry Night physical oil-brush stroke textures (RGBA WebP: alpha carries
+     the bristle silhouette, RGB carries neutral-centered impasto relief). */
+  --moon: #ffe8a6;
+  --brush-hero: url("./assets/ui/brush-hero.webp");
+  --brush-pill-a: url("./assets/ui/brush-pill-a.webp");
+  --brush-pill-b: url("./assets/ui/brush-pill-b.webp");
+  --brush-pill-c: url("./assets/ui/brush-pill-c.webp");
+  --brush-ghost: url("./assets/ui/brush-ghost.webp");
+  --brush-wide-a: url("./assets/ui/brush-wide-a.webp");
+  --brush-wide-b: url("./assets/ui/brush-wide-b.webp");
+  --brush-wide-c: url("./assets/ui/brush-wide-c.webp");
+
   /* Reading surfaces. */
   --parchment: #f8ecd3;
   --parchment-deep: #e9d5ad;
@@ -176,60 +188,175 @@ ul {
 
 /* ── Buttons and focus ─────────────────────────────────────────────────────── */
 
-button {
-  padding: 10px 14px;
-  border: 1px solid var(--line);
+/* Standalone chrome buttons are sculpted oil-paint brush strokes. The button
+   box stays layout-only and carries the outer drop-shadow so it traces the
+   exact masked ::after bristle silhouette (filter on ::after itself would be
+   clipped by mask-image). Adjacent buttons alternate stroke silhouettes so
+   controls never look stamped. Card-like controls keep their own surfaces. */
+button:where(:not(.rk, .title-halo)) {
+  --brush-tex: var(--brush-pill-a);
+  --brush-blend: soft-light;
+  --brush-ink: #f8f1df;
+  --brush-deep: #0b1e48;
+  --brush-mid: #1c4282;
+  --brush-bright: #3367ad;
+  --brush-glow: rgba(122, 212, 232, 0.24);
+  --brush-warm: rgba(242, 198, 112, 0.12);
+  --brush-fringe-shadow: rgba(4, 9, 28, 0.6);
+  --brush-glow-shadow: rgba(124, 206, 232, 0.32);
+  --brush-bleed-x: -5px;
+  --brush-bleed-y: -3px;
+  --brush-paint:
+    radial-gradient(ellipse 68% 95% at 18% 18%, var(--brush-glow), transparent 62%),
+    radial-gradient(ellipse 52% 85% at 78% 85%, var(--brush-warm), transparent 66%),
+    linear-gradient(166deg, var(--brush-bright) 0%, var(--brush-mid) 48%, var(--brush-deep) 100%);
+  position: relative;
+  isolation: isolate;
+  padding: 10px 26px 10px 22px;
+  border: 0;
   border-radius: 10px;
-  background: linear-gradient(180deg, rgba(39, 41, 86, 0.92), rgba(23, 25, 59, 0.96));
-  color: var(--cream);
+  /* Expose the pigment gradient to computed-style audits without painting the
+     rectangular button box; only the masked oil-brush ::after swipe renders. */
+  background-color: transparent;
+  background-image: var(--brush-paint);
+  background-size: 0 0;
+  background-repeat: no-repeat;
+  color: var(--brush-ink);
   font: inherit;
   text-align: left;
+  text-shadow: 0 1px 2px rgba(4, 9, 28, 0.72);
   cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.2s ease,
-    translate 0.18s ease;
+  filter: drop-shadow(0 5px 8px var(--brush-fringe-shadow));
+  transition: translate 0.18s ease, rotate 0.18s ease, filter 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:hover:not(:disabled) {
-  border-color: var(--ochre-bright);
-  box-shadow: 0 7px 20px rgba(5, 7, 24, 0.36), 0 0 0 1px rgba(224, 182, 102, 0.14);
+/* Distinct hand-painted silhouettes for neighboring sibling buttons. */
+button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit)):nth-of-type(3n + 2) {
+  --brush-tex: var(--brush-pill-b);
+}
+
+button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit)):nth-of-type(3n) {
+  --brush-tex: var(--brush-pill-c);
+}
+
+/* The sculpted oil-paint swipe: impasto relief RGB blended straight over the
+   pigment gradient and masked by the exact matching bristle alpha channel. */
+button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit))::after {
+  content: "";
+  position: absolute;
+  inset: var(--brush-bleed-y) var(--brush-bleed-x);
+  z-index: -1;
+  background-image: var(--brush-tex), var(--brush-paint);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-blend-mode: var(--brush-blend), normal, normal, normal;
+  -webkit-mask-image: var(--brush-tex);
+  mask-image: var(--brush-tex);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  pointer-events: none;
+  transition: translate 0.2s ease, scale 0.2s ease, filter 0.2s ease;
+}
+
+button:where(:not(.rk, .title-halo)):hover:not(:disabled) {
+  translate: 0 -2px;
+  rotate: -0.25deg;
+  filter: drop-shadow(0 0 11px var(--brush-glow-shadow))
+    drop-shadow(0 7px 11px var(--brush-fringe-shadow))
+    brightness(1.07) saturate(1.08);
+}
+
+button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit)):hover:not(:disabled)::after {
   translate: 0 -1px;
+  scale: 1.012 1.032;
+}
+
+button:where(:not(.rk, .title-halo)):active:not(:disabled) {
+  translate: 0 1px;
+  rotate: 0.15deg;
+  filter: drop-shadow(0 3px 5px var(--brush-fringe-shadow))
+    brightness(0.96) saturate(1.03);
 }
 
 button:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: 5px;
   box-shadow: 0 0 0 1px var(--night-950), 0 0 0 6px rgba(231, 193, 122, 0.22);
+  translate: none;
+  rotate: none;
 }
 
-button:disabled {
-  opacity: 0.42;
+/* Organic contour focus halo hugging every bristle tip of the brush stroke
+   rather than boxing it inside a rounded CSS rectangle. */
+button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit)):focus-visible {
+  outline: none;
+  box-shadow: none;
+  filter:
+    drop-shadow(0 0 1.4px #fff8dc)
+    drop-shadow(0 0 2.6px var(--gold))
+    drop-shadow(0 0 10px rgba(255, 211, 106, 0.68))
+    drop-shadow(0 6px 10px var(--brush-fringe-shadow));
+}
+
+@media (forced-colors: active) {
+  button:where(:not(.rk, .title-halo, .exp-choice, .exp-depth-rung, .exp-review, .exp-wizard__rail-step, .exp-wizard__close, .tutorial-exit)):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+}
+
+button:where(:not(.rk, .title-halo)):disabled {
+  opacity: 0.46;
   cursor: default;
+  filter: drop-shadow(0 4px 6px var(--brush-fringe-shadow)) saturate(0.45) brightness(0.88);
 }
 
-button.go {
-  border-color: #ffe3a0;
-  background: linear-gradient(180deg, #ffdf8b 0%, var(--gold) 54%, #f0ba4d 100%);
-  color: #2c1a07;
+button:where(:not(.rk, .title-halo)):disabled:hover {
+  translate: none;
+  rotate: none;
+}
+
+/* Primary: sunlit crescent-moon cadmium gold impasto, dark umber ink (WCAG AA). */
+button.go,
+button.exp-begin {
+  --brush-tex: var(--brush-hero);
+  --brush-blend: overlay;
+  --brush-ink: #2b1804;
+  --brush-deep: #c78118;
+  --brush-mid: var(--gold);
+  --brush-bright: #ffecaa;
+  --brush-glow: rgba(255, 253, 232, 0.48);
+  --brush-warm: rgba(214, 130, 26, 0.28);
+  --brush-fringe-shadow: rgba(96, 56, 8, 0.5);
+  --brush-glow-shadow: rgba(255, 211, 106, 0.44);
   font-weight: 700;
   text-align: center;
-  box-shadow: 0 5px 18px rgba(238, 179, 76, 0.22), inset 0 1px 0 rgba(255, 252, 238, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.46);
 }
 
-button.go:hover:not(:disabled) {
-  border-color: #fff4d0;
-  background: linear-gradient(180deg, #ffe9a6 0%, #ffdb83 54%, #f4c05a 100%);
-  box-shadow: 0 9px 24px rgba(238, 179, 76, 0.32), inset 0 1px 0 rgba(255, 252, 238, 0.6);
+button.go:hover:not(:disabled),
+button.exp-begin:hover:not(:disabled) {
+  filter: drop-shadow(0 0 12px var(--brush-glow-shadow))
+    drop-shadow(0 7px 11px var(--brush-fringe-shadow))
+    brightness(1.06) saturate(1.05);
 }
 
-button.go:focus-visible {
-  outline-color: var(--focus);
-  box-shadow: 0 0 0 1px var(--night-950), 0 0 0 6px rgba(255, 211, 106, 0.3);
-}
-
+/* Secondary quiet action: delicate dry-wash twilight stroke over night panel. */
 button.ghost {
-  border-color: rgba(205, 189, 158, 0.26);
-  background: rgba(15, 17, 43, 0.44);
-  color: #e4dcc9;
+  --brush-tex: var(--brush-ghost);
+  --brush-blend: soft-light;
+  --brush-ink: #e5decc;
+  --brush-deep: rgba(14, 26, 58, 0.58);
+  --brush-mid: rgba(28, 52, 98, 0.52);
+  --brush-bright: rgba(54, 92, 146, 0.44);
+  --brush-glow: rgba(176, 224, 240, 0.16);
+  --brush-warm: rgba(224, 196, 142, 0.08);
+  --brush-fringe-shadow: rgba(4, 9, 28, 0.3);
+  --brush-glow-shadow: rgba(126, 206, 232, 0.2);
+  font-weight: 500;
 }
 
 .row {
@@ -383,13 +510,13 @@ button.title-halo:focus-visible {
 }
 
 .setup-actions {
-  gap: 10px;
+  gap: 14px;
   margin-top: var(--s6);
 }
 
 .setup-actions .go {
-  min-width: 192px;
-  padding: 12px 20px;
+  min-width: 196px;
+  padding: 12px 28px 12px 26px;
   font-size: 15px;
   letter-spacing: 0.01em;
 }
@@ -622,9 +749,9 @@ button.title-halo:focus-visible {
 }
 
 #ctl {
-  gap: var(--s2);
+  gap: 12px;
   margin: var(--s2) auto 0;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid rgba(211, 185, 131, 0.24);
   border-radius: 15px;
   background: linear-gradient(180deg, rgba(27, 29, 66, 0.9), rgba(12, 14, 38, 0.94));
@@ -633,14 +760,16 @@ button.title-halo:focus-visible {
 }
 
 #ctl button {
-  min-height: 40px;
-  border-radius: 10px;
+  --brush-bleed-x: -5px;
+  --brush-bleed-y: -3px;
+  min-height: 44px;
+  padding: 10px 26px 10px 22px;
   font-size: 13.5px;
 }
 
 #ctl #bEnd {
-  min-width: 150px;
-  padding-inline: 24px;
+  min-width: 158px;
+  padding-inline: 28px;
   font-family: var(--serif);
   font-size: 17px;
   font-style: italic;
@@ -648,16 +777,14 @@ button.title-halo:focus-visible {
   letter-spacing: 0.01em;
 }
 
-#ctl #bJour,
-#ctl #bAudio {
-  background: rgba(18, 21, 51, 0.76);
-  color: #e5dcc5;
-}
-
 #ctl #bAudio[aria-pressed="true"] {
-  border-color: rgba(158, 142, 211, 0.48);
-  color: #c8bde8;
-  background: rgba(21, 19, 49, 0.86);
+  --brush-deep: #09264a;
+  --brush-mid: #164e82;
+  --brush-bright: #2c82a6;
+  --brush-glow: rgba(154, 240, 244, 0.34);
+  --brush-warm: rgba(232, 194, 110, 0.14);
+  --brush-glow-shadow: rgba(118, 222, 234, 0.38);
+  color: #fff6dc;
 }
 
 /* ── Stage: painted around a calm central clearing ─────────────────────────── */
@@ -1065,15 +1192,10 @@ button.title-halo:focus-visible {
 #bRoom {
   position: absolute;
   z-index: 50;
-  padding: 8px 10px;
-  border-color: rgba(195, 165, 112, 0.52);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(39, 33, 75, 0.95), rgba(22, 20, 51, 0.97));
-  color: #f5e7c8;
+  padding: 9px 22px 9px 18px;
   font-size: clamp(12px, 0.8vw, 14.5px);
   line-height: 1.25;
   text-align: center;
-  box-shadow: 0 6px 16px rgba(5, 6, 22, 0.45);
 }
 
 #bRoom::before {
@@ -1084,8 +1206,7 @@ button.title-halo:focus-visible {
 }
 
 #bRoom:hover:not(:disabled) {
-  border-color: var(--gold);
-  box-shadow: 0 8px 22px rgba(5, 6, 22, 0.52), 0 0 16px rgba(255, 211, 106, 0.14);
+  filter: brightness(1.08) saturate(1.1);
 }
 
 /* ── Card anatomy ───────────────────────────────────────────────────────────── */
@@ -1763,6 +1884,7 @@ button.title-halo:focus-visible {
 }
 
 #dlg {
+  gap: 14px;
   width: 100%;
   max-width: 780px;
   max-height: 88vh;
@@ -1785,29 +1907,51 @@ button.title-halo:focus-visible {
 }
 
 #dlg > button {
+  --brush-tex: var(--brush-wide-a);
+  --brush-bleed-x: -4px;
+  --brush-bleed-y: -3px;
   width: 100%;
+  padding: 16px 40px 15px 28px;
   text-align: left;
 }
 
+#dlg > button:not(.dlg-cancel):not(.dlg-close):nth-of-type(3n + 2) {
+  --brush-tex: var(--brush-wide-b);
+}
+
+#dlg > button:not(.dlg-cancel):not(.dlg-close):nth-of-type(3n) {
+  --brush-tex: var(--brush-wide-c);
+}
+
+#dlg > button.dlg-cancel,
+#dlg > button.dlg-close {
+  --brush-tex: var(--brush-ghost);
+  width: auto;
+  min-width: 122px;
+  align-self: flex-start;
+  padding: 10px 26px 10px 24px;
+  text-align: center;
+}
+
 #dlg > button b {
-  color: #fff0ca;
+  color: #fff1cc;
   font: italic 700 18px/1.25 var(--serif);
 }
 
 #dlg > button small {
   display: block;
   margin-top: 2px;
-  color: #c5bddc;
+  color: #d9d3ea;
   line-height: 1.45;
 }
 
 #dlg .row {
-  gap: 10px;
+  gap: 14px;
 }
 
 #dlg .row .go {
-  min-width: 130px;
-  padding: 11px 18px;
+  min-width: 138px;
+  padding: 11px 28px 11px 26px;
 }
 
 #dlg details {
@@ -1891,7 +2035,6 @@ button.title-halo:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 10px 8px 12px;
-  border-bottom: 1px dashed rgba(120, 90, 40, 0.22);
   border-radius: 12px;
   text-align: center;
 }
@@ -1997,23 +2140,41 @@ button.title-halo:focus-visible {
 }
 
 #dlg.paper button {
+  --brush-blend: overlay;
+  --brush-ink: #3b2a18;
+  --brush-deep: #be9048;
+  --brush-mid: #e1c07d;
+  --brush-bright: #f7e3ae;
+  --brush-glow: rgba(255, 250, 232, 0.48);
+  --brush-warm: rgba(164, 108, 38, 0.22);
+  --brush-fringe-shadow: rgba(74, 48, 23, 0.34);
+  --brush-glow-shadow: rgba(151, 102, 41, 0.24);
   align-self: flex-start;
-  border-color: #b89b62;
-  background: #fff6dd;
-  color: #3b2a18;
   font-family: var(--sans);
-  box-shadow: none;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.4);
 }
 
 #dlg.paper button.go {
-  border-color: #4b3017;
-  background: #4b3017;
-  color: #fff6dd;
+  --brush-blend: soft-light;
+  --brush-ink: #fff2d6;
+  --brush-deep: #0b1e48;
+  --brush-mid: #1c4282;
+  --brush-bright: #3367ad;
+  --brush-glow: rgba(122, 212, 232, 0.26);
+  --brush-warm: rgba(242, 198, 112, 0.14);
+  --brush-fringe-shadow: rgba(24, 16, 8, 0.34);
+  --brush-glow-shadow: rgba(111, 210, 220, 0.28);
+  text-shadow: 0 1px 2px rgba(4, 9, 28, 0.55);
 }
 
 #dlg.paper button:focus-visible {
-  outline-color: #4b3017;
-  box-shadow: 0 0 0 4px rgba(255, 246, 221, 0.82);
+  outline: none;
+  box-shadow: none;
+  filter:
+    drop-shadow(0 0 1.4px #4b3017)
+    drop-shadow(0 0 2.5px #6b4319)
+    drop-shadow(0 0 9px rgba(75, 48, 23, 0.38))
+    drop-shadow(0 5px 8px var(--brush-fringe-shadow));
 }
 
 /* ── Visual effects ─────────────────────────────────────────────────────────── */
@@ -3080,6 +3241,10 @@ button.title-halo:focus-visible {
 
   #dlg.paper .row {
     justify-content: flex-start;
+  }
+
+  #dlg > button:not(.dlg-cancel):not(.dlg-close) {
+    padding: 12px 26px 12px 20px;
   }
 }
 

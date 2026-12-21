@@ -18,29 +18,28 @@
 
 /* Persistent crimson warning while YOUR WORST FEAR is in the scene. The
    tactical-preview layer already paints the static .btn-fear-warning class;
-   the feel layer adds its own crimson rim here. The pulse is GPU-only: the
-   static shadow lives on a pre-painted ::before overlay and only its opacity
-   animates (never box-shadow). Removed by the layer when the fear leaves. */
+   the feel layer shifts the dry-brush pigments toward ember and pulses a
+   pre-painted ::before glow whose opacity alone animates. Removed by the
+   layer when the fear leaves. */
 #ctl #bEnd.feel-fear-warn {
   position: relative;
   isolation: isolate;
-  border-color: #fb7185;
-  box-shadow:
-    0 0 0 1px rgba(244, 63, 94, 0.56),
-    0 8px 24px rgba(190, 24, 45, 0.34),
-    inset 0 1px 0 rgba(255, 252, 238, 0.55);
+  --brush-halo: rgba(255, 184, 194, 0.94);
+  --brush-glow: rgba(255, 112, 134, 0.32);
+  --brush-warm: rgba(244, 63, 94, 0.24);
+  --brush-fringe-shadow: rgba(90, 10, 28, 0.6);
+  --brush-glow-shadow: rgba(244, 63, 94, 0.56);
 }
 
 #ctl #bEnd.feel-fear-warn::before {
   content: "";
   position: absolute;
-  inset: -2px;
-  z-index: -1;
-  border: 1px solid rgba(251, 113, 133, 0.6);
-  border-radius: 12px;
-  box-shadow:
-    0 0 22px 4px rgba(244, 63, 94, 0.48),
-    inset 0 0 12px rgba(190, 24, 45, 0.28);
+  inset: -15px -13px;
+  z-index: -2;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(244, 63, 94, 0.44), rgba(244, 63, 94, 0.16) 48%, transparent 74%);
+  box-shadow: none;
   pointer-events: none;
   opacity: 0.5;
   will-change: opacity;
@@ -49,11 +48,8 @@
 
 #ctl #bEnd.feel-fear-warn:hover:not(:disabled),
 #ctl #bEnd.feel-fear-warn:focus-visible {
-  border-color: #fda4af;
-  box-shadow:
-    0 0 0 2px rgba(251, 113, 133, 0.66),
-    0 9px 24px rgba(190, 24, 45, 0.42),
-    inset 0 0 14px rgba(190, 24, 45, 0.24);
+  --brush-glow: rgba(255, 136, 154, 0.42);
+  filter: brightness(1.06) saturate(1.08) drop-shadow(0 0 12px rgba(244, 63, 94, 0.52));
 }
 
 @keyframes feel-end-fear-glow {

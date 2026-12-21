@@ -327,6 +327,7 @@ export function chooseOption(
 
     if (settings.cancelable) {
       const cancel = document.createElement("button");
+      cancel.className = "ghost dlg-cancel";
       cancel.textContent = settings.cancelLabel ?? "Cancel";
       cancel.addEventListener("click", () => attempt(null));
       dialog.appendChild(cancel);
@@ -439,6 +440,7 @@ function openFan(
       bar.appendChild(confirm);
     } else if (cancelable) {
       const cancel = document.createElement("button");
+      cancel.className = "ghost";
       cancel.textContent = "Cancel";
       cancel.addEventListener("click", () => {
         finish(null);
@@ -560,7 +562,7 @@ export function showPile(
   dialog.innerHTML =
     `<h2>${escapeHtml(title)}</h2>` +
     (note ? `<p class="mute">${escapeHtml(note)}</p>` : "") +
-    '<div class="fanrow"></div><button type="button" data-action="close">Close</button>';
+    '<div class="fanrow"></div><button type="button" class="ghost dlg-close" data-action="close">Close</button>';
   const row = dialog.querySelector<HTMLDivElement>(".fanrow");
   if (!row) throw new Error("Pile dialog is missing its fan row");
 
@@ -600,7 +602,7 @@ export function showCardPreview(snapshot: DreamSnapshot, cardId: string): void {
   const card = snapshot.cards[cardId];
   if (!card) return;
   const dialog = prepareNewDialog();
-  dialog.innerHTML = '<div class="fanrow"></div><button type="button" data-action="close">Close</button>';
+  dialog.innerHTML = '<div class="fanrow"></div><button type="button" class="ghost dlg-close" data-action="close">Close</button>';
   const row = dialog.querySelector<HTMLDivElement>(".fanrow");
   const faceEl = staticFaceElement(snapshot, cardId, card.kind === "loc" ? 480 : 300);
   row?.appendChild(faceEl);

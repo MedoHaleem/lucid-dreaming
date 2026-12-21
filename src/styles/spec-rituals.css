@@ -1016,30 +1016,23 @@ body.waking-ceremony-open {
   top: max(16px, env(safe-area-inset-top, 0px));
   right: max(16px, env(safe-area-inset-right, 0px));
   z-index: 3;
-  min-height: 38px;
-  padding: 8px 18px;
-  border: 1px solid rgba(255, 224, 170, 0.5);
-  border-radius: 999px;
-  background: rgba(10, 12, 32, 0.78);
-  color: #f7ecd6;
+  --brush-ink: #f7ecd6;
+  --brush-deep: #0b1e48;
+  --brush-mid: #1a3b78;
+  --brush-bright: #2c5ca0;
+  --brush-glow: rgba(122, 212, 232, 0.22);
+  --brush-warm: rgba(216, 156, 74, 0.14);
+  min-height: 40px;
+  padding: 9px 26px 9px 22px;
   font: 700 11px/1 var(--sans);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+  text-align: center;
 }
 
 .waking-skip:hover,
 .waking-skip:focus-visible {
-  border-color: var(--ochre-bright);
-  background: rgba(20, 20, 44, 0.92);
-  color: #fff3cf;
-}
-
-.waking-skip:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  color: #fff5d8;
 }
 
 /* Screen-reader running commentary; visuals are decorative/reading text. */

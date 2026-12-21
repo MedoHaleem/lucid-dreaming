@@ -8,17 +8,18 @@
    ──────────────────────────────────────────────────────────────────────────── */
 
 #bSpeed {
-  background: rgba(18, 21, 51, 0.76);
-  color: #e5dcc5;
   min-width: 104px;
   font-variant-numeric: tabular-nums;
 }
 
 #bSpeed[aria-pressed="true"] {
-  border-color: rgba(255, 211, 106, 0.66);
-  color: #ffe9b6;
-  background: rgba(52, 39, 18, 0.82);
-  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.12);
+  --brush-ink: #fff4d6;
+  --brush-deep: #5c3a0f;
+  --brush-mid: #96631e;
+  --brush-bright: #c99236;
+  --brush-glow: rgba(255, 242, 192, 0.32);
+  --brush-warm: rgba(146, 82, 16, 0.2);
+  --brush-glow-shadow: rgba(255, 211, 106, 0.34);
 }
 
 /* ── Two-step touch inspection ─────────────────────────────────────────────── */
@@ -135,7 +136,7 @@ html[data-pace="2"] .card > .in {
 
 @media (hover: none), (pointer: coarse) {
   #ctl {
-    gap: 8px;
+    gap: 10px;
   }
 
   #ctl button,
@@ -148,7 +149,7 @@ html[data-pace="2"] .card > .in {
   #ctl #bSpeed,
   #ctl #bJour,
   #ctl #bPreview {
-    flex: 1 1 calc(50% - 8px);
+    flex: 1 1 calc(50% - 10px);
     text-align: center;
   }
 
