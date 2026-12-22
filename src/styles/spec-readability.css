@@ -344,7 +344,6 @@
   border-radius: 13px;
   background: linear-gradient(180deg, rgba(24, 27, 64, 0.9), rgba(11, 14, 39, 0.95));
   box-shadow: 0 10px 26px rgba(4, 6, 22, 0.3), inset 0 1px 0 rgba(255, 236, 190, 0.06);
-  backdrop-filter: blur(10px);
   color: var(--cream);
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;
@@ -501,7 +500,8 @@
   flex-basis: 0;
   min-width: 0;
   height: 100%;
-  transition: flex-grow 0.4s ease;
+  /* Lays out and repaints the bar; eight steps over a 42px track look smooth. */
+  transition: flex-grow 0.4s steps(8);
 }
 
 .contest-pill__fill--bright {

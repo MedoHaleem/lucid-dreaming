@@ -122,7 +122,20 @@
   /* First paint + resets set the thumb without a distracting long sweep. */
   transition: none;
   pointer-events: none;
-  will-change: left, rotate;
+  will-change: translate, rotate;
+}
+
+/* Slide the thumb with `translate` (track-relative through container units) so
+   the long spring never lays out or repaints the bar. */
+@supports (width: 1cqi) {
+  .contest-balance__track {
+    container-type: inline-size;
+  }
+
+  #contest-needle {
+    left: 0;
+    translate: var(--contest-needle-x, 50cqi) 0;
+  }
 }
 
 /* Sun/crescent motif clinging to the 14px thumb. */
@@ -196,7 +209,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   #contest-scale-bar.is-needle-live #contest-needle {
-    transition: left 1410ms var(--spring-scale), rotate 1410ms var(--spring-scale);
+    transition: left 1410ms var(--spring-scale), translate 1410ms var(--spring-scale), rotate 1410ms var(--spring-scale);
   }
 
   #contest-needle.is-settled {
@@ -212,7 +225,7 @@
    the settle bounce and pill flip animation are dropped. */
 @media (prefers-reduced-motion: reduce) {
   #contest-scale-bar.is-needle-live #contest-needle {
-    transition: left 150ms ease, rotate 150ms ease;
+    transition: left 150ms ease, translate 150ms ease, rotate 150ms ease;
   }
 
   #contest-needle.is-settled,

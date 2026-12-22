@@ -109,9 +109,11 @@ describe("spec-vfx.css recipes", () => {
     expect(css).toMatch(/sepia\(0\.85\) contrast\(0\.8\) blur\(5px\)/);
     expect(css).toMatch(/linear-gradient\(\s*125deg/);
     expect(css).toContain("translateY(18px) scale(0.94)");
-    expect(css).toContain(
-      "box-shadow: inset 0 0 calc(40px + var(--hell-vignette, 0) * 90px) rgba(220, 38, 38, var(--hell-vignette, 0));",
-    );
+    // The ember glow is painted once; only its opacity follows the variable.
+    const vignette = css.match(/#app-root\.hell-vignette-host::before,[^{]*\{([^}]*)\}/)?.[1] ?? "";
+    expect(vignette).toContain("box-shadow: inset 0 0 72px rgb(220, 38, 38);");
+    expect(vignette).toContain("opacity: var(--hell-vignette, 0);");
+    expect(vignette).toContain("transition: opacity 650ms ease-out;");
     expect(css).toContain("animation: visions-fear-throb 2.4s ease-in-out infinite;");
     expect(css).toContain("rgba(190, 24, 45, 0.65)");
 

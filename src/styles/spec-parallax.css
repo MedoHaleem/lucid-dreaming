@@ -3,7 +3,9 @@
 
    Lives inside #stage-bg strictly before .stage-calm (z-index: 1), so the
    calm indigo clearing stays over the lane and foreground cards never lose
-   contrast. Uses translate3d only — zero CSS filter rules on moving planes.
+   contrast. Moving planes use translate3d only, with zero CSS filter rules;
+   `.is-travelling` promotes them to GPU layers for as long as they move, and
+   at rest they flatten into the backdrop so an idle frame never blends them.
    ──────────────────────────────────────────────────────────────────────────── */
 
 #parallax-sanctuary {
@@ -43,13 +45,15 @@
   object-position: 50% 46%;
   pointer-events: none;
   user-select: none;
+}
+
+#parallax-sanctuary.is-travelling .parallax-plane {
   will-change: transform;
-  transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .parallax-plane {
-    transform: translate3d(0, 0, 0) !important;
+    transform: none !important;
     will-change: auto;
   }
 }

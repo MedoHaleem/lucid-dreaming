@@ -756,6 +756,24 @@ describe("Phase 1.2 resolver cue VFX (spec §1.2)", () => {
     expect(fxLayer.querySelector(".bff-echo-pill")).toBeNull();
   });
 
+  it("ends the hidden card flip, and nothing else, when a Hell deal takes over", async () => {
+    const { board, dream } = newBoard();
+    const enemyId = enemyCardId("boss");
+    dream.zones.addToScene(enemyId);
+    const snapshot = dream.snapshot;
+    board.sync(snapshot);
+    const inner = board.elementFor(enemyId)!.querySelector<HTMLElement>(".in")!;
+    const flip = { animationName: "card-flip-up", cancel: vi.fn() };
+    const lunge = { animationName: "fx-lunge-kf", cancel: vi.fn() };
+    const tilt = { transitionProperty: "transform", cancel: vi.fn() };
+    Object.defineProperty(inner, "getAnimations", { configurable: true, value: () => [flip, lunge, tilt] });
+
+    await board.playCue({ kind: "hellEscalationFlip", targetIds: [enemyId], meta: { step: 1 } }, snapshot, true);
+    expect(flip.cancel).toHaveBeenCalledTimes(1);
+    expect(lunge.cancel).not.toHaveBeenCalled();
+    expect(tilt.cancel).not.toHaveBeenCalled();
+  });
+
   it("raises --hell-vignette on #app-root with a per-step deal duration and decays after the last flip", async () => {
     const { board, dream } = newBoard();
     const enemyId = enemyCardId("boss");

@@ -2111,6 +2111,12 @@ export async function playBoardCue(
           let animation: Animation | null = null;
           if (!reducedMotion && typeof inner.animate === "function") {
             try {
+              // The deal replaces the card's flip, which has all but landed. Two
+              // transform animations on one element also cannot run off the main
+              // thread, so end the hidden one.
+              for (const running of inner.getAnimations?.() ?? []) {
+                if ((running as CSSAnimation).animationName?.startsWith("card-flip-")) running.cancel();
+              }
               animation = trackAnimation(
                 inner.animate(
                   [

@@ -46,7 +46,8 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  /* Painted properties: four steps read as a fade without repainting per frame. */
+  transition: border-color 0.2s steps(4), background 0.2s steps(4), color 0.2s steps(4), box-shadow 0.2s steps(4);
 }
 
 .turn-order__dot {

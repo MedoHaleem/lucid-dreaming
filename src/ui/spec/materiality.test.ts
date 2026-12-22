@@ -1201,25 +1201,21 @@ describe("spec-materiality.css contract", () => {
     expect(wrapperRule).not.toContain("transform");
   });
 
-  it("runs the foil idle sweep via GPU-only keyframes under reduced-motion:no-preference and pauses it while tilting", () => {
+  it("drifts only the foil glare at rest, under reduced-motion:no-preference, and holds it while tilting or acting", () => {
     const motionStart = css.indexOf("@media (prefers-reduced-motion: no-preference)");
     expect(motionStart).toBeGreaterThan(-1);
-    expect(css.indexOf("animation: material-foil-sweep 9s ease-in-out infinite alternate;")).toBeGreaterThan(
-      motionStart,
-    );
-    expect(css.indexOf("animation: material-foil-ridge-drift 11s ease-in-out infinite alternate;")).toBeGreaterThan(
-      motionStart,
-    );
     expect(css.indexOf("animation: material-foil-glare 7.5s ease-in-out infinite alternate;")).toBeGreaterThan(
       motionStart,
     );
     expect(css).toContain("animation-play-state: paused");
-    const sweepFrames = css.match(/@keyframes material-foil-sweep\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(sweepFrames).toContain("translate:");
-    expect(sweepFrames).toContain("rotate:");
-    expect(sweepFrames).not.toContain("--spin");
+    // The blended passes must not animate: each would re-blend its card every frame.
+    expect(css).not.toContain("material-foil-sweep");
+    expect(css).not.toContain("material-foil-ridge-drift");
+    const glareFrames = css.match(/@keyframes material-foil-glare\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(glareFrames).toContain("transform: translate(");
+    expect(glareFrames).not.toMatch(/background-position|--spin/);
+    expect(css).toContain("#stage.is-acting .card:not(.is-tilting) .material-foil__glare");
     expect(css).toContain(".card.is-tilting .material-foil__spectral");
-    expect(css).toContain(".card.is-tilting .material-foil__ridge");
     expect(css).toContain(".card.is-tilting .material-foil__glare");
   });
 

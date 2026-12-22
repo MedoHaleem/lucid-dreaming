@@ -124,9 +124,52 @@ describe("parallax-sanctuary layer", () => {
     expect(host.classList.contains("is-active")).toBe(false);
   });
 
-  it("keeps CSS translate3d-only with zero filter rules on moving backdrop planes", () => {
+  it("flattens the planes in place once the pointer rests", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { dream } = createHarness({ seed: 20261217, responder: takeFirst });
+      await dream.start();
+      setActiveLocation(dream, "home");
+      const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+      board.resetView();
+      const stage = document.getElementById("stage")!;
+      stage.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      const ctx: SpecLayerContext = {
+        board,
+        audio: {} as SpecLayerContext["audio"],
+        getSnapshot: () => dream.snapshot,
+        getFast: () => false,
+        root: document.getElementById("wrap") as HTMLElement,
+      };
+      parallaxSanctuaryLayer.init?.(ctx);
+      // A new dream starts with the view centred, as the app does.
+      parallaxSanctuaryLayer.onReset?.(ctx);
+      await Promise.resolve();
+      board.sync(dream.snapshot);
+      parallaxSanctuaryLayer.onSync?.(dream.snapshot, ctx);
+      const host = document.getElementById("parallax-sanctuary")!;
+      const plane = host.querySelector<HTMLElement>(".parallax-plane")!;
+      // Mounting must not promote planes that have not moved.
+      expect(host.classList.contains("is-travelling")).toBe(false);
+      expect(plane.style.transform).toBe("none");
+
+      stage.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 1000, clientY: 600 }));
+      expect(host.classList.contains("is-travelling")).toBe(true);
+      expect(plane.style.transform).toBe("translate3d(-6.30px, -4.20px, 0)");
+
+      vi.advanceTimersByTime(900);
+      expect(host.classList.contains("is-travelling")).toBe(false);
+      expect(plane.style.transform).toBe("translate(-6.3px, -4.2px)");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("promotes planes only while they travel and never filters them", () => {
     const css = readFileSync(CSS_PATH, "utf8");
-    expect(css).toContain("translate3d(");
+    expect(css).toMatch(/#parallax-sanctuary\.is-travelling \.parallax-plane\s*\{\s*will-change:\s*transform/);
+    expect(css).not.toMatch(/^\.parallax-plane\s*\{[^}]*(?:will-change|translate3d)/m);
     expect(css).not.toMatch(/\bfilter\s*:/i);
   });
 });

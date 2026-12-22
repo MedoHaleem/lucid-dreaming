@@ -204,6 +204,7 @@ describe("contest balance rail and 44px touch wrapper", () => {
     // First paint: placed without the live transition class (no long sweep).
     expect(barEl.classList.contains("is-needle-live")).toBe(false);
     expect(thumb.style.getPropertyValue("--contest-needle-pos")).toBe("41.6%");
+    expect(thumb.style.getPropertyValue("--contest-needle-x")).toBe("41.6cqi");
     expect(thumb.style.getPropertyValue("--contest-needle-tilt")).toBe("-1.6deg");
     expect(thumb.dataset.side).toBe("bright");
     expect(thumb.classList.contains("is-settled")).toBe(false);
@@ -415,10 +416,15 @@ describe("spec-balance.css contract", () => {
     expect(CSS).toMatch(/#contest-needle\s*\{[^}]*rotate:\s*var\(--contest-needle-tilt/s);
     expect(CSS).toContain(".contest-balance__needle-sun");
     expect(CSS).toContain(".contest-balance__needle-moon");
-    expect(CSS).toContain("left 1410ms var(--spring-scale), rotate 1410ms var(--spring-scale)");
+    expect(CSS).toContain(
+      "left 1410ms var(--spring-scale), translate 1410ms var(--spring-scale), rotate 1410ms var(--spring-scale)",
+    );
+    // Container units let the thumb travel on `translate` alone: no layout, no repaint.
+    expect(CSS).toMatch(/\.contest-balance__track\s*\{[^}]*container-type:\s*inline-size/s);
+    expect(CSS).toMatch(/#contest-needle\s*\{[^}]*translate:\s*var\(--contest-needle-x/s);
     expect(CSS).toContain("prefers-reduced-motion: no-preference");
     expect(CSS).toContain("prefers-reduced-motion: reduce");
-    expect(CSS).toContain("left 150ms ease, rotate 150ms ease");
+    expect(CSS).toContain("left 150ms ease, translate 150ms ease, rotate 150ms ease");
     expect(CSS).toContain("#contest-needle.is-settled");
     expect(CSS).toContain(".contest-pill.is-lead-flip");
 

@@ -2,6 +2,26 @@
 
 All notable changes to **Lucid Dreaming** are recorded here. Entries put what players will notice first, with the engineering details underneath.
 
+## Unreleased — Lighter rendering
+
+*The board takes far less work to draw, so it should run smoother on modest computers and use less battery.*
+
+### What changes on screen
+
+- **Cards moving between piles stay solid.** They set off at once and flip on the way. Before, a see-through copy cross-faded over the card in flight.
+- **Foil cards shimmer more quietly.** Only the soft glare drifts on a resting card, and it holds still while a turn plays. The full rainbow foil still follows your pointer on the card you tilt; on living-portrait cards it shows only while you tilt them.
+- **Slow glows and pulses move in small steps**, 10–20 a second, instead of on every screen refresh.
+- **Card borders change colour at once** instead of fading over a quarter of a second.
+
+### Engineering
+
+- Measured on the same seeded game before and after, as browser and GPU-process work per second at 160 Hz (median of three runs): resting mid-game board 6.8× less, a full turn 2.9× less, phone layout at rest 3.8× and in a turn 2.4× less, sweeping the mouse over cards 1.4× less. With software rendering a turn draws 11 frames a second instead of 3.
+- New `ambient-pacer.layer.ts` puts endless pulses on a shared 100ms grid and marks `#stage.is-acting` during turns.
+- Board syncs no longer use View Transitions, which repainted the whole page twice per card move. Setup ranking still does. `Board.syncWithTransitions` is gone; use `Board.sync`.
+- The Hell vignette fades by `opacity`, the contest needle slides by `translate` in container units, and the scenery has its own layer. Turn repaints drop from about 540 to 40 tiles a second.
+- The first turn in a browser that has never run the game can still hitch for about 0.1 seconds, most likely while the browser prepares its graphics shaders. It did so before as well.
+- Measured on a fast desktop, with a software renderer standing in for a weak GPU, not on real low-end machines or phones.
+
 ## Unreleased — One-screen phone board
 
 *The whole turn now fits on a phone screen. Before, a turn was about two screens tall and you scrolled between the scene and your abilities.*

@@ -54,9 +54,11 @@
    (z-index 4), so text contrast stays intact and the base `.f::after`
    fx-sheen is untouched.
 
-   All gradients and masks stay completely static; both idle shimmer (via
-   compositor-driven `translate`/`rotate`/`opacity`) and pointer/gyro pan
-   (via `transform`) run purely on the GPU with zero per-frame CPU paint.
+   All gradients and masks stay completely static. At rest the spectral and
+   ridge passes are painted once into the card, and only the soft glare drifts
+   (one plain-alpha GPU layer). The three-pass blend is live only on a card the
+   pointer is tilting: blending it on every bright card, on every frame, cost
+   more than the rest of the card plane put together.
 
    The `.material-foil` wrapper deliberately has no z-index / opacity /
    transform / filter of its own: it must NOT create a stacking context, or
@@ -116,11 +118,8 @@
     rgba(9, 11, 32, 0.72) 34%,
     rgba(9, 11, 32, 0) 74%
   );
-  transform: translate3d(
-      calc((var(--px, 50%) - 50%) * 0.42),
-      calc((var(--py, 50%) - 50%) * 0.42),
-      0
-    )
+  /* 2D on purpose: a 3D transform alone would force a GPU layer at rest. */
+  transform: translate(calc((var(--px, 50%) - 50%) * 0.42), calc((var(--py, 50%) - 50%) * 0.42))
     rotate(calc(var(--ry, 0deg) * 1.35));
   transition: opacity 0.25s ease;
 }
@@ -162,10 +161,33 @@
     rgba(186, 230, 253, 0.08) 42%,
     rgba(125, 211, 252, 0) 66%
   );
-  mix-blend-mode: screen;
   opacity: 0.88;
   translate: calc((var(--px, 50%) - 50%) * 0.56) calc((var(--py, 50%) - 50%) * 0.56);
   transition: opacity 0.25s ease;
+}
+
+/* The tilted card is the one place the full blend stack earns its GPU layers. */
+.card.is-tilting:not(.is-gyro) .material-foil__layer {
+  will-change: transform, translate;
+}
+
+.card.is-tilting:not(.is-gyro) .material-foil__glare {
+  mix-blend-mode: screen;
+}
+
+/* A living portrait is a video layer, so nothing above it can be painted flat:
+   its blended passes fade in with the tilt instead of re-blending every frame. */
+.card:not(.is-tilting) video ~ .material-foil .material-foil__spectral,
+.card:not(.is-tilting) video ~ .material-foil .material-foil__ridge {
+  opacity: 0;
+}
+
+/* The gyroscope moves every foil card at once, so there only the glare follows
+   it; the blended passes stay painted into the card. */
+.card.is-gyro .material-foil__spectral,
+.card.is-gyro .material-foil__ridge {
+  transform: none;
+  translate: none;
 }
 
 .card.is-tilting .material-foil__glare {
@@ -176,61 +198,34 @@
   opacity: 0.72;
 }
 
-/* Idle collector shimmer: compositor-only translate/rotate/opacity loops so
-   idle cards never trigger main-thread Paint/Raster. Pauses while tilting so
-   pointer/gyro transform takes coherent control. */
+/* Idle collector shimmer: a compositor-only drift of the glare, paced by
+   ambient-pacer.layer.ts. Pauses while tilting so the pointer/gyro transform
+   takes coherent control. */
 @media (prefers-reduced-motion: no-preference) {
-  .material-foil__spectral {
-    animation: material-foil-sweep 9s ease-in-out infinite alternate;
-  }
-
-  .material-foil__ridge {
-    animation: material-foil-ridge-drift 11s ease-in-out infinite alternate;
-  }
-
   .material-foil__glare {
     animation: material-foil-glare 7.5s ease-in-out infinite alternate;
   }
 
-  .card.is-tilting .material-foil__spectral,
-  .card.is-tilting .material-foil__ridge,
   .card.is-tilting .material-foil__glare {
     animation-play-state: paused;
   }
-}
 
-@keyframes material-foil-sweep {
-  from {
-    translate: -9% -5%;
-    rotate: -14deg;
-    opacity: 0.44;
-  }
-  to {
-    translate: 9% 5%;
-    rotate: 14deg;
-    opacity: 0.62;
-  }
-}
-
-@keyframes material-foil-ridge-drift {
-  from {
-    rotate: 12deg;
-    opacity: 0.48;
-  }
-  to {
-    rotate: -12deg;
-    opacity: 0.68;
+  /* While cards are moving the glare lies flat on its card, so every frame of
+     a turn is spent on the cards that move. It resumes from this same pose. */
+  #stage.is-acting .card:not(.is-tilting) .material-foil__glare {
+    animation: none;
   }
 }
 
 @keyframes material-foil-glare {
+  /* Starts from the resting pose, so joining the loop is never a jump. */
   from {
-    transform: translate3d(-5%, -3%, 0) scale(1.02);
-    opacity: 0.7;
+    transform: translate(0, 0) scale(1);
+    opacity: 0.88;
   }
   to {
-    transform: translate3d(5%, 4%, 0) scale(1.1);
-    opacity: 0.96;
+    transform: translate(17%, 11%) scale(1.1);
+    opacity: 0.7;
   }
 }
 

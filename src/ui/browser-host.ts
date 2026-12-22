@@ -196,10 +196,7 @@ export class BrowserHost implements DreamHost {
     const dream = this.deps.getDream();
     if (!dream) return null;
     const snapshot = dream.snapshot;
-    await this.deps.board.syncWithTransitions(snapshot);
-    // The run may have been exited/replaced while the board transition was in
-    // flight; never touch the mood (or a new run's board) from a stale host.
-    if (this.disposed) return null;
+    this.deps.board.sync(snapshot);
     if (this.deps.audio) syncMood(this.deps.audio, snapshot);
     this.deps.dial?.update(snapshot);
     return snapshot;

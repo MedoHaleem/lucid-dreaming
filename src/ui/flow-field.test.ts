@@ -137,9 +137,9 @@ describe("Starry Night flow field", () => {
       expect(canvas.height).toBe(800);
       expect(setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0);
 
-      // Timer-paced ~30fps: no immediate rAF spin until the ~34ms interval elapses.
+      // Timer-paced: no immediate rAF spin; at rest the next tick waits for the 50ms grid.
       expect(rafSpy).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(34);
+      vi.advanceTimersByTime(50);
       expect(rafSpy).toHaveBeenCalledTimes(1);
 
       // Switching to Home/Heaven enables the 4 perimeter halo corner rings in the same pass.

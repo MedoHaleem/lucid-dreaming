@@ -242,10 +242,10 @@ function markCardTransition(active: boolean): void {
 }
 
 /**
- * Wraps a DOM update that moves named cards (board zones or `.rk` ranking
- * slots) in a native same-document View Transition. The returned promise
+ * Wraps a DOM update that moves named cards (the `.rk` ranking slots) in a
+ * native same-document View Transition. The returned promise
  * settles as soon as the update has committed, so game pacing and resolver
- * cues never wait on the 460ms flight animation. Missing support, `?fast=1`
+ * cues never wait on the flight animation. Missing support, `?fast=1`
  * and reduced-motion all update synchronously. Interrupted transitions from
  * rapid clicks are swallowed by design; the newest snapshot always wins.
  */

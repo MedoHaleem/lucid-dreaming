@@ -2,7 +2,7 @@ import type { CardView, ContestResult, DreamSnapshot, ScoreView } from "../../ga
 import { escapeHtml, prefersReducedMotion } from "../dom";
 import { getPacingRate } from "../pacing";
 import { setReelText } from "../reel";
-import { contestBalanceFor } from "./layers/contest-scale.layer";
+import { contestBalanceFor, placeContestNeedle } from "./layers/contest-scale.layer";
 
 /**
  * Phase 4.2 B — the waking ceremony (spec §3 "Sequential end-of-dream waking
@@ -855,9 +855,7 @@ export function playWakingCeremony(
       const needle = document.getElementById("contest-needle");
       if (!needle) return;
       const balance = contestBalanceFor(score.bright ?? 0, score.dark ?? 0);
-      needle.style.setProperty("--contest-needle-pos", `${balance.percent}%`);
-      needle.style.setProperty("--contest-needle-tilt", `${balance.tiltDeg}deg`);
-      needle.dataset.side = balance.side;
+      placeContestNeedle(needle, balance);
       needle.dataset.settled = "true";
       needle.classList.remove("is-settled");
       void needle.offsetWidth;

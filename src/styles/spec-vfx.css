@@ -882,10 +882,27 @@
 
 /* ── Hell: escalating ember vignette + accelerated deal ─────────────────────── */
 
-#app-root.hell-vignette-host,
-#stage.hell-vignette-host {
-  box-shadow: inset 0 0 calc(40px + var(--hell-vignette, 0) * 90px) rgba(220, 38, 38, var(--hell-vignette, 0));
-  transition: box-shadow 650ms ease-out;
+/* The glow is painted once at full strength and only its opacity follows
+   --hell-vignette: animating the box-shadow itself repainted the whole
+   viewport on every frame. z-index -1 keeps it behind the board, where an
+   inset shadow on the host would sit. */
+#app-root.hell-vignette-host::before,
+#stage.hell-vignette-host::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-shadow: inset 0 0 72px rgb(220, 38, 38);
+  opacity: var(--hell-vignette, 0);
+  pointer-events: none;
+  transition: opacity 650ms ease-out;
+}
+
+@starting-style {
+  #app-root.hell-vignette-host::before,
+  #stage.hell-vignette-host::before {
+    opacity: 0;
+  }
 }
 
 .card.fx-hell-flip {

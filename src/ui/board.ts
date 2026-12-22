@@ -2,7 +2,7 @@ import { FEAR_CARD_ID, terrorCardId, type DreamCue, type DreamSnapshot, type Loc
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
 import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
-import { byId, escapeHtml, runCardViewTransition } from "./dom";
+import { byId, escapeHtml } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
@@ -162,10 +162,6 @@ export class Board {
   private readonly syncListeners = new Set<(snapshot: DreamSnapshot) => void>();
   private readonly resetListeners = new Set<() => void>();
   private readonly cueListeners = new Set<(cue: DreamCue, snapshot: DreamSnapshot) => void>();
-  /** Last snapshot's per-card zone bucket, used to name only moved cards in View Transitions. */
-  private lastCardZones = new Map<string, string>();
-  private vtGeneration = 0;
-  private readonly vtNamed = new Map<CardElement, number>();
   private lastGeometryKey = "";
   private lastActsKey = "";
   private lastStageWidth = "";
@@ -188,8 +184,6 @@ export class Board {
   private turnMeterDescEl: HTMLSpanElement | null = null;
   private turnMeterSteps = new Map<TurnPhase, HTMLLIElement>();
   private readonly zoneEls = new Map<string, { zone: HTMLDivElement; label: HTMLDivElement }>();
-  /** Stable key for namespacing each card's view-transition-name. */
-  private viewTransitionPrefix = "b";
 
   /** The caption/title of the active board pick, used by targeting previews. */
   selectionTitle: string | null = null;
@@ -219,7 +213,6 @@ export class Board {
         element._flipTimer = undefined;
       }
     }
-    this.clearAllViewTransitionNames();
   }
 
   destroyTooltip(): void {
@@ -253,9 +246,6 @@ export class Board {
     this.targetingActorId = null;
     this.baseCaption = "";
     this.lastLayout = null;
-    this.lastCardZones.clear();
-    this.vtGeneration += 1;
-    this.vtNamed.clear();
     this.lastGeometryKey = "";
     this.lastActsKey = "";
     this.lastStageWidth = "";
@@ -268,7 +258,6 @@ export class Board {
     this.lastAtmo = "none";
     this.lastLocation = undefined;
     this.lastAstroRot = "";
-    this.viewTransitionPrefix = Math.random().toString(36).slice(2, 8);
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
     delete this.stage.dataset.location;
@@ -393,8 +382,12 @@ export class Board {
     };
   }
 
+  /**
+   * Cards glide between zones on their own `transform` transition. This is
+   * deliberately not wrapped in a View Transition: starting and ending one
+   * repaints the whole page, twice per card move.
+   */
   sync(snapshot: DreamSnapshot): void {
-    this.lastCardZones = this.cardZones(snapshot);
     const layout = this.computeLayout(snapshot);
     this.lastLayout = layout;
     const index = this.buildSyncIndex(snapshot);
@@ -534,79 +527,6 @@ export class Board {
         ? "Dream ended — waking up"
         : `${snapshot.round > 0 ? `Round ${snapshot.round} · ` : ""}${current?.desc ?? ""}`;
     }
-  }
-
-  /** Per-card zone bucket map used to identify only cards changing zones. */
-  private cardZones(snapshot: DreamSnapshot): Map<string, string> {
-    const map = new Map<string, string>();
-    const z = snapshot.zones;
-    for (const id of z.visions) map.set(id, "visions");
-    for (const id of z.locations) map.set(id, "locations");
-    for (const id of z.scene) map.set(id, "scene");
-    for (const id of z.memory) map.set(id, "memory");
-    for (const id of z.banished) map.set(id, "banished");
-    for (const id of z.lockedRoom) map.set(id, "lockedRoom");
-    for (const ally of z.allies) map.set(ally.cardId, "allies");
-    if (z.held) map.set(z.held, "held");
-    if (z.activeLocation) map.set(z.activeLocation, "activeLocation");
-    return map;
-  }
-
-  private clearAllViewTransitionNames(): void {
-    for (const element of this.vtNamed.keys()) {
-      element.style.removeProperty("view-transition-name");
-      element.style.removeProperty("view-transition-class");
-    }
-    this.vtNamed.clear();
-  }
-
-  /**
-   * Sync that notices cross-zone card movement and wraps only the moved cards
-   * in a native View Transition (leaving stationary deck/board cards unnamed so
-   * Chromium never snapshots all 58 cards). Presentation-only: without support,
-   * in fast mode, reduced motion, or bulk shuffles (>8 cards) it runs the
-   * ordinary synchronous sync where CSS transforms handle the glide.
-   */
-  syncWithTransitions(snapshot: DreamSnapshot): Promise<void> {
-    if (this.lastCardZones.size === 0) {
-      this.sync(snapshot);
-      return Promise.resolve();
-    }
-    const nextZones = this.cardZones(snapshot);
-    const movedIds: string[] = [];
-    for (const [id, zone] of nextZones) {
-      if (this.lastCardZones.get(id) !== zone) movedIds.push(id);
-    }
-    if (movedIds.length === 0 || movedIds.length > 8) {
-      this.sync(snapshot);
-      return Promise.resolve();
-    }
-
-    const gen = ++this.vtGeneration;
-    const namedElements: CardElement[] = [];
-    for (const cardId of movedIds) {
-      const element = this.elements.get(cardId);
-      if (!element) continue;
-      const safeId = cardId.replace(/[^a-zA-Z0-9_-]/g, "-");
-      element.style.setProperty("view-transition-name", `card-${this.viewTransitionPrefix}-${safeId}`);
-      element.style.setProperty("view-transition-class", "dream-card");
-      this.vtNamed.set(element, gen);
-      namedElements.push(element);
-    }
-    if (namedElements.length === 0) {
-      this.sync(snapshot);
-      return Promise.resolve();
-    }
-
-    const cleanup = (): void => {
-      for (const element of namedElements) {
-        if (this.vtNamed.get(element) !== gen) continue;
-        element.style.removeProperty("view-transition-name");
-        element.style.removeProperty("view-transition-class");
-        this.vtNamed.delete(element);
-      }
-    };
-    return runCardViewTransition(() => this.sync(snapshot), cleanup);
   }
 
   async playCue(cue: DreamCue, snapshot: DreamSnapshot, fast: boolean): Promise<void> {

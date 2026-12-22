@@ -756,7 +756,8 @@ button.title-halo:focus-visible {
   border-radius: 15px;
   background: linear-gradient(180deg, rgba(27, 29, 66, 0.9), rgba(12, 14, 38, 0.94));
   box-shadow: 0 12px 34px rgba(4, 6, 22, 0.32), inset 0 1px 0 rgba(255, 233, 184, 0.05);
-  backdrop-filter: blur(6px);
+  /* No backdrop-filter: the bar is over 90% opaque on a dark page, so a blur is
+     invisible but would cost an extra full-width pass on every frame. */
 }
 
 #ctl button {
@@ -912,7 +913,8 @@ button.title-halo:focus-visible {
   height: 100%;
   opacity: 0.92;
   pointer-events: none;
-  mix-blend-mode: screen;
+  /* Plain alpha, not `screen`: over the dark sky the faint strokes look the
+     same, and a blend mode would make every canvas tick re-read the backdrop. */
 }
 
 #sky-particles {
@@ -963,14 +965,13 @@ button.title-halo:focus-visible {
   );
   transform: translate3d(var(--pointer-px, -999px), var(--pointer-py, -999px), 0) translate(-50%, -50%);
   opacity: 0;
-  mix-blend-mode: screen;
   pointer-events: none;
-  will-change: transform, opacity;
   transition: opacity 0.7s ease;
 }
 
 #stage.is-pointing .pointer-aura {
   opacity: 1;
+  will-change: transform, opacity;
 }
 
 #stage-ornaments {
@@ -980,6 +981,9 @@ button.title-halo:focus-visible {
   overflow: hidden;
   pointer-events: none;
   contain: strict;
+  /* Its own cached layer. Merged with the resting cards, the swirls and blurred
+     cypresses were redrawn each time a card lifted off or landed. */
+  will-change: transform;
 }
 
 .frame-swirls {
@@ -1228,6 +1232,12 @@ button.title-halo:focus-visible {
 .card.cand,
 .card.spot,
 .card.is-touch-armed {
+  will-change: transform, translate;
+}
+
+/* While a turn plays, visible cards keep their layers between moves, so a card
+   that lands is not repainted into the board along with its neighbours. */
+#stage.is-acting .card:not(.is-buried) {
   will-change: transform, translate;
 }
 
@@ -2646,7 +2656,8 @@ button.title-halo:focus-visible {
 #stage .card > .in > .f,
 #stage .card > .in > .k {
   contain: layout style paint;
-  transition: opacity 0.25s ease, border-color 0.25s ease;
+  /* Opacity only: a border-color fade repaints the art and shadow every frame. */
+  transition: opacity 0.25s ease;
 }
 
 #stage .card > .in > .f {

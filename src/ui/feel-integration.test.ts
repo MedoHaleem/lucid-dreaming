@@ -57,72 +57,32 @@ describe("card View Transitions and organic resting angles", () => {
     document.documentElement.removeAttribute("data-vt");
   });
 
-  it("assigns transition names transiently only to moved cards and clears them on finish", async () => {
-    const { board, dream } = await mountBoard();
-    const cards = [...document.querySelectorAll<HTMLElement>("#stage .card")];
-    expect(cards.length).toBeGreaterThan(20);
-    // Stationary cards carry no permanent view-transition-name so Chromium
-    // never snapshots all 58 cards on a single move.
-    expect(cards.every((card) => card.style.getPropertyValue("view-transition-name") === "")).toBe(true);
-
-    let resolveFinished!: () => void;
-    const finished = new Promise<void>((resolve) => {
-      resolveFinished = resolve;
-    });
-    let activeNamed: string[] = [];
-    let activeClassed = 0;
-    const start = vi.fn((update: () => void | Promise<void>) => {
-      activeNamed = cards
-        .map((card) => card.style.getPropertyValue("view-transition-name"))
-        .filter(Boolean);
-      activeClassed = cards.filter(
-        (card) => card.style.getPropertyValue("view-transition-class") === "dream-card",
-      ).length;
-      const done = Promise.resolve(update());
-      return { ready: Promise.resolve(), finished, updateCallbackDone: done };
-    });
-    Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
-
-    dream.zones.addToScene("bmem:0");
-    await board.syncWithTransitions(dream.snapshot);
-    expect(activeNamed).toHaveLength(1);
-    expect(activeNamed[0]).toMatch(/^card-[a-z0-9]+-bmem-0$/);
-    expect(activeClassed).toBe(1);
-
-    resolveFinished();
-    await finished;
-    await Promise.resolve();
-    expect(cards.every((card) => card.style.getPropertyValue("view-transition-name") === "")).toBe(true);
-    expect(cards.every((card) => card.style.getPropertyValue("view-transition-class") === "")).toBe(true);
-  });
-
-  it("wraps only zone-changing syncs in startViewTransition and still commits synchronously without support", async () => {
+  it("glides moved board cards on their own transform and never starts a page-wide View Transition", async () => {
     const { board, dream } = await mountBoard();
     const card = board.elementFor("bmem:0")!;
-    const pressed = card.classList.contains("down");
-    expect(pressed).toBe(true);
-    // No support: ordinary sync runs synchronously.
-    board.syncWithTransitions(dream.snapshot);
-    expect(board.elementFor("bmem:0")).toBe(card);
-
+    expect(card.classList.contains("down")).toBe(true);
     const vt = mockStartViewTransition();
-    // Selected scene card moves scene → memory.
+
     dream.zones.addToScene("bmem:0");
-    await board.syncWithTransitions(dream.snapshot);
+    board.sync(dream.snapshot);
+    expect(board.elementFor("bmem:0")).toBe(card);
     expect(card.classList.contains("down")).toBe(false);
-    const callsAfterAdd = vt.calls;
+    const inScene = card.style.transform;
+    expect(inScene).toContain("translate(");
+
     dream.zones.moveToMemory("bmem:0");
-    await board.syncWithTransitions(dream.snapshot);
-    expect(vt.calls).toBe(callsAfterAdd + 1);
-    // No zones changed: no extra transition.
-    await board.syncWithTransitions(dream.snapshot);
-    expect(vt.calls).toBe(callsAfterAdd + 1);
-    // The transition's update callback really performed the render.
+    board.sync(dream.snapshot);
     expect(card.style.transform).toContain("translate(");
+    expect(card.style.transform).not.toBe(inScene);
+
+    expect(vt.start).not.toHaveBeenCalled();
+    const named = [...document.querySelectorAll<HTMLElement>("#stage .card")].filter(
+      (el) => el.style.getPropertyValue("view-transition-name") !== "",
+    );
+    expect(named).toHaveLength(0);
   });
 
-  it("survives interrupted/rejected transitions and clears the root-suppression marker", async () => {
-    const { board, dream } = await mountBoard();
+  it("survives interrupted/rejected ranking transitions and clears the root-suppression marker", async () => {
     let rejectFinished!: (reason: Error) => void;
     const interrupted = new Promise<void>((_resolve, reject) => {
       rejectFinished = reject;
@@ -136,8 +96,9 @@ describe("card View Transitions and organic resting angles", () => {
       };
     });
     Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
-    dream.zones.addToScene("bmem:0");
-    await board.syncWithTransitions(dream.snapshot);
+    const update = vi.fn();
+    await runCardViewTransition(update);
+    expect(update).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
     expect(document.documentElement.dataset.vt).toBe("cards");
     rejectFinished(new Error("skipped"));

@@ -10,6 +10,8 @@ import type { SpecLayer, SpecLayerContext } from "../types";
 
 const MAX_SHIFT_X_PX = 18;
 const MAX_SHIFT_Y_PX = 12;
+/** Planes stay on their own GPU layers this long after the last movement. */
+const REST_DELAY_MS = 900;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 let manifest: StudioManifest | null = null;
@@ -29,6 +31,7 @@ let lastAppliedX = Number.NaN;
 let lastAppliedY = Number.NaN;
 let resizeBound = false;
 let rafId: number | null = null;
+let restTimer: number | null = null;
 let targetX = 0;
 let targetY = 0;
 let motionQuery: MediaQueryList | null = null;
@@ -61,6 +64,28 @@ function ensureHost(stage: HTMLElement): HTMLElement | null {
   return host;
 }
 
+/**
+ * Three full-stage planes blended through a mask are the most expensive thing
+ * on the board to composite, so they are only separate GPU layers while they
+ * travel. At rest a 2D transform holds the same position and the browser
+ * flattens the planes into the backdrop they sit on.
+ */
+function settlePlanes(): void {
+  if (restTimer !== null) window.clearTimeout(restTimer);
+  restTimer = null;
+  cachedHost?.classList.remove("is-travelling");
+  for (const plane of cachedPlanes) {
+    const { x, y } = planeOffset(plane);
+    plane.el.style.transform = x === 0 && y === 0 ? "none" : `translate(${x}px, ${y}px)`;
+  }
+}
+
+function planeOffset(plane: CachedPlane): { x: number; y: number } {
+  const offset = (applied: number): number =>
+    Number.isFinite(applied) ? Number((applied * plane.depth).toFixed(2)) : 0;
+  return { x: offset(lastAppliedX), y: offset(lastAppliedY) };
+}
+
 function applyOffset(): void {
   rafId = null;
   if (!lastCtx) return;
@@ -73,8 +98,17 @@ function applyOffset(): void {
   const x = zero ? 0 : targetX;
   const y = zero ? 0 : targetY;
   if (x === lastAppliedX && y === lastAppliedY) return;
+  const placed = Number.isFinite(lastAppliedX);
   lastAppliedX = x;
   lastAppliedY = y;
+  if (!placed && x === 0 && y === 0) {
+    // Freshly mounted planes start at rest: never promote them just to sit still.
+    settlePlanes();
+    return;
+  }
+  host.classList.add("is-travelling");
+  if (restTimer !== null) window.clearTimeout(restTimer);
+  restTimer = window.setTimeout(settlePlanes, REST_DELAY_MS);
   for (const plane of cachedPlanes) {
     const px = (x * plane.depth).toFixed(2);
     const py = (y * plane.depth).toFixed(2);
@@ -232,6 +266,8 @@ const parallaxSanctuaryLayer: SpecLayer = {
       cancelAnimationFrame(rafId);
     }
     rafId = null;
+    if (restTimer !== null) window.clearTimeout(restTimer);
+    restTimer = null;
     bindStagePointer(null);
     if (motionQuery && motionHandler) {
       motionQuery.removeEventListener?.("change", motionHandler);

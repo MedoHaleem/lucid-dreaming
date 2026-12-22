@@ -29,18 +29,6 @@ body.waking-ceremony-open #fx-canvas {
   z-index: 4850;
 }
 
-/* Board cards glide scene → memory / locked room with the 690ms spring. */
-::view-transition-group(*.dream-card) {
-  animation-duration: 460ms;
-  animation-timing-function: var(--spring-flip);
-}
-
-::view-transition-old(*.dream-card),
-::view-transition-new(*.dream-card) {
-  animation-duration: 220ms;
-  animation-timing-function: ease-out;
-}
-
 /* Ranking cards in `.rk` slots share the native snapshot machinery. */
 ::view-transition-group(*.dream-rk) {
   animation-duration: 360ms;

@@ -71,6 +71,15 @@ export function contestBalanceFor(bright: number, dark: number): ContestBalanceP
   };
 }
 
+/** Points the thumb at a balance; the stylesheet owns how it gets there. */
+export function placeContestNeedle(needle: HTMLElement, balance: ContestBalancePosition): void {
+  needle.style.setProperty("--contest-needle-pos", `${balance.percent}%`);
+  // The same position in container units, so CSS can move the thumb with `translate`.
+  needle.style.setProperty("--contest-needle-x", `${balance.percent}cqi`);
+  needle.style.setProperty("--contest-needle-tilt", `${balance.tiltDeg}deg`);
+  needle.dataset.side = balance.side;
+}
+
 /** Accessible legend for the decorative sun/crescent rail. */
 export function contestBalanceLabel(bright: number, dark: number): string {
   const b = Number.isFinite(bright) ? bright : 0;
@@ -824,9 +833,7 @@ function renderBar(
     state.bar.classList.toggle("is-needle-live", !firstNeedlePaint);
   }
   if (state.needle) {
-    state.needle.style.setProperty("--contest-needle-pos", `${balance.percent}%`);
-    state.needle.style.setProperty("--contest-needle-tilt", `${balance.tiltDeg}deg`);
-    state.needle.dataset.side = balance.side;
+    placeContestNeedle(state.needle, balance);
     state.needle.dataset.percent = String(balance.percent);
     if (firstNeedlePaint) {
       state.needle.classList.remove("is-settled");

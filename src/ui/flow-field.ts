@@ -495,6 +495,9 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
   const model = new FlowFieldModel({ count: 66, goldRatio: 0.74, rng: ambientRandom(0x51a7e11) });
   const pointer: PointerState = { x: 0.5, y: 0.5, targetX: 0.5, targetY: 0.5, strength: 0, targetStrength: 0 };
   const FRAME_INTERVAL_MS = 34;
+  // With no pointer over the board the drift ticks on the same document-timeline
+  // grid as the paced CSS pulses (ambient-pacer.layer.ts), so both share frames.
+  const REST_GRID_MS = 50;
   const mood: Mood = {
     lean: "neutral",
     atmo: "none",
@@ -568,6 +571,11 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
     }
   };
 
+  const nextTickDelay = (): number => {
+    if (pointer.targetStrength > 0 || pointer.strength > 0.02) return FRAME_INTERVAL_MS;
+    return REST_GRID_MS - (performance.now() % REST_GRID_MS);
+  };
+
   const scheduleNextTick = (): void => {
     if (destroyed || reduceMotion || document.hidden || width < 1 || height < 1) return;
     if (timer || raf) return;
@@ -575,7 +583,7 @@ export function mountFlowField(stage: HTMLElement, canvas: HTMLCanvasElement): A
       timer = 0;
       if (destroyed || reduceMotion || document.hidden) return;
       raf = requestAnimationFrame(frame);
-    }, FRAME_INTERVAL_MS);
+    }, nextTickDelay());
   };
 
   const frame = (now: number): void => {
