@@ -610,7 +610,10 @@ function awningDeep(scene: TownScene, f: Facade, at: number, width: number): voi
     mesh.twoSided(f.at(um, 2.24, 2.77), f.at(u1, 2.34, 2.77), f.at(u1, 2.55, 2.75), f.at(um, 2.55, 2.75), low);
   }
   const blue: Look = { color: hex("#3b5a8f"), id: mesh.freshId() };
-  for (const { x, z } of AWNING_POSTS) mesh.bar([x, groundY(x, z), z], [x, 2.55, z], 0.04, blue, 6);
+  for (const { x, z } of AWNING_POSTS) {
+    mesh.rest(x, z, 0.02, 0.02, 0.22, 0.65);
+    mesh.bar([x, groundY(x, z), z], [x, 2.55, z], 0.04, blue, 6);
+  }
   mesh.bar(f.at(at - width / 2, 2.53, 2.6), f.at(at + width / 2, 2.53, 2.6), 0.03, blue, 5);
   for (const u of [-0.34, -0.12, 0.16, 0.36]) {
     const p = f.at(at + u * width, 2.4, 2.3);

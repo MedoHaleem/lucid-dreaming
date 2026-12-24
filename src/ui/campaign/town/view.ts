@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PatientId } from "../../../game/campaign/story";
+import { bakeContact } from "./contact";
 import type { Lamp, Solid } from "./layout";
 import { bakeLight, type LightField } from "./light";
 import { breathe, type PaintMesh, Skin, STRIDE, type Vec3 } from "./mesh";
@@ -115,6 +116,15 @@ export async function createView(): Promise<TownView | null> {
   await breathe();
   const field = bakeLight();
   await breathe();
+  const shadows = bakeContact([town.mesh, ...town.loose.map(({ mesh }) => mesh)].map(({ footprints }) => footprints));
+  const contact = keep(new THREE.DataTexture(shadows.data, shadows.width, shadows.height));
+  contact.magFilter = THREE.LinearFilter;
+  contact.minFilter = THREE.LinearMipmapNearestFilter;
+  contact.generateMipmaps = true;
+  contact.needsUpdate = true;
+  /** Another place has none of the street's shadows on its floor. */
+  const bare = keep(new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  bare.needsUpdate = true;
   const half = (data: Float32Array): THREE.DataTexture => {
     const packed = new Uint16Array(data.length);
     for (let i = 0; i < data.length; i++) packed[i] = THREE.DataUtils.toHalfFloat(data[i]!);
@@ -130,6 +140,8 @@ export async function createView(): Promise<TownView | null> {
 
   const feet = Array.from({ length: 8 }, () => new THREE.Vector4());
   const talk = new THREE.Vector4();
+  /** Which layers of the contact shadows show: the town's own, then one for each loose piece, of which there can be three. */
+  const stands = new THREE.Vector4(1, 0, 0, 0);
   const wall = tile(0);
   const glints = farLights();
   const lampLight = glints.map(({ w }) => w);
@@ -148,6 +160,8 @@ export async function createView(): Promise<TownView | null> {
     uGlint: { value: glints },
     tLamp: { value: half(field.light) },
     tLampDir: { value: half(field.toward) },
+    tContact: { value: contact },
+    uStands: { value: stands },
     tWall: { value: wall },
     tGround: { value: tile(1) },
     tRound: { value: tile(2) },
@@ -181,7 +195,12 @@ export async function createView(): Promise<TownView | null> {
   stand(water, river).renderOrder = 1e6;
   const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: packMesh(mesh).blocks.map((block) => stand(block, street)) }));
   const arrange: TownView["arrange"] = (patient, settled) => {
-    for (const piece of loose) if (piece.patient === patient) for (const part of piece.parts) part.visible = piece.settled === settled;
+    for (const [i, piece] of loose.entries()) {
+      if (piece.patient !== patient) continue;
+      const there = piece.settled === settled;
+      for (const part of piece.parts) part.visible = there;
+      stands.setComponent(i + 1, there ? 1 : 0);
+    }
   };
   for (const { patient, parts } of loose) {
     still.push(...parts);
@@ -245,6 +264,7 @@ export async function createView(): Promise<TownView | null> {
       const { lamp, dir } = shown ? own : home;
       shared.tLamp!.value = lamp;
       shared.tLampDir!.value = dir;
+      shared.tContact!.value = shown ? bare : contact;
     };
   };
   const sheet = drawSigns(town.signs);

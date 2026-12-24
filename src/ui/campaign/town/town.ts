@@ -222,6 +222,7 @@ function squareTree(mesh: PaintMesh): void {
 
 function palmTree(mesh: PaintMesh, palm: Palm): void {
   const next = random(palm.seed * 31);
+  mesh.rest(palm.x, palm.z, 0.14, 0.14, 0.34, 0.7);
   const rings = 9;
   const spine = Array.from({ length: rings + 1 }, (_, i): Vec3 => {
     const t = i / rings;
@@ -260,6 +261,7 @@ function streetLamp(mesh: PaintMesh, lamp: Lamp): void {
   const { x, y: h, z } = lamp;
   const iron: Look = { color: hex("#40558c"), map: FINE_STROKES, id: mesh.freshId() };
   const foot = lampFoot(lamp);
+  mesh.rest(foot.x, foot.z, 0.1, 0.1, 0.3, 0.75);
   mesh.lathe(foot.x, KERB, foot.z, [[0.17, 0], [0.17, 0.25], [0.1, 0.4], [0.075, 1.2]], iron, 8);
   mesh.bar([foot.x, 1.2, foot.z], [foot.x, h + 0.25, foot.z], 0.06, iron, 7);
   mesh.wire([[foot.x, h + 0.2, foot.z], [x + (foot.x - x) * 0.57, h + 0.52, z + (foot.z - z) * 0.57], [x, h + 0.36, z]], 0.045, iron, 5);
@@ -270,6 +272,7 @@ function streetLamp(mesh: PaintMesh, lamp: Lamp): void {
 /** Cast iron on a stepped foot, with one six-sided lantern, as on the old corniche. */
 function cornicheLamp(mesh: PaintMesh, x: number, z: number, h: number): void {
   const iron: Look = { color: hex("#3f5588"), map: FINE_STROKES, id: mesh.freshId() };
+  mesh.rest(x, z, 0.24, 0.24, 0.34, 0.75);
   mesh.lathe(x, KERB, z, [[0.36, 0], [0.36, 0.12], [0.28, 0.14], [0.26, 0.3], [0.2, 0.34], [0.17, 0.84], [0.21, 0.88], [0.21, 0.96], [0.12, 1.02], [0.09, 1.3], [0.12, 1.34], [0.08, 1.4]], iron, 8);
   mesh.bar([x, 1.45, z], [x, h - 0.42, z], 0.06, iron, 8);
   mesh.lathe(x, h - 0.5, z, [[0.06, 0], [0.12, 0.06], [0.07, 0.12], [0.16, 0.24], [0.2, 0.28]], iron, 8);
@@ -420,6 +423,7 @@ function cats(mesh: PaintMesh): void {
   for (const { x, y, z, heading, coat } of PROPS.cats) {
     const [s, c] = [Math.sin(heading), Math.cos(heading)];
     const look: Look = { color: hex(coat), map: FINE_STROKES };
+    if (y === KERB) mesh.rest(x, z, 0.04, 0.06, 0.18, 0.6, heading);
     const turned = (from: Float32Array, i: number): Vec3 => [from[i]! * c + from[i + 2]! * s, from[i + 1]!, from[i + 2]! * c - from[i]! * s];
     const at = (i: number): Vec3 => {
       const p = turned(position, i * 3);
@@ -437,12 +441,15 @@ function ahwa(scene: TownScene): void {
   for (const table of TABLES) {
     // Some tables stand out in the road.
     const y = groundY(table.x, table.z);
+    mesh.rest(table.x, table.z, 0.05, 0.05, 0.5, 0.4);
     const brass: Look = { color: C.brass };
     mesh.lathe(table.x, y + 0.68, table.z, [[0.3, 0], [0.33, 0.02], [0.33, 0.05], [0, 0.055]], brass, 16);
     mesh.bar([table.x, y, table.z], [table.x, y + 0.69, table.z], 0.028, { color: C.metalDark }, 5);
     for (let i = 0; i < 3; i++) {
       const a = i * 2.09;
-      mesh.bar([table.x + Math.cos(a) * 0.24, y, table.z + Math.sin(a) * 0.24], [table.x, y + 0.3, table.z], 0.018, { color: C.metalDark }, 4);
+      const [x, z] = [table.x + Math.cos(a) * 0.24, table.z + Math.sin(a) * 0.24];
+      mesh.rest(x, z, 0.01, 0.01, 0.14, 0.4);
+      mesh.bar([x, y, z], [table.x, y + 0.3, table.z], 0.018, { color: C.metalDark }, 4);
     }
     for (const a of table.chairs) chair(mesh, seatAt(table, a));
     if (table.game) {
@@ -475,7 +482,12 @@ function chair(mesh: PaintMesh, { x, z, heading }: Seat): void {
   const at = (side: number, y: number, front: number): Vec3 => [x + side * c + front * s, ground + y, z - side * s + front * c];
   const wood: Look = { color: hex("#9a6a3a"), map: FINE_STROKES, id: mesh.freshId() };
   const legs: [number, number][] = [[-0.19, 0.18], [0.19, 0.18], [-0.19, -0.19], [0.19, -0.19]];
-  for (const [a, b] of legs) mesh.bar(at(a, 0, b * 1.08), at(a, b < 0 ? 0.9 : 0.45, b), 0.018, wood, 5);
+  mesh.rest(x, z, 0.14, 0.14, 0.24, 0.35, heading);
+  for (const [a, b] of legs) {
+    const foot = at(a, 0, b * 1.08);
+    mesh.rest(foot[0], foot[2], 0.01, 0.01, 0.14, 0.4);
+    mesh.bar(foot, at(a, b < 0 ? 0.9 : 0.45, b), 0.018, wood, 5);
+  }
   mesh.turnedBox(x, ground + 0.44, z, 0.44, 0.035, 0.42, heading, { color: C.cane, map: FINE_STROKES });
   for (const y of [0.56, 0.68, 0.8]) mesh.bar(at(-0.19, y, -0.19), at(0.19, y, -0.19), 0.02, wood, 4);
   mesh.bar(at(-0.2, 0.9, -0.2), at(0.2, 0.9, -0.2), 0.028, wood, 5);
@@ -490,7 +502,9 @@ function stool(mesh: PaintMesh, { x, z, heading }: Seat): void {
     const [a, r] = [heading + Math.PI / 4 + (i * Math.PI) / 2, 0.19 - (y / STOOL.high) * 0.07];
     return [x + Math.sin(a) * r, ground + y, z + Math.cos(a) * r];
   };
+  mesh.rest(x, z, 0.1, 0.1, 0.24, 0.35, heading);
   for (let i = 0; i < 4; i++) {
+    mesh.rest(leg(i, 0)[0], leg(i, 0)[2], 0.01, 0.01, 0.14, 0.4);
     mesh.bar(leg(i, 0), leg(i, STOOL.high - 0.03), 0.02, wood, 6);
     const y = i % 2 ? 0.2 : 0.14;
     mesh.bar(leg(i, y), leg(i + 1, y), 0.012, wood, 4);
@@ -499,6 +513,7 @@ function stool(mesh: PaintMesh, { x, z, heading }: Seat): void {
 }
 
 function shisha(mesh: PaintMesh, x: number, z: number): void {
+  mesh.rest(x, z, 0.06, 0.06, 0.24, 0.65);
   mesh.lathe(x, KERB, z, [[0.12, 0], [0.15, 0.1], [0.09, 0.24], [0.035, 0.3]], { color: hex("#2f7f8f") }, 12);
   mesh.lathe(x, KERB + 0.3, z, [[0.035, 0], [0.05, 0.08], [0.02, 0.16], [0.045, 0.26], [0.018, 0.36], [0.1, 0.4], [0.02, 0.44], [0.05, 0.52], [0, 0.56]], { color: C.brass }, 10);
   mesh.wire([[x, KERB + 0.34, z], [x + 0.2, KERB + 0.4, z - 0.1], [x + 0.34, KERB + 0.2, z - 0.22], [x + 0.5, KERB + 0.42, z - 0.3]], 0.014, { color: hex("#8a3f3a") }, 4);
@@ -516,7 +531,9 @@ function furniture(scene: TownScene): void {
   waterJars(mesh);
   pigeonLoft(mesh);
   for (const seat of PROPS.benches) {
+    mesh.rest(seat.x, seat.z, 0.16, 0.8, 0.3, 0.35);
     for (const s of [-1, 1]) {
+      mesh.rest(seat.x, seat.z + s * 0.68, 0.2, 0.12, 0.24, 0.5);
       mesh.box(seat.x, KERB, seat.z + s * 0.68, 0.46, 0.2, 0.3, { color: hex("#77719a"), skin: Skin.stone });
       mesh.box(seat.x, KERB + 0.2, seat.z + s * 0.68, 0.38, 0.2, 0.24, { color: hex("#8680a8"), skin: Skin.stone });
     }
@@ -525,13 +542,16 @@ function furniture(scene: TownScene): void {
   // Planters along the corniche and by the shops.
   const next = random(8);
   for (const { x, z } of PLANTERS) {
+    mesh.rest(x, z, 0.15, 0.15, 0.34, 0.75);
     mesh.lathe(x, KERB, z, [[0.24, 0], [0.32, 0.42], [0.36, 0.46], [0.3, 0.46], [0.26, 0.4], [0, 0.4]], { color: hex("#8a4b3a") }, 12);
     bush(mesh, [x, KERB + 0.75, z], 0.4, 70, next);
   }
   // Crates and a football against the wall.
   for (const { x, y, z } of CRATES) {
+    if (y === 0) mesh.rest(x, z, 0.2, 0.14, 0.26, 0.75);
     mesh.box(x, KERB + y, z, 0.46, 0.29, 0.34, { color: hex("#9a6a3a"), skin: Skin.wood });
   }
+  mesh.rest(-12.6, -5.7, 0.02, 0.02, 0.16, 0.6);
   mesh.lathe(-12.6, KERB, -5.7, Array.from({ length: 9 }, (_, i): [number, number] => [0.11 * Math.sin((i / 8) * Math.PI), 0.11 - 0.11 * Math.cos((i / 8) * Math.PI)]), { color: hex("#eef0e6") }, 12);
   // Laundry across the lane.
   laundry(mesh, [2, 5.4, -11], [6, 5.6, -11.4], next);
@@ -541,6 +561,7 @@ function furniture(scene: TownScene): void {
 function kiosk(scene: TownScene): void {
   const { mesh } = scene;
   const { x, z } = PROPS.kiosk;
+  mesh.rest(x, z, 1.06, 0.71, 0.36, 0.75);
   mesh.box(x, KERB, z, 2.2, 2.3, 1.5, { color: C.shutterBlue, skin: Skin.wood });
   mesh.box(x, KERB + 2.3, z, 2.7, 0.14, 2, { color: hex("#d8c28f") }, "");
   mesh.box(x, KERB + 1, z + 0.76, 1.9, 1.05, 0.04, { color: C.lit, glow: 1 });
@@ -559,11 +580,16 @@ function kiosk(scene: TownScene): void {
 function fruitCart(scene: TownScene): void {
   const { mesh } = scene;
   const { x, z } = PROPS.cart;
+  mesh.rest(x, z, 0.8, 0.35, 0.55, 0.5);
   mesh.box(x, 0.55, z, 1.9, 0.2, 0.95, { color: hex("#4f8f86"), skin: Skin.wood });
   mesh.box(x, 0.75, z + 0.44, 1.9, 0.18, 0.06, { color: hex("#a4493a") });
   mesh.box(x, 0.75, z - 0.44, 1.9, 0.18, 0.06, { color: hex("#a4493a") });
   for (const side of [-0.7, 0.7]) wheel(mesh, x + side, 0, z, 0, 0.32, 0, 0.42);
-  for (const [dx, dz] of [[-0.9, -0.42], [0.9, -0.42], [-0.9, 0.42], [0.9, 0.42]] as const) mesh.bar([x + dx, 0.7, z + dz], [x + dx, 2.1, z + dz], 0.025, { color: C.wood }, 4);
+  // Its wheels are on the pavement; on the side of the road two of its posts reach down to the ground.
+  for (const dx of [-0.9, 0.9]) mesh.rest(x + dx, z - 0.42, 0.02, 0.02, 0.18, 0.4);
+  for (const [dx, dz, foot] of [[-0.9, -0.42, 0], [0.9, -0.42, 0], [-0.9, 0.42, 0.7], [0.9, 0.42, 0.7]] as const) {
+    mesh.bar([x + dx, foot, z + dz], [x + dx, 2.1, z + dz], 0.025, { color: C.wood }, 4);
+  }
   for (let i = 0; i < 6; i++) {
     const look: Look = { color: i % 2 ? hex("#d8c28f") : hex("#a4493a"), id: 140 + i };
     const [u0, u1] = [x - 1.05 + i * 0.35, x - 0.7 + i * 0.35];
@@ -586,6 +612,7 @@ function fruitCart(scene: TownScene): void {
 function kosharyCart(scene: TownScene): void {
   const { mesh } = scene;
   const { x, z } = PROPS.koshary;
+  mesh.rest(x, z, 0.75, 0.33, 0.5, 0.55);
   const y = KERB;
   const wood: Look = { color: hex("#a4493a"), skin: Skin.wood };
   mesh.box(x, y + 0.36, z, 1.7, 0.52, 0.86, wood, "");
@@ -616,7 +643,11 @@ function waterJars(mesh: PaintMesh): void {
   const { x, z } = PROPS.jars;
   const wood: Look = { color: C.wood, map: FINE_STROKES, id: mesh.freshId() };
   mesh.box(x, KERB + 0.46, z, 1.3, 0.06, 0.5, wood, "");
-  for (const sx of [-0.6, 0, 0.6]) for (const sz of [-0.2, 0.2]) mesh.bar([x + sx, KERB, z + sz], [x + sx, KERB + 0.48, z + sz], 0.028, wood, 4);
+  mesh.rest(x, z, 0.6, 0.18, 0.35, 0.45);
+  for (const sx of [-0.6, 0, 0.6]) for (const sz of [-0.2, 0.2]) {
+    mesh.rest(x + sx, z + sz, 0.02, 0.02, 0.14, 0.4);
+    mesh.bar([x + sx, KERB, z + sz], [x + sx, KERB + 0.48, z + sz], 0.028, wood, 4);
+  }
   mesh.bar([x - 0.6, KERB + 0.2, z + 0.2], [x + 0.6, KERB + 0.2, z + 0.2], 0.02, wood, 4);
   for (const [i, s] of [-0.32, 0.32].entries()) {
     mesh.lathe(x + s, KERB + 0.44, z, [[0, 0], [0.1, 0.04], [0.21, 0.2], [0.24, 0.36], [0.2, 0.5], [0.11, 0.58], [0.1, 0.66], [0.14, 0.7], [0.11, 0.72], [0, 0.7]], { color: hex(i ? "#b56a45" : "#c47a50") }, 9);

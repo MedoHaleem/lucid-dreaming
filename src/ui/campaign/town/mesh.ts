@@ -48,11 +48,25 @@ export interface Look {
   map?: number;
 }
 
+/** Where something rests on the ground: a box turned by its heading, and the shadow it leaves there. */
+export interface Footprint {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  heading: number;
+  /** Metres beyond the box over which the shadow fades. */
+  reach: number;
+  /** 0 to 1; where shadows meet, they add up. */
+  dark: number;
+}
+
 /** position, normal, colour, (id, map, glow, skin) */
 export const STRIDE = 13;
 
 export class PaintMesh {
   readonly data: number[] = [];
+  readonly footprints: Footprint[] = [];
 
   constructor(
     /** Axis (x, y, z) and radius of every round object, for wrapping strokes around it. */
@@ -79,6 +93,11 @@ export class PaintMesh {
     if (this.rounds.length >= 200) throw new Error("Too many round objects");
     this.rounds.push([x, y, z, r]);
     return this.rounds.length - 1;
+  }
+
+  /** Notes that something rests on the ground here, which gets a shadow in the picture. See `Footprint`. */
+  rest(x: number, z: number, hw: number, hd: number, reach: number, dark: number, heading = 0): void {
+    this.footprints.push({ x, z, hw, hd, heading, reach, dark });
   }
 
   vertex(p: Vec3, n: Vec3, look: Look): void {

@@ -1,5 +1,7 @@
-/** GLSL for the painted town. Colour is linear until the last pass. */
+import { SHADOW_CELL, SHADOW_TOP } from "./contact";
 import { FLOOR, SHOP_FLOOR } from "./layout";
+
+/** GLSL for the painted town. Colour is linear until the last pass. */
 export const NOISE = /* glsl */ `
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -57,8 +59,8 @@ vec3 shade(vec3 alb,vec3 N,vec3 P){
   vec3 sky=mix(vec3(.044,.060,.150),vec3(.070,.120,.285),.5+.5*N.y)*ao;
   vec3 c=alb*(sky+vec3(.23,.31,.56)*max(dot(N,MOON),0.)*ao);
   return c+lamps(alb,N,P,.32);}
-float feet(vec3 P){float k=1.;for(int i=0;i<8;i++){vec4 s=uFeet[i];if(s.z<=0.)continue;
-  vec2 d=(P.xz-s.xy)/s.z;k*=1.-.62*exp(-dot(d,d)*2.2)*smoothstep(.5,0.,P.y-s.w);}return k;}
+float feet(vec3 P){float k=1.;for(int i=0;i<8;i++){vec4 s=uFeet[i];vec2 d=P.xz-s.xy;float r=dot(d,d),z=s.z*s.z;
+  if(r<3.*z)k*=1.-.62*exp(-r/z*2.2)*smoothstep(.5,0.,P.y-s.w);}return k;} // further out it could not be seen
 `;
 
 export const TILE = /* glsl */ `
@@ -207,8 +209,13 @@ export const TOWN_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
 ${NOISE}${LIGHT}${SKY}${ROOM}
 in vec3 vP,vN,vC;flat in vec4 vI;
-uniform vec4 uGlint[24];
+uniform vec4 uGlint[24],uStands;uniform sampler2D tContact;uniform float uStroke;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
+// What stands here takes the lamps' warmth from the ground first, so the dark turns blue and not black.
+// A stroke takes one colour, so it gets the average over its length, which far away is more than a small shadow.
+vec3 contact(vec3 P){float far=length(P-uEye),stroke=2.*uStroke*far/sqrt(clamp((uEye.y-P.y)/far,.12,1.));
+  float d=dot(textureLod(tContact,(P.xz-uField.xy)*uField.zw,log2(stroke/${SHADOW_CELL})),uStands);
+  if(d>0.)return exp2(-d*vec3(4.8,4.3,3.1));return vec3(1.);}
 vec3 nile(vec3 P){
   // Night sky and lamps, pulled into broken streaks by small waves.
   vec3 v=normalize(P-uEye);float d=length(P.xz-uEye.xz);
@@ -244,7 +251,7 @@ void main(){
   else alb*=.92+.18*mid;
   vec3 c;
   if(vI.z>0.)c=alb*vI.z*(skin==2?.72+.5*vn(f*1.9+vI.x):1.);
-  else{if(N.y>.6)alb*=feet(vP);c=shade(alb,N,vP);}
+  else{if(N.y>.6){alb*=feet(vP);if(vP.y<${SHADOW_TOP})alb*=contact(vP);}c=shade(alb,N,vP);}
   c=distant(c,vP);
   o0=vec4(squash(c),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);}
 `;

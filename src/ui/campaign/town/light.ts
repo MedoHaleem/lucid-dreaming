@@ -21,10 +21,11 @@ export interface LightField {
 }
 
 const CELL = 0.4;
-const X0 = -46;
-const X1 = 62;
-const Z0 = -42;
-const Z1 = 42;
+/** The part of the town that is baked, in metres. */
+export const X0 = -46;
+export const X1 = 62;
+export const Z0 = -42;
+export const Z1 = 42;
 
 function blocked(ax: number, az: number, bx: number, bz: number, walls: readonly Solid[]): boolean {
   const dx = bx - ax;
