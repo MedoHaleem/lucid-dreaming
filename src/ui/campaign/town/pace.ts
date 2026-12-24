@@ -4,7 +4,8 @@ const WINDOW = 24;
 /** Slower than this per frame feels heavy; faster than `EASY_MS` leaves room for more. */
 const SLOW_MS = 24;
 const EASY_MS = 18;
-const STEP = 0.82;
+/** Each step down leaves this share of the lines. */
+export const STEP = 0.82;
 /** Frames wait for the screen, so one drop may help without showing it; this many in a row settle it. */
 const DROPS = 3;
 /** Waits before a sharper picture, and before smaller ones that did not help, are tried again. */

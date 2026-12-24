@@ -5,8 +5,8 @@
  *   node scripts/town-look.mjs <folder> [<folder of an earlier run>]
  *
  * With an earlier run it also writes compare.html, which shows both next to each other.
- * TOWN_VIEWS=arrival,mariam takes only those views and TOWN_TIME=0 skips the timing, for quick
- * looks in between. Nothing here is part of the build.
+ * TOWN_VIEWS=arrival,mariam takes only those views and TOWN_TIME=0 skips the timing and counting, for
+ * quick looks in between. Nothing here is part of the build.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -122,6 +122,9 @@ function report() {
       [title, ...(before ? ["before"] : []), "now"],
       ...Object.entries(look.costs).map(([name, cost]) => [name, ...(before ? [before.costs?.[name]?.[key].toFixed(digits) ?? "-"] : []), cost[key].toFixed(digits)]),
     ]),
+    ["Milliseconds on the graphics card", ...(before ? ["before"] : []), "now"],
+    ...Object.entries(look.costs).flatMap(([name, { passMs }]) => ["scene", "painter", "varnish", "edges"].map((pass, i) =>
+      [`${name}, ${pass}`, ...(before ? [before.costs?.[name]?.passMs[i]?.toFixed(2) ?? "-"] : []), passMs[i]?.toFixed(2) ?? "-"])),
   ];
   const wide = Math.max(...rows.map(([name]) => name.length));
   for (const [name, ...cells] of rows) console.log(name.padEnd(wide + 2), ...cells.map((cell) => cell.padStart(8)));

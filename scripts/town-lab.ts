@@ -9,6 +9,7 @@ import { createStrolls, idleLook, isSeated, STROLLS, settlesAt } from "../src/ui
 import type { PoseInput, Rest } from "../src/ui/campaign/town/pose";
 import { AT_REST, eyesOf, GLASSES, lookAt, type Player, serve, stageEnding, teaGlass } from "../src/ui/campaign/town/ending";
 import { createDreamSet, stageDream } from "../src/ui/campaign/town/dreams";
+import { STEP } from "../src/ui/campaign/town/pace";
 import { createView } from "../src/ui/campaign/town/view";
 
 /** Poses the town for `scripts/town-capture.mjs` and `scripts/town-look.mjs`; served by Vite, never built. */
@@ -243,6 +244,12 @@ function measure(areas: readonly Area[]): Measure[] {
   });
 }
 
+const gl = view.canvas.getContext("webgl2")!;
+const pixel = new Uint8Array(4);
+/** Waits for the graphics card. */
+const settle = (): void => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+const median = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1]!;
+
 /** The camera of the last picture. */
 let camera: CameraShot;
 
@@ -286,25 +293,19 @@ const lab = {
   /** Milliseconds a usual frame takes, measured by waiting for the graphics card. */
   async time(pose: Pose, frames = 40): Promise<number> {
     await lab.pose(pose);
-    const gl = view.canvas.getContext("webgl2")!;
-    const pixel = new Uint8Array(4);
     const times: number[] = [];
     for (let i = 0; i < frames; i++) {
       const start = performance.now();
       view.draw(camera, i / 60, 0);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      settle();
       times.push(performance.now() - start);
     }
-    return times.sort((a, b) => a - b)[frames >> 1]!;
+    return median(times);
   },
   /** What a usual frame asks of the graphics card, and what it costs when the size of the picture changes. */
   async cost(pose: Pose, frames = 40): Promise<Cost> {
     await lab.pose(pose);
     const { width = 1600, height = 900 } = pose;
-    const gl = view.canvas.getContext("webgl2")!;
-    const pixel = new Uint8Array(4);
-    const settle = (): void => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1]!;
     const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
     let [calls, triangles] = [0, 0];
     let into: WebGLFramebuffer | null | undefined;
@@ -348,12 +349,12 @@ const lab = {
     const changes: number[] = [];
     for (let i = 0; i < 12; i++) {
       const start = performance.now();
-      view.resize(width, height, i % 2 ? 1 : 0.82);
+      view.resize(width, height, i % 2 ? 1 : STEP);
       view.draw(camera, i / 60, 0);
       settle();
       changes.push(performance.now() - start);
     }
-    return { calls, triangles: Math.round(triangles), submitMs: middle(submitted), passMs: onCard.map(middle), rescaleMs: middle(changes) };
+    return { calls, triangles: Math.round(triangles), submitMs: median(submitted), passMs: onCard.map(median), rescaleMs: median(changes) };
   },
 };
 Object.assign(window, { lab });

@@ -181,9 +181,10 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     const height = element.clientHeight || window.innerHeight;
     const dense = Math.min(window.devicePixelRatio || 1, 2);
     const [w, h] = [Math.max(2, Math.round(width * dense)), Math.max(2, Math.round(height * dense))];
-    const share = pace.scale * Math.sqrt(Math.min(1, MAX_PIXELS / (w * h)));
+    const most = Math.sqrt(Math.min(1, MAX_PIXELS / (w * h)));
+    const share = pace.scale * most;
     lines = h * share;
-    view.resize(w, h, share);
+    view.resize(w, h, share, most);
   };
   const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
     fit();

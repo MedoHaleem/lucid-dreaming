@@ -51,7 +51,8 @@ export interface TownView {
   readonly scene: THREE.Scene;
   /** Contact shadows: x, z, radius, ground height. */
   readonly feet: THREE.Vector4[];
-  resize(width: number, height: number, scale: number): void;
+  /** `scale` is the share of the canvas really painted, in each direction; up to `most`, changing it costs nothing extra. */
+  resize(width: number, height: number, scale: number, most?: number): void;
   /** Shows the things around a patient as they are before or after the healing. */
   arrange(patient: PatientId, settled: boolean): void;
   /** How many of the lights across the river are still on, 0..1. One window always is. */
@@ -316,7 +317,7 @@ export async function createView(): Promise<TownView | null> {
     awake,
     prop,
     elsewhere,
-    resize(width, height, scale) {
+    resize(width, height, scale, most = scale) {
       const anew = out.x !== width || out.y !== height;
       if (anew) {
         renderer.setSize(width, height, false);
@@ -327,7 +328,7 @@ export async function createView(): Promise<TownView | null> {
       (shared.uSize!.value as THREE.Vector2).set(w, h);
       // A coarser picture uses a corner of what is there: new textures would hold up the very frames that are late.
       for (const target of [drawn, painted, varnished]) {
-        if (anew || w > target.width || h > target.height) target.setSize(w, h);
+        if (anew || w > target.width || h > target.height) target.setSize(Math.max(w, Math.round(width * most)), Math.max(h, Math.round(height * most)));
         target.viewport.set(0, 0, w, h);
       }
       camera.aspect = w / h;
