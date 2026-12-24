@@ -1,4 +1,5 @@
 import type { CardView, ContestResult, DreamSnapshot, ScoreView } from "../../game/types";
+import { countOf } from "../../game/scoring";
 import { escapeHtml, prefersReducedMotion } from "../dom";
 import { getPacingRate } from "../pacing";
 import { setReelText } from "../reel";
@@ -349,7 +350,7 @@ function buildSteps(score: ScoreView): WakingStepModel[] {
     title: contest.title,
     bonusLine: contest.bonusLine,
     counts:
-      `${contest.brightCount} ${contest.brightLabel} · ${contest.darkCount} ${contest.darkLabel}` +
+      `${countOf(contest.brightCount, contest.brightLabel)} · ${countOf(contest.darkCount, contest.darkLabel)}` +
       (contest.tieToDark ? " · tie to Dark" : ""),
     brightCount: contest.brightCount,
     darkCount: contest.darkCount,

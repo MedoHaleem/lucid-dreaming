@@ -27,9 +27,9 @@ describe("scoreDream", () => {
     const tied = scoreDream(zones);
     expect(tied).toMatchObject({ bright: 15, dark: 17, title: "You wake troubled" });
     expect(tied.bonusLines).toEqual([
-      "Allies and enemies: 1 allies, 1 enemies. Tie, no bonus",
-      "Memories: 1 bright memories, 1 dark memories. Tie, no bonus",
-      "Places: 1 bright places, 1 dark places. Tie, no bonus",
+      "Allies and enemies: 1 ally, 1 enemy. Tie, no bonus",
+      "Memories: 1 bright memory, 1 dark memory. Tie, no bonus",
+      "Places: 1 bright place, 1 dark place. Tie, no bonus",
     ]);
 
     const anotherBrightMemory = "bmem:1";
@@ -42,7 +42,7 @@ describe("scoreDream", () => {
       title: "You wake at peace",
     });
     expect(brightWins.bonusLines[1]).toBe(
-      "Memories: 2 bright memories, 1 dark memories. Bright +5",
+      "Memories: 2 bright memories, 1 dark memory. Bright +5",
     );
   });
 

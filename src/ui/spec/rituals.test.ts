@@ -57,7 +57,7 @@ const DEFAULT_CONTESTS: ContestResult[] = [
     darkLabel: "enemies",
     brightCount: 2,
     darkCount: 1,
-    bonusLine: "Allies and enemies: 2 allies, 1 enemies. Bright +5",
+    bonusLine: "Allies and enemies: 2 allies, 1 enemy. Bright +5",
   },
   {
     title: "Memories",
@@ -65,7 +65,7 @@ const DEFAULT_CONTESTS: ContestResult[] = [
     darkLabel: "dark memories",
     brightCount: 1,
     darkCount: 2,
-    bonusLine: "Memories: 1 bright memories, 2 dark memories. Dark +5",
+    bonusLine: "Memories: 1 bright memory, 2 dark memories. Dark +5",
   },
   {
     title: "Places",
@@ -73,7 +73,7 @@ const DEFAULT_CONTESTS: ContestResult[] = [
     darkLabel: "dark places",
     brightCount: 1,
     darkCount: 1,
-    bonusLine: "Places: 1 bright places, 1 dark places. Tie, no bonus",
+    bonusLine: "Places: 1 bright place, 1 dark place. Tie, no bonus",
   },
 ];
 

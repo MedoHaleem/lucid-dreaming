@@ -29,6 +29,18 @@ export interface ContestTally {
   darkTotal: number;
 }
 
+const SINGULAR: Readonly<Record<string, string>> = {
+  allies: "ally",
+  enemies: "enemy",
+  memories: "memory",
+  places: "place",
+};
+
+/** A number with one of the contest labels: "2 bright memories", but "1 bright memory". */
+export function countOf(count: number, label: string): string {
+  return `${count} ${count === 1 ? label.replace(/\w+$/, (noun) => SINGULAR[noun] ?? noun) : label}`;
+}
+
 export type ScorableCard = Pick<CardView, "id" | "kind" | "contentId" | "v" | "tone">;
 
 interface ContestDefinition {
@@ -172,7 +184,7 @@ export function scoreDream(zones: DreamZones, options: ScoreOptions = {}): Score
       darkLabel: contest.darkLabel,
       brightCount,
       darkCount,
-      bonusLine: `${contest.title}: ${brightCount} ${contest.brightLabel}, ${darkCount} ${contest.darkLabel}. ${bonus}`,
+      bonusLine: `${contest.title}: ${countOf(brightCount, contest.brightLabel)}, ${countOf(darkCount, contest.darkLabel)}. ${bonus}`,
       ...(tally.tieToDark[index] ? { tieToDark: true as const } : {}),
     };
   });
