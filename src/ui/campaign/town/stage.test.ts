@@ -14,7 +14,7 @@ const { drawn, arranged, shown, lights, rooms } = vi.hoisted(() => ({
   /** Whether each room of a dream is in the picture, in the order they were built. */
   rooms: [] as boolean[],
   lights: { awake: 1, glasses: [] as { at: unknown }[] },
-  drawn: [] as { shot: CameraShot; fade: number; dawn: number }[],
+  drawn: [] as { shot: CameraShot; time: number; fade: number; dawn: number }[],
   arranged: {} as Record<string, boolean>,
   shown: {} as Record<string, { place: Place; input: PoseInput; visible: boolean }>,
 }));
@@ -33,7 +33,7 @@ vi.mock("./view", () => ({
       return (inPicture: boolean) => (rooms[room] = inPicture);
     },
     arrange: (patient: string, settled: boolean) => (arranged[patient] = settled),
-    draw: (shot: CameraShot, _time: number, fade: number, _fall: number, dawn: number) => drawn.push({ shot, fade, dawn }),
+    draw: (shot: CameraShot, time: number, fade: number, _fall: number, dawn: number) => drawn.push({ shot, time, fade, dawn }),
   }),
 }));
 vi.mock("./people-view", () => ({
@@ -494,6 +494,22 @@ describe("a dream that is told", () => {
     stage.playDream("kamal", 0);
     expect(rooms).toEqual([]);
     stage.playDream("kamal", null);
+  });
+});
+
+describe("the sky, the river and the breeze", () => {
+  it("move with the clock, and stand still when motion is unwelcome", async () => {
+    stage.resume(HEALED);
+    run(2);
+    expect(drawn.at(-1)!.time - drawn[0]!.time).toBeCloseTo(2, 1);
+    stage.dispose();
+    still = true;
+    await open();
+    drawn.length = 0;
+    stage.resume(HEALED);
+    run(2);
+    expect(drawn.length).toBeGreaterThan(60);
+    expect(new Set(drawn.map(({ time }) => time)).size).toBe(1);
   });
 });
 

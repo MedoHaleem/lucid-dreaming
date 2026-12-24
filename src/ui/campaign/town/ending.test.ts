@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CAMPAIGN_ENDING } from "../../../game/campaign/story";
 import { AT_REST, eyesOf, GLASSES, LAST_SHOT, LOOK_ACROSS, lookAt, type Player, type Staging, stageEnding, teaGlass, walkAt, walkTime } from "./ending";
 import { solidsWith } from "./layout";
+import { STRIDE } from "./mesh";
 import { type CameraShot, clearance, pushOut } from "./motion";
 import { strideLength } from "./pose";
 
@@ -138,7 +139,7 @@ describe("the ending in the town", () => {
 
   it("pours tea into a glass of the size of those in the ahwa", () => {
     const { data } = teaGlass();
-    const heights = data.filter((_, i) => i % 13 === 1);
+    const heights = data.filter((_, i) => i % STRIDE === 1);
     expect(Math.min(...heights)).toBe(0);
     expect(Math.max(...heights)).toBeCloseTo(0.104);
   });

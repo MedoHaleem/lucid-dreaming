@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PILLAR } from "./buildings";
 import { GROUND } from "./details";
-import { facade, type Side, type TownScene } from "./kit";
-import { BUILDINGS, FLOOR, KERB, SHOP_FLOOR, type Building, type Shop } from "./layout";
-import { cross, EDGE_ON, PaintMesh, Skin, STRIDE, type Vec3 } from "./mesh";
-import { PAINT } from "./shaders";
+import { CLOTHS, facade, type Side, type TownScene } from "./kit";
+import { BUILDINGS, buildingHeight, FLOOR, KERB, PALMS, PLANTERS, SHOP_FLOOR, SOLIDS, STRINGS, TREE, type Building, type Shop } from "./layout";
+import { cross, EDGE_ON, PaintMesh, Skin, STRIDE, type Vec3, WIND } from "./mesh";
+import { BREEZE, HALO_VERTEX, PAINT, SIGN_VERTEX, TOWN_FRAGMENT, TOWN_VERTEX } from "./shaders";
 import { buildTown } from "./town";
 
 /** A flat triangle in a shop's own terms: `along` the wall, `up` and `out` into the street. */
@@ -310,6 +310,208 @@ describe("the town's geometry", () => {
         towards === "side" && Math.abs(Math.abs(plane) - shop.width / 2) < 0.001 && high[0] > KERB + 2.5 && low[1] < -1.6);
       expect(walls.length, name).toBe(4);
       expect(walls.every(({ map }) => map === EDGE_ON), name).toBe(true);
+    }
+  });
+});
+
+describe("the breeze", () => {
+  const { mesh, halos } = buildTown();
+
+  /** A corner of something, where it hangs in still air and how far along the wind it can be pushed. */
+  interface Corner { at: Vec3; sway: number }
+  /** Whatever is wanted, parted where one thing ends and the next begins: a cloth, a bulb, a wire. */
+  const pieces = (wanted: (row: readonly number[]) => boolean): Corner[][] => {
+    const found: Corner[][] = [];
+    let last = -1;
+    for (let at = 0; at < mesh.data.length; at += STRIDE) {
+      const row = mesh.data.slice(at, at + STRIDE);
+      const id = wanted(row) ? row[9]! : -1;
+      if (id < 0) {
+        last = id;
+        continue;
+      }
+      if (id !== last) found.push([]);
+      last = id;
+      found.at(-1)!.push({ at: [row[0]!, row[1]!, row[2]!], sway: row[13]! });
+    }
+    return found;
+  };
+  const pushed = ({ at, sway }: Corner): Vec3 => [at[0] + WIND[0] * sway, at[1] + WIND[1] * sway, at[2] + WIND[2] * sway];
+
+  const tones = new Set(CLOTHS.map(String));
+  /** Whatever hangs high over the street in a cloth's colour; goods in a shop shine and stand lower. */
+  const cloths = pieces((row) => tones.has(row.slice(6, 9).join()) && row[11] === 0 && row[1]! > 3);
+
+  it("keeps laundry pegged to its line and stirs its lower edge", () => {
+    expect(cloths.length).toBeGreaterThan(80);
+    for (const cloth of cloths) {
+      const top = Math.max(...cloth.map(({ at }) => at[1]));
+      for (const { at, sway } of cloth) {
+        if (at[1] === top) expect(Math.abs(sway)).toBe(0);
+        else expect(Math.abs(sway)).toBeGreaterThan(0.02);
+        expect(Math.abs(sway)).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  /** How far in front of its wall something stands, or nothing where it is not before this house. */
+  const beforeWall = ([x, , z]: Vec3, b: Building): number | null => {
+    const [along, from, to] = b.front === "south" || b.front === "north" ? [x, ...b.x] : [z, ...b.z];
+    const out = { south: z - b.z[1], north: b.z[0] - z, east: x - b.x[1], west: b.x[0] - x }[b.front];
+    return along > from && along < to && out > 0 && out < 3 ? out : null;
+  };
+
+  it("only ever blows laundry away from the wall and the railing behind it", () => {
+    // The outermost part of a balcony is the drip edge under its railing, 1.04 m from the wall.
+    let hung = 0;
+    for (const cloth of cloths) for (const corner of cloth) for (const b of BUILDINGS) {
+      const [still, blown] = [beforeWall(corner.at, b), beforeWall(pushed(corner), b)];
+      if (still === null || still > 1.5) continue;
+      hung++;
+      expect(still).toBeGreaterThan(1.04);
+      expect(blown, b.id).toBeGreaterThanOrEqual(still);
+    }
+    expect(hung).toBeGreaterThan(2000);
+    // Across the lane it hangs from house to house; the last cloth ends one centimetre inside the plaster.
+    for (const [x, y, z] of cloths.flat().map(pushed)) for (const b of BUILDINGS) {
+      const inside = Math.min(x - b.x[0], b.x[1] - x, z - b.z[0], b.z[1] - z);
+      if (y < buildingHeight(b)) expect(inside, b.id).toBeLessThan(0.015);
+    }
+  });
+
+  /** What the shader makes of the breeze: how far something hangs along the wind at a moment, as a share of its sway. */
+  const share = new Function("uTime", "p", `const sway = 1; ${BREEZE.split("vec3 p){")[1]!.replace("float ", "const ").replaceAll("sin(", "Math.sin(").replace("}", "")}`) as
+    (time: number, p: { x: number; z: number }) => number;
+
+  it("blows one way only, comes and goes, and takes neighbouring cloths one after the other", () => {
+    const night = Array.from({ length: 3000 }, (_, i) => i / 10);
+    const places = cloths.map(([corner]) => ({ x: corner!.at[0], z: corner!.at[2] }));
+    const swings = places.map((p) => night.map((time) => share(time, p)));
+    for (const swing of swings) {
+      // Below 0 the cloth would hang in the railing, above 1 further out than its sway says.
+      expect(Math.min(...swing)).toBeGreaterThanOrEqual(-1e-9);
+      expect(Math.max(...swing)).toBeLessThanOrEqual(1);
+      expect(Math.max(...swing) - Math.min(...swing)).toBeGreaterThan(0.6);
+    }
+    let neighbours = 0;
+    for (const [i, swing] of swings.entries()) {
+      const [p, q] = [places[i]!, places[i - 1]];
+      if (!q || Math.hypot(p.x - q.x, p.z - q.z) > 1) continue;
+      neighbours++;
+      const against = night.slice(1).filter((_, t) => (swing[t + 1]! - swing[t]!) * (swings[i - 1]![t + 1]! - swings[i - 1]![t]!) < 0);
+      expect(against.length / night.length).toBeGreaterThan(0.1);
+    }
+    expect(neighbours).toBeGreaterThan(60);
+  });
+
+  it("pushes nothing further than a vertex can note down, 127 mm", () => {
+    let most = 0;
+    for (let at = 13; at < mesh.data.length; at += STRIDE) most = Math.max(most, Math.abs(mesh.data[at]!));
+    expect(most).toBeLessThan(0.1275);
+  });
+
+  it("stirs only the hanging edge of every awning, away from its poles", () => {
+    const moving = pieces((row) => row[13] !== 0 && row[1]! > 1.7 && row[1]! < 2.6).flat();
+    for (const b of BUILDINGS) for (const shop of b.shops.filter(({ awning, kind }) => awning || kind === "ahwa")) {
+      const edge = moving.filter(({ at }) => Math.abs(at[0] - b.x[0] - shop.at) < shop.width / 2 + 0.6 && beforeWall(at, b) !== null);
+      expect(edge.length, b.id).toBeGreaterThan(50);
+      // The frame ends 1.45 m from the wall, or 2.6 m at the ahwa.
+      const frame = shop.kind === "ahwa" ? 2.6 : 1.45;
+      for (const corner of edge) {
+        const [still, blown] = [beforeWall(corner.at, b)!, beforeWall(pushed(corner), b)!];
+        expect(still).toBeGreaterThan(frame);
+        expect(blown - still).toBeGreaterThan(0.01);
+        expect(blown - still).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it("swings each string of lights between two fixed ends, every bulb together with its halo", () => {
+    for (const { a, b } of STRINGS) {
+      const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      /** How far along the string a point is, or nothing beside it. */
+      const along = ([x, y, z]: Vec3): number | null => {
+        const t = ((x - a[0]) * (b[0] - a[0]) + (z - a[2]) * (b[2] - a[2])) / long ** 2;
+        const aside = Math.hypot(x - a[0] - (b[0] - a[0]) * t, z - a[2] - (b[2] - a[2]) * t);
+        return t > -0.01 && t < 1.01 && aside < 0.1 && y > 3 && y < 5.1 ? t : null;
+      };
+      const wire = pieces((row) => row[11] === 0 && along(row.slice(0, 3) as unknown as Vec3) !== null)
+        .filter((piece) => piece.some(({ sway }) => Math.abs(sway) > 0.04)).flat();
+      const ends = wire.filter(({ at }) => [a, b].some((end) => Math.hypot(at[0] - end[0], at[1] - end[1], at[2] - end[2]) < 0.02));
+      expect(ends.length).toBeGreaterThan(10);
+      // Less than half a millimetre is nothing.
+      for (const { sway } of ends) expect(Math.abs(sway)).toBeLessThan(0.0005);
+
+      const bulbs = pieces((row) => row[11] === 3.2 && along(row.slice(0, 3) as unknown as Vec3) !== null);
+      const lights = halos.filter(({ at }) => along(at) !== null);
+      expect(bulbs.length).toBeGreaterThan(10);
+      expect(lights).toHaveLength(bulbs.length);
+      for (const [i, bulb] of bulbs.entries()) {
+        const { at, sway } = lights[i]!;
+        expect(Math.hypot(...[0, 2].map((k) => bulb.reduce((sum, corner) => sum + corner.at[k]!, 0) / bulb.length - at[k]!))).toBeLessThan(0.01);
+        expect(Math.abs(sway!)).toBeGreaterThan(0.005);
+        for (const corner of bulb) expect(corner.sway).toBe(sway);
+        // The wire it hangs from goes with it.
+        const joint = wire.filter((corner) => Math.hypot(corner.at[0] - at[0], corner.at[2] - at[2]) < 0.02);
+        expect(joint.length).toBeGreaterThan(0);
+        for (const corner of joint) expect(corner.sway).toBeCloseTo(sway!, 3);
+      }
+    }
+    // Every other light in town stands still.
+    expect(halos.filter(({ sway }) => sway).length).toBe(STRINGS.reduce((sum, { a, b }) => sum + Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.62) - 1, 0));
+  });
+
+  it("moves the strokes and the halos with what they belong to", () => {
+    // The scene notes how far a spot is blown. The painter takes it back to pick a stroke, then forward again to look up its colour.
+    expect(TOWN_FRAGMENT).toContain("o0=vec4(squash(c),vBlown)");
+    expect(PAINT).toMatch(/blown=WIND\*own\.a;X-=blown;[^]*cp=uVP\*vec4\(Y\+blown,1\.\)/);
+    for (const shader of [TOWN_VERTEX, HALO_VERTEX]) expect(shader).toContain(BREEZE);
+  });
+
+  it("stirs leaves and leaves trunks, boughs and pots alone", () => {
+    /** What grows within `r` metres of a spot, parted by colour: leaves are greener than red, bark and clay are not. */
+    const plant = (x: number, z: number, r: number, low: number, high: number): { leaves: Corner[]; rest: Corner[] } => {
+      const here = (row: readonly number[]): boolean => Math.hypot(row[0]! - x, row[2]! - z) < r && row[1]! > low && row[1]! < high;
+      const green = (row: readonly number[]): boolean => row[7]! > row[6]!;
+      return { leaves: pieces((row) => here(row) && green(row)).flat(), rest: pieces((row) => here(row) && !green(row)).flat() };
+    };
+    const tree = plant(TREE.x, TREE.z, 3, 0.2, 8);
+    expect(tree.leaves.length).toBeGreaterThan(10_000);
+    for (const { sway } of tree.leaves) expect(sway).toBeGreaterThan(0.03);
+    for (const { sway } of tree.rest) expect(sway).toBe(0);
+    for (const { x, z } of PLANTERS) {
+      const { leaves, rest } = plant(x, z, 0.4, 0.5, 1.4);
+      expect(leaves.length).toBeGreaterThan(400);
+      for (const { sway } of leaves) expect(sway).toBeGreaterThan(0.005);
+      for (const { sway } of rest) expect(sway).toBe(0);
+    }
+    // Two palms in the school yard reach into each other.
+    const apart = PALMS.filter((palm) => PALMS.every((other) => other === palm || Math.hypot(other.x - palm.x, other.z - palm.z) > 6));
+    expect(apart.length).toBeGreaterThan(5);
+    for (const { x, z, h, lean } of apart) {
+      for (const { sway } of plant(x, z, 1.2, 0, h - 1).rest) expect(sway).toBe(0);
+      const [cx, cz] = [x + lean * 1.6, z + lean * 0.4];
+      const { leaves } = plant(cx, cz, 4, h - 2.5, h + 2.5);
+      const out = ({ at }: Corner): number => Math.hypot(at[0] - cx, at[2] - cz);
+      const near = leaves.filter((leaf) => out(leaf) < 0.6);
+      expect(near.length).toBeGreaterThan(100);
+      // A frond holds on to the crown and swings at its tip. Some houses with green shutters stand as near as the tips.
+      for (const { sway } of near) expect(sway).toBeLessThan(0.02);
+      expect(leaves.filter((leaf) => out(leaf) > 2.6 && leaf.sway > 0.05).length).toBeGreaterThan(300);
+    }
+  });
+
+  it("leaves walls, poles, signs and everything that stops the banisher where they are", () => {
+    // Walls, roads, stone and wood have patterns of their own; cloth and leaves are plain.
+    expect(pieces((row) => row[13] !== 0 && row[12] !== Skin.plain && row[12] !== Skin.awning)).toEqual([]);
+    expect(SIGN_VERTEX).toContain("gl_Position=uVP*vec4(position,1.)");
+    // Leaves may lean over a chair.
+    const moving = pieces((row) => row[13] !== 0).flat().filter(({ at }) => PLANTERS.every(({ x, z }) => Math.hypot(at[0] - x, at[2] - z) > 0.55));
+    for (const solid of SOLIDS) {
+      // The edge of an awning hangs over the fruit cart, above his head.
+      const within = ([x, y, z]: Vec3): boolean => y < Math.min(solid.h, 1.8) && (solid.kind === "post" ? Math.hypot(x - solid.x, z - solid.z) < solid.r
+        : Math.abs(x - solid.x) < solid.hw - 0.015 && Math.abs(z - solid.z) < solid.hd);
+      expect(moving.filter(({ at }) => within(at)), `${solid.kind} at ${solid.x}, ${solid.z}`).toEqual([]);
     }
   });
 });

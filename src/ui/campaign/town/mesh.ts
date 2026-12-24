@@ -37,6 +37,9 @@ export const LONG_STROKES = 202;
 /** For shopfronts, seen from very close: strokes grow longer on a side that is almost edge-on, so that they keep their shape. */
 export const EDGE_ON = 203;
 
+/** Which way the night breeze blows across the town. */
+export const WIND: Vec3 = [0.6, 0, 0.8];
+
 export interface Look {
   color: Rgb;
   /** Strokes never carry colour across objects with different ids. */
@@ -46,6 +49,8 @@ export interface Look {
   skin?: SkinId;
   /** 0 lays strokes flat on world axes; otherwise a mapping from this file or `addRound`. */
   map?: number;
+  /** How far a strong breeze pushes a point along `WIND`, in metres; below 0 it goes the other way. What does not say so never moves. */
+  sway?: (at: Vec3) => number;
 }
 
 /** Where something rests on the ground: a box turned by its heading, and the shadow it leaves there. */
@@ -61,8 +66,8 @@ export interface Footprint {
   dark: number;
 }
 
-/** position, normal, colour, (id, map, glow, skin) */
-export const STRIDE = 13;
+/** position, normal, colour, (id, map, glow, skin), sway */
+export const STRIDE = 14;
 
 export class PaintMesh {
   readonly data: number[] = [];
@@ -103,7 +108,7 @@ export class PaintMesh {
   vertex(p: Vec3, n: Vec3, look: Look): void {
     this.data.push(
       p[0], p[1], p[2], n[0], n[1], n[2], look.color[0], look.color[1], look.color[2],
-      look.id ?? 254, look.map ?? 0, look.glow ?? 0, look.skin ?? Skin.plain,
+      look.id ?? 254, look.map ?? 0, look.glow ?? 0, look.skin ?? Skin.plain, look.sway?.(p) ?? 0,
     );
   }
 

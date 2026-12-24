@@ -18,6 +18,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **Talks favour the face.** When a conversation starts, the light moves to whoever speaks: the town around them dims and is painted in broader strokes, and a warm edge of light sets off hair, hats, shoulders and glasses.
 - **Lit windows show a room behind.** Walls, ceiling, curtains and a lamp shift behind the frame as the banisher walks past. No two neighbours have the same room, and a few are lit by a television or a tube.
 - **Everything stands on the ground.** Cars, carts, café tables and chairs, planters, lamp posts and crates have a soft, painted shadow where they touch it. The shadows of Kamal's empty chair and Mariam's stool come and go with them.
+- **A night breeze stirs the street.** Laundry, awning edges, leaves and the strings of lights sway gently, each a little out of step with its neighbours. With reduced motion they hang still.
 - **28 new cards**, 14 in each patient's dream: their memories, one ally, two enemies, two places and their own worst fear, all with new paintings.
 - **Falling asleep** closes the banisher's eyes and winds the street up like paint before the dream opens. It is skipped with reduced motion.
 - **Waking them at peace** ends their nightmare and changes how you find them. A troubled or unsure waking can be tried again at no cost.

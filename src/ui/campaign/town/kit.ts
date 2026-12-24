@@ -1,6 +1,6 @@
 import type { PatientId } from "../../../game/campaign/story";
 import type { Building } from "./layout";
-import { blend, cross, FINE_STROKES, hex, norm, Skin, type Look, type PaintMesh, type Rgb, type Vec3 } from "./mesh";
+import { blend, cross, FINE_STROKES, hex, norm, Skin, type Look, type PaintMesh, type Rgb, type Vec3, WIND } from "./mesh";
 
 /** Colours and small parts shared by everything that builds the town. */
 
@@ -17,6 +17,8 @@ export interface Halo {
   at: Vec3;
   size: number;
   color: Rgb;
+  /** That of the light it surrounds (see `Look`), so that they move together. */
+  sway?: number;
 }
 
 /** Something that stands in town only before a patient is healed, or only after. */
@@ -63,6 +65,8 @@ export interface House {
 export interface Facade {
   mesh: PaintMesh;
   len: number;
+  /** 1 if the breeze blows away from this wall and -1 if it blows against it. */
+  lee: 1 | -1;
   at(u: number, y: number, out: number): Vec3;
   /** Box centred at `u` along the wall, its back on the wall plane plus `out`. */
   box(u: number, y: number, out: number, w: number, h: number, d: number, look: Look, skip?: string): void;
@@ -107,6 +111,7 @@ export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Sid
   return {
     mesh,
     len: alongX ? b.x[1] - b.x[0] : b.z[1] - b.z[0],
+    lee: nx * WIND[0] + nz * WIND[2] > 0 ? 1 : -1,
     at,
     box(u, y, out, w, h, d, look, skip = "") {
       const c = at(u, y, out + d / 2);
@@ -158,7 +163,7 @@ export function bush(mesh: PaintMesh, at: Vec3, r: number, dabs: number, next: (
     const v: Vec3 = [0, 1, 2].map((j) => (v0[j]! * Math.cos(spin) - u0[j]! * Math.sin(spin)) * size * 0.45) as unknown as Vec3;
     const shade = blend(C.leafDark, next() > 0.72 ? C.leafLit : C.leaf, 0.35 + 0.65 * next() * (0.6 + 0.4 * y));
     const corner = (a: number, b: number): Vec3 => [p[0] + u[0] * a + v[0] * b, p[1] + u[1] * a + v[1] * b, p[2] + u[2] * a + v[2] * b];
-    const look: Look = { color: shade, id: ids[i % 4]!, map: FINE_STROKES };
+    const look: Look = { color: shade, id: ids[i % 4]!, map: FINE_STROKES, sway: () => r * 0.05 };
     mesh.quad(corner(-1, -0.6), corner(1, -0.6), corner(1, 0.6), corner(-1, 0.6), look, n);
     mesh.quad(corner(-1, 0.6), corner(1, 0.6), corner(1, -0.6), corner(-1, -0.6), look, n);
   }

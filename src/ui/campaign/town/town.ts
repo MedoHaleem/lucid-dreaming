@@ -238,7 +238,9 @@ function palmTree(mesh: PaintMesh, palm: Palm): void {
     const reach = 2.7 + next() * 0.9;
     const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
     const tone = blend(C.leafDark, i % 3 ? C.leaf : C.leafLit, 0.45 + next() * 0.45);
-    const look: Look = { color: tone, id: mesh.freshId(), map: FINE_STROKES };
+    // A frond holds on to the crown and swings at its tip.
+    const swing = (at: Vec3): number => 0.1 * (Math.hypot(at[0] - crown[0], at[2] - crown[2]) / reach) ** 2;
+    const look: Look = { color: tone, id: mesh.freshId(), map: FINE_STROKES, sway: swing };
     const rib = (t: number): Vec3 => [
       crown[0] + dx * reach * t, crown[1] + lift * 1.5 * Math.sin(t * 2.1) - 1.9 * t * t, crown[2] + dz * reach * t,
     ];
@@ -285,11 +287,17 @@ function strings(scene: TownScene): void {
   for (const [i, line] of STRINGS.entries()) {
     const long = Math.hypot(line.b[0] - line.a[0], line.b[2] - line.a[2]);
     const points = sagging(line.a, line.b, line.sag, Math.round(long / 0.62));
-    mesh.wire(points, 0.012, { color: C.metalDark, map: FINE_STROKES }, 3);
+    // The middle swings by an eighth of the sag: against the wind, away from the wall that one of the strings hangs along.
+    const swing = (at: Vec3): number => {
+      const t = ((at[0] - line.a[0]) * (line.b[0] - line.a[0]) + (at[2] - line.a[2]) * (line.b[2] - line.a[2])) / long ** 2;
+      return -0.5 * line.sag * t * (1 - t);
+    };
+    mesh.wire(points, 0.012, { color: C.metalDark, map: FINE_STROKES, sway: swing }, 3);
     points.slice(1, -1).forEach((p, k) => {
       const color = [C.lit, C.litWarm, hex("#fff0c4")][(k + i) % 3]!;
-      mesh.lathe(p[0], p[1] - 0.17, p[2], [[0, 0], [0.055, 0.05], [0.045, 0.13], [0, 0.16]], { color, glow: 3.2 }, 6);
-      scene.halos.push({ at: [p[0], p[1] - 0.09, p[2]], size: 0.27, color });
+      const sway = swing(p);
+      mesh.lathe(p[0], p[1] - 0.17, p[2], [[0, 0], [0.055, 0.05], [0.045, 0.13], [0, 0.16]], { color, glow: 3.2, sway: () => sway }, 6);
+      scene.halos.push({ at: [p[0], p[1] - 0.09, p[2]], size: 0.27, color, sway });
     });
   }
 }
@@ -554,8 +562,8 @@ function furniture(scene: TownScene): void {
   mesh.rest(-12.6, -5.7, 0.02, 0.02, 0.16, 0.6);
   mesh.lathe(-12.6, KERB, -5.7, Array.from({ length: 9 }, (_, i): [number, number] => [0.11 * Math.sin((i / 8) * Math.PI), 0.11 - 0.11 * Math.cos((i / 8) * Math.PI)]), { color: hex("#eef0e6") }, 12);
   // Laundry across the lane.
-  laundry(mesh, [2, 5.4, -11], [6, 5.6, -11.4], next);
-  laundry(mesh, [2, 6.2, -14.6], [6, 6, -14.2], next);
+  laundry(mesh, [2, 5.4, -11], [6, 5.6, -11.4], -1, next);
+  laundry(mesh, [2, 6.2, -14.6], [6, 6, -14.2], -1, next);
 }
 
 function kiosk(scene: TownScene): void {

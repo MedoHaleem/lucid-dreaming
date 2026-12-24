@@ -460,7 +460,10 @@ function farLights(): THREE.Vector4[] {
 /** Blocks are this many metres wide; the ones out of sight are not drawn. */
 const BLOCK = 12;
 
-/** Squeezes vertices to 24 bytes (colour as a square root, glow in fiftieths) and sorts the triangles into blocks, `wide` metres each. */
+/** Vertices and halos round their sway alike, so a bulb and its halo never part. */
+const millimetres = (sway: number): number => Math.round(sway * 1000);
+
+/** Squeezes vertices to 24 bytes (colour as a square root, glow in fiftieths, sway in millimetres) and sorts the triangles into blocks, `wide` metres each. */
 function packMesh(mesh: PaintMesh, wide = BLOCK): { blocks: THREE.BufferGeometry[]; water: THREE.BufferGeometry } {
   const { data } = mesh;
   const count = data.length / STRIDE;
@@ -496,6 +499,7 @@ function packMesh(mesh: PaintMesh, wide = BLOCK): { blocks: THREE.BufferGeometry
           normal.array[to * 4 + k] = Math.round(data[at + 3 + k]! * 127);
           color.array[to * 4 + k] = Math.round(Math.sqrt(Math.min(1, data[at + 6 + k]!)) * 255);
         }
+        normal.array[to * 4 + 3] = millimetres(data[at + 13]!);
         info.array[to * 4] = data[at + 9]!;
         info.array[to * 4 + 1] = data[at + 10]!;
         info.array[to * 4 + 2] = Math.min(255, Math.round(data[at + 11]! * 50));
@@ -545,6 +549,7 @@ function haloGeometry(town: TownScene): THREE.InstancedBufferGeometry {
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.setAttribute("centre", new THREE.InstancedBufferAttribute(new Float32Array(town.halos.flatMap((h) => [...h.at, h.size])), 4));
   geometry.setAttribute("tint", new THREE.InstancedBufferAttribute(new Float32Array(town.halos.flatMap((h) => [...h.color])), 3));
+  geometry.setAttribute("sway", new THREE.InstancedBufferAttribute(new Float32Array(town.halos.map((h) => millimetres(h.sway ?? 0) / 1000)), 1));
   geometry.instanceCount = town.halos.length;
   return geometry;
 }

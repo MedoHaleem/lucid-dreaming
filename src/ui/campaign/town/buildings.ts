@@ -419,8 +419,8 @@ function awning(f: Facade, at: number, width: number, y: number, reach: number, 
   for (let i = 0; i < stripes; i++) {
     const u0 = at - width / 2 + (i / stripes) * width;
     const u1 = at - width / 2 + ((i + 1) / stripes) * width;
-    const look: Look = { color: i % 2 ? b : a, id: 40 + i, skin: Skin.awning };
     const drop = y - 0.55;
+    const look: Look = { color: i % 2 ? b : a, id: 40 + i, skin: Skin.awning, sway: hangs(drop, 0.18, f.lee) };
     const mid = (y + 0.1 + drop) / 2 - 0.05;
     f.mesh.twoSided(f.at(u0, drop, reach), f.at(u1, drop, reach), f.at(u1, mid, reach * 0.52), f.at(u0, mid, reach * 0.52), look);
     f.mesh.twoSided(f.at(u0, mid, reach * 0.52), f.at(u1, mid, reach * 0.52), f.at(u1, y + 0.1, 0.12), f.at(u0, y + 0.1, 0.12), { ...look, color: scale(look.color, 1.12) });
@@ -603,7 +603,7 @@ function awningDeep(scene: TownScene, f: Facade, at: number, width: number): voi
     const u1 = at - width / 2 + ((i + 1) / count) * width;
     const um = (u0 + u1) / 2;
     const look: Look = { color: i % 2 ? hex("#e8b050") : hex("#d98a2b"), id: 60 + (i % 40), glow: 0 };
-    const low: Look = { ...look, color: scale(look.color, 0.86) };
+    const low: Look = { ...look, color: scale(look.color, 0.86), sway: hangs(2.55, 0.18, f.lee) };
     mesh.twoSided(f.at(u0, 2.7, 1.45), f.at(u1, 2.7, 1.45), f.at(u1, 3.04, 0.1), f.at(u0, 3.04, 0.1), look);
     mesh.twoSided(f.at(u0, 2.55, 2.75), f.at(u1, 2.55, 2.75), f.at(u1, 2.7, 1.45), f.at(u0, 2.7, 1.45), { ...look, color: scale(look.color, 1.08) });
     mesh.twoSided(f.at(u0, 2.34, 2.77), f.at(um, 2.24, 2.77), f.at(um, 2.55, 2.75), f.at(u0, 2.55, 2.75), low);
@@ -780,7 +780,7 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
   if (kind < 0.3) solidRail(f, u, y, width, deep, { color: scale(WALLS[b.wall].color, 1.1), skin: WALLS[b.wall].skin, id: mesh.freshId() });
   else if (kind < 0.55) blockRail(f, u, y, width, deep, next() > 0.5 ? hex("#c3b795") : hex("#a9b4cc"));
   else ironRail(f, u, y, width, deep);
-  if (next() < 0.6) laundry(mesh, f.at(u - width / 2, y + 0.92, deep + 0.2), f.at(u + width / 2, y + 0.92, deep + 0.2), next);
+  if (next() < 0.6) laundry(mesh, f.at(u - width / 2, y + 0.92, deep + 0.2), f.at(u + width / 2, y + 0.92, deep + 0.2), f.lee, next);
   const free: (-1 | 1)[] = [];
   for (const s of [-1, 1] as const) {
     if (next() >= 0.45) {
@@ -854,7 +854,11 @@ function ironRail(f: Facade, u: number, y: number, width: number, deep: number):
   for (const at of [u0, u1]) for (let k = 1; k < 5; k++) mesh.bar(f.at(at, y + 0.06, (k / 5) * out), f.at(at, y + 0.76, (k / 5) * out), 0.013, iron, 3);
 }
 
-export function laundry(mesh: PaintMesh, a: Vec3, b: Vec3, next: () => number): void {
+/** Lets everything below `edge` swing, the more the lower it hangs, and only ever to one side: along the wind (`lee` 1) or against it (-1). */
+const hangs = (edge: number, share: number, lee: 1 | -1) => (at: Vec3): number => Math.max(0, edge - at[1]) * share * lee;
+
+/** Cloths on a line. `lee` says which way the breeze lifts them, so that they never blow into the wall behind them. */
+export function laundry(mesh: PaintMesh, a: Vec3, b: Vec3, lee: 1 | -1, next: () => number): void {
   const line = sagging(a, b, 0.05, 4);
   mesh.wire(line, 0.01, { color: C.trim, map: FINE_STROKES }, 3);
   const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
@@ -864,7 +868,7 @@ export function laundry(mesh: PaintMesh, a: Vec3, b: Vec3, next: () => number): 
     const h = 0.42 + next() * 0.55;
     const color = CLOTHS[Math.floor(next() * CLOTHS.length)]!;
     const y = a[1] - 0.04;
-    const look: Look = { color, id: mesh.freshId() };
+    const look: Look = { color, id: mesh.freshId(), sway: hangs(y, 0.1, lee) };
     const wave = (t: number, down: number): Vec3 => {
       const push = Math.sin(t * 7 + s * 5) * 0.05 * down;
       return [a[0] + dir[0] * (s + t * w) + dir[2] * push, y - down * h, a[2] + dir[2] * (s + t * w) - dir[0] * push];

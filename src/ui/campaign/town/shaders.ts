@@ -1,5 +1,6 @@
 import { SHADOW_CELL, SHADOW_TOP } from "./contact";
 import { FLOOR, SHOP_FLOOR } from "./layout";
+import { WIND } from "./mesh";
 
 /** GLSL for the painted town. Colour is linear until the last pass. */
 export const NOISE = /* glsl */ `
@@ -166,14 +167,27 @@ vec2 skyAt(vec3 r){float a=atan(r.x,r.z);return vec2(a<0.?a+TAU:a,asin(clamp(r.y
 vec2 skyUv(vec2 q){return vec2(q.x/TAU,(q.y+.12)/1.5);}
 `;
 
-/** Every still surface: colour, then lamp and sky light. */
+/** How far along the wind something is blown that a strong breeze pushes by `sway`. */
+export const BREEZE = /* glsl */ `
+uniform float uTime;
+const vec3 WIND=vec3(${WIND.join()});
+float blown(float sway,vec3 p){
+  // Two swings that differ from one cloth to the next, in gusts that travel down the street.
+  float at=p.x*2.+p.z*1.2;
+  return sway*(.5+.32*sin(uTime*1.5-at)+.18*sin(uTime*2.7-at*.6))*(.7+.3*sin(uTime*.45-p.x*.12));}
+`;
+
+/** Every surface of the town: colour, then lamp and sky light. What sways is painted as it hangs in still air, so its colours stay put. */
 export const TOWN_VERTEX = /* glsl */ `
 precision highp float;
-layout(location=0) in vec3 position;layout(location=1) in vec3 normal;layout(location=2) in vec3 color;layout(location=3) in vec4 info;
-uniform mat4 uVP;uniform vec3 uEye;out vec3 vP,vN,vC;flat out vec4 vI;
+layout(location=0) in vec3 position;layout(location=1) in vec4 normal;layout(location=2) in vec3 color;layout(location=3) in vec4 info;
+uniform mat4 uVP;uniform vec3 uEye;out vec3 vP,vN,vC;out float vBlown;flat out vec4 vI;
+${BREEZE}
 // An awning lifts out of the way of a camera that backs in under it.
 vec3 lift(vec3 p){float k=1.-smoothstep(1.6,3.2,distance(p.xz,uEye.xz));return vec3(p.x,mix(p.y,max(p.y,2.85),k),p.z);}
-void main(){vP=info.w>8.5?lift(position):position;vN=normal;vC=color*color;vI=info;vI.z/=50.;gl_Position=uVP*vec4(vP,1.);}
+void main(){vP=info.w>8.5?lift(position):position;vN=normal.xyz;vC=color*color;vI=info;vI.z/=50.;
+  vBlown=0.;if(normal.w!=0.)vBlown=blown(normal.w*.127,position); // stored in millimetres
+  gl_Position=uVP*vec4(vP+WIND*vBlown,1.);}
 `;
 
 /** A home behind a lit window: what a look past the pane into a box of a room would meet. See `homeBehind` for the note. */
@@ -208,7 +222,7 @@ vec3 home(vec3 P,vec3 N,vec3 note){
 export const TOWN_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
 ${NOISE}${LIGHT}${SKY}${ROOM}
-in vec3 vP,vN,vC;flat in vec4 vI;
+in vec3 vP,vN,vC;in float vBlown;flat in vec4 vI;
 uniform vec4 uGlint[24],uStands;uniform sampler2D tContact;uniform float uStroke;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 // What stands here takes the lamps' warmth from the ground first, so the dark turns blue and not black.
@@ -236,8 +250,8 @@ vec3 nile(vec3 P){
 void main(){
   vec3 N=normalize(vN),alb=vC;int skin=int(vI.w+.5);
   vec2 f=abs(N.y)>.6?vP.xz:abs(N.x)>.6?vP.zy:vP.xy;
-  if(skin==7){o0=vec4(squash(nile(vP)),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
-  if(skin==10){o0=vec4(squash(distant(home(vP,N,vC)*vI.z,vP)),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
+  if(skin==7){o0=vec4(squash(nile(vP)),0.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
+  if(skin==10){o0=vec4(squash(distant(home(vP,N,vC)*vI.z,vP)),0.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
   float big=vn(f*.55+vI.x),mid=vn(f*2.3+vI.x*3.);
   if(skin==1){ // brick: warm and cold bricks, damp near the ground
     alb*=mix(vec3(.72,.78,1.02),vec3(1.24,1.06,.86),vn(f*vec2(2.6,7.)+vI.x));alb*=.80+.36*big;}
@@ -253,7 +267,7 @@ void main(){
   if(vI.z>0.)c=alb*vI.z*(skin==2?.72+.5*vn(f*1.9+vI.x):1.);
   else{if(N.y>.6){alb*=feet(vP);if(vP.y<${SHADOW_TOP})alb*=contact(vP);}c=shade(alb,N,vP);}
   c=distant(c,vP);
-  o0=vec4(squash(c),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);}
+  o0=vec4(squash(c),vBlown);o1=vec4(octE(N),vI.x/255.,vI.y/255.);}
 `;
 
 /** Lettering paints itself, so the stroke pass cannot smear it. */
@@ -277,11 +291,12 @@ void main(){vec3 N=normalize(vN);vec2 q=abs(N.x)>.6?vP.zy:vP.xy;
 /** Rings of loose strokes around each light, as in the café and river paintings. */
 export const HALO_VERTEX = /* glsl */ `
 precision highp float;
-layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;
+layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;layout(location=3) in float sway;
 ${AIR}${TALK}uniform mat4 uVP;uniform vec3 uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir,vDim;
-void main(){vec3 to=uEye-centre.xyz;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
+${BREEZE}
+void main(){vec3 at=centre.xyz;if(sway!=0.)at+=WIND*blown(sway,at);vec3 to=uEye-at;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
   vT=tint;vS=vec2(centre.w,h_(centre.xyz));vAir=air(centre.xyz);vDim=dim(centre.xyz);
-  vec3 p=centre.xyz+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
+  vec3 p=at+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
 `.replace("precision highp float;", "precision highp float;\nfloat h_(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}");
 export const HALO_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
@@ -309,6 +324,7 @@ ${NOISE}${TILE}${SKY}${TALK}
 uniform sampler2D tColor,tInfo,tDepth,tWall,tGround,tRound,tLong,tRounds;
 uniform vec2 uSize;uniform float uStroke,uDawn;uniform mat4 uInvVP,uVP;uniform vec3 uEye;
 layout(location=0) out vec4 o;
+const vec3 WIND=vec3(${WIND.join()});
 // Dawn comes up behind the square, at the east end of the street. At uDawn 0 none of this runs.
 vec3 dawnSky(vec3 c,vec2 q){float y=max(q.y,0.),east=.5+.5*cos(q.x-1.45),near=east*east*east,form=min(.5+1.7*lum(c),1.7); // form keeps the swirls and stars
   c=mix(c,c*vec3(1.12,1.20,1.26)+vec3(.016,.040,.060),uDawn*(.4+.4*east));
@@ -345,10 +361,12 @@ vec4 sky(vec3 ray){
   return vec4(vary(c/(1.+.35*c),bk,.62),bh);}
 void main(){
   vec2 px=gl_FragCoord.xy;ivec2 ip=ivec2(px);vec4 g=texelFetch(tInfo,ip,0);
-  vec3 c0=texelFetch(tColor,ip,0).rgb;
+  vec4 own=texelFetch(tColor,ip,0);vec3 c0=own.rgb;
   if(g.z>.998){o=vec4(uDawn>0.?dawnLight(c0,vec3(0.)):c0,g.w);return;}
   float d=texelFetch(tDepth,ip,0).x;vec3 X=world(px,d);
   if(d>=1.){o=sky(normalize(X-uEye));o.rgb*=1.-.4*uTalk.w;return;}
+  // Strokes are laid on cloth and leaves as they hang in still air, so they travel with them.
+  vec3 blown=WIND*own.a;X-=blown;
   vec3 N=octD(g.xy);int map=int(g.w*255.+.5);float id=g.z*255.,away=hush(X),broad=uStroke*length(X-uEye)*(1.+away),ideal=broad,seed=id*3.17;
   float facing=abs(dot(N,normalize(X-uEye)));ideal/=sqrt(clamp(facing,.12,1.));vec2 q;vec3 e0,e1;Stroke s;
   if(map>0&&map<200){
@@ -373,7 +391,7 @@ void main(){
     }
     else s=strokeAt(tWall,q,ideal,seed);
   }
-  vec3 Y=X+e0*(s.centre.x-q.x)+e1*(s.centre.y-q.y);vec4 cp=uVP*vec4(Y,1.);
+  vec3 Y=X+e0*(s.centre.x-q.x)+e1*(s.centre.y-q.y);vec4 cp=uVP*vec4(Y+blown,1.);
   // Never carry colour in from another object, nor what a smooth lookup would blend in at its edge.
   // Flat things take none from their own other sides either.
   vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=c0;vec4 there=textureLod(tInfo,uv,0.);
