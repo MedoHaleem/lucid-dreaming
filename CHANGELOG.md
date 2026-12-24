@@ -21,10 +21,18 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **A night breeze stirs the street.** Laundry, awning edges, leaves and the strings of lights sway gently, each a little out of step with its neighbours. With reduced motion they hang still.
 - **The banisher no longer hides who he talks to.** As you come close to Mariam or Kamal, the camera eases aside so that you see them next to him, and back as you walk away. While you turn the camera yourself, it leaves the view to you.
 - **Painted panels.** The conversation, the patient cards, the walking hint and the name labels look brushed on in dark paint, like the buttons. On a phone held sideways, the answers no longer cover the last line of what was said.
+- **Carry a memory in.** Before each dream the patient lends you one of two good memories, and you choose. It is among the first cards you see and is marked *Carried*. *Try again* and the patient list keep your choice; talk to them again to change it.
+- **Every patient's dream opens on one of their own cards**, so it is theirs from the first round.
+- **A dream opens on the patient's own place.** The town's spiral unwinds into Mariam's pharmacy or Kamal's classroom, which stays, dim and quiet, behind the cards. With reduced motion the room is simply there.
+- **The results of a patient's dream tell its story.** The portrait stands beside how the dream ended and which bright memories came back, on the same painted panel as the talks. The score is one press away.
+- **The town knows what ended the dream.** Mariam and Kamal answer differently when the worst fear caught the banisher and when he came back with more dark than bright, and they always agree before he goes back in.
+- **Faces stay in view while you choose a question.** On a phone held sideways, the conversation stands beside them. With a gamepad, up and down move between rows of answers.
+- **Names keep off the banisher's hat** and off each other, and the arrow for somebody behind you points to the right side.
+- **People look painted up close.** Clothes, headscarves and faces have soft folds in place of hard triangles, while lapels, belts, hat brims and glasses stay crisp. Lamp halos draw in as the camera comes near.
 - **28 new cards**, 14 in each patient's dream: their memories, one ally, two enemies, two places and their own worst fear, all with new paintings.
 - **Falling asleep** closes the banisher's eyes and winds the street up like paint before the dream opens. It is skipped with reduced motion.
 - **Waking them at peace** ends their nightmare and changes how you find them. A troubled or unsure waking can be tried again at no cost.
-- **The ending is a cutscene in the town.** Mariam and Kamal come out of Nile Street at dawn with three glasses of tea, one shot for each line. They walk home, the lights across the river go out until one window is left, and the picture rises over the town while you choose. It waits for you at every line, can be skipped, and shows still pictures with reduced motion. Without the 3D town it is read over a painting, as before.
+- **The ending is a cutscene in the town.** Mariam and Kamal come out of Nile Street at dawn with three glasses of tea, one shot for each line. They walk home, the lights across the river go out until one window is left, and the picture rises over the town while you choose. It waits for you at every line, can be skipped, and shows still pictures with reduced motion. Without the 3D town it is read over a painting, as before. The last line looks across the river as soon as it begins.
 - **The patients' dreams are shown while they tell them.** Ask what happens when they sleep, and the street gives way to Mariam's counter, with a queue of faceless customers going out into the dark, or to Kamal's empty classroom and the register whose names fade. There is one shot for each line; it waits for you, can be left, and shows still pictures with reduced motion. On the patient list the answer is read as before.
 - **A rewritten script.** Both patients' conversations, the ending and two card names come from an outside writer's rewrite.
 - **Music for the campaign**: themes for the town, for each patient's talks and for the ending, four pieces for each patient's dream that follow how it is going, and new music for waking. All made with Flow Music.
@@ -42,6 +50,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - Every place in a dream now has its own quiet ambience.
 - A click on a card that cannot be used is answered with a soft knock.
 - A phone held sideways is asked to turn upright.
+- Results and the contest scale write "1 ally" and "1 bright memory" in the singular.
 
 ### Engineering
 

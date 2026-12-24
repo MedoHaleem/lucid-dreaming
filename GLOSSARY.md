@@ -159,6 +159,10 @@ A dream under base rules, dealt from a patient deck. It never mixes with an expa
 **Patient deck**:
 The 58-card base deck with 14 cards replaced by a patient's own, each by one of the same kind and value.
 
+**Carried memory**:
+The one bright memory a patient lends the banisher for their dream, chosen from two. It is among the first cards and is marked on the board.
+_Avoid_: Starting card, bonus card
+
 **Healed**:
 The state of a patient who has woken at peace. It is permanent until the campaign is begun again.
 _Avoid_: Cured, saved, won

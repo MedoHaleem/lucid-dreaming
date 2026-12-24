@@ -45,6 +45,9 @@ A single-player campaign that starts in a small, modern Egyptian riverside town 
 30. As a base-game player, I want the existing modes to be exactly as they were, so that the campaign costs me nothing. (Later change: every place now has ambience, and a refused click a soft knock. The rules are untouched.)
 31. As a developer, I want the story, movement and cards to run in tests without a browser, so that I can change them safely.
 32. As a developer, I want to add a third patient as data, cards and one position in the town, so that the campaign can grow.
+33. As a player, I want to carry one of the patient's memories into their dream, so that what they told me matters there.
+34. As a player, I want the dream to take place somewhere the patient described, so that the talk and the cards are one story.
+35. As a player, I want the results and the patient to answer what happened in the dream, so that waking means something.
 
 ## The Two Patients
 
@@ -100,6 +103,8 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 
 - Patient cards use ids such as `ally:mariam_senior` and `bmem:kamal_0`. They are not added to the lists that decide what base and expansion dreams deal.
 - Patient dreams use base rules. They are never combined with an expansion or the tutorial.
+- A patient's dream may be given `carry`, the card id of one of the two memories in the deck's `carry`. It trades places with one of the first three visions. Without it, one of the patient's own cards does. The fear's place and the size of every pile stay as dealt.
+- `snapshot.outcome.byFear` says that the fear ended a dream. `howItWent` turns a finished dream into what the results and the town tell.
 - No new journal kinds, and the 35 shared effects stay as they are. Campaign sounds have their own list in `src/ui/foley.ts`.
 - Saves live under one versioned local-storage key.
 
@@ -125,6 +130,7 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 - They are built on first use, stand apart from the town, and are left out of the picture the rest of the time.
 - Six models are new: a school desk, a blackboard, a teacher's table, a register, a medicine box and the faceless customer. Their pictures and measured sizes are in `docs/campaign/reference/views/`.
 - The customers have no face, and no label or name in a dream can be read.
+- The same rooms, without people, stand behind the board during the patient's dream (`Board.showPlace`). They replace the painted skies and the location's scenery there; the location's tint stays.
 
 ### Sound
 

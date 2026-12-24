@@ -225,7 +225,7 @@ The Title screen carries two top-level modes side by side: **New Dreamer** and t
 
 ### Campaign — The Banisher (prototype)
 
-You are the banisher, who enters other people's dreams when they ask. Walk a small Egyptian riverside town at night, hear what keeps Mariam or Ustaz Kamal awake, and enter their dream: a normal game with 14 cards found nowhere else. Wake them at peace and they sleep. Anything else can be tried again. Five townspeople work, walk and rest in the street around them; stop any of them for a word.
+You are the banisher, who enters other people's dreams when they ask. Walk a small Egyptian riverside town at night, hear what keeps Mariam or Ustaz Kamal awake, and enter their dream: a normal game with 14 cards found nowhere else. One of those cards is always among the first, and you choose one of the patient's good memories to carry in. Wake them at peace and they sleep. Anything else can be tried again. Five townspeople work, walk and rest in the street around them; stop any of them for a word.
 
 | | Walk | Look | Talk |
 | --- | --- | --- | --- |
@@ -242,6 +242,8 @@ You are the banisher, who enters other people's dreams when they ask. Walk a sma
 - **Progress** is saved in this browser under `ld_campaign`.
 - **Music** was made with Flow Music from the prompts in `assets/music-raw/campaign/tracks.json` (`scripts/generate-campaign-audio.mjs`). `scripts/build-campaign-music.mjs` finds where each take repeats, cuts a seamless loop and writes `loops.json` beside the MP3s.
 - **Ambience and effects** are arithmetic: `scripts/build-campaign-sounds.mjs` synthesises them, always the same way. `src/ui/ambience.ts` says what each place sounds like, `src/ui/foley.ts` what each card does, and `src/ui/campaign/town-sound.ts` directs the town.
+- **The rooms behind the dreams** are photographs of the told dreams, made by the town's own renderer. `node scripts/build-dream-rooms.mjs` makes them again (it needs Python with Pillow); run it after changing `town/dream-rooms.ts`.
+- **Every ending of a dream** can be photographed with `node scripts/waking-look.mjs <folder>`.
 - **Card art** comes from the prompts in `assets/campaign-raw/batch.json`; `node scripts/build-campaign-art.mjs` turns the paintings into the shipped WebP files. It checks the gflow sign-in first.
 
 To add a patient, add:
