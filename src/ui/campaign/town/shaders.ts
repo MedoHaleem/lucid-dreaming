@@ -291,23 +291,28 @@ void main(){vec3 N=normalize(vN);vec2 q=abs(N.x)>.6?vP.zy:vP.xy;
   o0=vec4(squash(c),1.);o1=vec4(octE(N),1.,.25+.5*s.height);}
 `;
 
+/** How many rings of dabs a halo of this size has. */
+const RINGS = `float ringsOf(float size){return size>.6?9.:size>.4?6.:3.5;}
+`;
+/** Once its rings are this many strokes wide in the picture, a halo shrinks as the camera comes closer, or its dabs would float about like petals. */
+const HALO_DAB = "1.9";
+
 /** Rings of loose strokes around each light, as in the café and river paintings. */
 export const HALO_VERTEX = /* glsl */ `
 precision highp float;
 layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;layout(location=3) in float sway;
-${AIR}${TALK}uniform mat4 uVP;uniform vec3 uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir,vDim;
+${AIR}${TALK}${RINGS}uniform mat4 uVP;uniform vec3 uRight,uUp;uniform float uStroke;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir,vDim;
 ${BREEZE}
-void main(){vec3 at=centre.xyz;if(sway!=0.)at+=WIND*blown(sway,at);vec3 to=uEye-at;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
+void main(){vec3 at=centre.xyz;if(sway!=0.)at+=WIND*blown(sway,at);vec3 to=uEye-at;float gap=length(to),far=min(1.,${HALO_DAB}*uStroke*gap*ringsOf(centre.w)/centre.w),size=centre.w*far*far*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
   vT=tint;vS=vec2(centre.w,h_(centre.xyz));vAir=air(centre.xyz);vDim=dim(centre.xyz);
   vec3 p=at+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
 `.replace("precision highp float;", "precision highp float;\nfloat h_(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}");
 export const HALO_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
-${NOISE}
-${AIR}in vec2 vQ;flat in vec3 vT;flat in vec2 vS;flat in float vAir,vDim;uniform float uTime;
+${NOISE}${RINGS}${AIR}in vec2 vQ;flat in vec3 vT;flat in vec2 vS;flat in float vAir,vDim;uniform float uTime;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float r=length(vQ);if(r>=1.)discard;
-  float rings=vS.x>.6?9.:vS.x>.4?6.:3.5,n0=r*rings+(vn(vQ*2.5+vS.y*40.)-.5)*.5,ring=floor(n0);
+  float rings=ringsOf(vS.x),n0=r*rings+(vn(vQ*2.5+vS.y*40.)-.5)*.5,ring=floor(n0);
   float n=4.+floor(ring*2.7),turn=atan(vQ.y,vQ.x)/6.2831853+vS.y+h1(vec2(ring,vS.y*9.))+(mod(ring,2.)*2.-1.)*uTime*.008;
   float a=fract(turn)*n,cell=floor(a);vec2 id=vec2(cell+ring*31.,vS.y*91.);float k=h1(id+17.),out_=ring/rings;
   if(k>1.25-out_*1.05)discard;
