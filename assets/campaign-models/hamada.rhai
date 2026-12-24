@@ -1,6 +1,7 @@
 // Hamada: the young waiter of the café, in a white shirt with rolled sleeves, a burgundy waistcoat and a short apron,
 // a striped towel over his left shoulder and a brass tray of tea on his left hand.
-// Fitted to docs/campaign/reference/hamada-*.png and townspeople-props.png on the shared skeleton. Named parts: "rig|paint".
+// Fitted to docs/campaign/reference/hamada-*.png and townspeople-props.png on the shared skeleton, apron and trousers to
+// the flat pictures in reference/views/hamada (numbers in its parts.json). Named parts: "rig|paint".
 import "kit" as kit;
 import "body" as body;
 
@@ -19,7 +20,7 @@ const BLACK_SHADE = 0x251f1c;
 
 // Waistcoat sections: y, half width, depth in front, depth behind. Above 1.46 the rounds climb the shoulders to the neck.
 // Functions, not constants: `kit` calls back into these, and there `global` would mean its own.
-fn table() { [[0.62, 0.218, 0.174, 0.146], [0.72, 0.207, 0.168, 0.143], [0.82, 0.194, 0.160, 0.141], [0.93, 0.180, 0.149, 0.138], [0.98, 0.178, 0.146, 0.137], [1.05, 0.171, 0.141, 0.130], [1.12, 0.170, 0.140, 0.130], [1.20, 0.179, 0.143, 0.140], [1.29, 0.188, 0.139, 0.150],
+fn table() { [[0.62, 0.229, 0.188, 0.146], [0.70, 0.2225, 0.184, 0.1435], [0.77, 0.2145, 0.179, 0.142], [0.84, 0.206, 0.175, 0.141], [0.90, 0.195, 0.165, 0.1395], [0.93, 0.182, 0.150, 0.138], [0.98, 0.178, 0.146, 0.137], [1.05, 0.171, 0.141, 0.130], [1.12, 0.170, 0.140, 0.130], [1.20, 0.179, 0.143, 0.140], [1.29, 0.188, 0.139, 0.150],
     [1.36, 0.192, 0.122, 0.153], [1.41, 0.192, 0.102, 0.148], [1.44, 0.188, 0.086, 0.138], [1.463, 0.174, 0.072, 0.124], [1.482, 0.134, 0.060, 0.110], [1.500, 0.092, 0.050, 0.096]] }
 fn cloth(y, deg, out) { body::shell(table(), y, deg, out) }
 fn front(x, y) { body::shell_front(table(), x, y) }
@@ -118,23 +119,47 @@ fn towel() {
 
 fn apron() {
     // One sheet in front, from hip to hip, under a band tied round the waist.
-    let rows = [0.640, 0.71, 0.79, 0.87, 0.948].map(|y| linspace(-92.0, 92.0, 13).map(|d| { let low = smoothstep(0.92, 0.64, y);
+    let rows = [0.637, 0.70, 0.77, 0.84, 0.90, 0.948].map(|y| linspace(-1.0, 1.0, 13).map(|t| t * interp(y, [0.64, 0.95], [90.5, 92.0])).map(|d| { let low = smoothstep(0.92, 0.64, y);
         cloth(y + 0.018 * (1.0 - cos(radians(d))) * low, d, 0.005 * low * sin(radians(d * 6.0 + 20.0)) + 0.005 * low * (kit::hash3(vec3(d * 0.1, y * 3.0, 0.4), 3.0) - 0.5) - 0.010) }));
     let s = kit::sheet(rows, 0.005, false, 0xffffff, 0xffffff);
     let parts = [kit::formed(s.out, global::APRON, global::APRON_SHADE, 0.34, 21.0).named("skirt|cloth"), kit::facets(s.inside, 0x5c1e22, 0.0, 22.0).named("skirt|cloth")];
     let turn = kit::range(0, 18).map(|k| k * 20.0);
-    let band = kit::skin([[0.944, -0.012], [0.944, -0.003], [0.992, -0.004]].map(|r| turn.map(|d| cloth(r[0], d, r[1]))), true, false, 0xffffff);
+    let band = kit::skin([[0.944, -0.012], [0.944, -0.003], [0.992, -0.004]].map(|r| turn.map(|d| cloth(r[0], d, r[1] - 0.003 * fmax(0.0, cos(radians(d)))))), true, false, 0xffffff);
     parts.push(kit::formed(band, 0x9a3636, global::APRON_SHADE, 0.2, 23.0).named("trunk|cloth"));
-    parts
+    parts + bow()
+}
+// Tied behind: a knot on the band, two loops and two tails that hang over the seat.
+fn bow() {
+    let back = |x, y, out| vec3(x, y, -interp(y, [0.768, 0.82, 0.86, 0.90, 0.944], [0.109, 0.120, 0.128, 0.135, 0.142]) - out);
+    let knot = [[0.0195, 0.016, 0.0], [0.0195, 0.016, 0.010], [0.012, 0.010, 0.017]].map(|r| kit::range(0, 6).map(|k| { let a = (k + 0.5) * PI() / 3.0; vec3(0.001 + sin(a) * r[0], 0.955 + cos(a) * r[1], -0.141 - r[2]) }));
+    let parts = [kit::formed(join([kit::skin(knot, true, false, 0xffffff), kit::lid(knot[2], [0, 0, 0], false, 0xffffff)]), 0xa84040, global::APRON_SHADE, 0.3, 24.0).named("trunk|cloth")];
+    // Each ribbon by its middle line: across, up and how far off the back.
+    let loops = [[[0.010, 0.956, 0.001], [0.034, 0.923, 0.012], [0.052, 0.886, 0.012], [0.045, 0.866, 0.008], [0.031, 0.867, 0.005], [0.020, 0.900, 0.004], [0.007, 0.944, 0.001]],
+        [[-0.010, 0.956, 0.001], [-0.036, 0.920, 0.012], [-0.055, 0.880, 0.012], [-0.049, 0.859, 0.008], [-0.034, 0.861, 0.005], [-0.022, 0.900, 0.004], [-0.007, 0.944, 0.001]]];
+    let cloth_ = [];
+    for l in loops {
+        let mid = vec3(0, 0, 0); for p in l { mid += vec3(p[0], p[1], 0) * (1.0 / l.len()); }
+        cloth_.push(kit::strap(l.map(|p| back.call(p[0], p[1], p[2])), l.map(|p| normalize(vec3(p[0], p[1], 0) - mid) * 0.55 + vec3(0, 0, -0.85)), 0.016, 0.003, true, 0xffffff));
+    }
+    // The tails follow the seat closer than the loops do.
+    let lay = |x, y, out| vec3(x, y, -interp(y, [0.768, 0.797, 0.835, 0.845, 0.895, 0.925, 0.944], [0.0835, 0.096, 0.1135, 0.1165, 0.1305, 0.1325, 0.142]) - out);
+    for l in [[[0.006, 0.948, 0.002], [0.008, 0.925, 0.003], [0.011, 0.895, 0.004], [0.016, 0.835, 0.002], [0.0205, 0.768, 0.0]], [[-0.006, 0.948, 0.002], [-0.010, 0.925, 0.003], [-0.015, 0.895, 0.004], [-0.022, 0.845, 0.002], [-0.029, 0.797, 0.0]]] {
+        cloth_.push(kit::strap(l.map(|p| lay.call(p[0], p[1], p[2])), l.map(|p| [0.1, 0.1, -1]), 0.022, 0.003, false, 0xffffff));
+    }
+    parts + [kit::formed(join(cloth_), 0xa84040, global::APRON_SHADE, 0.3, 25.0).named("skirt|cloth")]
 }
 
 fn legs() {
-    let rows = [[0.90, 0.082, 0.102, -0.004, -0.006], [0.80, 0.086, 0.102, -0.002, -0.005], [0.70, 0.084, 0.095, 0, -0.002], [0.60, 0.080, 0.088, 0, 0.002], [0.49, 0.074, 0.083, 0, 0.004], [0.37, 0.073, 0.079, 0, -0.004],
-        [0.250, 0.067, 0.075, 0, -0.010], [0.180, 0.063, 0.072, 0, -0.012], [0.142, 0.069, 0.078, 0, -0.010], [0.104, 0.062, 0.073, 0, -0.008], [0.078, 0.063, 0.077, 0, -0.004]];
-    let parts = kit::both(kit::formed(body::trouser(rows, 8, 5.0), global::BLACK, global::BLACK_SHADE, 0.6, 61.0), "leg*|cloth");
+    // Read off the front and side views; every second ring is turned half a step, so its numbers are 7% larger.
+    let rows = [[0.930, 0.060, 0.088, -0.020, -0.006], [0.835, 0.0881, 0.1091, -0.018, -0.0084], [0.740, 0.0910, 0.0895, -0.010, 0.0015], [0.680, 0.0927, 0.0923, -0.003, 0.0069], [0.500, 0.0755, 0.0794, -0.0005, 0.0044], [0.430, 0.0741, 0.0829, 0, -0.0078],
+        [0.220, 0.063, 0.0694, 0, -0.0206], [0.180, 0.0698, 0.0682, 0, -0.0235], [0.145, 0.0615, 0.0718, -0.0005, -0.0212], [0.118, 0.0628, 0.0808, -0.0005, -0.0148], [0.097, 0.058, 0.0727, 0, -0.0173]];
+    // The thigh is slimmer in front than in the side view: the shader holds the apron only 10 to 11 cm off the bone.
+    // The hem hangs lower behind than over the instep.
+    let hung = body::trouser(rows, 8, 5.0).map_vertices(|p| vec3(p.x, p.y + 0.10 * (p.z + 0.015) * smoothstep(0.17, 0.11, p.y), p.z));
+    let parts = kit::both(kit::formed(hung, global::BLACK, global::BLACK_SHADE, 0.6, 61.0), "leg*|cloth");
     let ring = |y, w, f, b| kit::range(0, 14).map(|k| { let a = k * PI() / 7.0; let c = cos(a); vec3(kit::sgnpow(sin(a), 0.85) * w, y, kit::sgnpow(c, 0.85) * (if c > 0.0 { f } else { b })) });
-    let low = ring.call(0.785, 0.060, 0.070, 0.082);
-    parts.push(kit::formed(join([kit::skin([low, ring.call(0.825, 0.150, 0.100, 0.112), ring.call(0.90, 0.167, 0.116, 0.128), ring.call(0.955, 0.164, 0.114, 0.124)], true, false, 0xffffff), kit::lid(low, [0, 0, 0], true, 0xffffff)]), global::BLACK, global::BLACK_SHADE, 0.5, 62.0).named("seat|cloth"));
+    let low = ring.call(0.735, 0.050, 0.060, 0.066);
+    parts.push(kit::formed(join([kit::skin([low, ring.call(0.825, 0.146, 0.100, 0.112), ring.call(0.90, 0.146, 0.116, 0.132), ring.call(0.955, 0.152, 0.114, 0.132)], true, false, 0xffffff), kit::lid(low, [0, 0, 0], true, 0xffffff)]), global::BLACK, global::BLACK_SHADE, 0.5, 62.0).named("seat|cloth"));
     // Trainers: the shared shoe on a thick pale sole.
     let s = body::shoe(0.285, false); let put = |m| m.rotate("y", 7.0).move(0.102, 0, -0.012);
     let line = [[0.000, -0.091], [0.028, -0.082], [0.040, -0.050], [0.042, 0.005], [0.048, 0.065], [0.054, 0.120], [0.050, 0.165], [0.036, 0.198], [0.006, 0.215], [-0.026, 0.198], [-0.044, 0.158], [-0.047, 0.105], [-0.042, 0.050], [-0.040, -0.040], [-0.026, -0.082]];

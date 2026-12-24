@@ -1,0 +1,38 @@
+{
+  "size": { "wide": 110.1, "high": 180.5, "deep": 35.2 },
+  "parts": {
+    "apron": {
+      "colour": "APRON", "on": "band", "what": "one sheet, open behind, from hip to hip; its side edges hang straight down at front -1",
+      "rows [up, side, side, front]": [[63.7, -21.7, 21.7, 16.9], [70, -21.3, 21.3, 16.6], [77, -20.4, 20.4, 16.1], [84, -19.6, 19.6, 15.7], [90, -18.5, 18.5, 14.7], [94.8, -17.1, 17.1, 13.2]],
+      "hem": "63.7 up in the middle of the front, 65.5 at the hips"
+    },
+    "band": { "side": [-17.2, 17.2], "up": [94.4, 97.5], "colour": "0x9a3636", "on": "seat" },
+    "bow knot": { "side": [-2, 2], "up": [93.9, 97.1], "front": [-16, -14], "colour": "0xa84040", "on": "band" },
+    "bow loops": {
+      "colour": "0xa84040", "on": "bow knot", "what": "a ribbon 2.1 wide; own left first",
+      "tips [side, up]": [[5.9, 88], [-6.2, 87.5]], "lowest [side, up]": [[2.8, 85.8], [-5.2, 85]]
+    },
+    "bow tails": { "colour": "0xa84040", "on": "bow knot", "what": "a ribbon 2.2 wide; own left first", "ends [side, side, up]": [[1, 3.1, 76.8], [-3.9, -1.9, 79.7]] },
+    "trouser legs": {
+      "pair": true, "colour": "BLACK", "on": "shoes",
+      "rows [up, side, side, front, front]": [
+        [9.5, 4.3, 15.9, -9, 6.2], [11.8, 4.2, 15.9, -9, 6.4], [14.5, 3.9, 16.2, -9.3, 5.7], [18, 3.6, 16.6, -8.7, 4.3], [22, 3.8, 16.4, -9, 5.5], [27, 3.5, 16.6, -9, 5.1],
+        [34.5, 2.8, 17.4, -9.3, 5.8], [43, 3.2, 17, -8.5, 7.3], [50, 2.5, 17.6, -7.5, 9.1], [56, 2, 18.1, -7, 9.6], [62, 1.3, 18.8, -7.5, 9.9], [68, 0.7, 18.9, -7.9, 9.9], [74, 0, 18.2, -8.8, 9.9], [83.5, 0.2, 16.4, -11, 9.8]
+      ],
+      "hem": "9 up behind, rising to the front"
+    },
+    "seat": { "side": [-15.2, 15.2], "up": [73, 95.5], "front": [-12.8, 11.6], "colour": "BLACK", "on": "trouser legs", "what": "the legs part at 72 to 74 up" }
+  },
+  "settled": [
+    "Only the apron and the trousers were asked for. Width 110.1 and depth 35.2 are the whole figure's in the pictures: arms, vest, collar and shoes keep their old sizes.",
+    "In the pictures the ankles are 28 apart, on the bones 20: the legs' widths are the picture's, their places the bones'.",
+    "Front is measured from the line where the side view's knee and ankle sit on the bones, 2.0 behind the middle of the picture. The trunk in that picture stands 1.4 to 3 further forward than ours, so from 62 up to the band the seat follows our waist.",
+    "The side view shows no bow behind the back: the back view is believed, and the bow lies flat.",
+    "The side view's apron hem is level at 64.1; the front view's rises to 65.5 at the hips: the front is believed.",
+    "The hem of the trousers is 12 up in front in the pictures, over a tongue that our shoe does not have: 10.5, where the shoe still fills it.",
+    "The side view has the thigh 11.4 forward at 62 up. The apron is held 10 to 11 off the bone when he walks, and at 11.4 and at 10.4 the thigh came through it: 9.9, and 9.6 at 56 up.",
+    "The legs have fewer rings than the pictures have folds, for long planes between knee and hem: up to 1.6 off the outline.",
+    "The loops' ribbon is 1.6 wide, not 2.1: wider, the painted outline fills the loops.",
+    "Under the apron no picture shows the front of the trousers above 62: 9.9 is a guess."
+  ]
+}
