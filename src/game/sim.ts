@@ -1,4 +1,5 @@
-import { Dream } from "./dream";
+import type { PatientDeck } from "./campaign/patient";
+import { Dream, type DreamOptions } from "./dream";
 import { HeadlessHost } from "./headless-host";
 import {
   BOSS_ARCHETYPE_IDS,
@@ -9,6 +10,8 @@ import {
 import { createRandom } from "./random";
 import {
   abilityActorId,
+  enemyCardId,
+  locationCardId,
   powerCardId,
   wakingOutcome,
   type AbilityKey,
@@ -18,12 +21,16 @@ import {
   type DreamChoice,
   type DreamEvent,
   type ExpansionConfig,
+  type JournalEntryKind,
   type LucidityDepth,
   type MemoryRanks,
   type RandomSource,
 } from "./types";
 
 export type SimPolicy = "greedy" | "lookahead";
+
+/** What a run is dealt from: an expansion pool, the base deck or one patient's deck. */
+export type SimSource = ExpansionConfig | "base" | PatientDeck;
 
 /** Per-run loss telemetry shared by the engine bridge and summaries. */
 export interface SimDiagnostics {
@@ -55,6 +62,8 @@ export interface SimRunResult extends SimDiagnostics {
   fearInMemory: boolean;
   upgradesEarned: number;
   alliesRecruited: number;
+  /** The patient's own cards whose effect did something at least once. */
+  effectsSeen: string[];
 }
 
 export interface SimCellSummary extends SimDiagnostics {
@@ -73,6 +82,8 @@ export interface SimCellSummary extends SimDiagnostics {
   contestBrightRates: [number, number, number];
   avgUpgradesEarned: number;
   avgAlliesRecruited: number;
+  /** Patient runs only: how many percent of runs each unique card's effect was seen in. */
+  effectRates: Record<string, number>;
 }
 
 export interface CardDeltaSummary {
@@ -869,16 +880,57 @@ export function brightPointsLost(before: BrightState, after: BrightState): numbe
   return lost;
 }
 
+function dealFrom(
+  source: SimSource,
+  rng: RandomSource,
+): Pick<DreamOptions, "ranks" | "expansion" | "memoryIndices" | "patient"> {
+  if (source === "base") return { ranks: buildRanks(10, rng) };
+  if ("fear" in source) return { ranks: source.ranks, patient: source };
+  const memoryCount = resolveMemoryCount(source);
+  const sampled = sampleExpansionMemories(rng, source.poolMode, memoryCount, source.edition ?? "full");
+  return {
+    ranks: buildRanks(memoryCount, rng),
+    expansion: source,
+    memoryIndices: { bright: sampled.brightIndices, dark: sampled.darkIndices },
+  };
+}
+
+/**
+ * Kinds the patients' rules log their effects under. Other rules never open a
+ * line of these kinds with a patient card's name.
+ */
+const PATIENT_EFFECT_KINDS: ReadonlySet<JournalEntryKind> = new Set<JournalEntryKind>([
+  "ally_teacher_light",
+  "ally_therapist_swap",
+  "enemy_backseat_drain",
+  "enemy_boss_exhaust",
+  "enemy_partner_drain",
+  "fear_boss_exhaust",
+  "fragile_drain",
+  "loc_happy_banish",
+  "loc_rooftop_lift",
+  "loc_waxmuseum_lock",
+  "unlock_room",
+]);
+
+/** Ids of the patient's own cards, memories aside: those have no effect of their own. */
+export function uniqueEffectCards(patient: PatientDeck): string[] {
+  const own = (id: string): boolean => id.startsWith(`${patient.id}_`);
+  return [
+    ...patient.allyIds.filter(own).map(powerCardId),
+    ...patient.enemyIds.filter(own).map(enemyCardId),
+    ...patient.locationIds.filter(own).map(locationCardId),
+    patient.fear.cardId,
+  ];
+}
+
 export async function simulateSingleRun(
-  config: ExpansionConfig,
+  source: SimSource,
   seed: number,
   policy: SimPolicy = "greedy",
 ): Promise<SimRunResult> {
   const rng = createRandom(seed);
-  const edition = config.edition ?? "full";
-  const memoryCount = resolveMemoryCount(config);
-  const sampled = sampleExpansionMemories(rng, config.poolMode, memoryCount, edition);
-  const ranks = buildRanks(memoryCount, rng);
+  const deal = dealFrom(source, rng);
 
   const diagnostics: SimDiagnostics = {
     unspentAP_cooldownLocked: 0,
@@ -893,11 +945,9 @@ export async function simulateSingleRun(
   });
 
   const dream = new Dream({
-    ranks,
+    ...deal,
     host,
     rng,
-    expansion: config,
-    memoryIndices: { bright: sampled.brightIndices, dark: sampled.darkIndices },
   });
   dreamRef = dream;
   const initialVisionCount = dream.zones.visionCount();
@@ -918,6 +968,11 @@ export async function simulateSingleRun(
     .allCards()
     .filter((c) => c.kind === "ally" || c.kind === "enemy" || c.kind === "loc" || c.kind === "terror")
     .map((c) => ({ id: c.id, name: c.name, kind: c.kind, value: c.orig.v }));
+
+  const effectCards = (deal.patient ? uniqueEffectCards(deal.patient) : []).map((id) =>
+    dream.zones.card(id),
+  );
+  const effectsSeen = new Set<string>();
 
   let actionsTaken = 0;
   let aborted = false;
@@ -958,6 +1013,10 @@ export async function simulateSingleRun(
     if (dream.state.over) break;
     if (startedNextRound) continue;
     const endSnap = dream.snapshot;
+    // A place that only restricts writes no journal line: it shows as a refused action.
+    for (const card of effectCards) {
+      if (endSnap.actors.some((actor) => actor.whyNot?.includes(card.name))) effectsSeen.add(card.id);
+    }
     const leftover = endSnap.actions.left;
     if (leftover > 0 && endSnap.actors.every((actor) => !actor.playable)) {
       const cooldownBlocked = endSnap.actors.some(
@@ -997,6 +1056,12 @@ export async function simulateSingleRun(
   const fearInMemory = dream.zones.hasInMemory(dream.fear.cardId);
   const upgradesEarned = earnedUpgradeCount(dream);
   const alliesRecruited = dream.state.journal.filter((entry) => entry.kind === "ally_join").length;
+  for (const card of effectCards) {
+    const acted = snap.journal.some(
+      (entry) => PATIENT_EFFECT_KINDS.has(entry.kind) && entry.text.startsWith(card.name),
+    );
+    if (acted) effectsSeen.add(card.id);
+  }
   diagnostics.brightPtsBanishedByDarkMem = snap.diagnostics?.brightPtsBanishedByDarkMem ?? 0;
   diagnostics.lockedRoomNetBreachPts = snap.diagnostics?.lockedRoomNetBreachPts ?? 0;
 
@@ -1014,13 +1079,14 @@ export async function simulateSingleRun(
     fearInMemory,
     upgradesEarned,
     alliesRecruited,
+    effectsSeen: [...effectsSeen],
     ...diagnostics,
   };
 }
 
 export async function runSimBatch(
   label: string,
-  config: ExpansionConfig,
+  source: SimSource,
   runs: number,
   baseSeed: number,
   policy: SimPolicy = "greedy",
@@ -1043,9 +1109,11 @@ export async function runSimBatch(
   let upgradeSum = 0;
   let allySum = 0;
   const cBright: [number, number, number] = [0, 0, 0];
+  const patient = typeof source === "object" && "fear" in source ? source : null;
+  const effectRuns = new Map((patient ? uniqueEffectCards(patient) : []).map((id) => [id, 0]));
 
   for (let i = 0; i < runs; i += 1) {
-    const res = await simulateSingleRun(config, baseSeed + i * 7919, policy);
+    const res = await simulateSingleRun(source, baseSeed + i * 7919, policy);
     results.push(res);
     if (res.aborted) {
       aborted += 1;
@@ -1064,6 +1132,7 @@ export async function runSimBatch(
     diagnostics.lockedRoomNetBreachPts += res.lockedRoomNetBreachPts;
     upgradeSum += res.upgradesEarned;
     allySum += res.alliesRecruited;
+    for (const id of res.effectsSeen) effectRuns.set(id, (effectRuns.get(id) ?? 0) + 1);
     for (let k = 0; k < 3; k += 1) {
       if (res.contestsBright[k]) cBright[k] += 1;
     }
@@ -1073,7 +1142,7 @@ export async function runSimBatch(
   return {
     summary: {
       label,
-      depth: config.depth,
+      depth: typeof source === "object" && "depth" in source ? source.depth : 0,
       policy,
       runs,
       aborted,
@@ -1092,6 +1161,9 @@ export async function runSimBatch(
       unspentAP_cooldownLocked: diagnostics.unspentAP_cooldownLocked / valid,
       avgUpgradesEarned: upgradeSum / valid,
       avgAlliesRecruited: allySum / valid,
+      effectRates: Object.fromEntries(
+        [...effectRuns].map(([id, count]) => [id, (count / valid) * 100]),
+      ),
       brightPtsBanishedByDarkMem: diagnostics.brightPtsBanishedByDarkMem / valid,
       brightPtsDrainedOrFlipped: diagnostics.brightPtsDrainedOrFlipped / valid,
       lockedRoomNetBreachPts: diagnostics.lockedRoomNetBreachPts / valid,

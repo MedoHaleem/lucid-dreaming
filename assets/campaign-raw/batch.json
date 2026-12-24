@@ -1,0 +1,355 @@
+{
+  "expansion": "Campaign prototype: two patients",
+  "version": "1.0.0",
+  "defaults": {
+    "gflowBin": "C:/Users/Medo/.local/bin/gflow.exe",
+    "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+    "model": "nano2",
+    "profile": "medo-a-haleem",
+    "jitter": "1-3",
+    "webpQuality": 80,
+    "webpMethod": 6
+  },
+  "items": [
+    {
+      "stem": "fear_mariam",
+      "name": "The Wrong Name",
+      "group": "fear",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/fear_mariam.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a towering faceless figure built from hundreds of stacked blank medicine boxes and drifting paper labels, its head a smeared swirl of melting ink, leaning over a tiny lit pharmacy counter under a churning starry vortex. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_mariam_0",
+      "name": "the Child Who Got Better",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_mariam_0.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a small laughing child running through a sunlit apartment doorway toward a parent's open arms, a blank little paper medicine bag forgotten on the floor, golden morning light swirling. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_mariam_1",
+      "name": "Tea Before Sunrise",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_mariam_1.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a steaming glass of dark red tea with fresh mint on a pharmacy window ledge before dawn, city rooftops with satellite dishes and the first rose light outside, steam curling into star swirls. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_mariam_2",
+      "name": "your Sister's Voice Note",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_mariam_2.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a young woman seen from behind on a night balcony holding a softly glowing phone to her ear, warm ripples of golden sound swirling out of it over a sleeping Cairo street. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_mariam_3",
+      "name": "your First White Coat",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_mariam_3.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a crisp white pharmacist coat hanging on a wooden door in a small Egyptian bedroom, catching bright sunrise light like a sail, proud and still, dust motes swirling like stars. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_mariam_0",
+      "name": "the Box You Didn't Check",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_mariam_0.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: one small plain blank medicine box left alone on a long dark glass counter under a harsh cold lamp, its shadow stretching huge and reaching like a hand across the floor. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_mariam_1",
+      "name": "Twelve Hours Standing",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_mariam_1.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: tired feet in worn white shoes standing on a cold tiled pharmacy floor, a round wall clock with no numerals melting above, long blue shadows swirling around the ankles. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_mariam_2",
+      "name": "the Shaking Hand",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_mariam_2.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a close view of a trembling hand in a white coat sleeve spilling round pale pills that scatter and turn into falling stars over a dark counter. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_mariam_3",
+      "name": "the Sharp Word You Regret",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_mariam_3.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a stooped old customer walking away from a lit pharmacy doorway into a dark swirling street, a young woman in a white coat inside with her hand over her mouth in regret. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "ally_mariam_senior",
+      "name": "the Senior Pharmacist",
+      "group": "ally",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/ally_mariam_senior.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a kind grey-haired Egyptian woman pharmacist around sixty with round glasses and a white coat, calmly sorting plain blank boxes under a warm lamp, reassuring smile, shelves glowing behind her. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "enemy_mariam_prescription",
+      "name": "the Melting Prescription",
+      "group": "enemy",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/enemy_mariam_prescription.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a giant sheet of handwriting-like scribbled ink lines melting off crumpled paper and dripping into long grasping fingers over a pharmacy counter, unreadable swirls only. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "enemy_mariam_phone",
+      "name": "the Ringing Phone",
+      "group": "enemy",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/enemy_mariam_phone.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: an old landline telephone swollen to monstrous size on a counter, its coiled cord whipping like a snake, jagged ember-orange sound waves bursting from the receiver into a night sky. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "loc_mariam_dawn",
+      "name": "the Pharmacy At Dawn",
+      "group": "loc",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/cards/loc_mariam_dawn.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: a small modern Egyptian corner pharmacy with a softly glowing green awning at sunrise on a quiet Cairo street, brick apartment blocks with balconies, laundry and satellite dishes, the last stars swirling into gold. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "loc_mariam_queue",
+      "name": "the Three A.M. Queue",
+      "group": "loc",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/cards/loc_mariam_queue.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: an endless pharmacy at three in the morning, shelves rising out of sight, one small lit counter in the foreground with a single unattended paper prescription, and an impossibly long queue of loosely painted blurred ordinary modern city people of all ages in everyday jackets, shirts and jeans, bareheaded, some holding phones or shopping bags, seen from behind, winding away into the distance, cold fluorescent light, the night sky swirling through the open ceiling. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "fear_kamal",
+      "name": "The Empty Chair",
+      "group": "fear",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/fear_kamal.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: one enormous empty wooden cafe chair standing alone in a flooded moonlit street, its shadow shaped like a missing person, small cafe tables drifting away from it, a hollow swirling vortex of stars where a head would be. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_kamal_0",
+      "name": "A Student Says Hello",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_kamal_0.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a grown man on a busy Egyptian street stopping with a delighted smile to greet his elderly grey-moustached former teacher in a cardigan, warm shop lights swirling around them. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_kamal_1",
+      "name": "Chalk On your Sleeves",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_kamal_1.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a close view of an old teacher's cardigan sleeves dusted with white chalk beside a green blackboard covered in soft hand-drawn river curves, sunlight streaming through classroom shutters. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_kamal_2",
+      "name": "the Class Trip Up The Nile",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_kamal_2.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a group of cheerful schoolchildren leaning over the rail of a white-sailed felucca on the wide Nile at golden hour, palms and low green banks, water painted in broken strokes. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "bmem_kamal_3",
+      "name": "A Call From Abroad",
+      "group": "bmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/bmem_kamal_3.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: an elderly man with a grey moustache laughing at a glowing phone on a small cafe table at night, the light of his faraway family warming his face, tea glass beside it, starry sky swirling. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_kamal_0",
+      "name": "the Unanswered Register",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_kamal_0.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: an open school attendance book with blank ruled lines on a dusty teacher's desk, a lone pencil, rows of empty desks dissolving into blue night mist behind it. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_kamal_1",
+      "name": "the Silent Black Phone",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_kamal_1.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a black dark-screened mobile phone lying beside a cold glass of tea on a small round cafe table at night, everything around it swirling and alive while the phone is dead still. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_kamal_2",
+      "name": "your Last School Bell",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_kamal_2.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: an old brass school bell hanging silent over an empty courtyard at dusk, one old man with a briefcase walking away through the gate, long violet shadows. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "dmem_kamal_3",
+      "name": "the Face You Can't Place",
+      "group": "dmem",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/dmem_kamal_3.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: an elderly man looking at an old framed class photograph whose faces have all swirled into blank paint, his worried reflection in the glass. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "ally_kamal_ahwagy",
+      "name": "the Ahwagy Who Remembers",
+      "group": "ally",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/ally_kamal_ahwagy.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a cheerful middle-aged Egyptian cafe waiter in a shirt and apron carrying a brass tray high with many tea glasses, warm smile of recognition, coffeehouse lamps glowing and stars swirling behind him. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "enemy_kamal_street",
+      "name": "the Erased Street",
+      "group": "enemy",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/enemy_kamal_street.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a Cairo residential street being wiped away by huge pale brush strokes, brick buildings, balconies and lamps dissolving into empty blue canvas toward the viewer. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "enemy_kamal_map",
+      "name": "the Unlabelled Map",
+      "group": "enemy",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/cards/enemy_kamal_map.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Vertical 3:4 portrait composition with the main subject in the upper two-thirds and calm brush strokes below. Subject: a huge old paper map of a winding river and its delta with no labels curling up like a wave and swallowing a small desk lamp, ink rivers running off its edge. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "loc_kamal_ahwa",
+      "name": "the Ahwa Of Stars",
+      "group": "loc",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/cards/loc_kamal_ahwa.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, soft ultramarine shadows warmed by ochre, honey-gold and pale rose light with no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: an Egyptian street coffeehouse terrace at night in the spirit of Cafe Terrace at Night, ochre awning, small round tables with tea glasses and a backgammon board, wooden chairs filled with friends, blue brick houses receding under huge swirling stars. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "loc_kamal_classroom",
+      "name": "the Silent Classroom",
+      "group": "loc",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/cards/loc_kamal_classroom.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: an empty Egyptian classroom at night, rows of wooden desks half sunk in still dark water, a green blackboard glowing faintly, tall shutters open on a swirling starry sky. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "portrait_banisher",
+      "name": "The Banisher",
+      "group": "portrait",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/campaign/portrait_banisher.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, deep ultramarine and cobalt night blues, indigo shadows, muted sea-green, and warm ochre-gold lamplight with no flat black. Vertical 3:4 bust portrait, head in the upper half, the painting running off all four edges of the image. Subject: a calm Egyptian man in his early thirties wearing a navy fedora with a gold band, short black hair and light stubble, and a well-tailored belted double-breasted trench coat in plain rich blue wool with horn buttons, a turned-up collar and a glimpse of camel lining, the coat plain and without any pattern, over a navy shirt and a tie dotted with small gold stars, three-quarter view, thoughtful kind eyes, a Cairo riverside street and swirling starry night behind him. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "portrait_mariam",
+      "name": "Mariam Adel",
+      "group": "portrait",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/campaign/portrait_mariam.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, deep ultramarine and cobalt night blues, indigo shadows, muted sea-green, and warm ochre-gold lamplight with no flat black. Vertical 3:4 bust portrait, head in the upper half, the painting running off all four edges of the image. Subject: a composed but tired Egyptian woman pharmacist aged 29 in a white coat over a teal top with a plain deep-teal headscarf, three-quarter view, standing in the cool white light of a pharmacy doorway at night, warm street and swirling stars behind her. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "portrait_kamal",
+      "name": "Ustaz Kamal Mansour",
+      "group": "portrait",
+      "aspect": "3:4",
+      "outWidth": 384,
+      "outHeight": 512,
+      "outFile": "src/assets/campaign/portrait_kamal.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, deep ultramarine and cobalt night blues, indigo shadows, muted sea-green, and warm ochre-gold lamplight with no flat black. Vertical 3:4 bust portrait, head in the upper half, the painting running off all four edges of the image. Subject: a dignified retired Egyptian teacher aged 64 with grey hair, a grey moustache and reading glasses, wearing a pressed shirt and a brown cardigan, seated at a street coffeehouse table beside an empty chair with a glass of tea and an unfinished backgammon game, ochre lamplight, swirling stars. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "entry_mariam",
+      "name": "Entering Mariam's dream",
+      "group": "entry",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/campaign/entry_mariam.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: a small ring of pharmacy keys resting on an open palm, the keys unravelling into spiralling brush strokes that open a glowing whirlpool into a dark dream pharmacy. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "entry_kamal",
+      "name": "Entering Kamal's dream",
+      "group": "entry",
+      "aspect": "16:9",
+      "outWidth": 576,
+      "outHeight": 324,
+      "outFile": "src/assets/campaign/entry_kamal.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, bruised indigo, cold teal-white fluorescent light, murky violet and sickly sea-green, with small ember-orange accents and no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: a glass of dark tea on a small round cafe table seen from above, its surface turning into a spiralling starry whirlpool with tiny empty school desks circling inside. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    },
+    {
+      "stem": "town_night",
+      "name": "The riverside town",
+      "group": "town",
+      "aspect": "16:9",
+      "outWidth": 960,
+      "outHeight": 540,
+      "outFile": "src/assets/campaign/town_night.webp",
+      "prompt": "Museum-quality thick impasto oil painting on canvas for a dreamlike tabletop card game set in modern Egypt, expressive Van Gogh Starry Night inspired swirling directional brushwork, thick visible paint ridges, luminous painterly edges, deep ultramarine and cobalt night blues, indigo shadows, muted sea-green, and warm ochre-gold lamplight with no flat black. Wide 16:9 landscape composition with a clear centre of interest and calm brush strokes along the bottom edge. Subject: a modern Egyptian riverside neighbourhood at night seen from the Nile corniche, brick apartment blocks with balconies, laundry, satellite dishes and glowing windows, palm trees, lamp reflections in broken gold strokes on the water, enormous swirling Starry Night sky, a lone man in a navy fedora and a long belted plain blue trench coat walking away from the viewer. Full-bleed edge to edge, no text, no letters, no numbers, no writing of any script, no religious symbols or buildings, no mosques, no minarets, no domes, no logos, no UI, no card frames, no borders, no watermarks."
+    }
+  ]
+}

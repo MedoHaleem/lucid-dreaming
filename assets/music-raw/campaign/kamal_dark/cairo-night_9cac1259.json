@@ -1,0 +1,16 @@
+{
+  "id": "9cac1259-d6be-4631-bb83-5c3d5aeae77d",
+  "title": "Cairo Night",
+  "duration_s": 221.89866666666666,
+  "sound_prompt": "Transform the world folk instrumental piece into a sparse, haunting, and forgotten ambient folk arrangement at a steady 80 BPM by stripping out the acoustic guitar and all drums and percussion, having a lone, slightly out-of-tune accordion carry the melodic themes over deep, low bowed double bass drones, long silences filled with cold room air, and occasional single muffled bell tones, maintaining an even volume and loopable feel throughout.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "ef464250-deae-4624-9da8-75640f030ae7",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:40:53.626768Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/9cac1259-d6be-4631-bb83-5c3d5aeae77d.wav",
+  "audio_url": "https://media.flowmusic.app/clips/9cac1259-d6be-4631-bb83-5c3d5aeae77d.m4a",
+  "image_url": "https://media.flowmusic.app/assets/74b5673c-52e9-5a2e-8364-40ca47f80aa2.jpg",
+  "web_url": "https://www.flowmusic.app/song/9cac1259-d6be-4631-bb83-5c3d5aeae77d"
+}

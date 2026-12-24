@@ -1,23 +1,31 @@
+import { PATIENT_DECKS } from "../game/campaign/patients";
+import { PATIENT_STORIES, type PatientId } from "../game/campaign/story";
 import { Dream } from "../game/dream";
 import {
   terrorCardId,
+  wakingOutcome,
   type CardKind,
   type DreamSnapshot,
   type ExpansionConfig,
   type MemoryRanks,
+  type WakingOutcome,
 } from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
 import { DreamAudio } from "./audio";
+import { BackGuard } from "./back-guard";
 import { LucidityDial } from "./lucidity-dial";
 import { Board } from "./board";
 import { BrowserHost, syncMood } from "./browser-host";
+import { CampaignScreen } from "./campaign/campaign-screen";
+import type { TownStageFactory } from "./campaign/town-stage";
 import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
 import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
 import { triggerImpactFx } from "./effects";
 import { getFeelFx } from "./feel-canvas";
+import { CREDITS_LIST, RULES_LIST, WALKING_LIST } from "./help";
 import { getPacingRate, initPacing, setPacingRate } from "./pacing";
-import { SetupScreen, TUTORIAL_COMPLETED_KEY } from "./setup";
+import { isTutorialCompleted, SetupScreen, TUTORIAL_COMPLETED_KEY } from "./setup";
 import { mountSpecLayers, type MountedSpecLayers } from "./spec/registry";
 import {
   clearWakingCeremony,
@@ -27,6 +35,7 @@ import {
 import { TutorialDirector } from "./tutorial/director";
 import { clearTutorialArtifacts, TutorialOverlay } from "./tutorial/overlay";
 import { TUTORIAL_PRESET } from "./tutorial/preset";
+import { loadSoundSettings, saveSoundSettings } from "./volume";
 
 /** Taps this soon after the sheet opens belong to the tap that opened it. */
 const SHEET_GUARD_MS = 260;
@@ -51,6 +60,19 @@ interface TouchSheet {
   action: string | null;
 }
 
+export interface AppOptions {
+  /** Draws the campaign's walkable town; without it the campaign shows its patient list. */
+  createTown?: TownStageFactory;
+}
+
+/** A patient's dream. `outcome` is set, once, when it ends (ending sheet included). */
+interface CampaignRun {
+  patient: PatientId;
+  outcome: WakingOutcome | null;
+  /** What the outcome means for the patient. */
+  note?: string;
+}
+
 export class App {
   private dream: Dream | null = null;
   private busy = false;
@@ -60,14 +82,27 @@ export class App {
   private runToken = 0;
   /** True while the current run is the Guided Tutorial (ending sheet included). */
   private tutorialRun = false;
+  /** The patient whose dream waits behind a tutorial started from town. */
+  private tutorialFor: PatientId | null = null;
+  /** Set while the current run is a patient's dream. */
+  private campaignRun: CampaignRun | null = null;
+  /** A dialog the player opened over a dream; the dream waits for it. */
+  private question: Promise<void> | null = null;
+  private readonly back: BackGuard;
+  /** When a click was last turned down, by `performance.now()`. */
+  private refusedAt = -Infinity;
+  /** The player turned the Guided Tutorial down; do not ask again. */
+  private knowsRules = false;
   private readonly audio: DreamAudio;
   private readonly board: Board;
   private readonly lucidityDial: LucidityDial;
   private readonly setup: SetupScreen;
+  private readonly campaign: CampaignScreen;
   private readonly specLayers: MountedSpecLayers;
   private readonly fast: boolean;
   private readonly audioBtn: HTMLButtonElement | null;
   private readonly speedBtn: HTMLButtonElement | null;
+  private readonly leaveBtn: HTMLElement | null;
   private resizeRafId: number | null = null;
   /** Per-run tutorial artifacts; null for standard runs and after teardown. */
   private host: BrowserHost | null = null;
@@ -103,7 +138,7 @@ export class App {
     const director = this.director;
     if (!director?.active || !director.currentStep?.strictGate) return;
     const target = event.target instanceof Element ? event.target : null;
-    const control = target?.closest<HTMLElement>("#bJour, #bAudio, #bSpeed, #bPreview");
+    const control = target?.closest<HTMLElement>("#bJour, #bAudio, #bSpeed, #bPreview, #bOptions");
     if (!control) return;
     event.preventDefault();
     event.stopPropagation();
@@ -165,12 +200,65 @@ export class App {
   };
 
   private readonly onAudioClick = (): void => {
-    if (!this.audioBtn) return;
+    this.toggleSound();
+  };
+
+  private toggleSound(): boolean {
     const muted = this.audio.toggleMute();
+    saveSoundSettings(this.audio.soundSettings);
+    this.showMuted(muted);
+    if (!muted) this.audio.playSfx("ui_click");
+    return muted;
+  }
+
+  private showMuted(muted: boolean): void {
+    if (!this.audioBtn) return;
     this.audioBtn.textContent = muted ? "Sound: Muted" : "Sound: On";
     this.audioBtn.setAttribute("aria-pressed", String(muted));
-    if (!muted) this.audio.playSfx("ui_click");
+  }
+
+  /** Sound, rules and credits, and outside a dream also how to walk the town. */
+  private openOptions(inDream = false): Promise<void> {
+    const walking = { title: "Walking the town", html: WALKING_LIST };
+    return dialogs.showOptions({
+      sound: this.audio.soundSettings,
+      onVolume: (kind, value) => {
+        this.audio.setVolume(kind, value);
+        saveSoundSettings(this.audio.soundSettings);
+      },
+      onVolumeSet: (kind) => {
+        if (kind === "effects") this.audio.playSfx("ui_click");
+      },
+      onMute: () => this.toggleSound(),
+      pages: [
+        ...(inDream ? [] : [walking]),
+        { title: "How to play a dream", html: RULES_LIST },
+        { title: "Credits", html: CREDITS_LIST },
+      ],
+    });
+  }
+
+  private readonly onOptionsClick = (): void => {
+    if (dialogs.hasPendingDialog()) return;
+    this.setPhoneMenu(false);
+    this.audio.playSfx("ui_click");
+    void this.whileDreamWaits(this.openOptions(true));
   };
+
+  /** Holds the running dream until `question` is answered and what follows from it is done. */
+  private async whileDreamWaits(question: Promise<void>): Promise<void> {
+    this.question = question;
+    await question;
+    if (this.question === question) this.question = null;
+  }
+
+  /** Says why a click does nothing, with a soft knock. */
+  private refuse(reason: string, ms: number): void {
+    this.board.flashCaption(reason, ms);
+    if (performance.now() - this.refusedAt < 400) return;
+    this.refusedAt = performance.now();
+    this.audio.playFoley({ key: "knock", gain: 0.4, rate: 1.3 });
+  }
 
   private readonly onSpeedClick = (): void => {
     const next = getPacingRate() === 1 ? 2 : 1;
@@ -257,13 +345,13 @@ export class App {
         : "Shorten presentation beats (rules are unchanged)";
   }
 
-  constructor() {
+  constructor(options: AppOptions = {}) {
     this.fast = new URLSearchParams(window.location.search).has("fast");
     initPacing();
     const backdrop = stageBackgroundUrls().neutral;
     const pagePaint = document.getElementById("page-paint");
     if (backdrop && pagePaint) pagePaint.style.backgroundImage = `url("${backdrop}")`;
-    this.audio = new DreamAudio(this.fast);
+    this.audio = new DreamAudio(this.fast, loadSoundSettings());
     this.board = new Board({
       onCardClick: (cardId, touch) => this.handleCardClick(cardId, Boolean(touch)),
       onOpenRoom: () => this.handleOpenRoom(),
@@ -285,7 +373,26 @@ export class App {
       () => this.startTutorial(),
       (rank, side) => this.audio.playRankChime?.(rank, side),
       (ranks, config, memoryIndices) => this.startExpansionDream(ranks, config, memoryIndices),
+      undefined,
+      () => this.openTown(),
+      () => void this.openOptions(),
     );
+    this.campaign = new CampaignScreen({
+      createTown: options.createTown,
+      onDream: (patient) => void this.enterPatientDream(patient),
+      onFallAsleep: () => this.audio.setSubconsciousMode("submerged"),
+      onTitle: () => this.showSetup(true),
+      onClick: () => this.audio.playSfx("ui_click"),
+      onMute: () => this.toggleSound(),
+      isMuted: () => this.audio.isMuted,
+      onOptions: () => this.openOptions(),
+      sound: {
+        play: (sound) => this.audio.playFoley(sound),
+        music: (track) => this.audio.playCampaign(track),
+        ambience: (mix, glideS) => this.audio.setAmbience(mix, glideS),
+      },
+      reducedMotion: this.fast || undefined,
+    });
     this.specLayers = mountSpecLayers({
       board: this.board,
       audio: this.audio,
@@ -303,9 +410,13 @@ export class App {
     byId("bJour").addEventListener("click", this.onJourClick);
     this.audioBtn = document.getElementById("bAudio") as HTMLButtonElement | null;
     this.audioBtn?.addEventListener("click", this.onAudioClick);
+    this.showMuted(this.audio.isMuted);
+    document.getElementById("bOptions")?.addEventListener("click", this.onOptionsClick);
     this.speedBtn = document.getElementById("bSpeed") as HTMLButtonElement | null;
     this.syncSpeedButton();
     this.speedBtn?.addEventListener("click", this.onSpeedClick);
+    this.leaveBtn = document.getElementById("bLeave");
+    this.leaveBtn?.addEventListener("click", this.onLeaveClick);
     window.addEventListener("resize", this.onResize);
     // A first-touch inspection is provisional: tapping anywhere outside that
     // card (or pressing Escape) dismisses the dock without committing anything.
@@ -316,6 +427,7 @@ export class App {
     document.addEventListener("pointerup", this.onDocumentPointerEnd, { passive: true });
     document.addEventListener("pointercancel", this.onDocumentPointerEnd, { passive: true });
     document.addEventListener("keydown", this.onDocumentKeyDown);
+    this.back = new BackGuard(() => this.goBack());
     this.showSetup();
   }
 
@@ -338,7 +450,12 @@ export class App {
     document.getElementById("bEnd")?.removeEventListener("click", this.onEndClick);
     document.getElementById("bJour")?.removeEventListener("click", this.onJourClick);
     this.audioBtn?.removeEventListener("click", this.onAudioClick);
+    document.getElementById("bOptions")?.removeEventListener("click", this.onOptionsClick);
+    window.removeEventListener("beforeunload", this.onLeavePage);
+    this.back.dispose();
     this.speedBtn?.removeEventListener("click", this.onSpeedClick);
+    this.leaveBtn?.removeEventListener("click", this.onLeaveClick);
+    this.campaign.close();
     this.disposeRun();
     this.clearTouchArm();
     this.endingRun += 1;
@@ -359,6 +476,7 @@ export class App {
     return new BrowserHost({
       board: this.board,
       getDream: () => this.dream,
+      openQuestion: () => this.question,
       onFinished: (snapshot) => {
         void this.showEnd(snapshot);
       },
@@ -386,6 +504,12 @@ export class App {
     this.offDirector?.();
     this.offDirector = null;
     this.tutorialRun = false;
+    this.tutorialFor = null;
+    this.campaignRun = null;
+    this.question = null;
+    window.removeEventListener("beforeunload", this.onLeavePage);
+    this.board.dreamOf = null;
+    if (this.leaveBtn) this.leaveBtn.hidden = true;
     if (director?.active) director.stop();
     overlay?.destroy();
     host?.dispose();
@@ -426,7 +550,8 @@ export class App {
     if (veil && !veil.hidden) hideVeil();
   }
 
-  private resetToTitleState(): void {
+  /** Everything a run leaves behind, cleared before the title or the town takes over. The music is theirs to change. */
+  private leaveRun(): void {
     this.disposeRun();
     this.clearTouchArm();
     this.endingRun += 1;
@@ -437,12 +562,19 @@ export class App {
     this.board.destroyTooltip();
     this.board.busy = false;
     this.lucidityDial.hide();
-    this.audio.setSoundtrackMode("base");
-    this.audio.resetMood();
     this.audio.resetSubconscious();
-    byId("app").hidden = false;
     byId("wrap").hidden = true;
     hideVeil();
+  }
+
+  private resetToTitleState(): void {
+    this.leaveRun();
+    this.audio.setSoundtrackMode("base");
+    this.audio.resetMood();
+    this.audio.setAmbience({});
+    this.campaign.close();
+    this.back.release();
+    byId("app").hidden = false;
   }
 
   private showSetup(transition = false): void {
@@ -454,13 +586,127 @@ export class App {
     else apply();
   }
 
-  /** Guided Tutorial launch (title CTA / Replay): no setup, ranking or chime. */
-  private startTutorial(): void {
+  // ── Campaign: title → town → a patient's dream → town ───────────────────────
+
+  private openTown(): void {
+    this.back.hold();
+    this.showTown(() => this.campaign.open());
+  }
+
+  /** The browser's Back button, one step at a time. Answers whether another step is left. */
+  private goBack(): boolean {
+    const { campaignRun, tutorialFor } = this;
+    if (this.question) dialogs.abortOpenDialog();
+    else if (campaignRun?.outcome) this.returnToTown(campaignRun.patient, campaignRun.outcome);
+    else if (campaignRun) void this.leaveCampaignDream();
+    else if (tutorialFor) this.returnToTown(tutorialFor);
+    else if (dialogs.hasPendingDialog()) dialogs.abortOpenDialog();
+    else if (!this.campaign.back()) {
+      this.showSetup(true);
+      return false;
+    }
+    return true;
+  }
+
+  /** Closing the page would lose the dream; the browser asks first. */
+  private readonly onLeavePage = (event: BeforeUnloadEvent): void => {
+    if (this.campaignRun && !this.campaignRun.outcome) event.preventDefault();
+  };
+
+  /** Back from a patient's dream; without a `waking` it was left and does not count. */
+  private returnToTown(patient: PatientId, waking?: WakingOutcome): void {
+    this.showTown(() => this.campaign.resume(patient, waking));
+  }
+
+  private showTown(arrive: () => void): void {
+    this.disposeRun();
+    const token = this.runToken;
+    runViewTransition(() => {
+      if (token !== this.runToken) return;
+      this.leaveRun();
+      byId("app").hidden = true;
+      arrive();
+    });
+  }
+
+  /** Offers the Guided Tutorial once, before anybody's first dream. */
+  private async enterPatientDream(patient: PatientId): Promise<void> {
+    if (
+      !this.knowsRules &&
+      this.campaign.dreamsPlayed === 0 &&
+      !isTutorialCompleted(byId("app"))
+    ) {
+      const run = this.runToken;
+      const answer = await dialogs.chooseOption(
+        "Do you know how to dream?",
+        [
+          {
+            id: "tutorial",
+            label: "Play the Guided Tutorial",
+            detail: "One short practice dream. The patient will wait for you.",
+          },
+          { id: "rules", label: "I know the rules", detail: "Go straight in." },
+        ],
+        { cancelable: true, cancelLabel: "Not yet", dismissible: true },
+      );
+      if (run !== this.runToken) return;
+      if (answer === null) {
+        this.audio.resetSubconscious();
+        this.campaign.resume(patient);
+        return;
+      }
+      if (answer === "tutorial") {
+        this.startTutorial(patient);
+        return;
+      }
+      this.knowsRules = true;
+    }
+    this.startCampaignDream(patient);
+  }
+
+  /** The patient's story sets the weights, so there is no ranking and nothing to save. */
+  private startCampaignDream(patient: PatientId): void {
+    this.startDream(PATIENT_DECKS[patient].ranks, patient);
+  }
+
+  private readonly onLeaveClick = (): void => {
+    void this.leaveCampaignDream();
+  };
+
+  private async leaveCampaignDream(): Promise<void> {
+    const { campaignRun } = this;
+    if (!campaignRun || campaignRun.outcome || dialogs.hasPendingDialog()) return;
+    this.setPhoneMenu(false);
+    this.audio.playSfx("ui_click");
+    const run = this.runToken;
+    const ask = async (): Promise<void> => {
+      const answer = await dialogs.chooseOption(
+        "Leave this dream?",
+        [
+          {
+            id: "leave",
+            label: "Leave the dream",
+            detail: "You wake in town. This dream does not count, and you can come back to it.",
+          },
+        ],
+        { cancelable: true, cancelLabel: "Stay asleep", dismissible: true, focusCancel: true },
+      );
+      if (answer === "leave" && run === this.runToken) this.returnToTown(campaignRun.patient);
+    };
+    await this.whileDreamWaits(ask());
+  }
+
+  /**
+   * Guided Tutorial launch (title CTA / Replay): no setup, ranking or chime.
+   * Started from town, it leads on to `patient`'s dream.
+   */
+  private startTutorial(patient: PatientId | null = null): void {
     this.disposeRun();
     this.clearTouchArm();
     const launchToken = this.runToken;
     runViewTransition(() => {
       if (launchToken !== this.runToken) return;
+      this.campaign.suspend();
       this.endingRun += 1;
       clearWakingCeremony();
       this.busy = false;
@@ -486,6 +732,7 @@ export class App {
       this.host = host;
       this.dream = dream;
       this.tutorialRun = true;
+      this.tutorialFor = patient;
       const overlay = new TutorialOverlay({
         director,
         board: this.board,
@@ -519,8 +766,8 @@ export class App {
     });
   }
 
-  /** Standard Start Dream: setup → ranking → Dream, with no preset or gating. */
-  private startDream(ranks: MemoryRanks): void {
+  /** Standard Start Dream: setup → ranking → Dream, with no preset or gating. Or a patient's dream. */
+  private startDream(ranks: MemoryRanks, patient: PatientId | null = null): void {
     this.disposeRun();
     this.clearTouchArm();
     const launchToken = this.runToken;
@@ -531,13 +778,28 @@ export class App {
       this.busy = false;
       this.board.busy = false;
       this.lucidityDial.hide();
-      this.audio.setSoundtrackMode("base");
-      this.audio.resetMood();
+      if (patient) {
+        this.audio.playPatientDream(patient);
+      } else {
+        this.audio.setSoundtrackMode("base");
+        this.audio.resetMood();
+      }
       this.audio.resetSubconscious();
       const host = this.createHost(null);
       this.host = host;
-      const dream = new Dream({ ranks, host });
+      const dream = new Dream({
+        ranks,
+        host,
+        patient: patient ? PATIENT_DECKS[patient] : undefined,
+      });
       this.dream = dream;
+      if (patient) {
+        this.campaign.suspend();
+        this.campaignRun = { patient, outcome: null };
+        this.board.dreamOf = `${PATIENT_STORIES[patient].name}'s dream`;
+        window.addEventListener("beforeunload", this.onLeavePage);
+        if (this.leaveBtn) this.leaveBtn.hidden = false;
+      }
       byId("app").hidden = true;
       byId("wrap").hidden = false;
       hideVeil();
@@ -587,18 +849,27 @@ export class App {
   /**
    * Coach panel "Exit Tutorial": available on every step (including over a
    * board picker, option/upgrade dialog, summary or dark turn). Aborts the run
-   * and returns to the Title screen with normal Start Dream left ungated.
+   * and returns to the Title screen with normal Start Dream left ungated, or to
+   * the town when it was started there.
    */
   private exitTutorial(): void {
     if (!this.tutorialRun && !this.director && !this.overlay && !this.host && !this.dream) return;
     // Abort synchronously so no engine/timer continuation can slip through
     // while a view transition is being set up; showSetup's reset is idempotent.
+    if (this.tutorialFor) {
+      this.returnToTown(this.tutorialFor);
+      return;
+    }
     this.resetToTitleState();
     this.showSetup(true);
   }
 
   /** "Start Your First Real Dream": from the tutorial ending to standard setup+ranking. */
   private startRealFromTutorial(): void {
+    if (this.tutorialFor) {
+      this.startCampaignDream(this.tutorialFor);
+      return;
+    }
     this.resetToTitleState();
     this.setup.showIntro();
     this.setup.startStandardFlow();
@@ -868,11 +1139,11 @@ export class App {
       // starts a play (so no cost, rest, prompt or trigger happens).
       if (director && !director.canClickActor(actor.id)) return;
       if (actor.rest > 0) {
-        this.board.flashCaption("It is resting.", 1800);
+        this.refuse("It is resting.", 1800);
         return;
       }
       if (!actor.playable) {
-        this.board.flashCaption(`Not now: ${actor.whyNot ?? "nothing to do right now"}`, 2600);
+        this.refuse(`Not now: ${actor.whyNot ?? "nothing to do right now"}`, 2600);
         return;
       }
       this.board.setTargetingActor(actor.id);
@@ -989,6 +1260,12 @@ export class App {
     const run = ++this.endingRun;
     const tutorial = this.tutorialRun;
     if (tutorial) this.completeTutorial();
+    const { campaignRun } = this;
+    // Kept before the ceremony, so closing the page during it loses nothing.
+    if (campaignRun && !campaignRun.outcome) {
+      campaignRun.outcome = wakingOutcome(snapshot.score);
+      campaignRun.note = this.campaign.recordWaking(campaignRun.patient, campaignRun.outcome);
+    }
     const withCeremony = options.ceremony !== false;
     if (withCeremony) {
       dialogs.abortOpenDialog();
@@ -1044,7 +1321,7 @@ export class App {
           },
           onReplayTutorial: () => {
             this.audio.playSfx("ui_click");
-            this.startTutorial();
+            this.startTutorial(this.tutorialFor);
           },
           onMainMenu: () => {
             this.audio.playSfx("ui_click");
@@ -1052,6 +1329,38 @@ export class App {
           },
         },
         { wakingPose: wakingPoseFor(snapshot), variant: "tutorial" },
+      );
+      return;
+    }
+    if (campaignRun?.outcome) {
+      const { patient, outcome, note } = campaignRun;
+      const neverPractised = outcome !== "bright" && !isTutorialCompleted(byId("app"));
+      dialogs.showEnd(
+        snapshot,
+        {
+          onReturnToTown: () => {
+            this.audio.playSfx("ui_click");
+            this.returnToTown(patient, outcome);
+          },
+          onRetryDream:
+            outcome === "bright"
+              ? undefined
+              : () => {
+                  this.audio.playSfx("ui_click");
+                  this.startCampaignDream(patient);
+                },
+          onPractise: neverPractised
+            ? () => {
+                this.audio.playSfx("ui_click");
+                this.startTutorial(patient);
+              }
+            : undefined,
+          onJournal: () => {
+            this.audio.playSfx("ui_click");
+            this.openJournal();
+          },
+        },
+        { wakingPose: wakingPoseFor(snapshot), variant: "campaign", note },
       );
       return;
     }

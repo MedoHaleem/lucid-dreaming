@@ -1,0 +1,16 @@
+{
+  "id": "bfae300d-ec42-4099-afad-9281d0b22103",
+  "title": "Night Shift",
+  "duration_s": 129.16,
+  "sound_prompt": "Transform the arrangement into an ambient, weightless dreamscape by replacing the cello, oud, piano, and percussion with delicate plucked qanun carrying the original melody contours washed in long echoes, accompanied by music box chimes, ethereal bowed glass textures, and a soft deep sub pad, keeping the texture drumless, curious, even in volume, and loopable at 80 BPM throughout.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "da451f37-d1d3-4beb-a923-c383e8675992",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:39:49.780386Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/bfae300d-ec42-4099-afad-9281d0b22103.wav",
+  "audio_url": "https://media.flowmusic.app/clips/bfae300d-ec42-4099-afad-9281d0b22103.m4a",
+  "image_url": "https://media.flowmusic.app/assets/8f08f375-d7af-5561-a5a0-e18a140ebe75.jpg",
+  "web_url": "https://www.flowmusic.app/song/bfae300d-ec42-4099-afad-9281d0b22103"
+}

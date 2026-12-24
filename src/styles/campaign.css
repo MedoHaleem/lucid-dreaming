@@ -1,0 +1,555 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   The Banisher: the title entry, the town's page and the conversation panel.
+   #town covers the page and stays under #veil, so dialogs still open over it.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ── Title entry ───────────────────────────────────────────────────────────── */
+
+.setup-actions--campaign {
+  margin-top: 12px;
+}
+
+button.campaign-entry {
+  --brush-tex: var(--brush-wide-b);
+  --brush-ink: #f3ecd8;
+  --brush-deep: #0a2140;
+  --brush-mid: #15486b;
+  --brush-bright: #2b7a8c;
+  --brush-glow: rgba(150, 226, 226, 0.26);
+  --brush-warm: rgba(224, 168, 88, 0.2);
+  display: grid;
+  gap: 2px;
+  min-width: min(340px, 100%);
+  padding: 13px 40px 14px 28px;
+}
+
+.campaign-entry b {
+  font: 600 16px/1.25 var(--serif-display, var(--serif));
+  letter-spacing: 0.04em;
+}
+
+.campaign-entry small {
+  color: #d5e2ea;
+  font: italic 400 14px/1.35 var(--serif);
+}
+
+.setup-options {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 8px;
+  min-height: 44px;
+  padding: 8px 20px;
+  font-size: 14px;
+}
+
+/* Laptops: the whole title page, the campaign included, fits without scrolling. */
+@media (max-height: 800px) and (min-width: 821px) {
+  .setup-intro {
+    min-height: calc(100vh - 40px);
+    padding-block: 12px;
+  }
+
+  .setup-intro h1 {
+    font-size: 56px;
+  }
+
+  button.title-halo {
+    zoom: 0.45;
+  }
+}
+
+/* ── The town's page ───────────────────────────────────────────────────────── */
+
+#town {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: var(--night-1000);
+  outline: none;
+}
+
+.town__stage,
+.town__backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+.town__stage {
+  touch-action: none;
+}
+
+.town__backdrop {
+  background: center / cover no-repeat;
+}
+
+.town__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 11, 32, 0.82), rgba(8, 11, 32, 0.52) 30%, rgba(8, 11, 32, 0.9));
+}
+
+#town[data-view="street"] .town__backdrop {
+  display: none;
+}
+
+/* Only the buttons take the pointer, so a drag that starts beside them still looks around. */
+.town__hud {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px clamp(14px, 2.4vw, 32px);
+  pointer-events: none;
+}
+
+/* Lit walls stand right behind the bar when the street is showing. */
+#town[data-view="street"] .town__hud::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -46px;
+  background: linear-gradient(180deg, rgba(8, 11, 32, 0.86), rgba(8, 11, 32, 0.62) 50%, transparent);
+}
+
+.town__hud > * {
+  position: relative;
+}
+
+.town__hud,
+.street__markers {
+  transition: opacity 0.4s ease;
+}
+
+#town[data-asleep] :is(.town__hud, .street__markers, .street__hint) {
+  opacity: 0;
+}
+
+.town__heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  text-shadow: 0 1px 10px var(--night-1000), 0 1px 2px var(--night-1000);
+}
+
+.town__heading h1 {
+  font: 600 clamp(20px, 2vw, 27px) / 1.2 var(--serif-display, var(--serif));
+  letter-spacing: 0.02em;
+  text-shadow: inherit;
+}
+
+.town__progress {
+  color: var(--ochre-bright);
+  font-size: 15px;
+}
+
+.town__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.town__controls button {
+  min-height: 44px;
+  padding: 10px 22px;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.town__loading {
+  position: relative;
+  margin: auto;
+  color: var(--cream);
+  font: italic 400 21px/1.4 var(--serif);
+}
+
+.town__loading:empty {
+  display: none;
+}
+
+/* ── Patient list ──────────────────────────────────────────────────────────── */
+
+.town__list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: clamp(12px, 4vh, 48px) clamp(14px, 2.4vw, 32px) 32px;
+  overflow-y: auto;
+}
+
+.town__list > * {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.town__list h2 {
+  outline: none;
+}
+
+.town__intro {
+  margin-top: 10px;
+  color: #ddd5ea;
+  font: italic 400 clamp(16px, 1.3vw, 19px) / 1.5 var(--serif);
+}
+
+.town__list ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 20px;
+  margin-top: 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.patient {
+  display: flex;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(29, 31, 70, 0.94), rgba(13, 16, 42, 0.96));
+  box-shadow: 0 22px 56px rgba(4, 6, 22, 0.5);
+}
+
+.patient > img {
+  flex: 0 0 clamp(104px, 34%, 168px);
+  align-self: flex-start;
+  width: clamp(104px, 34%, 168px);
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.patient__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.patient h3 {
+  margin: 0;
+  color: var(--cream);
+  font: 600 21px/1.2 var(--serif-display, var(--serif));
+}
+
+.patient__role {
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.patient__rumour {
+  color: var(--ink);
+  font: italic 400 16.5px/1.5 var(--serif);
+}
+
+.patient__state {
+  color: var(--ochre-bright);
+  font-size: 14px;
+}
+
+.patient[data-status="healed"] .patient__state {
+  color: #9fdccb;
+}
+
+.patient .row {
+  gap: 10px 16px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.patient button {
+  min-height: 46px;
+}
+
+.town__notice {
+  margin-bottom: 14px;
+  color: var(--ochre-bright);
+  font: italic 400 17px/1.45 var(--serif);
+}
+
+.town__notice:empty {
+  display: none;
+}
+
+.town__list > button {
+  min-height: 46px;
+  margin: 0 0 18px;
+}
+
+.town__list > [data-action="ending"] {
+  display: block;
+  margin: 24px max(0px, calc(50% - 540px)) 0;
+}
+
+/* ── Conversation ──────────────────────────────────────────────────────────── */
+
+.talk {
+  position: relative;
+  display: flex;
+  gap: 22px;
+  width: min(900px, 100% - 24px);
+  margin: auto auto clamp(12px, 3vh, 32px);
+  padding: 18px 22px;
+  overflow-y: auto;
+  border: 1px solid rgba(222, 190, 122, 0.34);
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(27, 30, 70, 0.96), rgba(11, 14, 38, 0.97));
+  box-shadow: 0 24px 70px rgba(4, 6, 22, 0.62);
+  animation: talk-in 0.26s ease-out;
+}
+
+@keyframes talk-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.talk__picture {
+  flex: none;
+  align-self: flex-start;
+  width: 156px;
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.talk__picture[data-kind="entry"] {
+  width: 300px;
+  aspect-ratio: 16 / 9;
+}
+
+.talk__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.talk__head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.talk__head button {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 8px 20px;
+  font-size: 14px;
+}
+
+.talk__speaker {
+  color: var(--ochre-bright);
+  font: 600 17px/1.25 var(--serif-display, var(--serif));
+  letter-spacing: 0.02em;
+}
+
+.talk__line {
+  min-height: 3em;
+  color: var(--cream);
+  font: 400 clamp(17px, 1.35vw, 20px) / 1.5 var(--serif);
+}
+
+.talk[data-speaker="narrator"] .talk__line {
+  color: #d3cbe6;
+  font-style: italic;
+}
+
+/* Holds the space of the whole line, so nothing moves while it is written. */
+.talk__unwritten {
+  visibility: hidden;
+}
+
+.talk__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.talk__next {
+  align-self: flex-end;
+  min-width: 112px;
+  min-height: 46px;
+  margin-top: auto;
+  text-align: center;
+}
+
+.talk__choices {
+  display: grid;
+  gap: 8px;
+}
+
+.talk__choices:empty {
+  display: none;
+}
+
+.talk__choices button {
+  --brush-tex: var(--brush-wide-a);
+  --brush-bleed-x: -4px;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 46px;
+  padding: 11px 30px 11px 24px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.talk__choices kbd {
+  min-width: 1ch;
+  font: 700 13px/1 var(--sans);
+  opacity: 0.72;
+}
+
+.talk__choices small {
+  margin-left: auto;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.talk__choices [data-asked] span {
+  opacity: 0.78;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .talk__choices kbd {
+    display: none;
+  }
+}
+
+/* ── Dialogs ───────────────────────────────────────────────────────────────── */
+
+#dlg.options {
+  max-width: 560px;
+}
+
+.options__volume {
+  display: grid;
+  grid-template-columns: 5.6em 1fr 3.4em;
+  gap: 14px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.options__volume input {
+  width: 100%;
+  height: 28px;
+  accent-color: var(--ochre-bright);
+  cursor: pointer;
+}
+
+.options__volume output {
+  color: var(--mute);
+  text-align: right;
+}
+
+#dlg .end-note {
+  color: var(--ochre-bright);
+  font: italic 400 19px/1.4 var(--serif);
+}
+
+/* ── Phones ────────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  button.campaign-entry {
+    width: 100%;
+  }
+
+  .town__hud {
+    padding: 8px 12px;
+  }
+
+  .town__heading {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .town__controls {
+    gap: 6px 10px;
+    width: 100%;
+  }
+
+  /* The options hold it too, and one row is all there is. */
+  .town__controls [data-action="mute"] {
+    display: none;
+  }
+
+  .town__controls button {
+    flex: 1 1 auto;
+    padding: 8px 10px;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+
+  .patient {
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .patient__rumour {
+    font-size: 16px;
+  }
+
+  .patient .row {
+    gap: 8px 12px;
+  }
+
+  .patient button {
+    padding: 10px 16px;
+  }
+
+  .talk {
+    display: block;
+    padding: 14px 16px 16px;
+  }
+
+  .talk__picture {
+    float: left;
+    width: 76px;
+    margin: 0 14px 8px 0;
+  }
+
+  .talk__picture[data-kind="entry"] {
+    float: none;
+    width: 100%;
+    max-height: 26vh;
+    margin: 0 0 8px;
+  }
+
+  .talk__body {
+    display: block;
+  }
+
+  .talk__choices {
+    clear: both;
+    padding-top: 10px;
+  }
+
+  .talk__next {
+    display: block;
+    clear: both;
+    margin: 10px 0 0 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk {
+    animation: none;
+  }
+}

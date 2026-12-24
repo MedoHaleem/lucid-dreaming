@@ -234,6 +234,11 @@ export function bossArchetypeMeta(id: BossArchetypeId): BossArchetypeMeta {
   return found;
 }
 
+/** True for the named Boss Fears; the base fear and the patients' fears are not bosses. */
+export function isBossFearId(cardId: string): boolean {
+  return BOSS_ARCHETYPES.some((boss) => boss.cardId === cardId);
+}
+
 export function lucidityDepthMeta(depth: LucidityDepth): LucidityDepthMeta {
   const found = LUCIDITY_DEPTHS.find((entry) => entry.depth === depth);
   if (!found) throw new Error(`Unknown lucidity depth: ${depth}`);

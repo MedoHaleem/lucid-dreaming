@@ -2,6 +2,45 @@
 
 All notable changes to **Lucid Dreaming** are recorded here. Entries put what players will notice first, with the engineering details underneath.
 
+## Unreleased — The Banisher, a campaign prototype
+
+*A single-player story: walk a painted Egyptian town at night, meet two people who cannot sleep, and enter their dreams.*
+
+### Playing it
+
+- **The Banisher** is a new entry on the title screen. The rules of the existing modes are the same as before.
+- **A small 3D town** by the Nile, painted like *The Starry Night*, that you walk in third person with keyboard and mouse, touch or gamepad. It has an ahwa with a football match on, a lit pharmacy, shops, balconies, laundry, a koshary cart, a tuk-tuk, a taxi, cats, and feluccas on the river.
+- **The Banisher himself**: black hair, a navy fedora with a gold band, and a belted double-breasted trench coat in plain blue.
+- **Two patients.** Mariam Adel, a night pharmacist afraid of handing over the wrong box, and Ustaz Kamal Mansour, a retired teacher afraid of being forgotten. Ask them questions in any order before you enter.
+- **28 new cards**, 14 in each patient's dream: their memories, one ally, two enemies, two places and their own worst fear, all with new paintings.
+- **Falling asleep** closes the banisher's eyes and winds the street up like paint before the dream opens. It is skipped with reduced motion.
+- **Waking them at peace** ends their nightmare and changes how you find them. A troubled or unsure waking can be tried again at no cost.
+- **A rewritten script.** Every conversation, the ending and two card names come from an outside writer's rewrite.
+- **Music for the campaign**: themes for the town, for each patient's talks and for the ending, four pieces for each patient's dream that follow how it is going, and new music for waking. All made with Flow Music.
+- **The town is heard**: the river, the ahwa, the pharmacy and the street come and go as you walk and turn. Footsteps differ on stone and dust, each speaker has an instrument, and 28 cards arrive and act with sounds of their own.
+- **Options**, on the title, in town and in a dream: separate volumes for music, ambience and effects, how to play, and credits; outside a dream also how to walk. The game remembers the volumes.
+- **Walk a healed patient's dream again**, or watch the ending again. Neither changes the story.
+- **Practise first** is offered after a dream is lost by somebody who never played the Guided Tutorial.
+- **Gamepad** also works in the conversations, the patient list and the options. Dreams still need a mouse, a keyboard or touch.
+- **The browser's Back button** goes one step back in the campaign, and closing the page during a patient's dream asks first.
+- **Progress is kept** between visits, and *Begin again* starts over.
+- **A patient list** replaces the town where 3D cannot run, and is one button away when it can.
+
+### In every mode
+
+- Every place in a dream now has its own quiet ambience.
+- A click on a card that cannot be used is answered with a soft knock.
+- A phone held sideways is asked to turn upright.
+
+### Engineering
+
+- Ambience and effects are synthesised by `scripts/build-campaign-sounds.mjs`; `scripts/build-campaign-music.mjs` cuts seamless loops from the Flow Music takes. New: `scripts/sound-smoke.mjs`, which records what the page really plays.
+- `three` is a new development dependency. It is loaded only when the town opens and is built into the single file, which still makes no external requests.
+- `src/game/deck.ts` now describes what a dream is dealt from; base, expansion and patient dreams each supply a deck.
+- New: `src/game/campaign/`, `src/ui/campaign/`, `npm run test:campaign`.
+- The three people are modelled as code with GeoMeshy (`assets/campaign-models/`) and shipped as 200 KB of geometry. Playing and building the game does not need GeoMeshy.
+- The end-turn preview no longer promises a bright place's after-dark effect when Annoying Neighbor banishes that place first. This also corrects it for bright expansion places.
+
 ## Unreleased — Lighter rendering
 
 *The board takes far less work to draw, so it should run smoother on modest computers and use less battery.*

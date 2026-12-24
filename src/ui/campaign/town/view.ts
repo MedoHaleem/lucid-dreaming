@@ -1,0 +1,424 @@
+import * as THREE from "three";
+import type { PatientId } from "../../../game/campaign/story";
+import { bakeLight } from "./light";
+import { breathe, type PaintMesh, Skin, STRIDE } from "./mesh";
+import type { CameraShot } from "./motion";
+import {
+  BAKE_SKY, BAKE_TILE, EDGES, FULLSCREEN, HALO_FRAGMENT, HALO_VERTEX, PAINT, SIGN_FRAGMENT, SIGN_VERTEX, TOWN_FRAGMENT, TOWN_VERTEX, VARNISH,
+} from "./shaders";
+import { drawSigns } from "./signs";
+import type { TownScene } from "./kit";
+import { buildTown } from "./town";
+
+/**
+ * Draws the town with three.js in four passes: the scene, the painter that
+ * covers it in strokes, the varnish that lights the paint, and edge smoothing.
+ */
+
+/** Stroke spacing in pixels on a 1080-line picture. */
+const STROKE_PIXELS = 12.5;
+const FAR_LIGHTS = 24;
+
+type Uniforms = Record<string, THREE.IUniform>;
+
+export interface TownView {
+  readonly canvas: HTMLCanvasElement;
+  /** The graphics card dropped the picture at some point, even if the browser gave the card back. */
+  readonly lost: boolean;
+  /** Shared by every material in the scene, the people included. */
+  readonly shared: Uniforms;
+  readonly scene: THREE.Scene;
+  /** Contact shadows: x, z, radius, ground height. */
+  readonly feet: THREE.Vector4[];
+  resize(width: number, height: number, scale: number): void;
+  /** Shows the things around a patient as they are before or after the healing. */
+  arrange(patient: PatientId, settled: boolean): void;
+  /** `fade` darkens the picture, `fall` winds it up and `dawn` brings the morning closer, each 0..1. */
+  draw(shot: CameraShot, time: number, fade: number, fall?: number, dawn?: number): void;
+  /** Where a point lands on the canvas, in canvas pixels; `ahead` is false behind the camera. */
+  project(point: readonly [number, number, number]): { x: number; y: number; ahead: boolean };
+  /** Readies the shaders of everything in the scene, and of `more`, without holding up the page. */
+  warmUp(more?: readonly THREE.Mesh[]): Promise<void>;
+  dispose(): void;
+}
+
+export async function createView(): Promise<TownView | null> {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+  if (!context) return null;
+  if (!context.getExtension("EXT_color_buffer_float") && !context.getExtension("EXT_color_buffer_half_float")) return null;
+  let lost = false;
+  canvas.addEventListener("webglcontextlost", () => (lost = true));
+  const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false, alpha: false, depth: false });
+  renderer.autoClear = false;
+  renderer.info.autoReset = true;
+  const trash: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(thing: T): T => {
+    trash.push(thing);
+    return thing;
+  };
+
+  const screen = fullscreen(renderer, keep);
+  const bakery = screen.pass(BAKE_TILE, { uKind: { value: 0 } });
+  const skyBakery = screen.pass(BAKE_SKY, { uWhat: { value: 0 }, uSize: { value: new THREE.Vector2(1536, 512) } });
+  // Programs are compiled for the kind of target they draw into, so each is warmed up with one like it.
+  const sample = keep(new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }));
+  await screen.warm([{ thing: bakery, target: sample }, { thing: skyBakery, target: sample }]);
+  const tile = (kind: number): THREE.Texture => {
+    const target = keep(new THREE.WebGLRenderTarget(1024, 1024, {
+      depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
+    }));
+    bakery.uniforms.uKind!.value = kind;
+    screen.draw(bakery, target);
+    return target.texture;
+  };
+  const skyMap = (what: number, type: THREE.TextureDataType): THREE.Texture => {
+    const target = keep(new THREE.WebGLRenderTarget(1536, 512, {
+      depthBuffer: false, type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping,
+    }));
+    skyBakery.uniforms.uWhat!.value = what;
+    screen.draw(skyBakery, target);
+    return target.texture;
+  };
+
+  await breathe();
+  const town = buildTown();
+  await breathe();
+  const field = bakeLight();
+  await breathe();
+  const half = (data: Float32Array): THREE.DataTexture => {
+    const packed = new Uint16Array(data.length);
+    for (let i = 0; i < data.length; i++) packed[i] = THREE.DataUtils.toHalfFloat(data[i]!);
+    const texture = keep(new THREE.DataTexture(packed, field.width, field.height, THREE.RGBAFormat, THREE.HalfFloatType));
+    texture.minFilter = texture.magFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const roundData = new Float32Array(200 * 4);
+  town.mesh.rounds.forEach((round, i) => roundData.set(round, i * 4));
+  const rounds = keep(new THREE.DataTexture(roundData, 200, 1, THREE.RGBAFormat, THREE.FloatType));
+  rounds.needsUpdate = true;
+
+  const feet = Array.from({ length: 8 }, () => new THREE.Vector4());
+  const wall = tile(0);
+  const shared: Uniforms = {
+    uVP: { value: new THREE.Matrix4() },
+    uInvVP: { value: new THREE.Matrix4() },
+    uEye: { value: new THREE.Vector3() },
+    uRight: { value: new THREE.Vector3() },
+    uUp: { value: new THREE.Vector3() },
+    uTime: { value: 0 },
+    uStroke: { value: 0.01 },
+    uSize: { value: new THREE.Vector2(1, 1) },
+    uField: { value: new THREE.Vector4(field.x, field.z, 1 / field.spanX, 1 / field.spanZ) },
+    uFeet: { value: feet },
+    uGlint: { value: farLights() },
+    tLamp: { value: half(field.light) },
+    tLampDir: { value: half(field.toward) },
+    tWall: { value: wall },
+    tGround: { value: tile(1) },
+    tRound: { value: tile(2) },
+    tLong: { value: tile(3) },
+    tFlow: { value: skyMap(0, THREE.UnsignedByteType) },
+    tSky: { value: skyMap(1, THREE.HalfFloatType) },
+    tRounds: { value: rounds },
+  };
+
+  const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false;
+  const material = (vertexShader: string, fragmentShader: string, uniforms: Uniforms, side: THREE.Side = THREE.FrontSide): THREE.RawShaderMaterial =>
+    keep(new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, side, blending: THREE.NoBlending }));
+  const add = (geometry: THREE.BufferGeometry, paint: THREE.RawShaderMaterial): void => {
+    const mesh = new THREE.Mesh(keep(geometry), paint);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  };
+  const walls = material(TOWN_VERTEX, TOWN_FRAGMENT, shared);
+  const stand = (geometry: THREE.BufferGeometry): THREE.Mesh => {
+    const mesh = new THREE.Mesh(keep(geometry), walls);
+    scene.add(mesh);
+    return mesh;
+  };
+  const { blocks, water } = packMesh(town.mesh);
+  const still = blocks.map(stand);
+  // The river costs the most to paint, so it comes after everything that may cover it.
+  stand(water).renderOrder = 1e6;
+  const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: packMesh(mesh).blocks.map(stand) }));
+  const arrange: TownView["arrange"] = (patient, settled) => {
+    for (const piece of loose) if (piece.patient === patient) for (const part of piece.parts) part.visible = piece.settled === settled;
+  };
+  for (const { patient, parts } of loose) {
+    still.push(...parts);
+    arrange(patient, false);
+  }
+  const sheet = drawSigns(town.signs);
+  if (sheet) {
+    const texture = keep(new THREE.CanvasTexture(sheet.canvas));
+    texture.anisotropy = 8;
+    add(signGeometry(town, sheet.areas), material(SIGN_VERTEX, SIGN_FRAGMENT, { ...shared, tSigns: { value: texture } }));
+  }
+  add(haloGeometry(town), material(HALO_VERTEX, HALO_FRAGMENT, shared, THREE.DoubleSide));
+
+  const drawn = keep(new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
+  const depth = keep(new THREE.DepthTexture(4, 4, THREE.UnsignedIntType));
+  drawn.depthTexture = depth;
+  const info = drawn.textures[1]!;
+  info.type = THREE.UnsignedByteType;
+  info.minFilter = info.magFilter = THREE.NearestFilter;
+  const painted = keep(new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType }));
+  const varnished = keep(new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }));
+
+  const dawning = { value: 0 };
+  const paint = screen.pass(PAINT, { ...shared, uDawn: dawning, tColor: { value: drawn.textures[0] }, tInfo: { value: info }, tDepth: { value: depth } });
+  const varnishUniforms: Uniforms = {
+    tPaint: { value: painted.texture }, uSize: shared.uSize!, uRelief: { value: 1.05 }, uFade: { value: 0 }, uFall: { value: 0 },
+    uFadeTo: { value: new THREE.Vector3(0.012, 0.02, 0.06) },
+  };
+  const varnish = screen.pass(VARNISH, varnishUniforms);
+  const out = new THREE.Vector2(1, 1);
+  const edges = screen.pass(EDGES, { tPicture: { value: varnished.texture }, uSize: shared.uSize!, uOut: { value: out } });
+
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.12, 700);
+  renderer.setClearColor(0x000000, 0);
+  const spot = new THREE.Vector4();
+
+  return {
+    canvas,
+    get lost() {
+      return lost || context.isContextLost();
+    },
+    shared,
+    scene,
+    feet,
+    arrange,
+    resize(width, height, scale) {
+      renderer.setSize(width, height, false);
+      out.set(width, height);
+      const w = Math.max(2, Math.round(width * scale));
+      const h = Math.max(2, Math.round(height * scale));
+      (shared.uSize!.value as THREE.Vector2).set(w, h);
+      drawn.setSize(w, h);
+      painted.setSize(w, h);
+      varnished.setSize(w, h);
+      camera.aspect = w / h;
+    },
+    draw(shot, time, fade, fall = 0, dawn = 0) {
+      // Tall screens keep their view of the street by widening the lens.
+      const tall = Math.min(1, camera.aspect / 1.25);
+      const lens = 2 * Math.atan(Math.tan((shot.fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.sqrt(tall)));
+      camera.fov = (lens * 180) / Math.PI;
+      camera.position.set(...shot.eye);
+      camera.lookAt(...shot.at);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      const toScreen = shared.uVP!.value as THREE.Matrix4;
+      toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      (shared.uInvVP!.value as THREE.Matrix4).copy(toScreen).invert();
+      (shared.uEye!.value as THREE.Vector3).copy(camera.position);
+      (shared.uRight!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 0);
+      (shared.uUp!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 1);
+      shared.uTime!.value = time;
+      shared.uStroke!.value = (STROKE_PIXELS * 2 * Math.tan(lens / 2)) / 1080;
+      varnishUniforms.uRelief!.value = 1.05 * Math.max(0.7, Math.min(1.4, (shared.uSize!.value as THREE.Vector2).y / 1080));
+      varnishUniforms.uFade!.value = fade;
+      varnishUniforms.uFall!.value = fall;
+      dawning.value = dawn;
+      // Nearest block first, so the paint behind it is never worked out.
+      for (const block of still) {
+        const { center, radius } = block.geometry.boundingSphere!;
+        block.renderOrder = center.distanceTo(camera.position) - radius;
+      }
+      renderer.setRenderTarget(drawn);
+      renderer.clear(true, true, false);
+      renderer.render(scene, camera);
+      screen.draw(paint, painted);
+      screen.draw(varnish, varnished);
+      screen.draw(edges, null);
+    },
+    project([x, y, z]) {
+      spot.set(x, y, z, 1).applyMatrix4(shared.uVP!.value as THREE.Matrix4);
+      const w = Math.abs(spot.w) || 1e-6;
+      return { x: ((spot.x / w) * 0.5 + 0.5) * out.x, y: (0.5 - (spot.y / w) * 0.5) * out.y, ahead: spot.w > 0 };
+    },
+    warmUp(more = []) {
+      const solo = [...scene.children, ...more].flatMap((thing) => {
+        const { geometry, material } = thing as THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial | THREE.RawShaderMaterial[]>;
+        return [material].flat().map((one) => ({ thing: new THREE.Mesh(geometry, one), target: drawn, eye: camera }));
+      });
+      const passes = ([[paint, painted], [varnish, varnished], [edges, null]] as const).map(([pass, target]) => ({ thing: pass, target }));
+      return screen.warm([...solo, ...passes]);
+    },
+    dispose() {
+      for (const thing of trash) thing.dispose();
+      scene.clear();
+      renderer.dispose();
+      if (!context.isContextLost()) renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}
+
+interface Rehearsal {
+  /** A pass over the whole picture, or a mesh. */
+  thing: THREE.RawShaderMaterial | THREE.Mesh;
+  target: THREE.WebGLRenderTarget | null;
+  eye?: THREE.Camera;
+}
+
+interface Screen {
+  pass(fragmentShader: string, uniforms: Uniforms): THREE.RawShaderMaterial;
+  draw(material: THREE.RawShaderMaterial, target: THREE.WebGLRenderTarget | null): void;
+  /**
+   * Compiles everything side by side, then draws each thing once: Windows only
+   * finishes a shader when it is first drawn with. Waits for the graphics card
+   * without holding up the page.
+   */
+  warm(list: readonly Rehearsal[]): Promise<void>;
+}
+
+function fullscreen(renderer: THREE.WebGLRenderer, keep: <T extends { dispose(): void }>(thing: T) => T): Screen {
+  const geometry = keep(new THREE.BufferGeometry());
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+  const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(geometry);
+  mesh.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const camera = new THREE.Camera();
+  const make = (fragmentShader: string, uniforms: Uniforms): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+  });
+  const draw: Screen["draw"] = (material, target) => {
+    mesh.material = material;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+  };
+  return {
+    pass: (fragmentShader, uniforms) => keep(make(fragmentShader, uniforms)),
+    draw,
+    async warm(list) {
+      const seen = new Set<string>();
+      const scenes = list.flatMap(({ thing, target, eye = camera }) => {
+        const player = thing instanceof THREE.Mesh ? thing : new THREE.Mesh(geometry, thing);
+        const { fragmentShader } = player.material as THREE.RawShaderMaterial;
+        if (seen.has(fragmentShader)) return [];
+        seen.add(fragmentShader);
+        player.frustumCulled = false;
+        return { set: new THREE.Scene().add(player), target, eye };
+      });
+      await Promise.all(scenes.map(({ set, target, eye }) => {
+        renderer.setRenderTarget(target);
+        return renderer.compileAsync(set, eye);
+      }));
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      for (const { set, target, eye } of scenes) {
+        if (gl.isContextLost()) return;
+        renderer.setRenderTarget(target);
+        renderer.render(set, eye);
+        const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        while (drawn && !gl.isContextLost() && gl.getSyncParameter(drawn, gl.SYNC_STATUS) !== gl.SIGNALED) await breathe();
+        gl.deleteSync(drawn);
+      }
+    },
+  };
+}
+
+/** Lamps on the far bank, mirrored in the river: x, z, height, strength. */
+function farLights(): THREE.Vector4[] {
+  return Array.from({ length: FAR_LIGHTS }, (_, i) => {
+    const z = -200 + (i / (FAR_LIGHTS - 1)) * 400 + Math.sin(i * 12.9) * 5;
+    return new THREE.Vector4(-198, z, 3, 0.75 + 0.5 * Math.abs(Math.sin(i * 7.7)));
+  });
+}
+
+/** Blocks are this many metres wide; the ones out of sight are not drawn. */
+const BLOCK = 12;
+
+/** Squeezes vertices to 24 bytes (colour as a square root, glow in fiftieths) and sorts the triangles into blocks. */
+function packMesh(mesh: PaintMesh): { blocks: THREE.BufferGeometry[]; water: THREE.BufferGeometry } {
+  const { data } = mesh;
+  const count = data.length / STRIDE;
+  const members = new Map<number, number[]>();
+  const river: number[] = [];
+  for (let v = 0; v < count; v += 3) {
+    if (data[v * STRIDE + 12] === Skin.water) {
+      river.push(v);
+      continue;
+    }
+    const middle = (k: number): number => Math.floor((data[v * STRIDE + k]! + data[(v + 1) * STRIDE + k]! + data[(v + 2) * STRIDE + k]!) / 3 / BLOCK);
+    const block = middle(0) * 1000 + middle(2);
+    const list = members.get(block);
+    if (list) list.push(v);
+    else members.set(block, [v]);
+  }
+  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const normal = new THREE.BufferAttribute(new Int8Array(count * 4), 4, true);
+  const color = new THREE.BufferAttribute(new Uint8Array(count * 4), 4, true);
+  const info = new THREE.BufferAttribute(new Uint8Array(count * 4), 4);
+  const corner = new THREE.Vector3();
+  const box = new THREE.Box3();
+  let to = 0;
+  const pack = (triangles: readonly number[]): THREE.BufferGeometry => {
+    const first = to;
+    box.makeEmpty();
+    for (const triangle of triangles) {
+      for (let from = triangle; from < triangle + 3; from++, to++) {
+        const at = from * STRIDE;
+        box.expandByPoint(corner.set(data[at]!, data[at + 1]!, data[at + 2]!));
+        position.array.set([corner.x, corner.y, corner.z], to * 3);
+        for (let k = 0; k < 3; k++) {
+          normal.array[to * 4 + k] = Math.round(data[at + 3 + k]! * 127);
+          color.array[to * 4 + k] = Math.round(Math.sqrt(Math.min(1, data[at + 6 + k]!)) * 255);
+        }
+        info.array[to * 4] = data[at + 9]!;
+        info.array[to * 4 + 1] = data[at + 10]!;
+        info.array[to * 4 + 2] = Math.min(255, Math.round(data[at + 11]! * 50));
+        info.array[to * 4 + 3] = data[at + 12]!;
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", position);
+    geometry.setAttribute("normal", normal);
+    geometry.setAttribute("color", color);
+    geometry.setAttribute("info", info);
+    geometry.setDrawRange(first, to - first);
+    geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    return geometry;
+  };
+  return { blocks: [...members.values()].map(pack), water: pack(river) };
+}
+
+function signGeometry(town: TownScene, areas: readonly (readonly [number, number, number, number])[]): THREE.BufferGeometry {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uvGlow: number[] = [];
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  town.signs.forEach((sign, i) => {
+    const [u0, v0, u1, v1] = areas[i]!;
+    const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as const;
+    a.set(...sign.corners[0]);
+    b.set(...sign.corners[1]).sub(a);
+    c.set(...sign.corners[3]).sub(a);
+    b.cross(c).normalize();
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      position.push(...sign.corners[k]!);
+      normal.push(b.x, b.y, b.z);
+      uvGlow.push(uv[k]![0], uv[k]![1], sign.glow);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute("uvGlow", new THREE.Float32BufferAttribute(uvGlow, 3));
+  return geometry;
+}
+
+function haloGeometry(town: TownScene): THREE.InstancedBufferGeometry {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute("corner", new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute("centre", new THREE.InstancedBufferAttribute(new Float32Array(town.halos.flatMap((h) => [...h.at, h.size])), 4));
+  geometry.setAttribute("tint", new THREE.InstancedBufferAttribute(new Float32Array(town.halos.flatMap((h) => [...h.color])), 3));
+  geometry.instanceCount = town.halos.length;
+  return geometry;
+}

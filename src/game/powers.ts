@@ -1,4 +1,6 @@
 import { ABILITY_KEYS, ABILITY_RULES } from "./abilities";
+import { KAMAL_ALLIES } from "./campaign/kamal";
+import { MARIAM_ALLIES } from "./campaign/mariam";
 import type { ActionDescriptor, DreamContext } from "./contracts";
 import { ALL_EXPANSION_ALLY_IDS, EXPANSION_ALLY_IDS } from "./expansion";
 import { locationRestriction } from "./locations";
@@ -783,4 +785,6 @@ export const POWER_RULES: Record<AllyId, PowerRule> = {
   companion: COMPANION,
   innerchild: INNERCHILD,
   nightlight: NIGHTLIGHT,
+  ...MARIAM_ALLIES,
+  ...KAMAL_ALLIES,
 };

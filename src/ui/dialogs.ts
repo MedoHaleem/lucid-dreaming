@@ -1,16 +1,29 @@
 import type { ChoiceOption, DreamSnapshot, JournalEntry } from "../game/types";
 import { isExpansionCard } from "./card-art";
 import { cardBackElement, staticFaceElement } from "./card-face";
-import { byId, escapeHtml, hideVeil, prefersReducedMotion, prepareDialog, showVeil } from "./dom";
+import {
+  byId,
+  escapeHtml,
+  hideVeil,
+  isTooSoon,
+  prefersReducedMotion,
+  prepareDialog,
+  showVeil,
+} from "./dom";
 import { journalStampUrl } from "./journal-art";
 import { livingLoopForCard, loadStudioManifest } from "./studio-assets";
 import type { WakingPose } from "./spec/waking-ceremony";
 import { isUpgradePromptTitle } from "./tutorial/prompts";
+import { VOLUME_KINDS, type SoundSettings, type VolumeKind } from "./volume";
 
 export interface OptionDialogSettings {
   cancelable: boolean;
   cancelLabel?: string;
   note?: string;
+  /** Escape cancels, and an Enter still held from before presses nothing. */
+  dismissible?: boolean;
+  /** Start on the cancel button, when an option throws something away. */
+  focusCancel?: boolean;
   /**
    * Tutorial / host gate consulted before an option (or the cancel button) can
    * resolve the dialog. Return false to keep the dialog open; the caller owns
@@ -26,13 +39,32 @@ export interface EndDialogCallbacks {
   onStartReal?: () => void;
   onReplayTutorial?: () => void;
   onMainMenu?: () => void;
+  /** Campaign footer CTAs. Ignored unless variant === "campaign". */
+  onReturnToTown?: () => void;
+  /** Omitted when the dreamer woke at peace: there is nothing left to retry. */
+  onRetryDream?: () => void;
+  /** Offered after a lost dream to somebody who never played the tutorial. */
+  onPractise?: () => void;
 }
 
 /** Optional presentation context for the ending sheet (T7 waking pose). */
 export interface EndDialogOptions {
   wakingPose?: WakingPose;
-  /** "tutorial" swaps the footer for the guided-tutorial CTAs. */
-  variant?: "standard" | "tutorial";
+  /** "tutorial" and "campaign" swap the footer for their own CTAs. */
+  variant?: "standard" | "tutorial" | "campaign";
+  /** What this ending means for the patient, under the title. */
+  note?: string;
+}
+
+export interface OptionsDialogSettings {
+  sound: SoundSettings;
+  onVolume(kind: VolumeKind, value: number): void;
+  /** The player let go of a slider, so they can hear what they chose. */
+  onVolumeSet(kind: VolumeKind): void;
+  /** Turns the sound on or off and returns whether it is now muted. */
+  onMute(): boolean;
+  /** Folded pages under the sliders. */
+  pages: readonly { title: string; html: string }[];
 }
 
 export interface SummaryDialogSettings {
@@ -284,6 +316,10 @@ export function abortOpenDialog(): void {
   }
 }
 
+function ignoreHeldEnter(event: KeyboardEvent): void {
+  if (event.key === "Enter" && event.repeat) event.preventDefault();
+}
+
 export function chooseOption(
   title: string,
   options: readonly ChoiceOption[],
@@ -303,6 +339,7 @@ export function chooseOption(
     const finish = (optionId: string | null): void => {
       if (settled) return;
       settled = true;
+      clearDismissibleClose();
       untrack();
       hideVeil();
       resolve(optionId);
@@ -311,6 +348,12 @@ export function chooseOption(
       if (settled) return;
       if (settings.guard && !settings.guard(optionId)) return;
       finish(optionId);
+    };
+    const shownAt = performance.now();
+    const press = (event: MouseEvent, optionId: string | null): void => {
+      // The second half of a double click; a click from the keyboard has no detail.
+      if (settings.dismissible && event.detail > 0 && isTooSoon(shownAt)) return;
+      attempt(optionId);
     };
 
     for (const option of options) {
@@ -321,7 +364,7 @@ export function chooseOption(
       } else {
         button.textContent = option.label;
       }
-      button.addEventListener("click", () => attempt(option.id));
+      button.addEventListener("click", (event) => press(event, option.id));
       dialog.appendChild(button);
     }
 
@@ -329,13 +372,21 @@ export function chooseOption(
       const cancel = document.createElement("button");
       cancel.className = "ghost dlg-cancel";
       cancel.textContent = settings.cancelLabel ?? "Cancel";
-      cancel.addEventListener("click", () => attempt(null));
+      cancel.addEventListener("click", (event) => press(event, null));
       dialog.appendChild(cancel);
     }
 
     untrack = trackDialog({ abort: () => finish(null) });
+    if (settings.dismissible) {
+      setDismissibleClose(() => attempt(null));
+      dialog.querySelectorAll("button").forEach((button) => {
+        button.addEventListener("keydown", ignoreHeldEnter);
+      });
+    }
     showVeil();
-    dialog.querySelector<HTMLButtonElement>("button")?.focus();
+    dialog
+      .querySelector<HTMLButtonElement>(settings.focusCancel ? ".dlg-cancel" : "button")
+      ?.focus();
   });
 }
 
@@ -554,6 +605,61 @@ export function showSummary(
   });
 }
 
+const VOLUME_NAMES: Record<VolumeKind, string> = { music: "Music", ambience: "Ambience", effects: "Effects" };
+
+/** Sound, the rules and who made what. Resolves when it is closed. */
+export function showOptions(settings: OptionsDialogSettings): Promise<void> {
+  return new Promise((resolve) => {
+    const dialog = prepareNewDialog();
+    dialog.classList.add("options");
+    dialog.innerHTML =
+      "<h2>Options</h2>" +
+      '<button type="button" data-action="mute"></button>' +
+      VOLUME_KINDS.map((kind) => {
+        const percent = Math.round(settings.sound.volumes[kind] * 100);
+        return (
+          `<label class="options__volume"><span>${VOLUME_NAMES[kind]}</span>` +
+          `<input type="range" min="0" max="100" step="5" value="${percent}" data-volume="${kind}">` +
+          `<output>${percent}%</output></label>`
+        );
+      }).join("") +
+      settings.pages
+        .map(({ title, html }) => `<details name="options"><summary>${escapeHtml(title)}</summary>${html}</details>`)
+        .join("") +
+      '<button type="button" class="ghost dlg-close" data-action="close">Close</button>';
+
+    let open = true;
+    const finish = (): void => {
+      if (!open) return;
+      open = false;
+      clearDismissibleClose();
+      untrack();
+      hideVeil();
+      resolve();
+    };
+    const mute = dialog.querySelector<HTMLButtonElement>('[data-action="mute"]')!;
+    const showMuted = (muted: boolean): void => {
+      mute.textContent = muted ? "Sound: Muted" : "Sound: On";
+      mute.setAttribute("aria-pressed", String(muted));
+    };
+    showMuted(settings.sound.muted);
+    mute.addEventListener("click", () => showMuted(settings.onMute()));
+    for (const slider of dialog.querySelectorAll<HTMLInputElement>("[data-volume]")) {
+      const kind = slider.dataset.volume as VolumeKind;
+      slider.addEventListener("input", () => {
+        slider.nextElementSibling!.textContent = `${slider.value}%`;
+        settings.onVolume(kind, Number(slider.value) / 100);
+      });
+      slider.addEventListener("change", () => settings.onVolumeSet(kind));
+    }
+    dialog.querySelector('[data-action="close"]')!.addEventListener("click", finish);
+    const untrack = trackDialog({ abort: finish });
+    setDismissibleClose(finish);
+    showVeil();
+    mute.focus();
+  });
+}
+
 export function showPile(
   snapshot: DreamSnapshot,
   zone: "banished" | "lockedRoom",
@@ -704,6 +810,7 @@ export function showEnd(
   options: EndDialogOptions = {},
 ): void {
   const tutorial = options.variant === "tutorial";
+  const campaign = options.variant === "campaign";
   const dialog = prepareNewDialog();
   if (options.wakingPose) dialog.dataset.wakingPose = options.wakingPose;
   else delete dialog.dataset.wakingPose;
@@ -713,6 +820,7 @@ export function showEnd(
     .filter((card): card is NonNullable<typeof card> => Boolean(card));
   dialog.innerHTML =
     `<h2>${escapeHtml(score.title)}</h2>` +
+    (options.note ? `<p class="end-note">${escapeHtml(options.note)}</p>` : "") +
     `<p>${escapeHtml(snapshot.outcome?.why ?? "")}</p>` +
     `<p>Bright ${score.bright}, dark ${score.dark}.</p>` +
     `<ul>${score.bonusLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` +
@@ -725,8 +833,18 @@ export function showEnd(
         '<button type="button" data-action="replay-tutorial">Replay Tutorial</button>' +
         '<button type="button" data-action="main-menu">Main Menu</button>' +
         '<button type="button" data-action="journal">Read the dream journal</button></div>'
-      : '<div class="row"><button type="button" class="go" data-action="again">Dream again</button>' +
-        '<button type="button" data-action="journal">Read the dream journal</button></div>');
+      : campaign
+        ? '<div class="row">' +
+          '<button type="button" class="go" data-action="return-town">Return to town</button>' +
+          (callbacks.onRetryDream
+            ? '<button type="button" data-action="retry-dream">Try again</button>'
+            : "") +
+          (callbacks.onPractise
+            ? '<button type="button" data-action="practise">Practise first</button>'
+            : "") +
+          '<button type="button" data-action="journal">Read the dream journal</button></div>'
+        : '<div class="row"><button type="button" class="go" data-action="again">Dream again</button>' +
+          '<button type="button" data-action="journal">Read the dream journal</button></div>');
 
   if (tutorial) {
     dialog
@@ -747,6 +865,23 @@ export function showEnd(
         hideVeil();
         callbacks.onMainMenu?.();
       });
+  } else if (campaign) {
+    dialog
+      .querySelector<HTMLButtonElement>('[data-action="return-town"]')
+      ?.addEventListener("click", () => {
+        hideVeil();
+        callbacks.onReturnToTown?.();
+      });
+    dialog
+      .querySelector<HTMLButtonElement>('[data-action="retry-dream"]')
+      ?.addEventListener("click", () => {
+        hideVeil();
+        callbacks.onRetryDream?.();
+      });
+    dialog.querySelector('[data-action="practise"]')?.addEventListener("click", () => {
+      hideVeil();
+      callbacks.onPractise?.();
+    });
   } else {
     dialog.querySelector<HTMLButtonElement>('[data-action="again"]')?.addEventListener("click", () => {
       hideVeil();
@@ -758,6 +893,12 @@ export function showEnd(
   });
   showVeil();
   dialog
-    .querySelector<HTMLButtonElement>(tutorial ? '[data-action="start-real"]' : '[data-action="again"]')
+    .querySelector<HTMLButtonElement>(
+      tutorial
+        ? '[data-action="start-real"]'
+        : campaign
+          ? '[data-action="return-town"]'
+          : '[data-action="again"]',
+    )
     ?.focus();
 }

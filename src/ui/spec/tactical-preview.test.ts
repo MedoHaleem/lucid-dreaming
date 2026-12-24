@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PATIENT_DECKS } from "../../game/campaign/patients";
 import type { Dream } from "../../game/dream";
 import { computeEndTurnPreview } from "../../game/preview";
 import {
@@ -177,6 +178,25 @@ function track(layer: SpecLayer): SpecLayer {
 }
 
 describe("tactical end-turn preview layer", () => {
+  it.each([
+    [
+      "mariam",
+      "mariam_dawn",
+      "the Pharmacy At Dawn → strengthens the highest bright memory if an action is left unused",
+    ],
+    ["kamal", "kamal_classroom", "the Silent Classroom → may lock away the lowest bright memory"],
+  ] as const)("says what %s's %s does after dark", (patient, place, line) => {
+    const { dream } = createHarness({ patient: PATIENT_DECKS[patient] });
+    setActiveLocation(dream, place);
+    dream.zones.addToScene("bmem:2");
+    const board = makeBoard();
+    board.sync(dream.snapshot);
+    const layer = track(createTacticalPreviewLayer());
+    layer.init?.(makeContext(board, dream));
+    hover(endButton());
+    expect(legendRows().map((row) => row.textContent).join("\n")).toContain(line);
+  });
+
   it("paints execution badges, threat arcs and the location pill from the pure preview, then clears on leave", () => {
     const { dream } = createHarness();
     const { order } = arrangeHomeStandoff(dream);

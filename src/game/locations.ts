@@ -1,3 +1,5 @@
+import { KAMAL_LOCATIONS } from "./campaign/kamal";
+import { MARIAM_LOCATIONS } from "./campaign/mariam";
 import type { ActionDescriptor, DreamContext } from "./contracts";
 import { ALL_EXPANSION_LOCATION_IDS, EXPANSION_LOCATION_IDS } from "./expansion";
 import type { Card, LocationId, Tone } from "./types";
@@ -18,6 +20,8 @@ export interface LocationRule {
   restrict?(ctx: DreamContext, action: ActionDescriptor): string | null;
   /** A location-owned step after dark cards and enemy pushes, before the scene is cleaned up. */
   afterDark?(ctx: DreamContext, location: Card): Promise<void>;
+  /** What the end-turn preview says about `afterDark`. The Toy Store pins its card instead. */
+  afterDarkText?: string;
   /** A location-owned step when the dreamer leaves this place via Run. */
   onLeaveByRun?(ctx: DreamContext, location: Card): Promise<void>;
   /** Heaven: neither dark cards nor enemy pushes act this turn. */
@@ -386,6 +390,7 @@ const SUBWAY: LocationRule = {
   value: 4,
   announce: true,
   text: "After dark cards act, if dark scene cards equal or outnumber bright scene cards, the lowest unanchored bright memory worth 5 or less turns into a dark memory.",
+  afterDarkText: "may turn a weak bright memory dark",
   async afterDark(ctx) {
     const scene = ctx.zones.sceneCards();
     const darkCount = scene.filter((card) => ctx.zones.alignmentOf(card.id) !== "bright").length;
@@ -488,6 +493,7 @@ const ROOFTOP: LocationRule = {
   draw: 3,
   value: 4,
   text: "After dark cards act, if no enemies remain in the scene, choose one bright memory in the scene to gain +3 value.",
+  afterDarkText: "may strengthen a bright memory",
   async afterDark(ctx) {
     const scene = ctx.zones.sceneCards();
     if (scene.some((card) => card.kind === "enemy")) return;
@@ -513,6 +519,7 @@ const MIRROR: LocationRule = {
   draw: 4,
   value: 4,
   text: "After dark cards act, becomes bright or dark to match the single highest-value scene card. A tie for highest (or empty scene) leaves it uncertain.",
+  afterDarkText: "sides with the strongest card",
   async afterDark(ctx, location) {
     const scene = ctx.zones.sceneCards();
     let tone: Tone = "?";
@@ -633,6 +640,7 @@ const AQUARIUM: LocationRule = {
   draw: 4,
   value: 4,
   text: "Passive & After-Dark: While active, enemies and Night Terrors cannot push allies out of the scene. After dark cards act each round, if at least one ally is in the scene, refresh one resting ability or recruited ally.",
+  afterDarkText: "may ready a resting ability or ally",
   async afterDark(ctx) {
     if (!ctx.zones.sceneCards().some((card) => card.kind === "ally")) return;
     await ctx.refreshUpTo(1, "the Sunken Aquarium: refresh 1 resting ability or recruited ally?");
@@ -703,6 +711,7 @@ const STUDIO: LocationRule = {
   draw: 3,
   value: 4,
   text: "After-Dark: After dark cards act each round, if no dark cards remain in the scene, return the highest-value banished bright memory originally worth 5 or less directly into your memory.",
+  afterDarkText: "may restore a banished memory",
   async afterDark(ctx) {
     const hasDark = ctx.zones
       .sceneCards()
@@ -749,6 +758,7 @@ const BASEMENT: LocationRule = {
   draw: 5,
   value: 4,
   text: "After-Dark: After dark cards act each round, if two or more dark cards remain in the scene, reduce every unanchored bright scene card's value by 2 (minimum 0).",
+  afterDarkText: "may drain 2 from bright cards",
   async afterDark(ctx) {
     const scene = ctx.zones.sceneCards();
     const darkCount = scene.filter((card) => ctx.zones.alignmentOf(card.id) !== "bright").length;
@@ -807,6 +817,7 @@ const WAXMUSEUM: LocationRule = {
   draw: 3,
   value: 4,
   text: "Passive & After-Dark: While active, recruited allies' powers cannot be used. After dark cards act each round, if at least one enemy remains in the scene, lock the highest-value unanchored bright scene card face-up in the locked room.",
+  afterDarkText: "may lock away the strongest bright card",
   restrict(_ctx, action) {
     if (action.kind === "ally") return "blocked by the Wax Museum";
     return null;
@@ -857,6 +868,7 @@ const CROSSROADS: LocationRule = {
   draw: 4,
   value: 4,
   text: "Transition: After dark cards act each round (or when leaving via Run), if you used Embrace or Ask for Help that round and neither Fight nor Run, this location becomes bright; if you used Fight or Run and neither Embrace nor Ask for Help, it becomes dark; else uncertain.",
+  afterDarkText: "may turn bright or dark by the abilities you used",
   async afterDark(ctx, location) {
     await resolveCrossroadsTransition(ctx, location);
   },
@@ -872,6 +884,7 @@ const POOLROOMS: LocationRule = {
   draw: 3,
   value: 4,
   text: "Passive & After-Dark: While uncertain, Repressed dark memories in the scene do not drain value from bright cards. After dark cards act each round, this location becomes the side (bright or dark) with the strictly higher total value remaining in the scene (or uncertain if tied).",
+  afterDarkText: "sides with the stronger half of the scene",
   async afterDark(ctx, location) {
     let brightSum = 0;
     let darkSum = 0;
@@ -931,6 +944,8 @@ export const LOCATION_RULES: Record<LocationId, LocationRule> = {
   stairwell: STAIRWELL,
   crossroads: CROSSROADS,
   poolrooms: POOLROOMS,
+  ...MARIAM_LOCATIONS,
+  ...KAMAL_LOCATIONS,
 };
 
 export function currentLocationRule(ctx: DreamContext): LocationRule | null {

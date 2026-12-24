@@ -8,6 +8,7 @@ import type {
 } from "../game/types";
 import { activeLocationContentId, type DreamAudio } from "./audio";
 import { sceneActorBalance } from "./stem-mixer";
+import { ambienceForPlace } from "./ambience";
 import type { Board } from "./board";
 import * as dialogs from "./dialogs";
 import { sleep } from "./dom";
@@ -24,27 +25,26 @@ import { isBrightRefreshPromptTitle, isUpgradePromptTitle } from "./tutorial/pro
  */
 const TUTORIAL_SUMMARY_BEAT_MS = 1200;
 
-/** Feeds the score, scene and place to the soundtrack of this run (base or expansion). */
+/** Feeds the score, scene and place to the soundtrack of this run, and the place to its ambience. */
 export function syncMood(audio: DreamAudio, snapshot: DreamSnapshot): void {
-  if (snapshot.expansion) {
-    audio.updateExpansionMood(
-      snapshot.score,
-      sceneHasTerrorOrBoss(snapshot),
-      activeLocationContentId(snapshot),
-    );
+  const place = activeLocationContentId(snapshot);
+  if (audio.currentDreamer) {
+    const fearIsHere = snapshot.zones.scene.some((id) => snapshot.cards[id]?.kind === "fear");
+    audio.updateDreamMood(snapshot.score, fearIsHere, place);
+  } else if (snapshot.expansion) {
+    audio.updateExpansionMood(snapshot.score, sceneHasTerrorOrBoss(snapshot), place);
   } else {
-    audio.updateMood(
-      snapshot.score,
-      activeLocationContentId(snapshot),
-      sceneActorBalance(snapshot),
-    );
+    audio.updateMood(snapshot.score, place, sceneActorBalance(snapshot));
   }
+  audio.setAmbience(ambienceForPlace(place), 1.6);
 }
 
 export interface BrowserHostDeps {
   board: Board;
   getDream(): Dream | null;
   onFinished(snapshot: DreamSnapshot): void;
+  /** A question the player opened themselves. The dream waits for its answer. */
+  openQuestion?(): Promise<unknown> | null;
   audio?: DreamAudio;
   /** Expansion reference card, kept in step with every render and prompt. */
   dial?: Pick<LucidityDial, "update">;
@@ -203,6 +203,8 @@ export class BrowserHost implements DreamHost {
   }
 
   async present(event: DreamEvent): Promise<void> {
+    const question = this.deps.openQuestion?.();
+    if (question) await question;
     if (this.disposed) return;
     switch (event.type) {
       case "render":
@@ -216,6 +218,7 @@ export class BrowserHost implements DreamHost {
         this.deps.board.spotTone = event.tone ?? "boon";
         this.deps.board.setCaption(event.caption);
         await this.render();
+        if (!this.disposed) this.deps.audio?.playActor(this.snapshot(), event.cardId);
         break;
       case "unspot":
         this.deps.board.spotId = null;
@@ -231,7 +234,7 @@ export class BrowserHost implements DreamHost {
         // the whole upgrade flow succeeded (ability / act / ally), never for
         // Back. It may advance Step 13 → 14 before home exists (allowed).
         if (event.cue.kind === "upgradeChosen") this.deps.director?.upgradeChosen();
-        this.deps.audio?.playCue(event.cue, snapshot);
+        this.deps.audio?.playCue(event.cue, snapshot, this.deps.board.spotId);
         await this.deps.board.playCue(event.cue, snapshot, Boolean(this.deps.fast));
         break;
       }
@@ -288,6 +291,8 @@ export class BrowserHost implements DreamHost {
   }
 
   async choose(request: DreamChoice): Promise<DreamAnswer> {
+    const question = this.deps.openQuestion?.();
+    if (question) await question;
     if (this.disposed) return this.abortedAnswer(request);
     this.deps.dial?.update(this.snapshot());
     const director = this.deps.director;

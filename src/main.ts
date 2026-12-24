@@ -20,6 +20,13 @@ import "./styles/expansion.css";
 import "./styles/card-tooltip.css";
 import "./styles/turn-order.css";
 import "./styles/phone-board.css";
+import "./styles/campaign.css";
 import { App } from "./ui/app";
 
-new App();
+// The town and three.js are only touched when somebody opens the campaign.
+new App({
+  createTown: async (options) => {
+    const { createTownStage } = await import("./ui/campaign/town/stage");
+    return createTownStage(options);
+  },
+});

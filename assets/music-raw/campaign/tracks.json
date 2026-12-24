@@ -1,0 +1,85 @@
+{
+  "note": "Prompts for scripts/generate-campaign-audio.mjs (Flow Music, Lyria 4). `from` re-makes another track as a cover, so a patient keeps one melody awake and asleep. Flow Music makes songs of everything it is asked for, so ambience and effects are built by scripts/build-campaign-sounds.mjs instead.",
+  "items": [
+    {
+      "key": "town",
+      "prompt": "Quiet late-night nocturne for walking alone through a small Egyptian riverside town. Steady 80 BPM, D minor (maqam Nahawand), instrumental only, no vocals. A solo oud plays sparse, unhurried phrases over soft felt piano, warm upright bass, a faint brushed riq and long soft strings that move like slow water; a breathy ney answers from far away once in a while. Modern, intimate, melancholic but warm contemporary Cairo chamber music. No bazaar or desert cliches, no big drums. Even volume from start to finish, loopable, no build-up, no ending, no fade."
+    },
+    {
+      "key": "talk_mariam",
+      "prompt": "Hushed theme for a tired young pharmacist on the night shift, kind, dry and a little restless. Steady 80 BPM, D minor, instrumental only, no vocals, no drums. A clear, simple, memorable melody on softly played qanun, muted pizzicato cello ticking lightly on the beat like a wall clock, sparse felt piano and a thin glassy electric piano hum underneath. Very sparse and quiet, made to sit under spoken dialogue. Even volume, loopable, no build-up, no ending, no fade."
+    },
+    {
+      "key": "talk_kamal",
+      "prompt": "Gentle, nostalgic theme for an elderly, courteous geography teacher who waits at a street coffeehouse at night. Steady 80 BPM, D minor with warm moments in F major, instrumental only, no vocals. A clear, simple, memorable melody on solo oud, answered by a soft reedy old Egyptian accordion, upright bass and very light brushes, like a 1960s Cairo film score heard through an open window. Sparse and quiet, made to sit under spoken dialogue. Even volume, loopable, no build-up, no ending, no fade."
+    },
+    {
+      "key": "ending",
+      "prompt": "First light over a wide calm river after a long night. 80 BPM, F major, instrumental only, no vocals, no drums. Qanun and oud share one tender melody, a soft old accordion joins, warm strings and felt piano open slowly like daylight. Peaceful, relieved, slightly bittersweet, never triumphant. Even gentle volume, loopable, no big climax, no ending, no fade."
+    },
+    {
+      "key": "wake_bright",
+      "prompt": "Short 10-second waking cue in F major, instrumental only, no vocals. Opens on the first beat with a rising qanun and harp arpeggio, a warm oud answer, soft felt piano and strings resolving into one luminous, relieved chord that rings out naturally."
+    },
+    {
+      "key": "wake_dark",
+      "prompt": "Short 10-second uneasy waking cue in D minor, instrumental only, no vocals. Opens on the first beat with a low struck piano string and a falling oud phrase, a dark cello and bowed glass, stopping on an unresolved chord that fades uneasily into silence."
+    },
+    {
+      "key": "wake_tie",
+      "prompt": "Short 9-second waking cue in D minor, instrumental only, no vocals. Opens on the first beat: qanun and oud begin a gentle phrase together and stop halfway, felt piano and quiet strings hold one open, undecided chord, neither sad nor happy, then it rings out into silence."
+    },
+    {
+      "key": "mariam_core",
+      "from": "talk_mariam",
+      "strength": 0.55,
+      "prompt": "The same melody inside a dream: qanun with long echoes, music box, bowed glass and a soft deep pad, weightless and curious, steady 80 BPM, no drums, instrumental, even volume, loopable"
+    },
+    {
+      "key": "mariam_bright",
+      "from": "talk_mariam",
+      "strength": 0.6,
+      "prompt": "The same melody turned warm and hopeful in F major: harp, celesta, warm strings and qanun, like sunrise through a pharmacy window, steady 80 BPM, no drums, instrumental, even volume, loopable"
+    },
+    {
+      "key": "mariam_dark",
+      "from": "talk_mariam",
+      "strength": 0.65,
+      "prompt": "The same melody gone wrong: slightly out-of-tune qanun, ticking clocks that do not agree, tremolo cello, cold humming drone, crowded and anxious but restrained, steady 80 BPM, no drums, instrumental, even volume, loopable"
+    },
+    {
+      "key": "mariam_fear",
+      "from": "talk_mariam",
+      "strength": 0.75,
+      "prompt": "The melody hunted: fast ticking clockwork, pounding low heartbeat, insistent repeated bell notes like an old telephone, scraping strings and low brass, urgent and claustrophobic, 80 BPM, instrumental, constant high tension, loopable"
+    },
+    {
+      "key": "kamal_core",
+      "from": "talk_kamal",
+      "strength": 0.55,
+      "prompt": "The same melody inside a dream: oud with long echoes in a huge empty hall, distant accordion like a memory, soft low pad and bowed glass, weightless and wistful, steady 80 BPM, no drums, instrumental, even volume, loopable"
+    },
+    {
+      "key": "kamal_bright",
+      "from": "talk_kamal",
+      "strength": 0.6,
+      "prompt": "The same melody warm and full of company in F major: oud, accordion, warm strings, celesta and light riq, like a street coffeehouse under the stars, steady 80 BPM, instrumental, even volume, loopable"
+    },
+    {
+      "key": "kamal_dark",
+      "from": "talk_kamal",
+      "strength": 0.65,
+      "prompt": "The same melody abandoned: a lone, slightly out-of-tune accordion, very low bowed double bass, long silences filled with cold air, single muffled bell tones, lonely and forgotten, steady 80 BPM, no drums, instrumental, even volume, loopable"
+    },
+    {
+      "key": "kamal_fear",
+      "from": "talk_kamal",
+      "strength": 0.75,
+      "prompt": "The melody swallowed: slow pounding low drum like a heart, rising dark water of low strings and bass clarinet, a tolling school bell, dissonant accordion clusters, vast and inescapable, 80 BPM, instrumental, constant high tension, loopable"
+    },
+    {
+      "key": "peace",
+      "prompt": "Short 8-second cue in F major, instrumental only, no vocals. Opens on the first beat: oud and qanun play one tender rising phrase together over soft strings and a single small bell, like a long-held breath let go, then ring out into silence."
+    }
+  ]
+}

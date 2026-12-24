@@ -1,3 +1,4 @@
+import type { PatientDeck } from "../game/campaign/patient";
 import { Dream } from "../game/dream";
 import { HeadlessHost, type HeadlessResponder } from "../game/headless-host";
 import { createRandom } from "../game/random";
@@ -25,6 +26,7 @@ export interface HarnessOptions {
   seed?: number;
   ranks?: MemoryRanks;
   responder?: HeadlessResponder;
+  patient?: PatientDeck;
 }
 
 export function createHarness(options: HarnessOptions = {}): Harness {
@@ -39,6 +41,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     ranks: options.ranks ?? DEFAULT_RANKS,
     host,
     rng: createRandom(options.seed ?? 42),
+    patient: options.patient,
   });
   return { dream, host };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
+import { PATIENT_DECKS } from "../game/campaign/patients";
 import { abilityActorId } from "../game/types";
 import { createHarness, takeFirst } from "../test/helpers";
 import { Board, descriptionFitBounds, estimateDescriptionFit } from "./board";
@@ -138,6 +139,21 @@ describe("keyboard and tactile card states", () => {
     expect(bmemEl.dataset.lift).toBe("true");
     expect(bmemEl.querySelector(".sigil-sun")).not.toBeNull();
     expect(dmemEl.querySelector(".sigil-crescent")).not.toBeNull();
+  });
+
+  it("names a patient's fear as a fear, not a Boss Fear", () => {
+    const { dream } = createHarness({ patient: PATIENT_DECKS.mariam });
+    dream.zones.addToScene("fear:mariam");
+    const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
+    board.resetView();
+    board.sync(dream.snapshot);
+    const label = document
+      .querySelector<HTMLElement>('.card[data-card-id="fear:mariam"]')!
+      .getAttribute("aria-label");
+    expect(label).toContain("The Wrong Name");
+    expect(label).toContain("Your worst fear");
+    expect(label).not.toContain("Boss fear");
+    board.stopAmbient();
   });
 
   it("marks invalid ready abilities flat while keeping their explanation available", async () => {

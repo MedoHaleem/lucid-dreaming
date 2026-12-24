@@ -52,6 +52,35 @@ describe("browser dialogs", () => {
     expect(await cancelled).toBeNull();
   });
 
+  it("chooseOption can start on Cancel, take Escape for it, and ignore a key held from before", async () => {
+    const key = (name: string, repeat = false): KeyboardEvent => {
+      const event = new KeyboardEvent("keydown", { key: name, repeat, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(event);
+      return event;
+    };
+    const options = [{ id: "one", label: "One" }];
+    const careful = dialogs.chooseOption("Sure?", options, {
+      cancelable: true,
+      dismissible: true,
+      focusCancel: true,
+    });
+    expect(document.activeElement).toBe(button("Cancel"));
+    expect(key("Enter", true).defaultPrevented).toBe(true);
+    expect(key("Enter").defaultPrevented, "a fresh press is the browser's to handle").toBe(false);
+    key("Escape");
+    expect(await careful).toBeNull();
+    expect(document.getElementById("veil")?.hidden).toBe(true);
+
+    // Prompts of the game itself keep their old behaviour.
+    const plain = dialogs.chooseOption("Choose", options, { cancelable: true });
+    expect(document.activeElement).toBe(button("One"));
+    expect(key("Enter", true).defaultPrevented).toBe(false);
+    key("Escape");
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    button("One").click();
+    expect(await plain).toBe("one");
+  });
+
   it("pickFromFan returns the clicked card and orderCards returns the tap order", async () => {
     const { dream } = createHarness();
     const snapshot = dream.snapshot;
@@ -370,6 +399,20 @@ describe("browser dialogs", () => {
     expect(locationCardId("store")).toBe("loc:store");
   });
 
+  it("ignores the second half of a double click that opened a dismissible choice", async () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const answer = dialogs.chooseOption("Leave?", [{ id: "leave", label: "Leave" }], { cancelable: true, dismissible: true });
+    const button = document.querySelector<HTMLButtonElement>('#dlg [data-option-id="leave"]')!;
+    const click = (): boolean => button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    now.mockReturnValue(1130);
+    click();
+    expect(document.getElementById("veil")?.hidden).toBe(false);
+    now.mockReturnValue(1500);
+    click();
+    expect(await answer).toBe("leave");
+    now.mockRestore();
+  });
+
   it("tags option buttons with data-option-id and lets a guard keep the dialog open", async () => {
     const guard = vi.fn((optionId: string | null) => optionId === "recruit");
     const pending = dialogs.chooseOption(
@@ -564,5 +607,47 @@ describe("browser dialogs", () => {
     expect(document.getElementById("veil")?.hidden).toBe(true);
     expect(document.getElementById("wrap")?.hasAttribute("aria-hidden")).toBe(false);
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe("options", () => {
+  const open = () => {
+    const settings = {
+      sound: { volumes: { music: 1, ambience: 0.4, effects: 0 }, muted: false },
+      onVolume: vi.fn(),
+      onVolumeSet: vi.fn(),
+      onMute: vi.fn(() => true),
+      pages: [{ title: "Rules", html: "<ul><li>Sleep.</li></ul>" }],
+    };
+    return { settings, closed: dialogs.showOptions(settings) };
+  };
+  const slider = (kind: string) => document.querySelector<HTMLInputElement>(`#dlg [data-volume="${kind}"]`)!;
+
+  it("shows how loud everything is, and passes on every change", () => {
+    const { settings } = open();
+    expect(["music", "ambience", "effects"].map((kind) => slider(kind).value)).toEqual(["100", "40", "0"]);
+    slider("ambience").value = "65";
+    slider("ambience").dispatchEvent(new Event("input"));
+    slider("ambience").dispatchEvent(new Event("change"));
+    expect(settings.onVolume).toHaveBeenCalledExactlyOnceWith("ambience", 0.65);
+    expect(settings.onVolumeSet).toHaveBeenCalledExactlyOnceWith("ambience");
+    expect(slider("ambience").nextElementSibling!.textContent).toBe("65%");
+    button("Sound: On").click();
+    expect(button("Sound: Muted").getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector("#dlg summary")!.textContent).toBe("Rules");
+    dialogs.abortOpenDialog();
+  });
+
+  it.each([
+    ["its button", () => button("Close").click()],
+    ["Escape", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }))],
+    ["the end of the run", () => dialogs.abortOpenDialog()],
+  ])("closes with %s, and then the dream goes on", async (_way, close) => {
+    const { closed } = open();
+    expect(dialogs.hasPendingDialog()).toBe(true);
+    close();
+    await closed;
+    expect(dialogs.hasPendingDialog()).toBe(false);
+    expect(document.getElementById("veil")!.hidden).toBe(true);
   });
 });

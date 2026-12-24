@@ -1,25 +1,22 @@
 import { ABILITY_KEYS, ABILITY_RULES, type AbilityCost } from "./abilities";
 import type { ActionDescriptor, AskSettings, DreamContext, ShowCardsSettings } from "./contracts";
-import { collectorRestsAbility, ENEMY_IDS, ENEMY_RULES } from "./enemies";
+import type { PatientDeck } from "./campaign/patient";
+import { BASE_DECK, expansionDeck, type DeckList } from "./deck";
+import { collectorRestsAbility, ENEMY_RULES } from "./enemies";
 import {
-  ALL_BRIGHT_MEMORIES,
-  ALL_DARK_MEMORIES,
   ExpansionRuntime,
   TERROR_REVEAL_EFFECTS,
   TERROR_RULES,
-  bossArchetypeMeta,
   bossCardId,
   buildExpansionPool,
   isBreachCard,
   isExpansionCardId,
   terrorCardId,
   type ExpansionConfig,
-  type ExpansionPoolSelection,
 } from "./expansion";
 import { FearLifecycle } from "./fear";
-import { LOCATION_IDS, LOCATION_RULES, currentLocationRule, locationRestriction } from "./locations";
-import { BRIGHT_MEMORIES, DARK_MEMORIES } from "./memories";
-import { POWER_IDS, POWER_RULES, type PowerAvailability } from "./powers";
+import { LOCATION_RULES, currentLocationRule, locationRestriction } from "./locations";
+import { POWER_RULES, type PowerAvailability } from "./powers";
 import { createRandom } from "./random";
 import { scoreDream } from "./scoring";
 import {
@@ -46,7 +43,6 @@ import {
   type JournalEntry,
   type JournalEntryKind,
   type JournalFinishKind,
-  type LocationId,
   type MemoryRanks,
   type RandomSource,
   type Resolution,
@@ -75,6 +71,11 @@ export interface DreamOptions {
   expansion?: ExpansionConfig;
   /** Selected 10 bright & 10 dark memory indices (0..14) sampled for expansion ranking. */
   memoryIndices?: { bright: number[]; dark: number[] };
+  /**
+   * A campaign patient's deck in place of the base deck, played by base rules
+   * with the patient's own `ranks`. Never combined with `expansion` or `tutorialPreset`.
+   */
+  patient?: PatientDeck;
 }
 
 type ActorRef =
@@ -112,6 +113,10 @@ export class Dream implements DreamContext {
 
   constructor(private readonly options: DreamOptions) {
     const preset = options.tutorialPreset;
+    const patient = options.patient;
+    if (patient && (preset || options.expansion)) {
+      throw new Error("A patient's dream cannot be combined with an expansion or the tutorial");
+    }
     this.rng = preset ? createRandom(preset.seed) : (options.rng ?? createRandom());
     this.state = {
       abilities: Object.fromEntries(
@@ -126,6 +131,7 @@ export class Dream implements DreamContext {
       locationTextBlanked: false,
       cloudscapeRefreshUsed: false,
       abilitiesUsedThisRound: [],
+      abilitiesPlayedThisRound: [],
       round: 0,
       phase: "draw",
       lockedRoomOpened: false,
@@ -156,10 +162,12 @@ export class Dream implements DreamContext {
         pool.brightIndices,
         pool.darkIndices,
       );
-      built = buildCards(options.ranks, { pool, expansion: this.expansion });
+      built = buildCards(options.ranks, expansionDeck(pool, this.expansion), this.expansion);
     } else {
       this.expansion = null;
-      built = buildCards(preset ? preset.ranks : options.ranks);
+      const deck = patient ?? BASE_DECK;
+      fearCardId = deck.fear.cardId;
+      built = buildCards((preset ?? patient ?? options).ranks, deck, null);
     }
 
     const cards = built.cards;
@@ -206,6 +214,7 @@ export class Dream implements DreamContext {
       baseOffset: this.expansion?.hasEnduringNightmare ? 15 : 13,
       maxAppearances: this.expansion ? this.expansion.fearCrumbleAt : 4,
       maxUpgrades: this.expansion ? this.expansion.upgradeCap : Number.POSITIVE_INFINITY,
+      onEnter: patient?.fearOnEnter,
     });
   }
 
@@ -236,6 +245,7 @@ export class Dream implements DreamContext {
       ...this.state,
       abilities,
       abilitiesUsedThisRound: [...this.state.abilitiesUsedThisRound],
+      abilitiesPlayedThisRound: [...this.state.abilitiesPlayedThisRound],
       log: [...this.state.log],
       journal: this.state.journal.map((entry) => ({ ...entry })),
       marks: [...this.state.marks],
@@ -585,6 +595,7 @@ export class Dream implements DreamContext {
     }
     this.state.cloudscapeRefreshUsed = false;
     this.state.abilitiesUsedThisRound = [];
+    this.state.abilitiesPlayedThisRound = [];
     this.state.sceneLogStart = this.state.log.length;
     if (this.state.sceneLogStart > 0) this.state.marks.push(this.state.sceneLogStart);
 
@@ -1447,7 +1458,11 @@ export class Dream implements DreamContext {
     // choosing itself to step back, for example). The action was still taken,
     // so its budget and hospital use are charged; a vanished actor needs no rest.
     if (this.findActor(actor.id)) this.setActorRest(actor.id, cost.restTurns);
-    if (actor.kind === "ability") this.abilityUsesThisRound += cost.hospitalUses;
+    if (actor.kind === "ability") {
+      this.abilityUsesThisRound += cost.hospitalUses;
+      const played = this.state.abilitiesPlayedThisRound;
+      if (!played.includes(actor.key)) played.push(actor.key);
+    }
     this.state.uses += cost.hospitalUses;
     this.state.used += cost.actionPoints;
   }
@@ -1567,11 +1582,6 @@ interface BuiltCards {
   locationIds: string[];
 }
 
-interface BuildCardsOptions {
-  pool: ExpansionPoolSelection;
-  expansion: ExpansionRuntime;
-}
-
 function applyDepthOneMemoryFlags(card: Card): void {
   if (card.orig.kind === "dmem" && card.orig.v >= 8) {
     card.altered.repressed = true;
@@ -1580,7 +1590,11 @@ function applyDepthOneMemoryFlags(card: Card): void {
   }
 }
 
-function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
+function buildCards(
+  ranks: MemoryRanks,
+  deck: DeckList,
+  expansion: ExpansionRuntime | null,
+): BuiltCards {
   const cards: Card[] = [];
   const visionIds: string[] = [];
   const locationIds: string[] = [];
@@ -1591,36 +1605,19 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
       seen: false,
       orig: { kind: card.kind, v: card.v, text: card.text },
       altered: freshAlterations(),
-      ...(exp && isExpansionCardId(card.id) ? { isExpansion: true } : {}),
+      ...(expansion && isExpansionCardId(card.id) ? { isExpansion: true } : {}),
     };
-    if (exp?.expansion.hasRepressedAndFragile) applyDepthOneMemoryFlags(built);
+    if (expansion?.hasRepressedAndFragile) applyDepthOneMemoryFlags(built);
     cards.push(built);
     return built;
   };
 
-  const brightIndices = exp ? exp.pool.brightIndices : BRIGHT_MEMORIES.map((_, index) => index);
-  const brightNames = exp ? ALL_BRIGHT_MEMORIES : BRIGHT_MEMORIES;
-  brightIndices.forEach((memIndex, slot) => {
-    const name = brightNames[memIndex];
-    if (!name) throw new Error(`Unknown bright memory index: ${memIndex}`);
-    const id = `bmem:${memIndex}`;
-    add({
-      id,
-      contentId: id,
-      kind: "bmem",
-      name,
-      v: ranks.bright[slot] ?? slot + 1,
-      text: "",
-    });
+  deck.bright.forEach(({ id, name }, slot) => {
+    add({ id, contentId: id, kind: "bmem", name, v: ranks.bright[slot] ?? slot + 1, text: "" });
     visionIds.push(id);
   });
 
-  const darkIndices = exp ? exp.pool.darkIndices : DARK_MEMORIES.map((_, index) => index);
-  const darkNames = exp ? ALL_DARK_MEMORIES : DARK_MEMORIES;
-  darkIndices.forEach((memIndex, slot) => {
-    const name = darkNames[memIndex];
-    if (!name) throw new Error(`Unknown dark memory index: ${memIndex}`);
-    const id = `dmem:${memIndex}`;
+  deck.dark.forEach(({ id, name }, slot) => {
     add({
       id,
       contentId: id,
@@ -1632,8 +1629,8 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
     visionIds.push(id);
   });
 
-  for (const id of exp ? exp.pool.allyIds : POWER_IDS) {
-    const rule = POWER_RULES[id as AllyId];
+  for (const id of deck.allyIds) {
+    const rule = POWER_RULES[id];
     const cardId = powerCardId(id);
     add({
       id: cardId,
@@ -1646,8 +1643,8 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
     visionIds.push(cardId);
   }
 
-  for (const id of exp ? exp.pool.enemyIds : ENEMY_IDS) {
-    const rule = ENEMY_RULES[id as EnemyId];
+  for (const id of deck.enemyIds) {
+    const rule = ENEMY_RULES[id];
     const cardId = enemyCardId(id);
     add({
       id: cardId,
@@ -1660,46 +1657,32 @@ function buildCards(ranks: MemoryRanks, exp?: BuildCardsOptions): BuiltCards {
     visionIds.push(cardId);
   }
 
-  if (exp) {
-    for (const id of exp.pool.terrorIds) {
-      const rule = TERROR_RULES[id as TerrorId];
-      const cardId = terrorCardId(id);
-      add({
-        id: cardId,
-        contentId: id,
-        kind: "terror",
-        name: rule.name,
-        v: rule.value,
-        text: rule.text,
-      });
-      visionIds.push(cardId);
-    }
+  for (const id of deck.terrorIds) {
+    const rule = TERROR_RULES[id];
+    const cardId = terrorCardId(id);
+    add({
+      id: cardId,
+      contentId: id,
+      kind: "terror",
+      name: rule.name,
+      v: rule.value,
+      text: rule.text,
+    });
+    visionIds.push(cardId);
   }
 
-  const baseFearV = exp?.expansion.hasEnduringNightmare ? 17 : 15;
-  if (exp?.pool.bossId) {
-    const boss = bossArchetypeMeta(exp.pool.bossId);
-    add({
-      id: boss.cardId,
-      contentId: boss.id,
-      kind: "fear",
-      name: boss.name,
-      v: baseFearV,
-      text: boss.text,
-    });
-  } else {
-    add({
-      id: FEAR_CARD_ID,
-      contentId: "fear",
-      kind: "fear",
-      name: "YOUR WORST FEAR",
-      v: baseFearV,
-      text: "If it reaches your memory, the dream ends. It cannot be banished.",
-    });
-  }
+  const { fear } = deck;
+  add({
+    id: fear.cardId,
+    contentId: fear.contentId,
+    kind: "fear",
+    name: fear.name,
+    v: fear.value,
+    text: fear.text,
+  });
 
-  for (const id of exp ? exp.pool.locationIds : LOCATION_IDS) {
-    const rule = LOCATION_RULES[id as LocationId];
+  for (const id of deck.locationIds) {
+    const rule = LOCATION_RULES[id];
     const cardId = locationCardId(id);
     add({
       id: cardId,

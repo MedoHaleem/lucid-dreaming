@@ -1105,6 +1105,14 @@ describe("hit-stop and magnitude-scaled impact shake", () => {
     }
   });
 
+  it("shows how much a drain really took", async () => {
+    const fixture = manualStage();
+    const cue: DreamCue = { kind: "partnerDrain", cardIds: ["bmem:0"], amount: 5 };
+    await playBoardCue(manualCtx(fixture, true), cue, fixture.snapshot);
+    expect(fixture.fxLayer.querySelector(".fx-float-badge")?.textContent).toBe("-5");
+    resetCueVfx();
+  });
+
   it("scales non-fast cue waits by the player pacing rate (2×), while fast mode resolves immediately", async () => {
     const fixture = manualStage();
     const snapshot = fixture.snapshot;

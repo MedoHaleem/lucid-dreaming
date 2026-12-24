@@ -1,0 +1,16 @@
+{
+  "id": "aa0b450d-046c-4f41-b8d8-d7400a08f5d1",
+  "title": "Night Shift",
+  "duration_s": 129.16,
+  "sound_prompt": "Rework the track into an anxious, dissonant psychological chamber piece where the original melody is performed slightly out-of-tune on a brittle qanun over agitated tremolo cello lines, asynchronous ticking mechanical clocks with no drums, and a cold low humming drone, maintaining a restrained, steady 80 BPM tempo, even volume, and seamless loopability.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "da451f37-d1d3-4beb-a923-c383e8675992",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:39:53.759301Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/aa0b450d-046c-4f41-b8d8-d7400a08f5d1.wav",
+  "audio_url": "https://media.flowmusic.app/clips/aa0b450d-046c-4f41-b8d8-d7400a08f5d1.m4a",
+  "image_url": "https://media.flowmusic.app/assets/7e063ac6-63cd-56fb-aeaf-69089ada1a2a.jpg",
+  "web_url": "https://www.flowmusic.app/song/aa0b450d-046c-4f41-b8d8-d7400a08f5d1"
+}

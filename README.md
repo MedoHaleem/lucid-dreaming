@@ -17,9 +17,10 @@ npm run test:e2e  # build + headless Chrome smoke and autoplay test
 npm run test:tutorial # build + headless Chrome 14-step Guided Tutorial playthrough and screenshots
 npm run test:media # build + verify embedded art and music decode/start offline
 npm run test:visual # build + screenshots, contrast, focus, hover and hierarchy audit
+npm run test:campaign # build + walk the campaign town, talk to a patient, play their dream, come back
 ```
 
-`dist/index.html` is self-contained: CSS, JavaScript, all 301 embedded images, 54 audio tracks, 10 videos and four bundled fonts (Caveat, Cinzel 600/700 and Cinzel Decorative 700) are inlined, and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
+`dist/index.html` is self-contained: CSS, JavaScript, all 335 embedded images, 135 audio tracks, 10 videos and four bundled fonts (Caveat, Cinzel 600/700 and Cinzel Decorative 700) are inlined, and the page makes no external asset requests. The original prototype is preserved in the first git commit (`f943ba7`) for comparison.
 
 ### Share it as a zip (offline, no server)
 
@@ -34,7 +35,7 @@ release/Lucid-Dreaming.zip               zip with index.html, README.txt and med
 release/Lucid-Dreaming.html              standalone single HTML file (with --single / build:single)
 ```
 
-The art and music are **inside `index.html`** as embedded `data:image/webp` and `data:audio/mpeg` payloads (301 images, 54 audio tracks, 10 videos and four bundled fonts), which is why the single file is ~34 MB. The `media/` folder is an optional duplicate of those assets for inspection or reuse — the game still runs if you delete `media/` and share only `index.html`.
+The art and music are **inside `index.html`** as embedded `data:image/webp` and `data:audio/mpeg` payloads (335 images, 135 audio tracks, 10 videos and four bundled fonts), which is why the single file is ~49 MB. The `media/` folder is an optional duplicate of those assets for inspection or reuse — the game still runs if you delete `media/` and share only `index.html`.
 
 Send `release/Lucid-Dreaming.zip` (or zip the `release/Lucid-Dreaming/` folder yourself). The recipient only has to **extract the archive and double-click `index.html`** — no install, internet connection, local server or sibling files are needed. A modern Chrome, Edge, Firefox or Safari browser works from `file://`; the first click unlocks sound, and the built-in Sound button can mute it. The archive uses a dependency-free Node zip writer, so `npm run build` produces it on Windows, macOS and Linux. `dist/` and `release/` are build outputs and are git-ignored.
 
@@ -46,7 +47,7 @@ If you want to send a single file instead of a zip, run either:
 npm run build:single        # or: npm run build -- --single
 ```
 
-This keeps all the standard release outputs and also writes **`release/Lucid-Dreaming.html`** — the exact self-contained build with all 301 images, 54 audio tracks, 10 videos and all four fonts embedded inside. Recipients only need that one file: double-click it, no unzip or media folder required. To produce *only* the single file (and skip `media/`, `README.txt` and the zip), use:
+This keeps all the standard release outputs and also writes **`release/Lucid-Dreaming.html`** — the exact self-contained build with all 335 images, 135 audio tracks, 10 videos and all four fonts embedded inside. Recipients only need that one file: double-click it, no unzip or media folder required. To produce *only* the single file (and skip `media/`, `README.txt` and the zip), use:
 
 ```bash
 npm run build:single-only   # or: npm run build -- --single-only
@@ -72,6 +73,7 @@ src/
     headless-host.ts         DreamHost adapter for tests and tools
     sim.ts                   real-engine Monte Carlo policy/simulator for balance tuning
     types.ts, random.ts, memories.ts
+    campaign/                The Banisher: each patient's cards and deck, their story, saved progress
   ui/                        browser adapter only
     app.ts                   setup/game screen coordination and input gating
     browser-host.ts          implements DreamHost: highlights, dialogs, animations
@@ -106,6 +108,19 @@ src/
       waking-ceremony.ts     skippable sequential memory→contest waking tally and outcome backdrops
       layers/*.layer.ts      tactical preview, restrictions, bookmarks, contest HUD,
                              materiality, fear-imminent pile, weight tiers
+    campaign/                The Banisher on screen
+      campaign-screen.ts     town or patient list, talks, ending; knows nothing about 3D
+      conversation.ts        the talk panel
+      town-sound.ts          what is heard in the town and in talks
+      pad-menu.ts            gamepad for everything that is not the street
+      town-stage.ts          the interface between the campaign and the 3D town
+      town/                  the walkable town: the only folder that imports Three.js
+        layout.ts, motion.ts where things stand; walking, collisions and the camera
+        town.ts              builds the place from buildings.ts, vehicles.ts and kit.ts
+        view.ts, shaders.ts  draws it and paints it over in brush strokes
+        people*.ts, pose.ts  the banisher and the patients, and how they move
+        pace.ts              finds the sharpest picture the device keeps up with
+        stage.ts             ties it together behind town-stage.ts
     card-face.ts, dom.ts     card markup + view transitions / DOM helpers
     styles.css               base Starry Night sheet with the 3D-safe leaf compositing pass
     setup.test.ts            tap/drag ranking, undo history, focus restoration
@@ -205,6 +220,38 @@ The Title screen carries two top-level modes side by side: **New Dreamer** and t
 - **Global balance rules.** Waking with YOUR WORST FEAR in memory always ends in **“You wake troubled”** even when Bright exceeds Dark (Hard Nightmare Clause). Unupgraded Embrace halves a non-Repressed Dark Memory's value (rounded down) when moving it to memory; upgraded Make Peace still zeroes and pacifies any targetable dark card. Light Rest readies Ask for Help and Challenge next round unless Depth IV+ Heavy Recovery sets them to rest 3. Target previews mirror half-value Embrace and half-printed-value waking allies.
 - **Physical tabletop orientation conventions (zero-token play).** Rotate resting cards 90° right for **Rest 1**, 180° upside-down for **Rest 2**, or 180° with 1 small marker for **Rest 3** (advancing one step toward upright each round); store **pacified** dark cards (value 0) 180° upside-down so the original value stays readable for Cynical Relative; place **transmuted** memories (Imaginary Friend) face-up in the Bright Memory column rotated 180° (or offset horizontally by half an inch); and print a subtle Quick-Start default rank numeral (`1–10`, plus `2, 4, 5, 8, 9` on #11–15) in the lower corner (or use numbered inner sleeves / a 1–10 mat) for custom runs.
 
+### Campaign — The Banisher (prototype)
+
+You are the banisher, who enters other people's dreams when they ask. Walk a small Egyptian riverside town at night, hear what keeps Mariam or Ustaz Kamal awake, and enter their dream: a normal game with 14 cards found nowhere else. Wake them at peace and they sleep. Anything else can be tried again.
+
+| | Walk | Look | Talk |
+| --- | --- | --- | --- |
+| Keyboard and mouse | `W A S D` or arrows, `Shift` hurries | Drag | `E` or `Enter` |
+| Touch | Drag on the left side | Drag on the right side | Talk button, once close |
+| Gamepad | Left stick, right trigger hurries | Right stick | `A` |
+
+`Escape`, or `Start` on a gamepad, opens the options: volumes, controls, rules and credits. A gamepad works in town, talks and menus; dreams need a mouse, a keyboard or touch.
+
+- **Patient decks** (`src/game/campaign/`) swap 14 of the 58 base cards for the patient's own, value for value. Base and expansion dreams never deal them.
+- **The town** (`src/ui/campaign/town/`) is built in code, without textures. Each frame is drawn once for colour, stroke direction and depth, then repainted as brush strokes that stick to the surfaces, lit like thick paint and sharpened. Resolution adapts to keep the frame rate up.
+- **The people** are modelled as code with [GeoMeshy](https://github.com/LucasLuchetta/GeoMeshy) in `assets/campaign-models/`; `scripts/build-campaign-models.mjs` turns those scripts into the shipped `.bin` files. Only changing a model needs GeoMeshy. Their references, and the town's, are in `docs/campaign/reference/`.
+- **Without WebGL 2** the campaign shows a plain list of patients instead, and every dream can still be played.
+- **Progress** is saved in this browser under `ld_campaign`.
+- **Music** was made with Flow Music from the prompts in `assets/music-raw/campaign/tracks.json` (`scripts/generate-campaign-audio.mjs`). `scripts/build-campaign-music.mjs` finds where each take repeats, cuts a seamless loop and writes `loops.json` beside the MP3s.
+- **Ambience and effects** are arithmetic: `scripts/build-campaign-sounds.mjs` synthesises them, always the same way. `src/ui/ambience.ts` says what each place sounds like, `src/ui/foley.ts` what each card does, and `src/ui/campaign/town-sound.ts` directs the town.
+- **Card art** comes from the prompts in `assets/campaign-raw/batch.json`; `node scripts/build-campaign-art.mjs` turns the paintings into the shipped WebP files. It checks the gflow sign-in first.
+
+To add a patient, add:
+
+- in `src/game/campaign/`: their story in `story.ts` and a deck beside `mariam.ts` and `kamal.ts`;
+- in `src/ui/campaign/`: a speaker name in `conversation.ts`, a voice and a keepsake sound in `town-sound.ts`, a place to stand in `town/layout.ts`, and a model in `town/people.ts`, with their pose and camera beside it;
+- five pieces of music (`talk_<id>` and `<id>_core`, `_bright`, `_dark`, `_fear`) and card sounds in `src/ui/foley.ts`;
+- pictures: `portrait_<id>.webp`, `entry_<id>.webp` and the card art.
+
+The type check and the tests report most of what is missing, but not a missing picture.
+
+ Design notes are in [docs/campaign/PRD.md](docs/campaign/PRD.md) and [docs/campaign/RESEARCH.md](docs/campaign/RESEARCH.md). [docs/campaign/SCRIPT.md](docs/campaign/SCRIPT.md) is the whole script with a brief for a writer.
+
 ### Starry Night visual system
 
 The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule rather than a filter:
@@ -261,6 +308,10 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 `npm run test:media` opens the game in normal (non-silent) mode with external HTTP/HTTPS blocked, checks that ranking art and board illustrations decode from embedded WebP URLs, unlocks audio with a real click, waits for all four full music tracks to decode and a track to start, and reports any audio/decode errors. Point `MEDIA_HTML` at an extracted `index.html` to run the same check against a release zip. Set `E2E_OFFLINE=1 E2E_HTML=<extracted>/index.html` for the full offline e2e journey against an extracted zip.
 
 `npm run test:visual` launches the same built single file in a deterministic fine-pointer desktop environment at 1440×1100 and switches on touch emulation for a 390×844 mobile pass. It drives the real UI through ranking, a turn, target selection, a zoomed card preview, the Dream Journal and a crowded second-round board, and writes `docs/visual/audit-report.json` with **66 measured checks** on the default seed. These include the balance needle and 44px contest target, named-card View Transition hooks, astrolabe +30°/round, Hell's crimson-plum sky, 3D-safe leaf dimming, pinned preview, first-touch inspection, a 39px no-commit / 48px flick-up commit touch drag, and the 1×/2× speed HUD. It saves backdrop-only frames for each score mood plus phone screenshots. Set `E2E_SEED` to audit a different full game, `VISUAL_HTML` to audit an already built or extracted `index.html`, and `VISUAL_OUT_DIR` to write the screenshots and report somewhere else.
+
+`npm run test:campaign` builds the single file and runs `scripts/campaign-smoke.mjs`: title, town, a walk to Kamal, the talk, his dream, waking, the town again, the patient list and the title, then a phone with the thumb stick. It fails on any console error or external request. Set `CAMPAIGN_GPU=1` to use the graphics card and `CAMPAIGN_SHOTS=<folder>` to keep screenshots.
+
+`node scripts/sound-smoke.mjs` records what the built page really plays, from the title to a dream. It reports how loud each scene is and which sounds started, and fails on silence, clipping or a sound that cannot be decoded. `SOUND_LEVELS=0,1,0` keeps only the ambience.
 
 `npm run sim` runs the real-engine Monte Carlo balance simulator (`scripts/sim-balance.mjs` + `src/game/sim.ts`). Use `--mode compare --runs 1000` for the 1-turn lookahead vs greedy staircase, `--mode cards --runs 2000` for value-bracket card outlier flags (Depth II unless `--depths` says otherwise), `--mode bosses --runs 1000` for the eight Boss Fears, and `--mode full-b15` / `full-b20` for Mode B. The CLI defaults to `--policy lookahead` (pass `--policy greedy` to override). Every table prints the six diagnostics `unspentAP_cooldownLocked`, `avgUpgradesEarned`, `avgAlliesRecruited`, `brightPtsBanishedByDarkMem`, `brightPtsDrainedOrFlipped`, and `lockedRoomNetBreachPts` (also available in `--json`). The lookahead forks the real `Dream` through the supported host seam without peeking at hidden vision order or face-down locked-room cards and scores non-terminal scenes with continuation equity (remaining deck stub, upgrades, recruited allies, and cooldown readiness).
 

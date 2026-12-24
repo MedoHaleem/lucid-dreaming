@@ -1,3 +1,4 @@
+import { isBossFearId } from "../game/expansion";
 import { FEAR_CARD_ID, terrorCardId, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
@@ -147,6 +148,8 @@ export class Board {
 
   busy = false;
   spotId: string | null = null;
+  /** Whose dream this is, e.g. "Kamal's dream"; null when it is the player's own. */
+  dreamOf: string | null = null;
   spotTone: SpotTone = "boon";
   selectionIds: ReadonlySet<string> | null = null;
   private lastLayout: Layout | null = null;
@@ -502,7 +505,7 @@ export class Board {
   private renderTurnMeter(snapshot: DreamSnapshot): void {
     const meter = this.ensureTurnMeter();
     if (!meter) return;
-    const key = `${snapshot.round}|${snapshot.phase}|${snapshot.outcome ? "over" : "live"}`;
+    const key = `${snapshot.round}|${snapshot.phase}|${snapshot.outcome ? "over" : "live"}|${this.dreamOf}`;
     if (this.lastTurnMeterKey === key) return;
     this.lastTurnMeterKey = key;
     meter.dataset.phase = snapshot.phase;
@@ -525,7 +528,7 @@ export class Board {
       const current = TURN_PHASES[activeIndex];
       this.turnMeterDescEl.textContent = snapshot.outcome
         ? "Dream ended — waking up"
-        : `${snapshot.round > 0 ? `Round ${snapshot.round} · ` : ""}${current?.desc ?? ""}`;
+        : `${this.dreamOf ? `${this.dreamOf} · ` : ""}${snapshot.round > 0 ? `Round ${snapshot.round} · ` : ""}${current?.desc ?? ""}`;
     }
   }
 
@@ -1419,7 +1422,7 @@ export class Board {
       tag = "TERROR";
     } else if (card.kind === "fear") {
       tone = "fear";
-      tag = cardId === FEAR_CARD_ID ? "FEAR" : "BOSS FEAR";
+      tag = isBossFearId(cardId) ? "BOSS FEAR" : "FEAR";
     } else if (card.kind === "ally") {
       tone = "bright";
       tag = "ALLY";
@@ -1470,7 +1473,7 @@ export class Board {
       enemy: "Enemy",
       bmem: "Bright memory",
       dmem: "Dark memory",
-      fear: cardId === FEAR_CARD_ID ? "Your worst fear" : "Boss fear",
+      fear: isBossFearId(cardId) ? "Boss fear" : "Your worst fear",
       terror: "Night terror",
       loc: "Location",
     }[card.kind];

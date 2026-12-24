@@ -1,0 +1,16 @@
+{
+  "id": "6a2144d8-f339-4f16-8066-ef8327cdd918",
+  "title": "Night Shift",
+  "duration_s": 129.16,
+  "sound_prompt": "This is a hushed, contemplative, and dry instrumental character theme composed in D minor with a clean, intimate studio production, containing no vocals. The arrangement is exceptionally sparse and steady, centered around a simple, clear melody played softly on a qanun with delicate plucks. A muted pizzicato cello ticks lightly on the beat like a quiet wall clock, supported by sparse, warm felt piano chords and a thin, glassy electric piano hum sustaining underneath. The piece maintains a completely even volume, minimal dynamic contour, and a continuous loopable texture without dramatic builds, percussion hits, or sudden endings. The production is clean, polished, and transparent, featuring a focused, centered mix with dry, close-mic'd acoustic instruments and just a faint glassy warmth from the electric piano.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "da451f37-d1d3-4beb-a923-c383e8675992",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:36:06.426282Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/6a2144d8-f339-4f16-8066-ef8327cdd918.wav",
+  "audio_url": "https://media.flowmusic.app/clips/6a2144d8-f339-4f16-8066-ef8327cdd918.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/6a2144d8-f339-4f16-8066-ef8327cdd918"
+}

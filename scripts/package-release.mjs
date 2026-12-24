@@ -195,7 +195,7 @@ copyFileSync(distFile, path.join(stageDir, "index.html"));
 // Optional copies of the same art / music that is embedded in index.html.
 // Shipping them in the folder makes the media easy to inspect, while the game
 // itself still works if someone deletes media/ and shares only index.html.
-const assetTypes = ["cards", "backgrounds", "journal", "music", "sfx", "fonts"];
+const assetTypes = ["cards", "backgrounds", "campaign", "journal", "music", "sfx", "ambience", "fonts"];
 for (const type of assetTypes) {
   const source = path.join(assetsDir, type);
   if (!existsSync(source)) continue;
@@ -227,7 +227,7 @@ const readme = [
   "A solo card game about waking with more bright than dark in your memory.",
   "",
   "WHAT'S INSIDE",
-  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, journal stamps, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (Lyria 4 stems, waking stingers, SFX) and ${embeddedFonts} fonts (Caveat + Cinzel) are embedded inside this one file.`,
+  `- index.html: the complete playable game. CSS, JavaScript, ${embeddedImages} images (cards, backdrops, journal stamps, morph posters, parallax layers), ${embeddedVideos} living card/morph WebM videos, ${embeddedAudio} audio tracks (music, ambience, effects) and ${embeddedFonts} fonts (Caveat + Cinzel) are embedded inside this one file.`,
   "- media/: optional copies of the embedded art, studio loops/morphs/parallax/stems and audio, included for inspection or reuse.",
   "- README.txt: this file.",
   "",
@@ -240,7 +240,7 @@ const readme = [
   "- Click or tap cards and buttons. Keyboard: Tab / Shift+Tab moves focus, Enter or Space activates a focused card.",
   "- Before sleeping, rank each bright and dark memory from lightest (1) to heaviest (10). Tap a numbered card to take its number back; drag a numbered card onto another to swap weights, or use Undo.",
   "- Each turn you can use up to three ready abilities, then press End turn.",
-  "- Sound starts after your first click (browsers require a gesture before playing audio). Use the Sound button to mute or unmute; Speed: 1× / 2× shortens presentation beats.",
+  "- Sound starts after your first click (browsers require a gesture before playing audio). Use the Sound button to mute or unmute, and Options to set music, ambience and effects apart; Speed: 1× / 2× shortens presentation beats.",
   "- On a phone, first tap lifts a playable card and floats its full text above your thumb; tap it again to commit. Tap Preview scene end to pin threat arcs and the intent legend.",
   "- Dream journal opens the story so far; press Escape on the board to cancel a target choice when allowed.",
   "",
@@ -261,6 +261,9 @@ const readme = [
   "Lucid Dreaming rules and writing: from the original Lucid Dreaming prototype. Art, music and sound effects were generated for this project.",
   "Caveat handwriting font: The Caveat Project Authors, SIL Open Font License 1.1.",
   "Cinzel and Cinzel Decorative fonts: The Cinzel Project Authors, SIL Open Font License 1.1.",
+  "The people of the campaign's town were modelled with GeoMeshy. The town is drawn with three.js, whose licence follows.",
+  "",
+  ...readFileSync(path.join(root, "node_modules", "three", "LICENSE"), "utf8").trim().split(/\r?\n/),
   "",
 ].join("\r\n");
 writeFileSync(path.join(stageDir, "README.txt"), readme, "utf8");

@@ -1,0 +1,16 @@
+{
+  "id": "9788ffac-575e-497e-bd9d-e3fc1f5bc81c",
+  "title": "Cairo Night",
+  "duration_s": 222.16,
+  "sound_prompt": "Transform the gentle folk arrangement into an ominous, dark cinematic instrumental by replacing the warm acoustic guitar, bass, and light percussion with a slow pounding low drum pulsing like a heavy heartbeat, deep swells of low strings, dark bass clarinet lines, an ominous tolling school bell, and lingering dissonant accordion clusters across vast, tense reverb spaces. Maintain constant high tension throughout while removing all gentle melodic elements.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "ef464250-deae-4624-9da8-75640f030ae7",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:41:03.395981Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/9788ffac-575e-497e-bd9d-e3fc1f5bc81c.wav",
+  "audio_url": "https://media.flowmusic.app/clips/9788ffac-575e-497e-bd9d-e3fc1f5bc81c.m4a",
+  "image_url": "https://media.flowmusic.app/assets/7b764981-e5de-5da7-bb36-6483705bbb09.jpg",
+  "web_url": "https://www.flowmusic.app/song/9788ffac-575e-497e-bd9d-e3fc1f5bc81c"
+}

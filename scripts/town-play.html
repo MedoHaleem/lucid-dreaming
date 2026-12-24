@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Town walk</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #101426; }
+      #walk { position: fixed; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Development page: walk the town without the rest of the game. Not part of the build. -->
+    <div id="walk"></div>
+    <script type="module">
+      import "/src/styles.css";
+      import { createTownStage } from "/src/ui/campaign/town/stage.ts";
+      const started = performance.now();
+      window.talks = [];
+      window.stage = await createTownStage({
+        root: document.getElementById("walk"),
+        onTalk: (patient) => {
+          window.talks.push(patient);
+          window.stage.focus(patient);
+          window.stage.speak(patient);
+        },
+      });
+      window.loadMs = Math.round(performance.now() - started);
+      window.stage?.resume({ patients: { mariam: "new", kamal: "new" } });
+      addEventListener("keydown", (event) => event.key === "Escape" && window.stage.focus(null));
+    </script>
+  </body>
+</html>

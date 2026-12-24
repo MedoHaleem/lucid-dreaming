@@ -1,3 +1,4 @@
+import { LOCATION_RULES } from "../../../game/locations";
 import { computeEndTurnPreview } from "../../../game/preview";
 import type { EndTurnPreview, TerrorThreat } from "../../../game/preview";
 import type { DreamCue, DreamSnapshot } from "../../../game/types";
@@ -28,18 +29,6 @@ const FEAR_FALLBACK_NAME = "YOUR WORST FEAR";
 const FEAR_HINT_TEXT = "It cannot be banished, only driven away: Fight, Run or another ability.";
 const TOY_STORE_PROJECTED_NOTE = "Projected — dark cards resolve first";
 const UNCERTAIN_LOCATION_NOTE = "Hidden cards or chance may still change that";
-/** What the active location may do once every dark card and Night Terror is done. */
-const AFTER_DARK_TEXT: Record<NonNullable<EndTurnPreview["afterDarkEffect"]>, string> = {
-  subway: "may turn a weak bright memory dark",
-  rooftop: "may strengthen a bright memory",
-  mirror: "sides with the strongest card",
-  aquarium: "may ready a resting ability or ally",
-  studio: "may restore a banished memory",
-  basement: "may drain 2 from bright cards",
-  waxmuseum: "may lock away the strongest bright card",
-  crossroads: "may turn bright or dark by the abilities you used",
-  poolrooms: "sides with the stronger half of the scene",
-};
 const PREVIEW_NODE_SELECTOR = [
   ".preview-exec-badge",
   "#tactical-overlay-svg",
@@ -327,7 +316,7 @@ function intentRows(preview: EndTurnPreview, snapshot: DreamSnapshot): IntentRow
       uid: preview.locationId,
       step: null,
       kind: "after-dark",
-      text: `${name} → ${AFTER_DARK_TEXT[preview.afterDarkEffect]}`,
+      text: `${name} → ${LOCATION_RULES[preview.afterDarkEffect].afterDarkText}`,
     });
   }
   return rows;

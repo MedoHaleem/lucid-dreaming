@@ -3,19 +3,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-const MODES = ["all", "full-a", "wave2-a", "full-b10", "full-b15", "full-b20", "bosses", "cards", "compare"];
+const MODES = ["all", "full-a", "wave2-a", "full-b10", "full-b15", "full-b20", "bosses", "cards", "compare", "patients"];
 const POLICIES = ["greedy", "lookahead"];
 const DEPTH_NAMES = { I: 1, II: 2, III: 3, IV: 4, V: 5 };
 
 /**
- * Real-engine Monte Carlo balance simulator for Lucid Dreaming (Waves 1 + 2).
+ * Real-engine Monte Carlo balance simulator for Lucid Dreaming (base game, Waves 1 + 2, campaign patients).
  *
  * Usage:
- *   node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare]
+ *   node scripts/sim-balance.mjs [--mode all|full-a|wave2-a|full-b10|full-b15|full-b20|bosses|cards|compare|patients]
  *                                [--policy greedy|lookahead (default: lookahead)] [--runs N]
  *                                [--depths 0,1,2,3,4,5 or I,II,III,IV,V (default: all; cards: 2)] [--seed N] [--json path]
  *
- * `compare` always runs both policies; `bosses` always runs Depths III and V.
+ * `compare` always runs both policies; `bosses` always runs Depths III and V;
+ * `patients` plays the base deck and each patient's deck on the same seeds and has no depths.
  */
 const USAGE = `Usage: node scripts/sim-balance.mjs [--mode ${MODES.join("|")}] [--policy greedy|lookahead (default: lookahead)] [--runs N] [--depths 0,1,2,3,4,5 or I,II,III,IV,V (default: all; cards: 2)] [--seed N] [--json out.json]`;
 
@@ -85,6 +86,9 @@ function parseArgs(argv) {
   }
   if (opts.mode === "bosses" && given.has("--depths")) {
     console.warn("Note: --depths is ignored in bosses mode, which always runs Depths III and V.");
+  }
+  if (opts.mode === "patients" && given.has("--depths")) {
+    console.warn("Note: --depths is ignored in patients mode, which plays by base rules.");
   }
   return opts;
 }
@@ -211,6 +215,21 @@ async function main() {
         );
         payload.tables[`bosses_d${depth}`] = rows;
       }
+    } else if (opts.mode === "patients") {
+      const { PATIENT_DECKS } = await server.ssrLoadModule("/src/game/campaign/patients.ts");
+      console.log(`\n=== Campaign patients vs base deck (${opts.runs} runs/deck, policy=${opts.policy}, seed=${opts.seed}) ===`);
+      printHeader();
+      const rows = [];
+      for (const [label, source] of [["base", "base"], ...Object.entries(PATIENT_DECKS)]) {
+        const { summary } = await sim.runSimBatch(label, source, opts.runs, opts.seed, opts.policy);
+        rows.push(summary);
+        const delta = summary.winRate - rows[0].winRate;
+        console.log(`${fmtRow(summary)}${source === "base" ? "" : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)} pp vs base`}`);
+        for (const [cardId, rate] of Object.entries(summary.effectRates)) {
+          console.log(`  ${cardId.padEnd(26)} seen in ${rate.toFixed(1)}% of runs`);
+        }
+      }
+      payload.tables.patients = rows;
     } else if (opts.mode === "cards") {
       for (const depth of opts.depths) {
         console.log(`\n=== Per-Card Marginal Impact (Full Mode A, Depth ${depth}, ${opts.runs} runs, policy=${opts.policy}) ===`);

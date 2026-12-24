@@ -1,4 +1,17 @@
+import type { PatientId } from "../game/campaign/story";
 import { wakingOutcome, type DreamCue, type DreamSnapshot, type ScoreView, type WakingScore } from "../game/types";
+import { AmbienceMixer, type AmbienceMix } from "./ambience";
+import {
+  CAMPAIGN_LOOP_SECONDS,
+  LOOP_LEAD_S,
+  campaignLoopKey,
+  campaignTrackUrl,
+  campaignWakingKey,
+  dreamTrack,
+  isCampaignLoop,
+  type CampaignLoopKey,
+  type CampaignTrackKey,
+} from "./campaign-audio";
 import {
   AWAKEN_SWEEP,
   SUBCONSCIOUS_TARGETS,
@@ -31,6 +44,8 @@ import {
   type StingerKey,
   type StudioManifest,
 } from "./studio-assets";
+import { FOLEY_KEYS, foleyForActor, foleyForCue, foleyUrl, hasOwnVoice, type Foley, type FoleyKey } from "./foley";
+import type { SoundSettings, VolumeKind, Volumes } from "./volume";
 
 export {
   AWAKEN_SWEEP,
@@ -57,6 +72,7 @@ export type { ChimeTone, DreamSynthSide, NormalizedSynthSide } from "./dream-syn
 
 const BGM_VOLUME = 0.44;
 const SFX_VOLUME = 0.46;
+const AMBIENCE_VOLUME = 0.38;
 const MP3_LOOP_TRIM_S = 0.05;
 const FADE_OUT_S = 0.9;
 const FADE_IN_S = 1.1;
@@ -186,6 +202,11 @@ export function activeLocationContentId(
   return snapshot.cards[active]?.contentId ?? null;
 }
 
+/** Tracks that play one at a time and hand over with a fade: the expansion's and the campaign's. */
+type LoopKey = ExpansionTrackKey | CampaignLoopKey;
+
+export type SoundtrackMode = "base" | "expansion" | "campaign";
+
 interface TrackChannel<K extends string> {
   key: K;
   gain: GainNode;
@@ -252,15 +273,15 @@ export class DreamAudio {
   private readonly bgmSlot: ChannelSlot<MusicMood> = createChannelSlot(
     musicUrl,
     (ctx, key) => this.loadBgm(ctx, key),
-    () => !this.wakingActive && !this.isExpansionAudioActive(),
+    () => !this.wakingActive && !this.isLoopAudioActive(),
     () => {
       this.stopSlotChannel(this.expSlot);
     },
   );
-  private readonly expSlot: ChannelSlot<ExpansionTrackKey> = createChannelSlot(
-    (key) => expansionTrackUrl(key, this.preferWave2Music),
+  private readonly expSlot: ChannelSlot<LoopKey> = createChannelSlot(
+    (key) => (isCampaignLoop(key) ? campaignTrackUrl(key) : expansionTrackUrl(key, this.preferWave2Music)),
     (ctx, key) => this.loadExpTrack(ctx, key),
-    () => !this.wakingActive && this.isExpansionAudioActive(),
+    () => !this.wakingActive && this.isLoopAudioActive(),
     () => {
       if (this.stemMixer) {
         this.stemMixer.stop();
@@ -270,9 +291,25 @@ export class DreamAudio {
       this.stopSlotChannel(this.bgmSlot);
     },
   );
-  private soundtrackMode: "base" | "expansion" = "base";
+  private soundtrackMode: SoundtrackMode = "base";
   private preferWave2Music = false;
   private targetExpTrack: ExpansionTrackKey = "exp_core";
+  private campaignTrack: CampaignTrackKey = "town";
+  /** Whose dream is being played, if any. */
+  private dreamer: PatientId | null = null;
+  private ambience: AmbienceMix = {};
+  private ambienceMixer: AmbienceMixer | null = null;
+  private ambienceBus: GainNode | null = null;
+  /** Where the ambience joins the shared output chain. */
+  private chainEntry: AudioNode | null = null;
+  /** The same, past the filter that muffles dark turns. */
+  private chainTail: AudioNode | null = null;
+  /** Effects that keep their edge while everything else is muffled. */
+  private closeBus: GainNode | null = null;
+  private readonly foleyBuffers = new Map<FoleyKey, Promise<AudioBuffer | null>>();
+  /** When each delayed effect begins. */
+  private readonly upcoming = new Map<AudioBufferSourceNode, number>();
+  private readonly volumes: Volumes = { music: 1, ambience: 1, effects: 1 };
   private cachedManifest: StudioManifest | null = null;
   private unlocked = false;
   private disposed = false;
@@ -329,10 +366,15 @@ export class DreamAudio {
     }
   };
 
-  constructor(private readonly silent = false) {
+  constructor(private readonly silent = false, settings?: SoundSettings) {
+    if (settings) {
+      Object.assign(this.volumes, settings.volumes);
+      this.muted = settings.muted;
+    }
     if (silent || typeof window === "undefined" || typeof document === "undefined") return;
     const unlock = () => {
-      this.ensureStarted();
+      // Turning the sound on is a gesture too, so a muted game starts nothing before it.
+      if (!this.muted) this.ensureStarted();
       this.removeUnlockListeners();
     };
     this.onUnlock = unlock;
@@ -355,8 +397,32 @@ export class DreamAudio {
     return this.targetMood;
   }
 
-  get currentSoundtrackMode(): "base" | "expansion" {
+  get currentSoundtrackMode(): SoundtrackMode {
     return this.soundtrackMode;
+  }
+
+  get currentCampaignTrack(): CampaignTrackKey {
+    return this.campaignTrack;
+  }
+
+  get currentAmbience(): AmbienceMix {
+    return this.ambience;
+  }
+
+  get soundSettings(): SoundSettings {
+    return { volumes: { ...this.volumes }, muted: this.muted };
+  }
+
+  setVolume(kind: VolumeKind, value: number): void {
+    this.volumes[kind] = Math.max(0, Math.min(1, value));
+    const buses: Record<VolumeKind, readonly (readonly [GainNode | null, number])[]> = {
+      music: [[this.bgmBus, BGM_VOLUME]],
+      ambience: [[this.ambienceBus, AMBIENCE_VOLUME]],
+      effects: [[this.sfxBus, SFX_VOLUME], [this.closeBus, SFX_VOLUME], [this.proceduralBus, 1]],
+    };
+    for (const [bus, full] of buses[kind]) {
+      if (bus && this.ctx) bus.gain.setTargetAtTime(full * this.volumes[kind], this.ctx.currentTime, 0.03);
+    }
   }
 
   get currentExpansionTrack(): ExpansionTrackKey {
@@ -408,6 +474,7 @@ export class DreamAudio {
     }
     // A mode requested while muted was remembered, not applied; catch up now.
     this.applySubconsciousMode();
+    this.applyAmbience();
     return this.muted;
   }
 
@@ -441,6 +508,8 @@ export class DreamAudio {
     this.stemMixer?.stop();
     this.stemMixer = null;
     this.stemBooted = false;
+    this.ambienceMixer?.stop();
+    this.ambienceMixer = null;
     this.cachedManifest = null;
     const ctx = this.ctx;
     this.ctx = null;
@@ -448,6 +517,12 @@ export class DreamAudio {
     this.bgmBus = null;
     this.sfxBus = null;
     this.proceduralBus = null;
+    this.ambienceBus = null;
+    this.closeBus = null;
+    this.chainEntry = null;
+    this.chainTail = null;
+    this.foleyBuffers.clear();
+    this.upcoming.clear();
     this.filter = null;
     this.noiseBuffer = null;
     this.synth = null;
@@ -461,8 +536,87 @@ export class DreamAudio {
     }
   }
 
-  private isExpansionAudioActive(): boolean {
-    return this.soundtrackMode === "expansion" && hasExpansionMusic();
+  private isLoopAudioActive(): boolean {
+    return this.soundtrackMode === "campaign" || (this.soundtrackMode === "expansion" && hasExpansionMusic());
+  }
+
+  private get targetLoop(): LoopKey {
+    return this.soundtrackMode === "campaign" ? campaignLoopKey(this.campaignTrack) : this.targetExpTrack;
+  }
+
+  // ── Campaign ───────────────────────────────────────────────────────────────
+
+  /** The town, a talk or the ending: fades over from whatever plays now. */
+  playCampaign(track: CampaignTrackKey): void {
+    if (track !== this.campaignTrack) this.hushUpcoming();
+    this.dreamer = null;
+    this.startCampaignTrack(track);
+  }
+
+  /** A patient's dream; `updateDreamMood` moves its music along with the score. */
+  playPatientDream(patient: PatientId): void {
+    this.hushUpcoming();
+    this.dreamer = patient;
+    this.startCampaignTrack(`${patient}_core`);
+  }
+
+  get currentDreamer(): PatientId | null {
+    return this.dreamer;
+  }
+
+  updateDreamMood(
+    score: Pick<ScoreView, "bright" | "dark">,
+    fearIsHere: boolean,
+    locationContentId: string | null,
+  ): void {
+    if (!this.dreamer || this.wakingActive) return;
+    this.lastScore = score;
+    this.setLocationContext(locationContentId);
+    const track = dreamTrack(this.dreamer, score, fearIsHere, this.campaignTrack);
+    if (track !== this.campaignTrack) this.startCampaignTrack(track);
+  }
+
+  private startCampaignTrack(track: CampaignTrackKey): void {
+    const entered = this.soundtrackMode !== "campaign";
+    this.campaignTrack = track;
+    this.wakingActive = false;
+    this.stopActiveStinger();
+    if (entered) {
+      this.setSoundtrackMode("campaign");
+      this.warmFoley();
+    } else if (this.unlocked) void this.transitionLoopTo(this.targetLoop);
+    this.forgetOtherLoops();
+  }
+
+  /** Decoded music is large: only what this scene can still play stays in memory. */
+  private forgetOtherLoops(): void {
+    const campaign = this.soundtrackMode === "campaign";
+    for (const key of this.expSlot.buffers.keys()) {
+      const useful = campaign
+        ? key === this.targetLoop || key === "campaign:town" || (this.dreamer !== null && key.startsWith(`campaign:${this.dreamer}_`))
+        : !isCampaignLoop(key);
+      if (!useful) this.expSlot.buffers.delete(key);
+    }
+  }
+
+  /** The sounds of the place around the player. They glide to their new levels over `glideS` seconds. */
+  setAmbience(mix: AmbienceMix, glideS?: number): void {
+    // The board behind the waking screen still draws itself; its place has gone quiet.
+    if (this.wakingActive && Object.keys(mix).length > 0) return;
+    this.ambience = mix;
+    this.applyAmbience(glideS);
+  }
+
+  private applyAmbience(glideS?: number): void {
+    if (!this.unlocked || this.muted || this.disposed || !this.ctx || !this.chainEntry) return;
+    if (!this.ambienceMixer) {
+      if (Object.keys(this.ambience).length === 0) return;
+      this.ambienceBus = this.ctx.createGain();
+      this.ambienceBus.gain.value = AMBIENCE_VOLUME * this.volumes.ambience;
+      this.ambienceBus.connect(this.chainEntry);
+      this.ambienceMixer = new AmbienceMixer(this.ctx, this.ambienceBus);
+    }
+    this.ambienceMixer.set(this.ambience, glideS);
   }
 
   /**
@@ -481,7 +635,7 @@ export class DreamAudio {
     this.targetMood = nextMood;
     if (this.wakingActive) return;
     if (locationContentId !== undefined) this.setLocationContext(locationContentId);
-    if (this.isExpansionAudioActive()) return;
+    if (this.isLoopAudioActive()) return;
     if (this.stemMixer?.isActive) {
       this.stemMixer.setWeights(computeStemMix(score, sceneBalance));
     }
@@ -499,37 +653,47 @@ export class DreamAudio {
     this.preferWave2Music = prefer;
     this.expSlot.buffers.clear();
     this.expSlot.loading.clear();
-    if (this.isExpansionAudioActive()) {
+    if (this.soundtrackMode === "expansion" && hasExpansionMusic()) {
       this.cancelSlot(this.expSlot);
       if (this.unlocked && !this.wakingActive) {
-        void this.transitionExpansionTo(this.targetExpTrack);
+        void this.transitionLoopTo(this.targetExpTrack);
       }
     }
   }
 
   /**
-   * Switches between the base Dream soundtrack and the Shadows of the
-   * Subconscious expansion soundtrack. Degrades gracefully to base music if no
-   * expansion audio tracks are bundled.
+   * Switches between the base Dream soundtrack, the expansion's and the
+   * campaign's. Degrades gracefully to base music if no expansion audio tracks
+   * are bundled.
    */
-  setSoundtrackMode(mode: "base" | "expansion"): void {
+  setSoundtrackMode(mode: SoundtrackMode): void {
     if (this.soundtrackMode === mode) return;
     this.soundtrackMode = mode;
-    if (mode === "expansion") {
+    if (mode !== "campaign") {
+      this.dreamer = null;
+      this.hushUpcoming();
+      this.forgetOtherLoops();
+    }
+    if (mode !== "base") {
       this.targetExpTrack = "exp_core";
-      if (!hasExpansionMusic()) return;
+      if (!this.isLoopAudioActive()) return;
+      this.leaveLoop();
       this.cancelSlot(this.bgmSlot);
-      if (this.stemMixer) {
-        this.stemMixer.stop();
-        this.stemMixer = null;
-        this.stemBooted = false;
+      const stems = this.stemMixer;
+      this.stemMixer = null;
+      if (stems) this.stemBooted = false;
+      if (stems && mode === "campaign") {
+        stems.setWeights({ core: 0, bright: 0, dark: 0, tension: 0 }, 0.15);
+        window.setTimeout(() => stems.stop(), 900);
+      } else {
+        stems?.stop();
       }
       if (this.wakingActive) return;
-      if (this.unlocked) void this.transitionExpansionTo(this.targetExpTrack);
+      if (this.unlocked) void this.transitionLoopTo(this.targetLoop);
       return;
     }
 
-    this.cancelSlot(this.expSlot);
+    this.leaveLoop();
     this.targetExpTrack = "exp_core";
     if (this.stemMixer?.isActive) {
       if (this.wakingActive) return;
@@ -553,13 +717,13 @@ export class DreamAudio {
     this.lastScore = score;
     const nextTrack = selectExpansionTrack(score, sceneThreat, this.targetExpTrack);
     this.targetExpTrack = nextTrack;
-    if (!this.isExpansionAudioActive()) {
+    if (!this.isLoopAudioActive()) {
       this.updateMood(score, locationContentId);
       return;
     }
     if (this.wakingActive) return;
     if (locationContentId !== undefined) this.setLocationContext(locationContentId);
-    if (this.unlocked) void this.transitionExpansionTo(nextTrack);
+    if (this.unlocked) void this.transitionLoopTo(nextTrack);
   }
 
   resetMood(): void {
@@ -570,8 +734,8 @@ export class DreamAudio {
     this.targetExpTrack = "exp_core";
     const moodChanged = this.targetMood !== "neutral";
     this.targetMood = "neutral";
-    if (this.isExpansionAudioActive()) {
-      if (this.unlocked) void this.transitionExpansionTo("exp_core");
+    if (this.isLoopAudioActive()) {
+      if (this.unlocked) void this.transitionLoopTo(this.targetLoop);
       return;
     }
     if (this.stemMixer?.isActive) {
@@ -768,7 +932,61 @@ export class DreamAudio {
     });
   }
 
-  playCue(cue: DreamCue, snapshot?: DreamSnapshot): void {
+  /** One of the campaign's own effects. */
+  playFoley(sound: Foley): void {
+    if (this.silent || this.muted || this.isTabHidden()) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.resumeIfNeeded(ctx);
+    void this.loadFoley(ctx, sound.key).then((buffer) => {
+      if (buffer && !this.disposed && !this.muted && !this.isTabHidden() && this.ctx === ctx) {
+        this.triggerBuffer(ctx, buffer, sound.gain ?? 1, sound);
+      }
+    });
+  }
+
+  private loadFoley(ctx: AudioContext, key: FoleyKey): Promise<AudioBuffer | null> {
+    const known = this.foleyBuffers.get(key);
+    if (known) return known;
+    const url = foleyUrl(key);
+    if (!url) return Promise.resolve(null);
+    const pending = urlToArrayBuffer(url)
+      .then((raw) => ctx.decodeAudioData(raw))
+      .catch(() => {
+        this.foleyBuffers.delete(key);
+        return null;
+      });
+    this.foleyBuffers.set(key, pending);
+    return pending;
+  }
+
+  /** Decodes the effects one after the other, so the first footstep is not late. */
+  private warmFoley(): void {
+    const { ctx } = this;
+    if (!ctx || !this.unlocked || this.muted) return;
+    void (async () => {
+      for (const key of FOLEY_KEYS) {
+        if (this.ctx !== ctx || this.soundtrackMode !== "campaign") return;
+        await this.loadFoley(ctx, key);
+      }
+    })();
+  }
+
+  /** The player moved on: sounds that were still to come belong to the scene before. */
+  private hushUpcoming(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const [source, start] of this.upcoming) if (start > now) source.stop();
+    this.upcoming.clear();
+  }
+
+  /** A card lights up because it is about to act; a patient's own cards then use their own voice. */
+  playActor(snapshot: DreamSnapshot, cardId: string): void {
+    const own = foleyForActor(snapshot, cardId);
+    if (own) this.playFoley(own);
+  }
+
+  /** `actor` is the card in the light, if any. */
+  playCue(cue: DreamCue, snapshot?: DreamSnapshot, actor: string | null = null): void {
     // Mood triggers (spec §4.1): the low-pass dives during the dark resolution
     // and reopens on unlockRoom / abilityRefresh.
     if (cue.kind === "turnEnd") {
@@ -785,7 +1003,11 @@ export class DreamAudio {
     }
     if (cue.kind === "unlockRoom" || cue.kind === "abilityRefresh") this.awakenSweep();
     const mapped = sfxForCue(cue);
-    if (mapped) this.playSfx(mapped.key, mapped.gain ?? 1);
+    // Next to a voice of its own, the sound a card shares with others steps back.
+    const share = snapshot && hasOwnVoice(snapshot, actor) ? 0.55 : 1;
+    if (mapped) this.playSfx(mapped.key, (mapped.gain ?? 1) * share);
+    const own = snapshot && foleyForCue(cue, snapshot, actor);
+    if (own) this.playFoley(own);
     for (const name of proceduralForCue(cue)) this.playProcedural(name);
     // Run draws and obvious face-up reveals get a band-pass noise whoosh.
     // Board flip callbacks share the "whoosh" cooldown, so a render + cue for
@@ -813,7 +1035,7 @@ export class DreamAudio {
   }
 
   private startStinger(ctx: AudioContext, buffer: AudioBuffer, gainScale: number): void {
-    if (!this.sfxBus) return;
+    if (!this.bgmBus) return;
     const active = this.activeStinger;
     this.activeStinger = null;
     if (active) {
@@ -829,13 +1051,14 @@ export class DreamAudio {
         // Already disconnected.
       }
     }
-    const clampedGain = Math.max(0, Math.min(1.1, gainScale));
+    // Waking is music, so it follows the music volume, as loud as it always was.
+    const clampedGain = Math.max(0, Math.min(1.1, gainScale)) * (SFX_VOLUME / BGM_VOLUME);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
     gain.gain.value = clampedGain;
     source.connect(gain);
-    gain.connect(this.sfxBus);
+    gain.connect(this.bgmBus);
     const entry = { source, gain };
     this.activeStinger = entry;
     source.onended = () => {
@@ -853,12 +1076,28 @@ export class DreamAudio {
   private silenceBgmForWaking(): void {
     this.stemMixer?.setWeights({ core: 0, bright: 0, dark: 0, tension: 0 }, 0.18);
     this.cancelSlot(this.bgmSlot);
+    this.leaveLoop();
+  }
+
+  /** Ends the running loop; the campaign's fades out behind whatever comes next. */
+  private leaveLoop(): void {
+    const { channel } = this.expSlot;
+    if (channel && this.ctx && isCampaignLoop(channel.key)) {
+      this.expSlot.channel = null;
+      const now = this.ctx.currentTime;
+      const { gain } = channel.gain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(gain.value, now);
+      gain.linearRampToValueAtTime(0, now + 0.7);
+      channel.source.stop(now + 0.75);
+      channel.source.onended = () => channel.gain.disconnect();
+    }
     this.cancelSlot(this.expSlot);
   }
 
   private playWakingFallback(key: StingerKey, gen: number): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.sfxBus) return;
+    if (!ctx || !this.bgmBus) return;
     this.resumeIfNeeded(ctx);
     const cached = this.sfxBuffers.get(key);
     if (cached) {
@@ -873,7 +1112,7 @@ export class DreamAudio {
         this.disposed ||
         this.muted ||
         this.ctx !== ctx ||
-        !this.sfxBus
+        !this.bgmBus
       ) {
         return;
       }
@@ -890,13 +1129,18 @@ export class DreamAudio {
     const gen = this.stingerGen;
     this.wakingActive = true;
     this.silenceBgmForWaking();
+    this.setAmbience({}, 1.2);
     if (this.muted) return;
-    if (this.soundtrackMode === "expansion") {
-      const expKey = expansionWakingTrackKey(score);
-      const expUrl = expansionTrackUrl(expKey, this.preferWave2Music);
-      if (expUrl) {
+    const expKey: LoopKey | null =
+      this.soundtrackMode === "campaign"
+        ? campaignLoopKey(campaignWakingKey(score))
+        : this.soundtrackMode === "expansion"
+          ? expansionWakingTrackKey(score)
+          : null;
+    if (expKey) {
+      if (this.expSlot.resolveUrl(expKey)) {
         const ctx = this.ensureContext();
-        if (ctx && this.sfxBus) {
+        if (ctx && this.bgmBus) {
           this.resumeIfNeeded(ctx);
           void this.loadExpTrack(ctx, expKey).then((decoded) => {
             if (
@@ -905,7 +1149,7 @@ export class DreamAudio {
               this.disposed ||
               this.muted ||
               this.ctx !== ctx ||
-              !this.sfxBus
+              !this.bgmBus
             ) {
               return;
             }
@@ -917,7 +1161,7 @@ export class DreamAudio {
       }
     }
     const stinger = this.stingerBuffers.get(key);
-    if (stinger && this.ctx && this.sfxBus) {
+    if (stinger && this.ctx && this.bgmBus) {
       this.resumeIfNeeded(this.ctx);
       this.startStinger(this.ctx, stinger, 0.95);
       return;
@@ -925,7 +1169,7 @@ export class DreamAudio {
     const pendingEntry = this.pendingStingers?.[key];
     if (pendingEntry?.url) {
       const ctx = this.ensureContext();
-      if (ctx && this.sfxBus) {
+      if (ctx && this.bgmBus) {
         this.resumeIfNeeded(ctx);
         void this.loadStinger(ctx, key, pendingEntry.url).then((decoded) => {
           if (
@@ -934,7 +1178,7 @@ export class DreamAudio {
             this.disposed ||
             this.muted ||
             this.ctx !== ctx ||
-            !this.sfxBus
+            !this.bgmBus
           ) {
             return;
           }
@@ -958,8 +1202,8 @@ export class DreamAudio {
       const ctx = new AudioCtor();
       try {
         const graph = buildAudioGraph(ctx, {
-          bgmVolume: BGM_VOLUME,
-          sfxVolume: SFX_VOLUME,
+          bgmVolume: BGM_VOLUME * this.volumes.music,
+          sfxVolume: SFX_VOLUME * this.volumes.effects,
           masterGain: this.muted ? 0 : 1,
           initialMode: this.subconsciousMode,
         });
@@ -968,6 +1212,9 @@ export class DreamAudio {
         this.bgmBus = graph.bgmBus;
         this.sfxBus = graph.sfxBus;
         this.proceduralBus = graph.proceduralBus;
+        this.proceduralBus.gain.value = this.volumes.effects;
+        this.chainEntry = graph.entry;
+        this.chainTail = graph.compressor ?? graph.master;
         this.filter = graph.filter;
         this.noiseBuffer = graph.noiseBuffer;
         this.synth = new DreamSynth({
@@ -1021,6 +1268,7 @@ export class DreamAudio {
     if (!this.unlocked) {
       this.unlocked = true;
       void this.bootMusic(ctx);
+      this.applyAmbience();
     }
   }
 
@@ -1034,10 +1282,10 @@ export class DreamAudio {
         this.cachedManifest = manifest;
         this.pendingStingers = manifest.stingers;
       }
-      if (this.isExpansionAudioActive()) {
+      if (this.isLoopAudioActive()) {
         this.stemBooted = false;
         if (manifest) this.scheduleStingerPreload(ctx, manifest.stingers);
-        if (!this.wakingActive) void this.transitionExpansionTo(this.targetExpTrack);
+        if (!this.wakingActive) void this.transitionLoopTo(this.targetLoop);
         return;
       }
       if (manifest && this.bgmBus) {
@@ -1051,15 +1299,15 @@ export class DreamAudio {
           this.disposed ||
           this.ctx !== ctx ||
           this.stemMixer !== mixer ||
-          this.isExpansionAudioActive()
+          this.isLoopAudioActive()
         ) {
           mixer.stop();
           if (this.stemMixer === mixer) {
             this.stemMixer = null;
             this.stemBooted = false;
           }
-          if (!this.disposed && this.ctx === ctx && this.isExpansionAudioActive() && !this.wakingActive) {
-            void this.transitionExpansionTo(this.targetExpTrack);
+          if (!this.disposed && this.ctx === ctx && this.isLoopAudioActive() && !this.wakingActive) {
+            void this.transitionLoopTo(this.targetLoop);
           }
           return;
         }
@@ -1079,8 +1327,8 @@ export class DreamAudio {
     }
     if (this.disposed || this.ctx !== ctx) return;
     this.stemBooted = false;
-    if (this.isExpansionAudioActive()) {
-      if (!this.wakingActive) void this.transitionExpansionTo(this.targetExpTrack);
+    if (this.isLoopAudioActive()) {
+      if (!this.wakingActive) void this.transitionLoopTo(this.targetLoop);
       return;
     }
     if (!this.wakingActive) void this.transitionTo(this.targetMood);
@@ -1265,13 +1513,19 @@ export class DreamAudio {
 
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.loop = true;
-    if (buffer.duration > MP3_LOOP_TRIM_S * 4) {
+    const length = isCampaignLoop(key) ? CAMPAIGN_LOOP_SECONDS[key.slice("campaign:".length) as CampaignTrackKey] : undefined;
+    source.loop = length !== undefined || !isCampaignLoop(key);
+    let startFrom = MP3_LOOP_TRIM_S;
+    if (length !== undefined) {
+      startFrom = LOOP_LEAD_S;
+      source.loopStart = LOOP_LEAD_S;
+      source.loopEnd = Math.min(buffer.duration, LOOP_LEAD_S + length);
+    } else if (buffer.duration > MP3_LOOP_TRIM_S * 4) {
       source.loopStart = MP3_LOOP_TRIM_S;
       source.loopEnd = buffer.duration - MP3_LOOP_TRIM_S;
     }
     source.connect(gain);
-    source.start(startAt, MP3_LOOP_TRIM_S);
+    source.start(startAt, startFrom);
 
     slot.channel = { key, gain, source };
   }
@@ -1310,11 +1564,11 @@ export class DreamAudio {
     return this.transitionSlot(this.bgmSlot, mood);
   }
 
-  private transitionExpansionTo(key: ExpansionTrackKey): Promise<void> {
+  private transitionLoopTo(key: LoopKey): Promise<void> {
     return this.transitionSlot(this.expSlot, key);
   }
 
-  private loadExpTrack(ctx: AudioContext, key: ExpansionTrackKey): Promise<AudioBuffer | null> {
+  private loadExpTrack(ctx: AudioContext, key: LoopKey): Promise<AudioBuffer | null> {
     return this.loadSlotTrack(ctx, this.expSlot, key);
   }
 
@@ -1345,28 +1599,60 @@ export class DreamAudio {
     return pending;
   }
 
-  private triggerBuffer(ctx: AudioContext, buffer: AudioBuffer, gainScale: number): void {
-    if (!this.sfxBus) return;
+  private triggerBuffer(
+    ctx: AudioContext,
+    buffer: AudioBuffer,
+    gainScale: number,
+    { rate = 1, pan = 0, delay = 0, close = false }: Partial<Foley> = {},
+  ): void {
+    const bus = close ? this.closeOutput(ctx) : this.sfxBus;
+    if (!bus) return;
     const clampedGain = Math.max(0, Math.min(1.1, gainScale));
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    if (rate !== 1) source.playbackRate.value = rate;
+    let output: AudioNode = bus;
+    let side: StereoPannerNode | null = null;
+    if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
+      side = ctx.createStereoPanner();
+      side.pan.value = Math.max(-1, Math.min(1, pan));
+      side.connect(output);
+      output = side;
+    }
     let gain: GainNode | null = null;
     if (clampedGain === 1) {
-      source.connect(this.sfxBus);
+      source.connect(output);
     } else {
       gain = ctx.createGain();
       gain.gain.value = clampedGain;
       source.connect(gain);
-      gain.connect(this.sfxBus);
+      gain.connect(output);
     }
     source.onended = () => {
+      this.upcoming.delete(source);
       try {
         source.disconnect();
         gain?.disconnect();
+        side?.disconnect();
       } catch {
         // Already disconnected or context closed.
       }
     };
-    source.start();
+    if (delay > 0) {
+      const start = ctx.currentTime + delay;
+      this.upcoming.set(source, start);
+      source.start(start);
+    } else {
+      source.start();
+    }
+  }
+
+  private closeOutput(ctx: AudioContext): GainNode | null {
+    if (!this.closeBus && this.chainTail) {
+      this.closeBus = ctx.createGain();
+      this.closeBus.gain.value = SFX_VOLUME * this.volumes.effects;
+      this.closeBus.connect(this.chainTail);
+    }
+    return this.closeBus;
   }
 }

@@ -77,7 +77,9 @@ export type AllyId =
   | "future"
   | "companion"
   | "innerchild"
-  | "nightlight";
+  | "nightlight"
+  | "mariam_senior"
+  | "kamal_ahwagy";
 
 export type EnemyId =
   | "boss"
@@ -95,7 +97,11 @@ export type EnemyId =
   | "pursuer"
   | "rival"
   | "saboteur"
-  | "backseat";
+  | "backseat"
+  | "mariam_prescription"
+  | "mariam_phone"
+  | "kamal_street"
+  | "kamal_map";
 
 export type LocationId =
   | "home"
@@ -133,7 +139,11 @@ export type LocationId =
   | "waxmuseum"
   | "stairwell"
   | "crossroads"
-  | "poolrooms";
+  | "poolrooms"
+  | "mariam_dawn"
+  | "mariam_queue"
+  | "kamal_ahwa"
+  | "kamal_classroom";
 
 export type CardKind = "bmem" | "dmem" | "ally" | "enemy" | "loc" | "fear" | "terror";
 export type Tone = "b" | "d" | "?";
@@ -594,7 +604,8 @@ export type DreamCue =
   | { kind: "fearEscape"; cardId: string }
   | { kind: "nightmareJolt" }
   | { kind: "heavenShield"; cardIds: string[] }
-  | { kind: "partnerDrain"; cardIds: string[] }
+  /** `amount` is what each card loses when it is not the usual 2. */
+  | { kind: "partnerDrain"; cardIds: string[]; amount?: number }
   | { kind: "bossSlam"; actorIds: string[] }
   | { kind: "exLock"; cardIds: string[] }
   | { kind: "darkSinge"; cardId: string }
@@ -692,6 +703,8 @@ export interface DreamState {
   cloudscapeRefreshUsed: boolean;
   /** Core abilities executed this round (used by Hypnagogic Crossroads). */
   abilitiesUsedThisRound: AbilityKey[];
+  /** The ones played from the player's own cards, without those Best Friend did. */
+  abilitiesPlayedThisRound: AbilityKey[];
   round: number;
   phase: TurnPhase;
   lockedRoomOpened: boolean;

@@ -170,6 +170,8 @@ interface AudioGraph {
   compressor: DynamicsCompressorNode | null;
   panner: StereoPannerNode | null;
   noiseBuffer: AudioBuffer | null;
+  /** Where another bus joins the shared chain. */
+  entry: AudioNode;
 }
 
 /**
@@ -203,6 +205,7 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
   let compressor: DynamicsCompressorNode | null = null;
   let panner: StereoPannerNode | null = null;
   let connected = false;
+  let entry: AudioNode = master;
   const target = SUBCONSCIOUS_TARGETS[options.initialMode];
 
   // Each optional node is built on its own so one unsupported API does not
@@ -243,7 +246,7 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
     if (filter && compressor) filter.connect(compressor);
     const tail = compressor ?? filter ?? master;
     if (tail !== master) tail.connect(master);
-    const entry = filter ?? compressor ?? master;
+    entry = filter ?? compressor ?? master;
 
     // BGM keeps its stereo pan before joining the shared chain.
     if (panner) {
@@ -272,6 +275,7 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
     filter = null;
     compressor = null;
     panner = null;
+    entry = master;
     for (const bus of [bgmBus, sfxBus, proceduralBus]) {
       try {
         bus.disconnect();
@@ -295,6 +299,7 @@ export function buildAudioGraph(ctx: AudioContext, options: AudioGraphOptions): 
     compressor,
     panner,
     noiseBuffer: createWhiteNoiseBuffer(ctx),
+    entry,
   };
 }
 

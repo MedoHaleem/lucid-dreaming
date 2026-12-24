@@ -1,0 +1,16 @@
+{
+  "id": "b2b1fa54-7517-4d43-b672-8ea6ef278638",
+  "title": "Sigh of Dawn",
+  "duration_s": 19.541333333333334,
+  "sound_prompt": "This is a tender and serene Middle Eastern instrumental cue composed in F major with a clean, polished, and intimate studio production, containing no vocals. The arrangement opens immediately on the first beat with a delicate oud and an intricate qanun playing a single rising, lyrical phrase in unison, supported beneath by warm, sustained orchestral string pads and accented by the gentle resonance of a single small bell chime. The brief musical phrase resolves gracefully and gradually rings out into pure silence. The production is clean, warm, and high-fidelity, featuring an intimate, centered mix with natural acoustic reverb that allows the delicate string decays to fade smoothly.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "80b5f32a-d884-4e78-9717-11355889fe74",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:43:12.789005Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/b2b1fa54-7517-4d43-b672-8ea6ef278638.wav",
+  "audio_url": "https://media.flowmusic.app/clips/b2b1fa54-7517-4d43-b672-8ea6ef278638.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/b2b1fa54-7517-4d43-b672-8ea6ef278638"
+}

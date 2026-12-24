@@ -1,0 +1,103 @@
+{
+  "model": "nano2",
+  "modelName": "Nano Banana 2.1",
+  "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+  "items": [
+    {
+      "name": "banisher-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/banisher-front.png",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Head model sheet of exactly this same man, an Egyptian man in his early thirties with short black hair, dark brows and light stubble. Two rows of four heads: front view, three-quarter view, side profile, back view. Top row wears the same faceted navy fedora with the ochre band; bottom row has no hat and shows the short black hair, hairline, ears and jaw clearly. Calm, attentive, kind expression, eyes open. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "banisher-parts",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/banisher-three-quarter.png",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Parts sheet of this same costume, each part shown separately and large in a tidy grid: the fedora from the front and from above, the wide notched lapels and collar with shirt and star-dotted tie, the belt with square buckle, a shoulder epaulette with button, a sleeve cuff with strap, the back of the coat with storm flap and centre vent, one open relaxed hand from two sides, one lace-up leather shoe from the side and the front. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "mariam-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/style-mariam.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Left in the reference is the art style; right is the person to model. Turnaround of that woman: Mariam, 29, an Egyptian night-shift pharmacist, tired kind eyes, teal headscarf neatly wrapped and covering her hair and neck, open white knee-length pharmacist coat with brushwork in pale blue and lilac shadows and a faint band of painted stars along the hem, long teal tunic, dark navy trousers, flat shoes, a small pen in the chest pocket. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and hands open: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "mariam-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/style-mariam-heads.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Left in the reference is the art style; right is the person to model. Head model sheet of that woman: Mariam, 29, Egyptian, teal headscarf wrapped neatly with crisp faceted folds, covering hair, ears and neck. Two rows of four heads. Top row: front, three-quarter, side profile, back, with a tired worried expression. Bottom row, front view only: calm, relieved gentle smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "kamal-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/style-kamal.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Left in the reference is the art style; right is the person to model. Turnaround of that man: Ustaz Kamal, 64, a retired Egyptian geography teacher, short grey hair receding at the temples, grey moustache, round dark-rimmed glasses, warm brown knitted cardigan painted with ochre and rust brushwork that suggests old map contour lines, open-collar cream shirt, grey-brown trousers, worn leather shoes. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and hands open: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "kamal-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/style-kamal-heads.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; same rendering style, faceting and proportions as the 3D man in the reference image. Left in the reference is the art style; right is the person to model. Head model sheet of that man: Ustaz Kamal, 64, Egyptian, short grey receding hair, grey moustache, round dark-rimmed glasses, friendly wrinkles. Two rows of four heads. Top row: front, three-quarter, side profile, back, with a wistful lonely expression. Bottom row, front view only: calm, warm smile with crinkled eyes, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "city-street",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-arrival.jpg",
+      "prompt": "Modern Egyptian riverside neighbourhood at night. Stylised low-poly 3D game environment with crisp faceted geometry, clean edges and hand-painted thick Van Gogh Starry Night oil brushwork on every surface; ultramarine shadows, sodium orange and ochre lamp light, swirling starry sky. Concept art paint-over of this exact street view, same camera and layout, as the finished high-quality game: four-storey apartment blocks with faceted concrete balconies, louvred wooden shutters, laundry lines, air conditioners, satellite dishes and water tanks, lit corner shops with striped awnings, a black and white Cairo taxi, strings of bulbs across the street, cracked pavement, one man in a painted blue trench coat and fedora seen from behind. Signboards are blank painted panels. No text, no letters, no numbers, no writing of any script, no religious buildings, no pyramids, no camels, no logos, no watermark."
+    },
+    {
+      "name": "city-ahwa",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-ahwa.jpg",
+      "prompt": "Modern Egyptian riverside neighbourhood at night. Stylised low-poly 3D game environment with crisp faceted geometry, clean edges and hand-painted thick Van Gogh Starry Night oil brushwork on every surface; ultramarine shadows, sodium orange and ochre lamp light, swirling starry sky. Concept art paint-over of this exact view, same camera and layout, as the finished high-quality game: a traditional Egyptian street coffeehouse spilling onto the pavement under an orange canopy, in the spirit of Cafe Terrace at Night: warm ochre walls, dark teal wainscot, wooden chairs and small round brass tables with tea glasses, a backgammon board, water pipes, a samovar counter with shelves of glasses, hanging lanterns, framed pictures, a mirror, patterned cement floor tiles. Signboards are blank painted panels. No text, no letters, no numbers, no writing of any script, no religious buildings, no pyramids, no camels, no logos, no watermark."
+    },
+    {
+      "name": "city-pharmacy",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-pharmacy.jpg",
+      "prompt": "Modern Egyptian riverside neighbourhood at night. Stylised low-poly 3D game environment with crisp faceted geometry, clean edges and hand-painted thick Van Gogh Starry Night oil brushwork on every surface; ultramarine shadows, sodium orange and ochre lamp light, swirling starry sky. Concept art paint-over of this exact view, same camera and layout, as the finished high-quality game: a small all-night pharmacy glowing cold white and green between dark shuttered shops, glass front, shelves full of blank medicine boxes, a counter with a till, a green cross lamp, tiled step, a potted plant, apartment balconies above, palm trees, a parked old saloon car. Signboards are blank painted panels. No text, no letters, no numbers, no writing of any script, no religious buildings, no pyramids, no camels, no logos, no watermark."
+    },
+    {
+      "name": "city-corniche",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-corniche.jpg",
+      "prompt": "Modern Egyptian riverside neighbourhood at night. Stylised low-poly 3D game environment with crisp faceted geometry, clean edges and hand-painted thick Van Gogh Starry Night oil brushwork on every surface; ultramarine shadows, sodium orange and ochre lamp light, swirling starry sky. Concept art paint-over of this exact view, same camera and layout, as the finished high-quality game: the Nile corniche promenade in the spirit of Starry Night Over the Rhone, stone balustrade with iron railings, ornate street lamps, a stone bench, feluccas with tall lateen sails, long rippling reflections of city lights on the river, apartment towers on the far bank, a cat on the wall. Signboards are blank painted panels. No text, no letters, no numbers, no writing of any script, no religious buildings, no pyramids, no camels, no logos, no watermark."
+    },
+    {
+      "name": "city-plan",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-plan.jpg",
+      "prompt": "Architect's blueprint of this exact small town plan seen straight from above, same layout: river and promenade on the left, one main street running left to right between two rows of flat-roofed buildings, a side alley going up in the middle, a small square with a tree and a large plain building on the right. White and pale blue line drawing on deep Prussian blue paper with thin construction lines, roof details, trees as circles, parked cars, awnings, tables, kerbs and paving patterns. Precise, crisp, orthographic. No text, no letters, no numbers, no watermark."
+    },
+    {
+      "name": "blueprint-facades",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-facades.jpg",
+      "prompt": "Modern Egyptian riverside neighbourhood at night. Stylised low-poly 3D game environment with crisp faceted geometry, clean edges and hand-painted thick Van Gogh Starry Night oil brushwork on every surface; ultramarine shadows, sodium orange and ochre lamp light, swirling starry sky. Architectural elevation sheet: five different modern Egyptian apartment facades standing side by side, seen perfectly straight on with no perspective, each three to four storeys with a shop at street level: details of balconies with patterned concrete or iron railings, louvred shutters, wooden lattice bay window, air conditioners with drip pipes, exposed brick upper floor with rebar, satellite dishes, water tanks, laundry, roller shutters, striped awning, arched doorway. Plain light grey background. Signboards are blank painted panels. No text, no letters, no numbers, no writing of any script, no religious buildings, no pyramids, no camels, no logos, no watermark."
+    },
+    {
+      "name": "blueprint-props",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/city-props.jpg",
+      "prompt": "Stylised low-poly 3D game props with crisp faceted planes and hand-painted Van Gogh oil brushwork. Orthographic prop sheet on a plain light grey background, tidy grid, each prop separate and complete: an old black and white Cairo taxi from the side and three-quarter, an ornate cast-iron street lamp, a wooden coffeehouse chair, a small round brass table with tea glass, a water pipe, a glass-sided koshary food cart, a three-wheeled tuk-tuk, a satellite dish, an air conditioner, a rooftop water tank, a clay water jar on a stand, a potted ficus, a date palm, a felucca sailing boat, a stone bench. Even studio light. No text, no letters, no numbers, no logos, no watermark."
+    },
+    {
+      "name": "portrait-banisher",
+      "aspect": "3:4",
+      "ref": "docs/campaign/reference/inputs/portrait-coat.jpg",
+      "prompt": "The same painting of the same man, same face, hat, pose, sky, river and brushwork, with one change: his coat. It is now a well-tailored belted double-breasted trench coat in a plain rich blue wool cloth: no stars, no moon, no swirls, no pattern of any kind on the coat. Broad lapels, turned-up collar, epaulettes, horn-brown buttons, a glimpse of warm camel lining at the lapel. Thick oil brush strokes follow the folds of the cloth in shades of one blue. The navy shirt and the tie with small gold stars stay. No text, no letters, no logos, no watermark, no frame."
+    },
+    {
+      "name": "town-night",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/town-night-coat.jpg",
+      "prompt": "The same painting, same composition, colours and brushwork, with one change: the long belted trench coat of the lone man walking away is now a plain rich blue wool cloth: no stars, no moon, no swirls, no pattern of any kind on the coat. He keeps his navy fedora with the gold band. Everything else stays as it is. No text, no letters, no logos, no watermark."
+    },
+    {
+      "name": "banisher-blue-coat",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/blue-coat.jpg",
+      "prompt": "Character turnaround sheet of this same man, four full-body views side by side on a plain light grey background: front, three-quarter, side, back. Same faceted low-poly 3D style, same face, navy fedora with a gold band, navy shirt, tie with small gold stars, navy trousers and brown lace-up shoes, relaxed A-pose. One change: the coat is a modern, well-tailored, belted double-breasted trench coat in a plain rich blue wool cloth: no stars, no moon, no swirls, no pattern of any kind on the coat. A slightly darker belt and seams, horn-brown buttons and buckle, epaulettes, cuff straps, a storm flap and a back vent that shows a warm camel lining. Fashionable, clean, wearable. Even light, no text, no labels, no logos."
+    }
+  ]
+}

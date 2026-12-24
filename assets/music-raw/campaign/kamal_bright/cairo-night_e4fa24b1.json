@@ -1,0 +1,16 @@
+{
+  "id": "e4fa24b1-91fd-4490-8f10-3a37724cf4ce",
+  "title": "Cairo Night",
+  "duration_s": 222.38933333333333,
+  "sound_prompt": "Transform the piece into a warm, inviting Mediterranean and Middle Eastern instrumental arrangement in F major set at a steady 80 BPM, replacing the nylon-string acoustic guitar with an expressive plucked oud, layered with rich warm orchestral strings, shimmering celesta accents, expressive accordion lines, and light riq percussion with an even, intimate street coffeehouse mix that loops seamlessly.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "ef464250-deae-4624-9da8-75640f030ae7",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:40:31.823070Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/e4fa24b1-91fd-4490-8f10-3a37724cf4ce.wav",
+  "audio_url": "https://media.flowmusic.app/clips/e4fa24b1-91fd-4490-8f10-3a37724cf4ce.m4a",
+  "image_url": "https://media.flowmusic.app/assets/57a6bbdf-4c99-5fb7-9fa6-b3f12c531c40.jpg",
+  "web_url": "https://www.flowmusic.app/song/e4fa24b1-91fd-4490-8f10-3a37724cf4ce"
+}

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHarness } from "../test/helpers";
+import { PATIENT_DECKS } from "./campaign/patients";
 import { Dream } from "./dream";
 import { TERROR_IDS } from "./expansion";
 import { POWER_RULES } from "./powers";
@@ -211,6 +212,26 @@ describe("simulator statistics", () => {
   });
 });
 
+describe("campaign sources", () => {
+  it("plays the base deck and a patient's deck, and counts only that patient's own effects", async () => {
+    const base = await runSimBatch("base", "base", 3, 11, "greedy");
+    expect(base.summary).toMatchObject({ aborted: 0, depth: 0, effectRates: {} });
+
+    const { mariam } = PATIENT_DECKS;
+    const { summary } = await runSimBatch("mariam", mariam, 40, 11, "greedy");
+    expect(summary.aborted).toBe(0);
+    expect(Object.keys(summary.effectRates).sort()).toEqual([
+      "ally:mariam_senior",
+      "enemy:mariam_phone",
+      "enemy:mariam_prescription",
+      "fear:mariam",
+      "loc:mariam_dawn",
+      "loc:mariam_queue",
+    ]);
+    expect(summary.effectRates["fear:mariam"]).toBeGreaterThan(50);
+  });
+});
+
 describe("sim-balance command line", () => {
   const script = fileURLToPath(new URL("../../scripts/sim-balance.mjs", import.meta.url));
   const run = (...args: string[]) =>
@@ -249,5 +270,15 @@ describe("sim-balance command line", () => {
     expect(cards.output).toContain("Depth 5,");
     expect(compare.code).toBe(0);
     expect(compare.output).toContain("--policy is ignored in compare mode");
+  }, 20_000);
+
+  it("compares both patients with the base deck and says it ignores depths", async () => {
+    const args = ["--mode", "patients", "--policy", "greedy", "--runs", "2", "--depths", "I"];
+    const { code, output } = await run(...args);
+    expect(code).toBe(0);
+    expect(output).toContain("--depths is ignored in patients mode");
+    expect(output).toMatch(/^mariam .*pp vs base$/m);
+    expect(output).toMatch(/^kamal .*pp vs base$/m);
+    expect(output).toContain("loc:kamal_classroom");
   }, 20_000);
 });

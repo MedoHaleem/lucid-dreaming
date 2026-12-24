@@ -1,3 +1,5 @@
+import { KAMAL_ENEMIES } from "./campaign/kamal";
+import { MARIAM_ENEMIES } from "./campaign/mariam";
 import type { DreamContext } from "./contracts";
 import { ALL_EXPANSION_ENEMY_IDS, EXPANSION_ENEMY_IDS } from "./expansion";
 import {
@@ -522,4 +524,6 @@ export const ENEMY_RULES: Record<EnemyId, EnemyRule> = {
   rival: RIVAL,
   saboteur: SABOTEUR,
   backseat: BACKSEAT,
+  ...MARIAM_ENEMIES,
+  ...KAMAL_ENEMIES,
 };

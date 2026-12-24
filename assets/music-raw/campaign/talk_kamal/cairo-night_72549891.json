@@ -1,0 +1,16 @@
+{
+  "id": "72549891-7342-4d0b-a09f-5a7359639904",
+  "title": "Cairo Night",
+  "duration_s": 222.47466666666668,
+  "sound_prompt": "This is a gentle, sparse, and nostalgic instrumental theme composed in D minor with warm modulations into F major, reminiscent of a vintage 1960s Egyptian film score heard softly through an open window. The piece is entirely instrumental with no vocals, maintaining a quiet, even dynamic throughout that is carefully balanced to sit under spoken dialogue. The arrangement is centered around a clear, simple melody played on solo oud, answered in gentle counterpoint by a soft, reedy Egyptian accordion. A warm upright bass and delicate brushed snare provide a steady, subtle rhythmic foundation at an unhurried 80 BPM. The structure remains even and cyclic with no dramatic builds, sudden swells, or conclusive fade, creating a seamless, loopable atmosphere. The production is clean, polished, and warm, featuring a focused, centered mix with subtle room acoustic depth.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "ef464250-deae-4624-9da8-75640f030ae7",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:36:11.434075Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/72549891-7342-4d0b-a09f-5a7359639904.wav",
+  "audio_url": "https://media.flowmusic.app/clips/72549891-7342-4d0b-a09f-5a7359639904.m4a",
+  "image_url": "https://media.flowmusic.app/assets/e1fd5007-f18e-51e0-b4fe-24b8da0acf1a.jpg",
+  "web_url": "https://www.flowmusic.app/song/72549891-7342-4d0b-a09f-5a7359639904"
+}

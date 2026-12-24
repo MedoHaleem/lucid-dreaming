@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Contains three.js, copyright 2010-2026 three.js authors, MIT License. -->
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#0c0e28" />
@@ -23,12 +24,15 @@
             <button type="button" id="bAudio" aria-pressed="false">Sound: On</button>
             <button type="button" id="bSpeed" aria-pressed="false" title="Shorten presentation beats (rules are unchanged)">Speed: 1×</button>
             <button type="button" id="bDial">Lucidity Dial</button>
+            <button type="button" id="bOptions">Options</button>
+            <button type="button" id="bLeave" hidden>Leave the dream</button>
           </div>
           <div id="pick-bar" hidden>
             <strong id="pick-bar-title"></strong>
             <button type="button" id="bCancelPick">Cancel</button>
           </div>
         </div>
+        <p id="turn-phone" role="note">Turn your phone upright for the dream.</p>
         <button type="button" id="bMenu" aria-label="Menu" aria-expanded="false" aria-controls="ctl-more"><span aria-hidden="true"></span></button>
       </div>
     </div>

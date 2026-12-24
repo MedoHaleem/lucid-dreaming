@@ -16,12 +16,15 @@
     "test:tutorial": "npm run build && node scripts/tutorial-smoke.mjs",
     "test:media": "npm run build && node scripts/media-smoke.mjs",
     "test:visual": "npm run build && node scripts/visual-audit.mjs",
+    "test:campaign": "npm run build && node scripts/campaign-smoke.mjs",
     "sim": "node scripts/sim-balance.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/three": "0.188.0",
     "happy-dom": "^21.0.4",
+    "three": "0.188.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vite-plugin-singlefile": "^2.3.4",

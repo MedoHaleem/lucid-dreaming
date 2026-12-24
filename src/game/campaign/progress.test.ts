@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import {
+  CAMPAIGN_KEY,
+  dreamEnded,
+  endingIsDue,
+  endingSeen,
+  hasStarted,
+  healedCount,
+  loadProgress,
+  restart,
+  saveProgress,
+  talked,
+  type ProgressStorage,
+} from "./progress";
+
+function memoryStorage(initial?: string): ProgressStorage & { text: () => string | null } {
+  let text = initial ?? null;
+  return {
+    getItem: (key) => (key === CAMPAIGN_KEY ? text : null),
+    setItem: (_key, value) => void (text = value),
+    text: () => text,
+  };
+}
+
+describe("campaign progress", () => {
+  it("starts with nobody met", () => {
+    const progress = restart();
+    expect(progress.patients.mariam).toEqual({ status: "new", tries: 0, lastWaking: null });
+    expect(hasStarted(progress)).toBe(false);
+    expect(endingIsDue(progress)).toBe(false);
+  });
+
+  it("opens a dream by talking, and only for the one who talked", () => {
+    const before = restart();
+    const after = talked(before, "kamal");
+    expect(after.patients.kamal.status).toBe("talked");
+    expect(after.patients.mariam.status).toBe("new");
+    expect(before.patients.kamal.status).toBe("new");
+    expect(hasStarted(after)).toBe(true);
+  });
+
+  it("heals on a peaceful waking and leaves any other open to a retry", () => {
+    const met = talked(restart(), "mariam");
+    const dark = dreamEnded(met, "mariam", "dark");
+    expect(dark.patients.mariam).toEqual({ status: "talked", tries: 1, lastWaking: "dark" });
+    const tie = dreamEnded(dark, "mariam", "tie");
+    expect(tie.patients.mariam).toEqual({ status: "talked", tries: 2, lastWaking: "tie" });
+    const bright = dreamEnded(tie, "mariam", "bright");
+    expect(bright.patients.mariam).toEqual({ status: "healed", tries: 3, lastWaking: "bright" });
+    expect(healedCount(bright)).toBe(1);
+  });
+
+  it("never takes healing back", () => {
+    const healed = dreamEnded(talked(restart(), "mariam"), "mariam", "bright");
+    expect(talked(healed, "mariam").patients.mariam.status).toBe("healed");
+    expect(dreamEnded(healed, "mariam", "dark").patients.mariam.status).toBe("healed");
+  });
+
+  it("is due an ending once both are healed, and only until it has been seen", () => {
+    const one = dreamEnded(restart(), "mariam", "bright");
+    expect(endingIsDue(one)).toBe(false);
+    const both = dreamEnded(one, "kamal", "bright");
+    expect(endingIsDue(both)).toBe(true);
+    expect(endingIsDue(endingSeen(both))).toBe(false);
+  });
+});
+
+describe("campaign save", () => {
+  it("comes back the way it was saved", () => {
+    const storage = memoryStorage();
+    const progress = endingSeen(dreamEnded(talked(restart(), "kamal"), "kamal", "tie"));
+    saveProgress(storage, progress);
+    expect(loadProgress(storage)).toEqual(progress);
+  });
+
+  const good = JSON.stringify(talked(restart(), "mariam"));
+  it.each([
+    ["nothing saved", undefined],
+    ["broken text", good.slice(0, 40)],
+    ["not an object", "7"],
+    ["another version", good.replace('"version":1', '"version":2')],
+    ["an unknown status", good.replace('"talked"', '"cured"')],
+    ["a negative count", good.replace('"tries":0', '"tries":-1')],
+    ["an unknown waking", good.replace('"lastWaking":null', '"lastWaking":"loud"')],
+    ["a missing patient", good.replace('"kamal"', '"nobody"')],
+    ["no patients", '{"version":1,"endingSeen":false}'],
+    ["a missing flag", good.replace(',"endingSeen":false', "")],
+  ])("starts a new campaign from %s", (_label, text) => {
+    expect(loadProgress(memoryStorage(text))).toEqual(restart());
+  });
+
+  it("still plays when storage is missing or refuses", () => {
+    const refusing: ProgressStorage = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(loadProgress(refusing)).toEqual(restart());
+    expect(() => saveProgress(refusing, restart())).not.toThrow();
+    expect(loadProgress(null)).toEqual(restart());
+    expect(() => saveProgress(null, restart())).not.toThrow();
+  });
+});

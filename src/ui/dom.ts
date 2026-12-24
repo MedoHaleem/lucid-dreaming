@@ -23,6 +23,12 @@ export function escapeHtml(value: unknown): string {
   });
 }
 
+/** Answers cannot be pressed this soon after they appear: the press was meant for whatever they replaced. */
+const ANSWER_GUARD_MS = 400;
+
+/** `shownAt` is a `performance.now()` reading. */
+export const isTooSoon = (shownAt: number): boolean => performance.now() - shownAt < ANSWER_GUARD_MS;
+
 function cleanupDialogVideos(dialog: HTMLElement | null): void {
   dialog?.querySelectorAll<HTMLVideoElement>("video.living-art, video.morph-art").forEach((video) => {
     try {

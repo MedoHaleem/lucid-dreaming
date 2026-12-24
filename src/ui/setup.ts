@@ -10,21 +10,17 @@ import {
   resolveMemoryCount,
   type SampledMemories,
 } from "../game/expansion";
+import { hasStarted, healedCount, loadProgress } from "../game/campaign/progress";
+import { PATIENT_IDS } from "../game/campaign/story";
 import type { ExpansionConfig, MemoryRanks, RandomSource } from "../game/types";
 import { cardArtUrl } from "./card-art";
 import { escapeHtml, runCardViewTransition, runViewTransition } from "./dom";
 import { ExpansionWizard } from "./expansion-config";
+import { RULES_LIST } from "./help";
 import { cardSigilMarkup } from "./ornaments";
 import { weightTierFor } from "./spec/layers/rituals.layer";
 
-const HELP_HTML = `<details class="box"><summary>How to play</summary><ul>
-<li>Each round a location fills with visions. Use up to 3 abilities, then end your turn.</li>
-<li>A used ability turns sideways and rests for the next round.</li>
-<li>Then dark cards act (highest first), each enemy still here pushes one ally back into the visions, and the rest goes to your memory.</li>
-<li>A location lasts 2 rounds at most. Once the visions run out, that scene is the last.</li>
-<li>YOUR WORST FEAR ends the dream if it reaches your memory. Get rid of it by your own hand to earn an upgrade.</li>
-<li>On waking, +5 goes to the side with more in each of three contests: allies or enemies, bright or dark memories, bright or dark places.</li>
-<li>You win if bright beats dark. A tie means you wake unsure.</li></ul></details>`;
+const HELP_HTML = `<details class="box"><summary>How to play</summary>${RULES_LIST}</details>`;
 
 /** A frozen copy of the rank map, pushed before every ranking mutation. */
 type RankSnapshot = ReadonlyArray<readonly [number, number]>;
@@ -228,6 +224,8 @@ export class SetupScreen {
     private readonly onRank?: (rank: number, side: "bright" | "dark") => void,
     private readonly onStartExpansion?: ExpansionStartCallback,
     expansionRng?: RandomSource,
+    private readonly onCampaign?: () => void,
+    private readonly onOptions?: () => void,
   ) {
     this.wizard = new ExpansionWizard(expansionRng);
   }
@@ -249,6 +247,7 @@ export class SetupScreen {
     const savedRanks = loadLastRanks(this.root);
     this.root.innerHTML =
       '<section class="setup setup-intro">' +
+      '<button type="button" class="ghost setup-options" data-action="options">Options</button>' +
       '<div class="intro-copy">' +
       `<button type="button" class="title-halo" data-action="sun-secret" aria-label="Lucid Dreaming sun" aria-expanded="${revealExpansion}"><i></i><i></i><i></i><b></b></button>` +
       '<p class="eyebrow">A solo card game of starlight &amp; shadow</p>' +
@@ -264,6 +263,11 @@ export class SetupScreen {
       }>Same Dreamer</button>` +
       `<button type="button" class="tut-entry" data-action="tutorial">Guided Tutorial` +
       (showTutorialBadge ? ` <span class="tut-badge">First Time?</span>` : "") +
+      `</button>` +
+      `</div>` +
+      `<div class="row setup-actions setup-actions--campaign">` +
+      `<button type="button" class="campaign-entry" data-action="campaign">` +
+      `<b>The Banisher</b><small>${escapeHtml(this.campaignSubtitle())}</small>` +
       `</button>` +
       `</div>` +
       `<div class="row setup-actions setup-actions--expansion"${revealExpansion ? "" : " hidden"}>` +
@@ -297,6 +301,16 @@ export class SetupScreen {
         this.onClickSound?.();
         this.onTutorial?.();
       });
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="campaign"]')
+      ?.addEventListener("click", () => {
+        this.onClickSound?.();
+        this.onCampaign?.();
+      });
+    this.root.querySelector('[data-action="options"]')?.addEventListener("click", () => {
+      this.onClickSound?.();
+      this.onOptions?.();
+    });
     sunButton?.addEventListener("click", () => {
       if (!expRow) return;
       const reveal = expRow.hidden;
@@ -331,6 +345,19 @@ export class SetupScreen {
       },
       onClickSound: () => this.onClickSound?.(),
     });
+  }
+
+  /** What the campaign's button promises: a new story, or the one that was begun. */
+  private campaignSubtitle(): string {
+    const progress = loadProgress({
+      getItem: (key) => readStorageItem(this.root, key),
+      setItem: () => {},
+    });
+    if (!hasStarted(progress)) return "A story in a town that cannot sleep";
+    const healed = healedCount(progress);
+    return healed === PATIENT_IDS.length
+      ? "The town sleeps. Walk it again"
+      : `Continue the night: ${healed} of ${PATIENT_IDS.length} at peace`;
   }
 
   /**

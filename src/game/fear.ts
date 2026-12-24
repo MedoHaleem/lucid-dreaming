@@ -8,6 +8,8 @@ export interface FearLifecycleOptions {
   baseOffset?: number;
   maxAppearances?: number;
   maxUpgrades?: number;
+  /** A patient's fear: what it does once it has entered the scene. */
+  onEnter?: (ctx: DreamContext) => Promise<void>;
 }
 
 export interface EscapeOptions {
@@ -166,6 +168,8 @@ export class FearLifecycle {
   pendingUpgrades = 0;
   upgradesEarned = 0;
 
+  private readonly onEnter: FearLifecycleOptions["onEnter"];
+
   private baseValue: number;
 
   constructor(private readonly zones: DreamZones, options: FearLifecycleOptions = {}) {
@@ -174,6 +178,7 @@ export class FearLifecycle {
     this.baseOffset = options.baseOffset ?? 13;
     this.maxAppearances = options.maxAppearances ?? 4;
     this.maxUpgrades = options.maxUpgrades ?? Number.POSITIVE_INFINITY;
+    this.onEnter = options.onEnter;
     this.baseValue = this.baseOffset + 2;
   }
 
@@ -185,6 +190,7 @@ export class FearLifecycle {
       baseOffset: this.baseOffset,
       maxAppearances: this.maxAppearances,
       maxUpgrades: this.maxUpgrades,
+      onEnter: this.onEnter,
     });
     clone.appearances = this.appearances;
     clone.momUsed = this.momUsed;
@@ -261,9 +267,11 @@ export class FearLifecycle {
     return true;
   }
 
-  /** Named Boss Fear on-appearance triggers once the card has entered the scene. */
+  /** On-appearance effects of a patient's fear or a Boss Fear, once the card has entered the scene. */
   async afterEnter(ctx: DreamContext, cardId: string): Promise<void> {
-    if (!this.isFear(cardId) || !this.bossId) return;
+    if (!this.isFear(cardId)) return;
+    await this.onEnter?.(ctx);
+    if (!this.bossId) return;
     const card = ctx.zones.card(cardId);
 
     // Every named boss makes the player choose 1 ready core ability to rest

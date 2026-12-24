@@ -1,3 +1,4 @@
+import { isBossFearId } from "../game/expansion";
 import type { DreamSnapshot } from "../game/types";
 import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import { escapeHtml } from "./dom";
@@ -165,10 +166,9 @@ export function faceFor(snapshot: DreamSnapshot, id: string): CardFace {
   const bright = card.kind === "ally" || card.kind === "bmem";
   const cls = card.kind === "fear" ? "ff" : bright ? "fb" : "fd";
   const recruited = snapshot.zones.allies.some((slot) => slot.cardId === id);
-  const isBossFear = card.kind === "fear" && id !== "fear:worst";
   const tag =
     card.kind === "fear"
-      ? isBossFear
+      ? isBossFearId(id)
         ? "BOSS FEAR"
         : "FEAR"
       : {

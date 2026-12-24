@@ -1,0 +1,16 @@
+{
+  "id": "c21d2d1b-703c-4f95-8833-ab4eac908560",
+  "title": "Waking Cue",
+  "duration_s": 29.653333333333332,
+  "sound_prompt": "This is a purely instrumental Middle Eastern acoustic cue composed in D minor with a gentle, contemplative mood and no vocals. The arrangement opens immediately with a gentle unison melodic phrase played on acoustic qanun and oud, which pauses halfway through to let a warm felt piano and quiet bowed strings sustain an open, unresolved chord that slowly decays into silence. The track's structure is concise and delicate, presenting an opening acoustic phrase followed by a lingering sustained chord and a natural fade to silence. The production is clean, intimate, and polished, featuring a focused, centered mix with natural acoustic space and subtle reverb.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "37496c1d-6656-4b23-b100-09f3afc764f1",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:45:57.709863Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/c21d2d1b-703c-4f95-8833-ab4eac908560.wav",
+  "audio_url": "https://media.flowmusic.app/clips/c21d2d1b-703c-4f95-8833-ab4eac908560.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/c21d2d1b-703c-4f95-8833-ab4eac908560"
+}

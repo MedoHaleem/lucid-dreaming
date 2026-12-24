@@ -17,8 +17,31 @@
 #pick-bar,
 #bDial,
 #bMenu,
+#turn-phone,
 .lucidity-dial-dock__close {
   display: none;
+}
+
+/* A phone on its side has no room for the board. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  #turn-phone {
+    position: fixed;
+    z-index: 40;
+    right: 0;
+    bottom: 12px;
+    left: 0;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    margin: 0 auto;
+    display: block;
+    padding: 10px 22px;
+    border: 1px solid rgba(222, 190, 122, 0.5);
+    border-radius: 999px;
+    background: rgba(11, 14, 38, 0.95);
+    color: var(--cream);
+    font: italic 400 17px/1.35 var(--serif);
+    pointer-events: none;
+  }
 }
 
 .pile-action-note {

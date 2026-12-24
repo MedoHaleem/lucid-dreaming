@@ -1,3 +1,4 @@
+import { LOCATION_RULES } from "./locations";
 import { tallyContests, type ContestTally } from "./scoring";
 import {
   embracedDarkValue,
@@ -6,6 +7,7 @@ import {
   type Alignment,
   type CardView,
   type DreamSnapshot,
+  type LocationId,
 } from "./types";
 
 /**
@@ -63,18 +65,8 @@ export interface EndTurnPreview {
   heldByToyStoreProjected: boolean;
   /** Falling Forever's banish target, or null when absent or when a dark card may change it first. */
   fallingBanishUid: string | null;
-  /** Active expansion location with an after-dark effect. */
-  afterDarkEffect:
-    | "subway"
-    | "rooftop"
-    | "mirror"
-    | "aquarium"
-    | "studio"
-    | "basement"
-    | "waxmuseum"
-    | "crossroads"
-    | "poolrooms"
-    | null;
+  /** Active location whose `afterDarkText` still applies; not one the Neighbor banishes first. */
+  afterDarkEffect: LocationId | null;
   locationId: string | null;
 }
 
@@ -436,24 +428,19 @@ export function computeEndTurnPreview(snapshot: DreamSnapshot): EndTurnPreview {
     heldByToyStoreUid !== null &&
     (executionOrder.length > 0 || sceneCards.some((card) => card.kind === "enemy"));
 
-  // 5. Expansion end-of-dark triggers (Night Terrors & afterDark locations).
+  // 5. End-of-dark triggers (Night Terrors & afterDark locations).
   const terrorThreats = heavenActive
     ? []
     : forecastTerrors(sceneCards, executionOrder.length > 0, pushesBlocked);
   const falling = terrorThreats.find((threat) => threat.kind === "falling-banish");
   const fallingBanishUid = falling && !falling.probabilistic ? falling.targetUids[0]! : null;
-  const afterDarkEffect: EndTurnPreview["afterDarkEffect"] =
+  const activePlace = active?.contentId as LocationId | undefined;
+  const afterDarkEffect =
+    activePlace &&
     !locationTextBlanked &&
-    (active?.contentId === "subway" ||
-      active?.contentId === "rooftop" ||
-      active?.contentId === "mirror" ||
-      active?.contentId === "aquarium" ||
-      active?.contentId === "studio" ||
-      active?.contentId === "basement" ||
-      active?.contentId === "waxmuseum" ||
-      active?.contentId === "crossroads" ||
-      active?.contentId === "poolrooms")
-      ? active.contentId
+    !forecast?.banished &&
+    LOCATION_RULES[activePlace]?.afterDarkText
+      ? activePlace
       : null;
 
   return {

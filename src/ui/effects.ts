@@ -1508,7 +1508,7 @@ export async function playBoardCue(
         addTransientClass(el, "fx-drain-flash", 560);
         if (pt) {
           const badge = spawnElement(ctx.fxLayer, "fx-float-badge", 860);
-          badge.textContent = "-2";
+          badge.textContent = `-${cue.amount ?? 2}`;
           badge.style.left = `${Math.round(pt.x)}px`;
           badge.style.top = `${Math.round(pt.y)}px`;
         }

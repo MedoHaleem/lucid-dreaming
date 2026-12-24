@@ -1,0 +1,16 @@
+{
+  "id": "a06ef709-83ac-47d7-a189-ffcb4f0d8f6c",
+  "title": "Riverside Nocturne",
+  "duration_s": 194.98666666666668,
+  "sound_prompt": "This is an intimate, quiet, and melancholic contemporary Egyptian chamber nocturne composed in D minor (maqam Nahawand) with a modern, warm, and polished production, containing no vocals. The instrumentation centers on a delicate solo oud playing sparse, unhurried melodic phrases, paired with a soft felt piano, a deep and warm upright bass, a faint brushed riq keeping a steady pulse at 80 BPM, and long, gentle string pads that drift smoothly like slow water, with a distant, breathy ney offering occasional subtle counter-melodies. The piece maintains an even, hypnotic dynamic level throughout, avoiding dramatic builds or cinematic climaxes. The production is clean, polished, and intimate, featuring a focused, centered mix with natural room resonance and subtle reverb that creates a quiet late-night atmosphere.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "fca3cdcd-d404-4ccb-8773-ce512342994b",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:36:09.286935Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/a06ef709-83ac-47d7-a189-ffcb4f0d8f6c.wav",
+  "audio_url": "https://media.flowmusic.app/clips/a06ef709-83ac-47d7-a189-ffcb4f0d8f6c.m4a",
+  "image_url": null,
+  "web_url": "https://www.flowmusic.app/song/a06ef709-83ac-47d7-a189-ffcb4f0d8f6c"
+}

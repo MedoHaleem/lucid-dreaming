@@ -1,0 +1,215 @@
+/* The walkable town: canvas, patient markers, talk prompt and thumb stick. */
+
+/* In the street the person speaks for themself; only the dream's entrance is shown as a picture. */
+#town[data-view="street"] .talk__picture[data-kind="portrait"] {
+  display: none;
+}
+
+.street {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.street[hidden] {
+  display: none;
+}
+
+.street__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.street__canvas:active {
+  cursor: grabbing;
+}
+
+.street__markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.street__mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-content: center;
+  justify-items: center;
+  width: 0;
+  color: var(--gold);
+  text-align: center;
+  text-shadow:
+    0 1px 2px rgba(5, 8, 28, 0.95),
+    0 0 8px rgba(5, 8, 28, 0.8);
+  white-space: nowrap;
+}
+
+.street__mark[hidden] {
+  display: none;
+}
+
+.street__mark b,
+.street__mark small {
+  padding: 1px 9px;
+  background: rgba(10, 14, 42, 0.72);
+}
+
+.street__mark b {
+  border-radius: 8px 8px 0 0;
+  font: 600 16px/1.3 var(--serif);
+  letter-spacing: 0.02em;
+}
+
+.street__mark small {
+  border-radius: 0 0 8px 8px;
+  color: var(--ink);
+  font: 12px/1.35 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A small painted star, like the ones overhead. */
+.street__mark i {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 2px;
+  background: currentcolor;
+  clip-path: polygon(50% 0, 59% 38%, 97% 35%, 66% 57%, 80% 95%, 50% 70%, 20% 95%, 34% 57%, 3% 35%, 41% 38%);
+  filter: drop-shadow(0 0 6px rgba(255, 211, 106, 0.8));
+}
+
+/* Out of view: an arrow at the screen's edge points the way. */
+.street__mark[data-edge="left"] i {
+  clip-path: polygon(0 50%, 70% 0, 52% 50%, 70% 100%);
+}
+
+.street__mark[data-edge="right"] i {
+  clip-path: polygon(100% 50%, 30% 0, 48% 50%, 30% 100%);
+}
+
+/* Somebody at peace: easy to find again, but nobody is waiting. */
+.street__mark[data-rest="true"] {
+  color: var(--ink);
+  opacity: 0.62;
+}
+
+.street__mark[data-rest="true"] b {
+  padding: 1px 7px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.street__mark[data-rest="true"] small {
+  display: none;
+}
+
+.street__mark[data-rest="true"] i {
+  width: 13px;
+  height: 13px;
+  filter: none;
+}
+
+.street__talk {
+  position: absolute;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 72px));
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  min-height: 52px;
+  padding: 13px 34px 13px 24px;
+  color: #ffe6a6;
+  font: 600 17px/1.25 var(--serif);
+  text-shadow: none;
+  transform: translateX(-50%);
+}
+
+.street__talk[hidden] {
+  display: none;
+}
+
+.street kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.1em 0.4em;
+  border: 1px solid currentcolor;
+  border-radius: 5px;
+  font: 600 0.8em/1.35 var(--sans);
+  text-align: center;
+}
+
+.street__hint {
+  position: absolute;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: rgba(10, 14, 42, 0.66);
+  color: var(--ink);
+  font: 13px/1.6 var(--sans);
+  pointer-events: none;
+  transform: translateX(-50%);
+  text-align: center;
+  transition: opacity 0.8s ease;
+}
+
+.street__hint kbd {
+  margin-right: 2px;
+}
+
+.street__hint[data-done="true"],
+.street[data-focus="mariam"] .street__hint,
+.street[data-focus="kamal"] .street__hint {
+  opacity: 0;
+}
+
+.street__thumbs {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .street__keys {
+    display: none;
+  }
+
+  .street__thumbs {
+    display: inline;
+  }
+
+  .street__talk kbd {
+    display: none;
+  }
+}
+
+.street__stick {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border: 2px solid rgba(240, 234, 217, 0.4);
+  border-radius: 50%;
+  background: rgba(14, 20, 58, 0.3);
+  pointer-events: none;
+}
+
+.street__stick[hidden] {
+  display: none;
+}
+
+.street__stick i {
+  position: absolute;
+  inset: 32px;
+  border-radius: 50%;
+  background: rgba(240, 234, 217, 0.7);
+}

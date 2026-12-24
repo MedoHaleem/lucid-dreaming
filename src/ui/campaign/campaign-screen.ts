@@ -1,0 +1,673 @@
+import {
+  dreamEnded,
+  endingIsDue,
+  endingSeen,
+  hasStarted,
+  healedCount,
+  loadProgress,
+  restart,
+  saveProgress,
+  talked,
+  type CampaignProgress,
+  type ProgressStorage,
+} from "../../game/campaign/progress";
+import {
+  CAMPAIGN_ENDING,
+  PATIENT_IDS,
+  PATIENT_STORIES,
+  type PatientId,
+  type PatientStory,
+  type StoryLine,
+} from "../../game/campaign/story";
+import type { WakingOutcome } from "../../game/types";
+import { chooseOption, hasPendingDialog } from "../dialogs";
+import { escapeHtml, prefersReducedMotion } from "../dom";
+import { campaignArtUrl } from "./campaign-art";
+import { Conversation } from "./conversation";
+import { PadMenu } from "./pad-menu";
+import { TownSound, type SoundOutput } from "./town-sound";
+import type { TownStage, TownStageFactory, TownState } from "./town-stage";
+
+export interface CampaignScreenOptions {
+  /** Draws the walkable town. Without it, or when it resolves to null, the patient list stands in. */
+  createTown?: TownStageFactory;
+  /** The player enters this dream. Answer with `suspend()`, or `resume()` if they changed their mind. */
+  onDream(patient: PatientId): void;
+  /** The picture starts to swim before a dream begins. */
+  onFallAsleep?(): void;
+  onTitle(): void;
+  onClick(): void;
+  /** Turns the sound on or off and returns whether it is now muted. */
+  onMute(): boolean;
+  isMuted(): boolean;
+  /** Opens the options; resolves when they are closed. */
+  onOptions(): Promise<void>;
+  sound: SoundOutput;
+  /** Where progress is kept; the browser's local storage unless given. */
+  storage?: ProgressStorage | null;
+  reducedMotion?: boolean;
+}
+
+function browserStorage(): ProgressStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Everything between the title and a dream: the town or the patient list, the talks and the ending. */
+export class CampaignScreen {
+  private readonly storage: ProgressStorage | null;
+  private readonly sound: TownSound;
+  private pad: PadMenu | null = null;
+  private progress: CampaignProgress = restart();
+  private root: HTMLElement | null = null;
+  private talk: Conversation | null = null;
+  private stage: TownStage | null = null;
+  private loading = false;
+  private listOpen = true;
+  private ending = false;
+  /** Why there is no street to walk, if there was meant to be one. */
+  private missing: "never" | "lost" | null = null;
+  /** The dream that just ended belonged to somebody who was at peace already. */
+  private walkedAgain = false;
+  /** False while a dream has the screen. */
+  private present = false;
+  /** Bumped by every opening and closing; work that outlives one checks it and stops. */
+  private visit = 0;
+
+  constructor(private readonly options: CampaignScreenOptions) {
+    this.storage = options.storage === undefined ? browserStorage() : options.storage;
+    this.sound = new TownSound(options.sound);
+  }
+
+  // ── Coming and going ────────────────────────────────────────────────────────
+
+  open(): void {
+    this.close();
+    this.progress = loadProgress(this.storage);
+    this.mount();
+    this.present = true;
+    // Somebody who asked for less movement starts on the page; the street is one button away.
+    this.listOpen = !this.options.createTown || prefersReducedMotion();
+    this.missing = null;
+    this.pad = new PadMenu({ page: () => this.page(), onStart: () => this.onStart() });
+    document.addEventListener("keydown", this.onKeyDown);
+    if (this.options.createTown) void this.buildStage(this.options.createTown);
+    this.refresh();
+    if (endingIsDue(this.progress)) void this.playEnding();
+    else {
+      this.sound.arrive(this.listOpen);
+      this.settleFocus();
+    }
+  }
+
+  /** Leaves the screen to a dream; the town is kept for the way back. */
+  suspend(): void {
+    if (!this.root) return;
+    this.present = false;
+    this.root.hidden = true;
+    this.updateStage();
+  }
+
+  /** Back from a dream. `waking` is how it ended, or absent when it was left part-way. */
+  resume(patient: PatientId, waking?: WakingOutcome): void {
+    if (!this.root) return;
+    this.present = true;
+    this.root.hidden = false;
+    // Whoever slept badly before has already told their story.
+    const news = waking && !this.walkedAgain;
+    this.walkedAgain = false;
+    this.updateStage(patient, news && waking === "bright");
+    this.refresh();
+    if (news) void this.wake(patient, waking);
+    else {
+      this.sound.arrive(this.listOpen);
+      this.settleFocus(patient);
+    }
+  }
+
+  /** The browser's Back button: ends a talk or the ending, or leaves the list. Answers false when there was neither. */
+  back(): boolean {
+    if (this.talk?.isOpen) this.talk.walkAway();
+    else if (this.listOpen && this.stage) this.toggleList();
+    else return false;
+    return true;
+  }
+
+  close(): void {
+    this.visit += 1;
+    this.pad?.dispose();
+    this.pad = null;
+    document.removeEventListener("keydown", this.onKeyDown);
+    this.talk?.close();
+    this.stage?.dispose();
+    this.root?.remove();
+    this.talk = null;
+    this.stage = null;
+    this.root = null;
+    this.loading = false;
+    this.ending = false;
+    this.present = false;
+  }
+
+  /** Keeps how a dream ended, and answers with what that means for the patient. */
+  recordWaking(patient: PatientId, outcome: WakingOutcome): string {
+    this.walkedAgain = this.progress.patients[patient].status === "healed";
+    this.keep(dreamEnded(this.progress, patient, outcome));
+    const { name } = PATIENT_STORIES[patient];
+    if (this.walkedAgain) return `${name} is still at peace. This was only a visit.`;
+    return outcome === "bright" ? `${name} is at peace.` : `${name}'s dream is still open.`;
+  }
+
+  private get reducedMotion(): boolean {
+    return this.options.reducedMotion ?? prefersReducedMotion();
+  }
+
+  get dreamsPlayed(): number {
+    return PATIENT_IDS.reduce((sum, id) => sum + this.progress.patients[id].tries, 0);
+  }
+
+  private keep(progress: CampaignProgress): void {
+    this.progress = progress;
+    saveProgress(this.storage, progress);
+  }
+
+  // ── The town behind it ──────────────────────────────────────────────────────
+
+  /** True when the player is out walking rather than on a page. */
+  private get onStreet(): boolean {
+    return this.stage !== null && !this.listOpen && !this.ending;
+  }
+
+  private async buildStage(createTown: TownStageFactory): Promise<void> {
+    const visit = this.visit;
+    this.loading = true;
+    let stage: TownStage | null = null;
+    let lost = false;
+    try {
+      stage = await createTown({
+        root: this.part(".town__stage"),
+        onTalk: (patient) => {
+          if (this.present && this.onStreet && !this.talk?.isOpen) void this.talkTo(patient);
+        },
+        onStep: (step) => this.sound.step(step),
+        onHear: (mix) => this.sound.hear(mix),
+        onApproach: (patient, side) =>
+          this.sound.approach(patient, side, this.progress.patients[patient].status === "healed"),
+        onLost: () => {
+          lost = true;
+          if (visit === this.visit && this.stage) this.loseStage();
+        },
+      });
+    } catch (error) {
+      console.warn("The town could not be drawn; showing the patient list instead.", error);
+    }
+    if (visit !== this.visit) {
+      stage?.dispose();
+      return;
+    }
+    if (lost) {
+      stage?.dispose();
+      stage = null;
+    }
+    this.loading = false;
+    this.missing = stage ? null : lost ? "lost" : "never";
+    this.changeStage(stage);
+  }
+
+  /** The town arrived, failed or was lost. A player who is already using the list is left alone. */
+  private changeStage(stage: TownStage | null): void {
+    const browsing = this.listOpen;
+    this.stage = stage;
+    if (!stage) this.listOpen = true;
+    this.updateStage();
+    this.refreshBar();
+    this.refreshNotice();
+    if (browsing) return;
+    this.refreshList();
+    if (!stage && this.present && !this.talk?.isOpen) this.sound.settle(true);
+    if (this.present && !this.talk?.isOpen && !hasPendingDialog()) this.settleFocus();
+  }
+
+  /** The graphics card dropped the town; the patient list carries on without it. */
+  private loseStage(): void {
+    this.stage?.dispose();
+    this.missing = "lost";
+    this.changeStage(null);
+  }
+
+  /** The street moves only while the player is out in it. */
+  private updateStage(beside?: PatientId, hold = false): void {
+    if (!this.stage) return;
+    if (!this.present || !this.onStreet) {
+      this.stage.suspend();
+      return;
+    }
+    const patients = Object.fromEntries(
+      PATIENT_IDS.map((id) => [id, this.progress.patients[id].status]),
+    ) as TownState["patients"];
+    this.stage.focus(null);
+    this.stage.resume({ patients }, beside ? { beside, hold } : undefined);
+  }
+
+  // ── Talking ─────────────────────────────────────────────────────────────────
+
+  private async talkTo(patient: PatientId): Promise<void> {
+    const story = PATIENT_STORIES[patient];
+    const { status } = this.progress.patients[patient];
+    const enter = await this.converse(story, async (talk) => {
+      if (status === "healed") {
+        if (!(await talk.say(story.healed))) return false;
+        const chosen = await talk.choose([
+          { id: "later", label: "Good night", primary: true },
+          { id: "enter", label: "Walk the dream again" },
+        ]);
+        return chosen === "enter";
+      }
+      if (status === "talked") return (await talk.say(story.again)) && this.offerDream(talk, story);
+      return (
+        (await talk.say(story.opening)) &&
+        (await this.askAround(talk, story)) &&
+        (await talk.say(story.consent)) &&
+        this.offerDream(talk, story)
+      );
+    });
+    if (enter) await this.enterDream(patient);
+  }
+
+  private async wake(patient: PatientId, outcome: WakingOutcome): Promise<void> {
+    const visit = this.visit;
+    const story = PATIENT_STORIES[patient];
+    const enter = await this.converse(
+      story,
+      async (talk) =>
+        (await talk.say(story.waking[outcome])) &&
+        outcome !== "bright" &&
+        this.offerDream(talk, story),
+      outcome,
+    );
+    if (visit !== this.visit) return;
+    if (enter) await this.enterDream(patient);
+    else if (endingIsDue(this.progress)) await this.playEnding();
+  }
+
+  /** Runs one conversation from open to close. Resolves true when it ends in the dream. */
+  private async converse(
+    { id, name }: PatientStory,
+    script: (talk: Conversation) => Promise<boolean>,
+    waking?: WakingOutcome,
+  ): Promise<boolean> {
+    const { talk, visit } = this;
+    if (!talk || talk.isOpen) return false;
+    talk.open(name, `portrait_${id}`);
+    if (waking) this.sound.wake(id, waking);
+    else this.sound.talk(id);
+    this.refresh();
+    if (this.onStreet) this.stage?.focus(id);
+    const enter = await script(talk);
+    if (visit !== this.visit) return false;
+    talk.close();
+    this.refresh();
+    if (enter) return true;
+    this.updateStage();
+    if (!endingIsDue(this.progress)) this.sound.leave(id, this.listOpen);
+    this.settleFocus(id);
+    return false;
+  }
+
+  /** Questions in any order; after the first answer the player may ask to look. */
+  private async askAround(talk: Conversation, { questions }: PatientStory): Promise<boolean> {
+    const asked = new Set<string>();
+    for (;;) {
+      const chosen = await talk.choose(
+        [
+          ...questions.map(({ id, ask }) => ({ id, label: ask, asked: asked.has(id) })),
+          { id: "look", label: "May I look?", disabled: asked.size === 0, primary: asked.size > 0 },
+        ],
+        true,
+      );
+      if (chosen === "look") {
+        this.sound.ask();
+        return true;
+      }
+      const question = questions.find(({ id }) => id === chosen);
+      if (!question || !(await talk.say(question.answer))) return false;
+      asked.add(question.id);
+    }
+  }
+
+  private async offerDream(talk: Conversation, { id }: PatientStory): Promise<boolean> {
+    this.keep(talked(this.progress, id));
+    talk.showPicture(`entry_${id}`);
+    this.sound.offer(id);
+    const chosen = await talk.choose([
+      { id: "enter", label: "Enter the dream", primary: true },
+      { id: "later", label: "Not right now" },
+    ]);
+    return chosen === "enter";
+  }
+
+  private async enterDream(patient: PatientId): Promise<void> {
+    const { visit, stage } = this;
+    this.sound.asleep(patient);
+    if (stage && this.onStreet && !this.reducedMotion) {
+      const hud = this.part(".town__hud");
+      hud.inert = true;
+      this.root!.dataset.asleep = "true";
+      this.options.onFallAsleep?.();
+      await stage.fallAsleep();
+      if (visit !== this.visit) return;
+      hud.inert = false;
+      delete this.root!.dataset.asleep;
+    }
+    this.stage?.suspend();
+    this.options.onDream(patient);
+  }
+
+  private async playEnding(): Promise<void> {
+    const { talk, visit } = this;
+    if (!talk) return;
+    this.ending = true;
+    this.updateStage();
+    talk.open("Before dawn", "portrait_banisher", "Skip");
+    this.sound.ending();
+    this.refresh();
+    await talk.say(CAMPAIGN_ENDING);
+    if (visit !== this.visit) return;
+    this.keep(endingSeen(this.progress));
+    const chosen = await talk.choose([
+      { id: "title", label: "Back to the title", primary: true },
+      { id: "stay", label: "Walk the night again" },
+    ]);
+    if (visit !== this.visit) return;
+    talk.close();
+    this.ending = false;
+    if (chosen === "title") {
+      this.options.onTitle();
+      return;
+    }
+    this.updateStage();
+    this.sound.arrive(this.listOpen);
+    this.refresh();
+    this.settleFocus();
+  }
+
+  /** What is heard, and in the street also seen, as a line begins. */
+  private readonly onLine = (line: StoryLine): void => {
+    if (line.sound) this.sound.line(line.sound);
+    else this.sound.voice(line.who);
+    if (!this.onStreet) return;
+    if (line.sound === "sits") this.stage?.settle("mariam");
+    if (line.sound === "company") this.stage?.settle("kamal");
+  };
+
+  // ── The page ────────────────────────────────────────────────────────────────
+
+  private mount(): void {
+    const root = document.createElement("section");
+    root.id = "town";
+    root.tabIndex = -1;
+    root.setAttribute("aria-label", "The Banisher");
+    root.innerHTML =
+      '<div class="town__stage"></div>' +
+      '<div class="town__backdrop" aria-hidden="true"></div>' +
+      '<header class="town__hud">' +
+      '<div class="town__heading"><h1>The Banisher</h1><p class="town__progress"></p></div>' +
+      '<div class="town__controls">' +
+      '<button type="button" data-action="patients"></button>' +
+      '<button type="button" data-action="mute"></button>' +
+      '<button type="button" data-action="options">Options</button>' +
+      '<button type="button" class="ghost" data-action="begin-again">Begin again</button>' +
+      '<button type="button" class="ghost" data-action="title">Title</button>' +
+      "</div></header>" +
+      '<p class="town__loading" role="status"></p>' +
+      '<div class="town__list">' +
+      '<p class="town__notice" role="status"></p>' +
+      '<button type="button" data-action="retry" hidden>Try the street again</button>' +
+      '<h2 tabindex="-1"></h2>' +
+      '<p class="town__intro">You step into other people\'s nightmares, and only with their clear yes. Hear what keeps them awake, then meet it in their place.</p>' +
+      "<ul></ul>" +
+      '<button type="button" class="ghost" data-action="ending" hidden>Watch the ending again</button></div>';
+    const night = campaignArtUrl("town_night");
+    if (night) {
+      root.querySelector<HTMLElement>(".town__backdrop")!.style.backgroundImage = `url("${night}")`;
+    }
+    root.addEventListener("click", this.onClick);
+    this.root = root;
+    this.talk = new Conversation({
+      instant: this.reducedMotion,
+      onSpeak: (who) => {
+        if (this.onStreet) this.stage?.speak(who === "narrator" ? null : who);
+      },
+      onLine: this.onLine,
+      onClick: this.options.onClick,
+    });
+    root.appendChild(this.talk.element);
+    (document.getElementById("app-root") ?? document.body).appendChild(root);
+  }
+
+  private part(selector: string): HTMLElement {
+    return this.root!.querySelector<HTMLElement>(selector)!;
+  }
+
+  private refresh(): void {
+    this.refreshBar();
+    this.refreshNotice();
+    this.refreshList();
+  }
+
+  private refreshNotice(): void {
+    if (!this.root) return;
+    this.part(".town__notice").textContent =
+      this.missing === "never"
+        ? "This device could not draw the town. Everything can still be played from this list."
+        : this.missing === "lost"
+          ? "The picture of the town was lost. Everything can still be played from this list."
+          : "";
+    this.part('[data-action="retry"]').hidden = this.missing !== "lost";
+  }
+
+  private refreshBar(): void {
+    if (!this.root) return;
+    const talking = this.talk?.isOpen ?? false;
+    const waiting = this.loading && !this.listOpen && !this.ending;
+    this.root.dataset.view = this.onStreet ? "street" : "page";
+    this.root.dataset.talking = String(talking);
+    this.part(".town__stage").inert = !this.onStreet || talking;
+    this.part(".town__progress").textContent =
+      `${healedCount(this.progress)}/${PATIENT_IDS.length} at peace`;
+    this.part(".town__loading").textContent = waiting ? "Walking into town…" : "";
+
+    const patients = this.part('[data-action="patients"]');
+    patients.hidden = talking || !(this.stage || this.loading);
+    patients.textContent = this.listOpen ? "The street" : "Patients";
+    this.part('[data-action="begin-again"]').hidden = talking || !hasStarted(this.progress);
+    this.showSound(this.options.isMuted());
+  }
+
+  private refreshList(): void {
+    if (!this.root) return;
+    const allAsleep = healedCount(this.progress) === PATIENT_IDS.length;
+    const list = this.part(".town__list");
+    list.hidden = (this.talk?.isOpen ?? false) || !this.listOpen;
+    list.querySelector("h2")!.textContent = allAsleep
+      ? "Both minds are at rest tonight"
+      : "Who cannot sleep tonight";
+    this.part(".town__intro").hidden = allAsleep;
+    this.part('[data-action="ending"]').hidden = !(allAsleep && this.progress.endingSeen);
+    list.querySelector("ul")!.innerHTML = PATIENT_IDS.map((id) => this.patientMarkup(id)).join("");
+  }
+
+  private patientMarkup(id: PatientId): string {
+    const { name, role, place, rumour, keepsake } = PATIENT_STORIES[id];
+    const { status, lastWaking } = this.progress.patients[id];
+    const portrait = campaignArtUrl(`portrait_${id}`);
+    const state =
+      status === "healed"
+        ? "At peace"
+        : status === "new"
+          ? "Not met yet"
+          : lastWaking === "dark"
+            ? "You woke troubled. The dream is still open."
+            : lastWaking === "tie"
+              ? "You woke unsure. The dream is still open."
+              : `Trusted you with ${keepsake}`;
+    const talkFirst = status === "new";
+    return (
+      `<li class="patient" data-patient="${id}" data-status="${status}">` +
+      (portrait ? `<img src="${escapeHtml(portrait)}" alt="">` : "") +
+      '<div class="patient__body">' +
+      `<h3>${escapeHtml(name)}</h3>` +
+      `<p class="patient__role">${escapeHtml(role)} · ${escapeHtml(place)}</p>` +
+      (talkFirst ? `<p class="patient__rumour">${escapeHtml(rumour)}</p>` : "") +
+      `<p class="patient__state">${escapeHtml(state)}</p>` +
+      '<div class="row">' +
+      `<button type="button"${talkFirst ? ' class="go"' : ""} data-action="talk" aria-label="Talk to ${escapeHtml(name)}">Talk</button>` +
+      (status === "healed"
+        ? `<button type="button" class="ghost" data-action="dream" aria-label="Walk the dream of ${escapeHtml(name)} again">Dream again</button>`
+        : `<button type="button" data-action="dream" aria-label="Enter the dream of ${escapeHtml(name)}"${
+            talkFirst ? ' disabled title="Talk first"' : ' class="go"'
+          }>Enter dream</button>`) +
+      "</div></div></li>"
+    );
+  }
+
+  private showSound(muted: boolean): void {
+    const button = this.part('[data-action="mute"]');
+    button.textContent = muted ? "Sound: Muted" : "Sound: On";
+    button.setAttribute("aria-pressed", String(muted));
+  }
+
+  /** Puts the keyboard where the player will want it next. */
+  private settleFocus(patient?: PatientId): void {
+    const row = patient && this.root?.querySelector(`[data-patient="${patient}"]`);
+    const target =
+      this.onStreet || this.loading
+        ? this.root
+        : ((row && (row.querySelector<HTMLElement>(".go") ?? row.querySelector("button"))) ??
+          this.root?.querySelector<HTMLElement>(".town__list h2"));
+    target?.focus();
+  }
+
+  private readonly onClick = (event: MouseEvent): void => {
+    const button =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-action]") : null;
+    const patient = button?.closest<HTMLElement>("[data-patient]")?.dataset.patient as PatientId;
+    switch (button?.dataset.action) {
+      case "talk":
+        this.options.onClick();
+        void this.talkTo(patient);
+        break;
+      case "dream":
+        this.options.onClick();
+        void this.enterDream(patient);
+        break;
+      case "patients":
+        this.toggleList();
+        break;
+      case "options":
+        this.options.onClick();
+        void this.openOptions();
+        break;
+      case "retry":
+        this.options.onClick();
+        this.missing = null;
+        this.listOpen = false;
+        if (this.options.createTown) void this.buildStage(this.options.createTown);
+        this.refresh();
+        this.settleFocus();
+        break;
+      case "ending":
+        this.options.onClick();
+        void this.playEnding();
+        break;
+      case "mute":
+        this.showSound(this.options.onMute());
+        break;
+      case "begin-again":
+        this.options.onClick();
+        void this.beginAgain();
+        break;
+      case "title":
+        this.options.onClick();
+        this.options.onTitle();
+        break;
+    }
+  };
+
+  private toggleList(): void {
+    this.listOpen = !this.listOpen;
+    this.sound.turnPage(this.listOpen);
+    this.updateStage();
+    this.refresh();
+    this.settleFocus();
+  }
+
+  private async openOptions(): Promise<void> {
+    const visit = this.visit;
+    // A talk keeps its close-up; starting the street again would let the hero walk out of it.
+    const talking = this.talk?.isOpen ?? false;
+    if (!talking) this.stage?.suspend();
+    await this.options.onOptions();
+    if (visit !== this.visit || talking) return;
+    this.updateStage();
+    this.refreshBar();
+  }
+
+  /** Start on a gamepad opens the options from anywhere, and closes whatever dialog is open. */
+  private onStart(): boolean {
+    const veil = document.getElementById("veil");
+    if (veil && !veil.hidden) return false;
+    if (this.present && !this.root?.dataset.asleep) void this.openOptions();
+    return true;
+  }
+
+  /** What a gamepad works on: a dialog, a talk or this page, and nothing while the player walks. */
+  private page(): HTMLElement | null {
+    const veil = document.getElementById("veil");
+    if (veil && !veil.hidden) return veil;
+    if (!this.root || !this.present) return null;
+    if (this.talk?.isOpen) return this.talk.element;
+    return this.onStreet ? null : this.root;
+  }
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || event.defaultPrevented || !this.present || this.talk?.isOpen) return;
+    const veil = document.getElementById("veil");
+    if ((veil && !veil.hidden) || this.root?.dataset.asleep) return;
+    event.preventDefault();
+    if (this.listOpen && this.stage) this.toggleList();
+    else void this.openOptions();
+  };
+
+  private async beginAgain(): Promise<void> {
+    const visit = this.visit;
+    this.stage?.suspend();
+    const answer = await chooseOption(
+      "Begin again?",
+      [
+        {
+          id: "restart",
+          label: "Forget this night",
+          detail: "Nobody has met you, and nobody is at peace yet.",
+        },
+      ],
+      {
+        cancelable: true,
+        cancelLabel: "Keep my progress",
+        dismissible: true,
+        focusCancel: true,
+      },
+    );
+    if (visit !== this.visit) return;
+    if (answer === "restart") {
+      this.keep(restart());
+      this.sound.turnPage(this.listOpen);
+    }
+    this.updateStage();
+    this.refresh();
+    this.settleFocus();
+  }
+}

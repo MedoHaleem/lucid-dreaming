@@ -1,0 +1,16 @@
+{
+  "id": "d6e5b7ac-b4ca-4fa8-8359-780c136795a7",
+  "title": "Cairo Night",
+  "duration_s": 222.05866666666665,
+  "sound_prompt": "Rework the acoustic arrangement into an ethereal, dreamlike ambient instrumental piece at a steady 80 BPM by replacing the fingerstyle acoustic guitar lead with an expressive oud drenched in cavernous reverb and long echoes inside a huge empty hall, while swapping the drums, percussion, and rhythm section for weightless bowed glass and a soft, warm low pad, with the accordion lingering distantly in the background like a memory.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "ef464250-deae-4624-9da8-75640f030ae7",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:40:21.535002Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/d6e5b7ac-b4ca-4fa8-8359-780c136795a7.wav",
+  "audio_url": "https://media.flowmusic.app/clips/d6e5b7ac-b4ca-4fa8-8359-780c136795a7.m4a",
+  "image_url": "https://media.flowmusic.app/assets/f0111873-1759-53b9-90fd-0c9a82ea4fef.jpg",
+  "web_url": "https://www.flowmusic.app/song/d6e5b7ac-b4ca-4fa8-8359-780c136795a7"
+}

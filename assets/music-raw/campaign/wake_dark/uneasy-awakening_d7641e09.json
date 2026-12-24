@@ -1,0 +1,16 @@
+{
+  "id": "d7641e09-ca64-4b7d-806f-2c0967f69d8e",
+  "title": "Uneasy Awakening",
+  "duration_s": 19.16,
+  "sound_prompt": "This is an uneasy and suspenseful instrumental cue composed in D minor with a polished, atmospheric production, containing no vocals. The instrumentation features a low struck piano string and a descending microtonal oud phrase on the opening beat, accompanied by a dark solo cello drone and ethereal bowed glass textures. The structure consists of a brief, tense dynamic swell that suddenly stops on an unresolved, lingering chord which fades into eerie silence. The production is clean and high-fidelity, featuring a focused, centered mix with deep low-end resonance and spacious reverb creating an unsettling, cavernous atmosphere.",
+  "lyrics": "[Instrumental]",
+  "op_type": "lyria__generate_song",
+  "conversation_id": "44545125-19e2-454f-9857-966b5b3694a9",
+  "source_clip_id": null,
+  "created_at": "2026-12-24T17:36:41.454528Z",
+  "privacy": "unlisted",
+  "wav_url": "https://media.flowmusic.app/clips/d7641e09-ca64-4b7d-806f-2c0967f69d8e.wav",
+  "audio_url": "https://media.flowmusic.app/clips/d7641e09-ca64-4b7d-806f-2c0967f69d8e.m4a",
+  "image_url": "https://media.flowmusic.app/assets/2920f22a-e3a4-5a2b-9549-fc8eeb044342.jpg",
+  "web_url": "https://www.flowmusic.app/song/d7641e09-ca64-4b7d-806f-2c0967f69d8e"
+}

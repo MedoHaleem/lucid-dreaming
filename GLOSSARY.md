@@ -131,6 +131,41 @@ Zero-token print-play state cues: **Rest 1** rotates 90° right, **Rest 2** rota
 **Lucidity dial**:
 The double-sided expansion reference card (`dial:lucidity`, value 0, outside playable decks) displayed beside the board. Side A prints the active Pool Mode, Boss Fear archetype, cumulative Lucidity Depth 0–V rules, the 15-slot Uncut rank multiset, Fear crumble timing and the upgrade cap; Side B tracks Waking Dark Breach status, Run cooldown, active Night terrors and Post-Dark Collapse.
 
+## Campaign (The Banisher)
+
+**Campaign**:
+The single-player story mode, in which the player walks a town, talks to patients and enters their dreams.
+_Avoid_: Story mode, adventure
+
+**Banisher**:
+The hero the player controls in the town; someone who enters other people's dreams, with their consent, and banishes nightmares.
+_Avoid_: Exorcist, healer, dream hunter
+
+**Patient**:
+A townsperson who cannot sleep and whose dream the banisher can enter. A patient is new, talked to, or healed.
+_Avoid_: Client, victim, NPC
+
+**Patient dream**:
+A dream under base rules, dealt from a patient deck. It never mixes with an expansion or the Guided Tutorial.
+
+**Patient deck**:
+The 58-card base deck with 14 cards replaced by a patient's own, each by one of the same kind and value.
+
+**Healed**:
+The state of a patient who has woken at peace. It is permanent until the campaign is begun again.
+_Avoid_: Cured, saved, won
+
+**Second walk**:
+Entering the dream of a healed patient again. Its result is shown but changes nothing.
+_Avoid_: Replay, rematch
+
+**Ambience**:
+The background sound of a place, in the town or in a dream. It has its own volume, apart from music and effects.
+_Avoid_: Atmosphere, soundscape
+
+**Town**:
+The place walked between dreams, shown as a 3D street or, where that cannot run, as the patient list.
+
 ## Journal
 
 **Dream journal**:
