@@ -39,7 +39,9 @@ export function building(scene: TownScene, b: Building): void {
   for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
     // Where neighbours share a corner their two pillars are painted as one. All others keep an id of their own.
     const own = mesh.freshId();
-    const id = scene.pillars.find((p) => Math.abs(p.x - px) < PILLAR && Math.abs(p.z - pz) < PILLAR)?.id ?? own;
+    const near = (far: number): typeof scene.pillars => scene.pillars.filter((p) => Math.abs(p.x - px) < far && Math.abs(p.z - pz) < far);
+    let id = near(PILLAR)[0]?.id ?? own;
+    if (id === own) while (near(30).some((p) => p.id === id)) id = mesh.freshId();
     scene.pillars.push({ x: px, z: pz, id });
     mesh.box(px, 0, pz, PILLAR, top, PILLAR, { color: C.concrete, skin: Skin.stone, id }, "bt");
   }
@@ -684,10 +686,27 @@ export function louvre(f: Facade, u: number, y: number, side: number, w: number,
   }
 }
 
+/**
+ * A pane with somebody's room behind it. Nothing of the room is built: in place of a colour
+ * the pane carries a note from which the shader paints what a look past it would meet. The
+ * note holds the middle of the room along the wall within 8 metres, the tint of its walls, and its light:
+ * lamps up to 0.7, a tube at 0.9, a television at 1.
+ */
+export function homeBehind(f: Facade, u: number, y: number, warm: boolean, glow: number): Look {
+  const wrap = (n: number): number => n - Math.floor(n);
+  const [x, , z] = f.at(u, y, 0);
+  const middle = Math.abs(f.at(u + 1, y, 0)[0] - x) > 0.5 ? x : z;
+  // Steps this far apart keep neighbours, above and beside, from looking alike.
+  const tint = wrap(x * 0.11 + z * 0.05 + Math.floor((y - SHOP_FLOOR) / FLOOR) * 0.498);
+  const chance = wrap(tint * 7.3);
+  const light = warm && chance > 0.1 ? 0.7 * chance : wrap(tint * 23) > 0.5 ? 1 : 0.9;
+  return { color: [wrap(middle / 8), tint, light], glow, skin: Skin.room, map: FINE_STROKES, id: f.mesh.freshId() };
+}
+
 function windowBay(f: Facade, u: number, y: number, next: () => number, lit: boolean, paint: Rgb, arched: boolean): void {
   const high = 1.42;
   const stone: Look = { color: C.trim, skin: Skin.stone, id: f.mesh.freshId() };
-  const pane: Look = lit ? { color: next() > 0.2 ? C.lit : C.cool, glow: 0.85 + next() * 0.4, id: f.mesh.freshId() } : { color: C.glass, id: f.mesh.freshId() };
+  const pane: Look = lit ? homeBehind(f, u, y, next() > 0.2, 0.85 + next() * 0.4) : { color: C.glass, id: f.mesh.freshId() };
   f.panel(u - 0.53, u + 0.53, y, y + high, 0.02, pane);
   for (const s of [-1, 1]) f.box(u + s * 0.6, y, 0, 0.14, high, 0.09, stone);
   f.box(u, y - 0.14, 0, 1.5, 0.14, 0.24, stone);
@@ -696,15 +715,13 @@ function windowBay(f: Facade, u: number, y: number, next: () => number, lit: boo
     f.disc(u, y + high, 0.09, 0.68, stone, 0, Math.PI, 0.53);
     f.box(u, y + high + 0.5, 0.05, 0.16, 0.26, 0.09, stone);
   } else f.box(u, y + high, 0, 1.42, 0.16, 0.13, stone);
-  // Sash bars, and half a curtain.
+  // Sash bars. Curtains hang in the room behind.
   const bar: Look = { color: lit ? C.woodDark : scale(C.trim, 0.8), map: FINE_STROKES, id: f.mesh.freshId() };
   f.box(u, y, 0.03, 0.055, high + (arched ? 0.5 : 0), 0.04, bar);
   f.box(u, y + high * 0.62, 0.03, 1.06, 0.05, 0.04, bar);
   if (arched) f.box(u, y + high - 0.03, 0.03, 1.06, 0.06, 0.05, bar);
-  if (lit && next() > 0.45) {
-    const cloth = CLOTHS[Math.floor(next() * CLOTHS.length)]!;
-    for (let i = 0; i < 3; i++) f.box(u - 0.45 + i * 0.12, y, 0.022, 0.12, high, 0.006, { color: scale(cloth, i % 2 ? 0.8 : 1), glow: 0.5, id: 220 + i });
-  }
+  // Spent on curtains once; without these two draws every later detail of the house would change.
+  if (lit && next() > 0.45) next();
   const tone = scale(paint, 0.85 + next() * 0.35);
   const open = lit || next() > 0.4;
   for (const s of [-1, 1]) louvre(f, u + s * 0.54, y, s, 0.52, high, open ? Math.PI - 0.12 - next() * 0.6 : 0.03, tone);
@@ -743,7 +760,7 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
   const mesh = f.mesh;
   const deep = 1;
   const stone: Look = { color: C.concrete, skin: Skin.stone, id: mesh.freshId() };
-  const pane: Look = lit ? { color: C.lit, glow: 0.95, id: mesh.freshId() } : { color: C.glass, id: mesh.freshId() };
+  const pane: Look = lit ? homeBehind(f, u, y, true, 0.95) : { color: C.glass, id: mesh.freshId() };
   f.panel(u - 0.56, u + 0.56, y + 0.08, y + 2.2, 0.02, pane);
   for (const s of [-1, 1]) f.box(u + s * 0.62, y + 0.08, 0, 0.12, 2.16, 0.08, { color: C.trim, skin: Skin.stone });
   f.box(u, y + 2.2, 0, 1.42, 0.14, 0.12, { color: C.trim, skin: Skin.stone });
@@ -780,7 +797,7 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
       const [a, c] = [u - width / 2 + (i / panes) * width, u - width / 2 + ((i + 1) / panes) * width];
       f.box(a + 0.03, y + 1, deep - 0.08, 0.06, 1.42, 0.06, steel);
       if (i === 1) continue;
-      f.panel(a + 0.05, c, y + 1.04, y + 2.38, deep - 0.05, lit && i % 2 ? { color: C.lit, glow: 0.6, id: 230 + i } : { color: scale(C.glass, 1.5 + (i % 2) * 0.5), id: 230 + i });
+      f.panel(a + 0.05, c, y + 1.04, y + 2.38, deep - 0.05, lit && i % 2 ? { ...pane, glow: 0.6, id: 230 + i } : { color: scale(C.glass, 1.5 + (i % 2) * 0.5), id: 230 + i });
     }
     f.box(u + width / 2 - 0.03, y + 1, deep - 0.08, 0.06, 1.42, 0.06, steel);
     f.box(u, y + 2.38, 0, width + 0.1, 0.08, deep + 0.06, steel, "");

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PILLAR } from "./buildings";
-import { BUILDINGS, KERB, type Building, type Shop } from "./layout";
-import { cross, EDGE_ON, STRIDE, type Vec3 } from "./mesh";
+import { GROUND } from "./details";
+import { facade, type Side, type TownScene } from "./kit";
+import { BUILDINGS, FLOOR, KERB, SHOP_FLOOR, type Building, type Shop } from "./layout";
+import { cross, EDGE_ON, PaintMesh, Skin, STRIDE, type Vec3 } from "./mesh";
 import { PAINT } from "./shaders";
 import { buildTown } from "./town";
 
@@ -160,6 +162,74 @@ describe("the town's geometry", () => {
     expect(wall(1.8, 2.6)).toBeLessThan(tubes * 0.5);
     expect(wall(0.1, 0.9)).toBeLessThan(wall(1.8, 2.6) * 0.7);
     expect(shining((y, up) => up > 0.9 && y < 0.2)).toBeLessThan(wall(1.8, 2.6) * 0.5);
+  });
+
+  describe("the lit windows of the apartments", () => {
+    interface Pane { x: number; z: number; floor: number; along: number; middle: number; tint: number; light: number }
+    /** One entry for every flat piece that shines on an upstairs wall; the latticed bay window has its own light. */
+    const panes = (data: readonly number[]): { rooms: Pane[]; flat: string[] } => {
+      const rooms = new Map<string, Pane>();
+      const flat: string[] = [];
+      for (let at = 0; at < data.length; at += STRIDE * 3) {
+        const [glow, skin] = [data[at + 11]!, data[at + 12]!];
+        const middle = (k: number): number => (data[at + k]! + data[at + STRIDE + k]! + data[at + STRIDE * 2 + k]!) / 3;
+        const [x, y, z] = [middle(0), middle(1), middle(2)];
+        const wall = BUILDINGS.find((b) => [b.x[0] - x, x - b.x[1], b.z[0] - z, z - b.z[1]].every((out) => out < 1.05));
+        if (!glow || !wall || (skin !== Skin.room && y < SHOP_FLOOR + 0.08) || Math.abs(data[at + 4]!) > 0.01) continue;
+        const [r, tint, light] = data.slice(at + 6, at + 9) as [number, number, number];
+        if (skin !== Skin.room) {
+          if (glow < 2 && wall.id !== "n3") flat.push(`${wall.id} ${[x, y, z].map((n) => n.toFixed(1)).join(" ")}`);
+          continue;
+        }
+        const along = Math.abs(data[at + 3]!) > 0.5 ? z : x;
+        const floor = Math.floor((y - SHOP_FLOOR) / FLOOR);
+        // The note says where the middle of the room is, within the 8 metres around the window.
+        const from = r * 8 + 8 * Math.round((along - r * 8) / 8);
+        rooms.set([wall.id, data.slice(at + 3, at + 6), floor, from.toFixed(1)].join(" "), { x, z, floor, along, middle: from, tint, light });
+      }
+      return { rooms: [...rooms.values()], flat };
+    };
+    const { rooms, flat } = panes(mesh.data);
+
+    it("each look into a room right behind them", () => {
+      expect(flat).toEqual([]);
+      expect(rooms.length).toBeGreaterThan(30);
+      for (const { along, middle } of rooms) expect(Math.abs(along - middle)).toBeLessThan(1.4);
+    });
+
+    it("do so on the ground floor too", () => {
+      const shining: number[] = [];
+      for (const b of BUILDINGS) for (const [side, places] of Object.entries(GROUND[b.id]?.windows ?? {}) as [Side, readonly number[]][]) {
+        const f = facade({ mesh: new PaintMesh() } as TownScene, b, side);
+        for (const u of places) {
+          const [x, , z] = f.at(u, 0, 0);
+          for (let at = 0; at < mesh.data.length; at += STRIDE) {
+            const [px, y, pz] = mesh.data.slice(at, at + 3) as [number, number, number];
+            if (mesh.data[at + 11] && Math.hypot(px - x, pz - z) < 0.5 && y > 0.9 && y < 2.5) shining.push(mesh.data[at + 12]!);
+          }
+        }
+      }
+      expect(shining.length).toBeGreaterThan(20);
+      expect(new Set(shining)).toEqual(new Set([Skin.room]));
+    });
+
+    it("are no copies of their neighbours", () => {
+      const apart = (a: number, b: number): number => Math.abs(a - b - Math.round(a - b));
+      for (const [i, one] of rooms.entries()) for (const other of rooms.slice(i + 1)) {
+        if (Math.hypot(one.x - other.x, one.z - other.z) > 4 || Math.abs(one.floor - other.floor) > 1) continue;
+        expect(apart(one.tint, other.tint), `${one.x} ${one.z}`).toBeGreaterThan(0.07);
+      }
+    });
+
+    it("are mostly warm, and a few are lit by a television or a tube", () => {
+      const cool = rooms.filter(({ light }) => light > 0.8).length / rooms.length;
+      expect(cool).toBeGreaterThan(0.05);
+      expect(cool).toBeLessThan(0.3);
+    });
+
+    it("look the same on every visit", () => {
+      expect(panes(buildTown().mesh.data)).toEqual({ rooms, flat });
+    });
   });
 
   it("shares no paint id with the empty sky or the people", () => {

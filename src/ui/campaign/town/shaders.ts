@@ -1,5 +1,5 @@
 /** GLSL for the painted town. Colour is linear until the last pass. */
-
+import { FLOOR, SHOP_FLOOR } from "./layout";
 export const NOISE = /* glsl */ `
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -174,9 +174,38 @@ vec3 lift(vec3 p){float k=1.-smoothstep(1.6,3.2,distance(p.xz,uEye.xz));return v
 void main(){vP=info.w>8.5?lift(position):position;vN=normal;vC=color*color;vI=info;vI.z/=50.;gl_Position=uVP*vec4(vP,1.);}
 `;
 
+/** A home behind a lit window: what a look past the pane into a box of a room would meet. See `homeBehind` for the note. */
+const ROOM = /* glsl */ `
+vec3 home(vec3 P,vec3 N,vec3 note){
+  note=floor(sqrt(note)*255.+.5)/255.;note*=note;
+  vec3 v=P-uEye;vec2 on=abs(N.x)>.6?vec2(P.z,v.z):vec2(P.x,v.x);
+  float mid=note.x*8.,y0=float(${SHOP_FLOOR}),high=float(${FLOOR});mid+=8.*floor((on.x-mid)/8.+.5);
+  vec3 r=h3(note.y*3.+note.z),p=vec3(on.x-mid,mod(P.y-y0,high),0.),d=vec3(on.y,v.y,0.)/max(-dot(v,N),.02);d.z=1.;
+  vec3 end=vec3(1.45,3.3,2.2+r.x),t=vec3((end.x-p.x*sign(d.x))/max(abs(d.x),1e-4),(d.y>0.?end.y-p.y:p.y)/max(abs(d.y),1e-4),end.z);
+  float far=min(t.x,min(t.y,t.z));vec3 X=p+d*far;bool cool=note.z>.8,tv=note.z>.95;
+  vec3 wall=mix(vec3(.86,.70,.52),.54+.34*cos(TAU*(note.y+vec3(0.,.30,.55))),.62),hue=cool?vec3(.50,.74,1.):vec3(1.,.60+.12*note.z,.22+.2*note.z);
+  vec3 L=tv?vec3(r.y>.5?.9:-.9,1.,end.z-.5):vec3(cool?0.:r.y*.9-.45,cool?3.2:2.75+.2*r.z,end.z*.5),c;
+  if(far==t.y)c=d.y>0.?vec3(.50,.46,.42):vec3(.30,.16,.09);
+  else{
+    c=wall*(far==t.x?.62:1.);if(X.y>3.08)c=wall*.34; // a moulding under the ceiling
+    if(far==t.z){
+      vec2 w=vec2(X.x*(r.z>.5?1.:-1.),X.y);
+      if(w.x>.45&&w.x<1.25&&w.y<2.15)c=w.y>2.08||abs(w.x-.85)<.02?vec3(.10,.05,.04):vec3(.34,.18,.10); // a wardrobe
+      vec2 f=abs(w-vec2(-.42,1.95))-vec2(.30,.22);float e=max(f.x,f.y);if(e<0.)c=e>-.05?vec3(.12,.07,.05):wall.zxy*.8; // a picture
+    }
+  }
+  vec3 to=X-L;c*=hue*(.72+(tv?1.8:2.6)/(1.+1.1*dot(to,to)));
+  if(cool&&!tv&&far==t.y&&d.y>0.&&abs(X.x)<.62&&abs(X.z-L.z)<.07)c=vec3(1.7,1.9,2.);
+  if(!cool){float k=dot(L-p,d)/dot(d,d);if(k>0.&&k<far&&length(p+d*k-L)<.19)c=vec3(2.,1.45,.62);} // a lamp
+  float hang=(p.x+d.x*.22)*(r.x>.5?1.:-1.),open=.12+.34*r.y; // curtains, a hand's breadth behind the glass
+  if(hang>open||(r.z>.35&&hang<-open-.06)){float fold=.5+.5*sin(hang*38.+r.y*9.);
+    c=mix(wall.yzx,vec3(.92,.84,.70),r.z)*hue*(.86+.60*fold);}
+  return c;}
+`;
+
 export const TOWN_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
-${NOISE}${LIGHT}${SKY}
+${NOISE}${LIGHT}${SKY}${ROOM}
 in vec3 vP,vN,vC;flat in vec4 vI;
 uniform vec4 uGlint[24];
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
@@ -201,6 +230,7 @@ void main(){
   vec3 N=normalize(vN),alb=vC;int skin=int(vI.w+.5);
   vec2 f=abs(N.y)>.6?vP.xz:abs(N.x)>.6?vP.zy:vP.xy;
   if(skin==7){o0=vec4(squash(nile(vP)),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
+  if(skin==10){o0=vec4(squash(distant(home(vP,N,vC)*vI.z,vP)),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);return;}
   float big=vn(f*.55+vI.x),mid=vn(f*2.3+vI.x*3.);
   if(skin==1){ // brick: warm and cold bricks, damp near the ground
     alb*=mix(vec3(.72,.78,1.02),vec3(1.24,1.06,.86),vn(f*vec2(2.6,7.)+vI.x));alb*=.80+.36*big;}

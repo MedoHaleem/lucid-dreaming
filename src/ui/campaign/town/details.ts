@@ -1,4 +1,4 @@
-import { HUT, louvre } from "./buildings";
+import { homeBehind, HUT, louvre } from "./buildings";
 import { C, facade, WALLS, type Facade, type House, type Side, type TownScene } from "./kit";
 import { buildingHeight, CRATES, FLOOR, PLANTERS, PROPS, SHOP_FLOOR, type Shop } from "./layout";
 import { blend, EDGE_ON, FINE_STROKES, hex, random, sagging, scale, Skin, type Look, type Vec3 } from "./mesh";
@@ -68,7 +68,7 @@ function groundWindow(f: Facade, u: number, next: () => number, seed: number): v
   f.box(u, low - 0.13, 0, 1.2, 0.13, 0.14, stone, "");
   const barred = next() < 0.5;
   const lit = barred && next() < 0.7;
-  f.panel(u - 0.45, u + 0.45, low, high, 0.02, lit ? { color: C.lit, glow: 0.8 + next() * 0.3, id: f.mesh.freshId() } : { color: C.glass, id: f.mesh.freshId() });
+  f.panel(u - 0.45, u + 0.45, low, high, 0.02, lit ? homeBehind(f, u, low, true, 0.8 + next() * 0.3) : { color: C.glass, id: f.mesh.freshId() });
   if (!barred) {
     const tone = scale([C.shutterGreen, C.shutterPale, C.shutterBlue, hex("#7a5236")][seed % 4]!, 0.8 + next() * 0.3);
     for (const s of [-1, 1]) louvre(f, u + s * 0.45, low, s, 0.445, high - low, 0.03, tone);

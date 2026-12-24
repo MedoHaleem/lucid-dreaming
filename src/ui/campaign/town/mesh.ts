@@ -27,7 +27,7 @@ export function random(seed: number): () => number {
 
 /** Surface patterns the scene shader knows. */
 export const Skin = {
-  plain: 0, brick: 1, plaster: 2, road: 3, paving: 4, foliage: 5, wood: 6, water: 7, stone: 8, awning: 9,
+  plain: 0, brick: 1, plaster: 2, road: 3, paving: 4, foliage: 5, wood: 6, water: 7, stone: 8, awning: 9, room: 10,
 } as const;
 export type SkinId = (typeof Skin)[keyof typeof Skin];
 
