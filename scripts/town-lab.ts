@@ -258,7 +258,8 @@ const lab = {
     if (!shot) {
       const [x, z, heading] = pose.hero ?? [-34.4, 0.6, Math.PI / 2];
       const motion = createMotion({ x, z, heading });
-      for (let i = 0; i < 90; i++) shot = followShot(motion, 1 / 60);
+      const spots = { mariam: spotOf("mariam", healed.has("mariam")), kamal: spotOf("kamal", healed.has("kamal")) };
+      for (let i = 0; i < 90; i++) shot = followShot(motion, 1 / 60, spots);
     }
     await stand(pose, meeting, healed);
     if (street) await gather(street.cast.map((one) => (one.who === pose.speaking ? { ...one, talking: 1, mouth: pose.mouth ?? 0.7 } : one)), time);

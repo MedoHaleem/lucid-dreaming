@@ -1,14 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { PATIENT_IDS } from "../../../game/campaign/story";
+import { PATIENT_IDS, type PatientId } from "../../../game/campaign/story";
 import { bakeLight } from "./light";
 import {
-  AWNING_POSTS, groundY, KAMAL_CHAIR, lampFoot, LAMPS, PATIENT_SPOTS, seatAt, SOLIDS, solidsWith, SPAWN, spareChair, spotOf, STOOL, TABLES,
+  AWNING_POSTS, groundY, KAMAL_CHAIR, lampFoot, LAMPS, PATIENT_SPOTS, seatAt, type Solid, SOLIDS, solidsWith, SPAWN, spareChair, spotOf, STOOL, TABLES,
 } from "./layout";
 import {
-  advance, answerShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, meetingWith, nearestPerson, nodTo, pushOut, settledShot, STEP,
-  TALK_RANGE, talkShot, WALK_SPEED,
+  advance, answerShot, type CameraShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, meetingWith, nearestPerson, nodTo, pushOut,
+  settledShot, STEP, TALK_RANGE, talkShot, type TownMotion, turnTo, WALK_SPEED,
 } from "./motion";
 
 const REST: Controls = { ahead: 0, right: 0, hurry: false, lookYaw: 0, lookPitch: 0 };
@@ -302,6 +303,222 @@ describe("the camera", () => {
         expect(clearance(eye, [at[0], at[1] + 0.4, at[2]])).toBe(1);
       }
     }
+  });
+});
+
+describe("the camera beside a patient", () => {
+  const SCREENS = [1600 / 900, 390 / 844];
+  /** The banisher from his hat to his knees: heights above his soles, and half as wide as he is there. */
+  const BANISHER = [[1.85, 0.12], [1.68, 0.2], [1.6, 0.13], [1.5, 0.21], [1.4, 0.265], [1.25, 0.3], [1.1, 0.34], [0.85, 0.36], [0.5, 0.34]] as const;
+  /** Healing seats Mariam lower and leaves Kamal where he is. */
+  const PATIENTS = [["mariam", false], ["mariam", true], ["kamal", false]] as const;
+  const spotsWith = (healed: boolean) => ({ mariam: spotOf("mariam", healed), kamal: spotOf("kamal", healed) });
+  /** Middle of a patient's head and half its size. Whoever sits leans back. */
+  const headOf = (id: PatientId, healed: boolean): { at: [number, number, number]; wide: number; high: number } => {
+    const { x, z, heading, seated } = spotOf(id, healed);
+    const back = seated ? 0.07 : 0;
+    const up = id === "kamal" ? 1.19 : healed ? 1.14 : 1.53;
+    return { at: [x - Math.sin(heading) * back, groundY(x, z) + up, z - Math.cos(heading) * back], wide: 0.11, high: 0.17 };
+  };
+
+  /** Where a point is in the picture, -1..1 both ways, through the lens that view.ts uses. */
+  function through({ eye, at, fov }: CameraShot, aspect: number): (x: number, y: number, z: number) => Vector3 {
+    const wider = Math.min(1.45, 1 / Math.sqrt(Math.min(1, aspect / 1.25)));
+    const camera = new PerspectiveCamera((Math.atan(Math.tan((fov * Math.PI) / 360) * wider) * 360) / Math.PI, aspect, 0.01, 200);
+    camera.position.set(...eye);
+    camera.lookAt(...at);
+    camera.updateMatrixWorld();
+    return (x, y, z) => new Vector3(x, y, z).project(camera);
+  }
+
+  /** How the patient's head is seen: covered by the banisher, cut off by the edge of the picture, or neither, if they are ahead of him at all. */
+  function seen(shot: CameraShot, m: TownMotion, id: PatientId, healed: boolean, aspect: number): "behind him" | "covered" | "cut off" | "well" {
+    const project = through(shot, aspect);
+    const { at, wide, high } = headOf(id, healed);
+    const depth = (x: number, z: number): number => (x - shot.eye[0]) * (shot.at[0] - shot.eye[0]) + (z - shot.eye[2]) * (shot.at[2] - shot.eye[2]);
+    if (depth(at[0], at[2]) < depth(m.x, m.z)) return "behind him";
+    /** Both edges of something so wide, as seen from the camera. */
+    const edges = (x: number, y: number, z: number, half: number): { y: number; from: number; to: number } => {
+      const [dx, dz] = [x - shot.eye[0], z - shot.eye[2]];
+      const far = Math.hypot(dx, dz);
+      const [a, b] = [-1, 1].map((side) => project(x - (side * dz * half) / far, y, z + (side * dx * half) / far)) as [Vector3, Vector3];
+      return { y: a.y, from: Math.min(a.x, b.x), to: Math.max(a.x, b.x) };
+    };
+    const rows = [-1, -0.5, 0, 0.5, 1].map((k) => edges(at[0], at[1] + k * high, at[2], wide));
+    if (rows.some(({ y, from, to }) => from < -1 || to > 1 || Math.abs(y) > 1)) return "cut off";
+    // The stage leaves the banisher out of a picture that he would fill.
+    if (Math.hypot(shot.eye[0] - m.x, shot.eye[2] - m.z) <= 0.8) return "well";
+    const body = BANISHER.map(([y, half]) => edges(m.x, m.y + y, m.z, half));
+    const covered = rows.some((row) => body.some((low, i) => {
+      const top = body[i - 1];
+      if (!top || row.y > top.y || row.y < low.y) return false;
+      const k = (row.y - low.y) / (top.y - low.y);
+      return row.to > low.from + (top.from - low.from) * k && row.from < low.to + (top.to - low.to) * k;
+    }));
+    return covered ? "covered" : "well";
+  }
+
+  /** Straight walks up to a patient from every side that is open, a little to the left and right of them too. */
+  function* walksTo(id: PatientId, solids: readonly Solid[]): Generator<{ name: string; from: { x: number; z: number; heading: number }; hurry: boolean }> {
+    const spot = PATIENT_SPOTS[id];
+    for (let turn = 0; turn < 24; turn++) for (const beside of [-0.3, 0, 0.3]) {
+      const angle = (turn / 24) * Math.PI * 2;
+      const at = (gap: number): { x: number; z: number } =>
+        ({ x: spot.x + Math.sin(angle) * gap + Math.cos(angle) * beside, z: spot.z + Math.cos(angle) * gap - Math.sin(angle) * beside });
+      let gap = 1.2;
+      const free = ({ x, z }: { x: number; z: number }): boolean => pushOut(x, z, RADIUS, solids).x === x && pushOut(x, z, RADIUS, solids).z === z;
+      while (gap < 6 && free(at(gap))) gap += 0.05;
+      if (gap < 1.5) continue;
+      for (const hurry of [false, true]) yield { name: `${id} from ${turn * 15} degrees, ${beside} beside${hurry ? ", in a hurry" : ""}`, from: { ...at(gap - 0.05), heading: angle + Math.PI }, hurry };
+    }
+  }
+
+  it("shows the patient's head beside the banisher whenever he can talk to them", () => {
+    const bad: string[] = [];
+    for (const [id, healed] of PATIENTS) {
+      const solids = healed ? HEALED : SOLIDS;
+      let walks = 0;
+      for (const { name, from, hurry } of walksTo(id, solids)) {
+        walks++;
+        const m = createMotion(from);
+        for (let i = 0; i < 30; i++) followShot(m, 0.2, spotsWith(healed));
+        const spot = PATIENT_SPOTS[id];
+        // Until he has come as near as he can and stood there for a moment.
+        for (let time = 0, stood = 0, gap = Infinity; stood < 0.5; time += STEP) {
+          const now = Math.hypot(m.x - spot.x, m.z - spot.z);
+          const there = now >= gap && time > 0.5;
+          if (there) stood += STEP;
+          else gap = now;
+          advance(m, there ? REST : { ...REST, ahead: 1, hurry }, STEP, solids);
+          const shot = followShot(m, STEP, spotsWith(healed));
+          if (nearestPerson(m) !== id || Math.round(time / STEP) % 2) continue;
+          for (const aspect of SCREENS) {
+            const how = seen(shot, m, id, healed, aspect);
+            // Right in front of somebody and with a wall behind him no lens is wide enough for their whole head.
+            if (how === "covered" || (how === "cut off" && now > 1)) bad.push(`${name}${healed ? ", healed" : ""}: ${how} at ${aspect.toFixed(2)}, ${now.toFixed(2)} m, ${time.toFixed(2)} s`);
+          }
+        }
+      }
+      expect(walks, id).toBeGreaterThan(40);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("shows it wherever he stands and whichever way he looks", () => {
+    const bad: string[] = [];
+    for (const [id, healed] of PATIENTS) {
+      const near = [...reachable(healed ? HEALED : SOLIDS).values()]
+        .filter(([x, z]) => Math.hypot(x - PATIENT_SPOTS[id].x, z - PATIENT_SPOTS[id].z) < TALK_RANGE && x % 0.5 === 0 && z % 0.5 === 0);
+      expect(near.length, id).toBeGreaterThan(20);
+      for (const [x, z] of near) for (let turn = 0; turn < 16; turn++) {
+        const m = createMotion({ x, z, heading: (turn / 16) * Math.PI * 2 });
+        let shot = followShot(m, 0.3, spotsWith(healed));
+        for (let i = 0; i < 20; i++) shot = followShot(m, 0.3, spotsWith(healed));
+        if (nearestPerson(m) === id && seen(shot, m, id, healed, SCREENS[0]!) === "covered") bad.push(`${id}${healed ? ", healed" : ""} from ${x}, ${z} looking ${turn}/16`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  /** Which way the picture looks, in radians like a heading. */
+  const looks = ({ eye, at }: CameraShot): number => Math.atan2(at[0] - eye[0], at[2] - eye[2]);
+  /** How far the camera moves beside the hero and how far the picture turns from one frame to the next, at most. */
+  function follow(m: TownMotion, solids: readonly Solid[], pushes: Iterable<Controls>, healed = false): { slide: number; turn: number; shots: CameraShot[]; asides: number[] } {
+    const still = Array.from({ length: 30 }, () => followShot(m, 0.2, spotsWith(healed))).at(-1)!;
+    /** Metres from the hero to the middle of the picture. */
+    const aside = (shot: CameraShot): number => Math.abs((shot.eye[0] - m.x) * Math.cos(looks(shot)) - (shot.eye[2] - m.z) * Math.sin(looks(shot)));
+    let before = { shot: still, x: m.x, z: m.z };
+    const most = { slide: 0, turn: 0, shots: [still], asides: [aside(still)] };
+    for (const controls of pushes) {
+      advance(m, controls, STEP, solids);
+      const shot = followShot(m, STEP, spotsWith(healed));
+      const move = [0, 2].map((i) => shot.eye[i]! - before.shot.eye[i]!) as [number, number];
+      most.slide = Math.max(most.slide, Math.hypot(move[0] - (m.x - before.x), move[1] - (m.z - before.z)));
+      most.turn = Math.max(most.turn, Math.abs(turnTo(looks(before.shot), looks(shot))));
+      most.shots.push(shot);
+      most.asides.push(aside(shot));
+      before = { shot, x: m.x, z: m.z };
+    }
+    return most;
+  }
+  const frames = (seconds: number, controls: Partial<Controls>): Controls[] => Array.from({ length: Math.round(seconds / STEP) }, () => ({ ...REST, ...controls }));
+
+  it("eases aside and back, also when he turns round at the edge of talking distance", () => {
+    const { stand, x, z } = PATIENT_SPOTS.kamal;
+    const heading = Math.atan2(x - stand.x, z - stand.z);
+    const m = createMotion({ x: x - Math.sin(heading) * 5.5, z: z - Math.cos(heading) * 5.5, heading });
+    const [come, closer, back, leave] = [frames(1.8, { ahead: 1 }), frames(0.6, { ahead: 1 }), frames(0.5, { ahead: -1 }), frames(2, { ahead: -1 })];
+    const dither = [...back, ...closer, ...back, ...closer, ...back, ...closer];
+    const { slide, turn, asides } = follow(m, SOLIDS, [...come, ...dither, ...leave]);
+    // The camera always follows a hero who turns round. A patient in front of him adds next to nothing to that.
+    const street = follow(createMotion({ x: 0, z: 0, heading }), SOLIDS, dither);
+    expect(slide).toBeLessThan(street.slide + 0.02);
+    expect(turn).toBeLessThan(street.turn + 0.005);
+    expect(asides[come.length]).toBeGreaterThan(0.6);
+    expect(asides.at(-1)).toBeLessThan(0.45);
+  });
+
+  it("begins and ends a turn of the picture without a jolt", () => {
+    const bad: string[] = [];
+    for (const [id, healed] of PATIENTS) {
+      const solids = healed ? HEALED : SOLIDS;
+      for (const { name, from, hurry } of walksTo(id, solids)) {
+        const { shots } = follow(createMotion(from), solids, [...frames(hurry ? 1.6 : 2.8, { ahead: 1, hurry }), ...frames(0.5, {})], healed);
+        const turns = shots.slice(1).map((shot, i) => turnTo(looks(shots[i]!), looks(shot)));
+        const jolt = Math.max(...turns.slice(1).map((turn, i) => Math.abs(turn - turns[i]!)));
+        // Little more than a degree a frame: the walking camera itself stops no softer.
+        if (jolt > 0.022) bad.push(`${name}${healed ? ", healed" : ""}: ${jolt.toFixed(3)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("leaves the picture to a player who turns it", () => {
+    for (const drag of [0.012, -0.012]) {
+      const { x, z } = PATIENT_SPOTS.kamal;
+      const close = { x: x - Math.sin(-0.6), z: z - Math.cos(-0.6), heading: -0.6 };
+      const { shots } = follow(createMotion(close), SOLIDS, [...frames(1, { lookYaw: drag }), ...frames(1, {})]);
+      const turned = shots.map((shot) => turnTo(looks(shots[0]!), looks(shot)));
+      expect(turned[60]).toBeCloseTo(drag * 60, 3);
+      expect(turned.at(-1)).toBeCloseTo(drag * 60, 3);
+      // Even in the very first picture.
+      const fresh = createMotion(close);
+      advance(fresh, { ...REST, lookYaw: drag }, STEP);
+      expect(looks(followShot(fresh, STEP))).toBeCloseTo(close.heading + drag, 3);
+    }
+  });
+
+  it("stays out of walls and props all the way", () => {
+    const bad: string[] = [];
+    for (const [id, healed] of PATIENTS) {
+      const solids = healed ? HEALED : SOLIDS;
+      // Everywhere in town the camera passes the thin posts of the street lamps.
+      const things = solids.filter((s) => !s.see || s.h < 5);
+      for (const { name, from, hurry } of walksTo(id, solids)) {
+        const { shots } = follow(createMotion(from), solids, frames(hurry ? 1.6 : 2.8, { ahead: 1, hurry }), healed);
+        if (shots.some(({ eye: [x, y, z] }) => things.some((s) => y < s.h && (s.kind === "box" ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : Math.hypot(x - s.x, z - s.z) < s.r)))) bad.push(name);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("does not lead him off his way, and takes a new push of the stick into the picture", () => {
+    const { x, z } = PATIENT_SPOTS.kamal;
+    const heading = 0.4;
+    const m = createMotion({ x: x - Math.sin(heading) * 5, z: z - Math.cos(heading) * 5, heading });
+    let shot = followShot(m, 1);
+    while (Math.hypot(m.x - x, m.z - z) > 1) {
+      advance(m, { ...REST, ahead: 1 }, STEP);
+      shot = followShot(m, STEP);
+      expect(m.heading).toBeCloseTo(heading, 6);
+    }
+    expect(Math.abs(turnTo(heading, looks(shot)))).toBeGreaterThan(0.1);
+    for (const controls of frames(0.4, {})) {
+      advance(m, controls, STEP);
+      shot = followShot(m, STEP);
+    }
+    for (const controls of frames(0.4, { ahead: 1 })) advance(m, controls, STEP);
+    expect(turnTo(looks(shot), m.heading)).toBeCloseTo(0, 1);
   });
 });
 

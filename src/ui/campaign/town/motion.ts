@@ -1,5 +1,6 @@
 import { PATIENT_IDS, type PatientId } from "../../../game/campaign/story";
 import { groundY, PATIENT_SPOTS, type PatientSpot, SOLIDS, SPAWN, type Solid } from "./layout";
+import { smoothstep } from "./sdf";
 
 /** Walking, bumping into things and the follow camera, as plain arithmetic. */
 
@@ -12,8 +13,15 @@ export const PASSING_RANGE = 2;
 /** Metres that a radian of turning is worth to somebody who chooses whom to speak to. */
 const FACING = 0.6;
 
+/** Metres the camera stands to the hero's right, which leaves the street open. */
+const SHOULDER = 0.38;
+
 export const STEP = 1 / 60;
 const MAX_FRAME = 0.1;
+/** Seconds after the last look around in which the camera leaves the steering to the player. */
+const STEERING = 1.2;
+/** Radians the stick moves before it counts as another push. */
+const NEW_PUSH = 0.3;
 
 export interface Controls {
   /** Camera-relative stick, each -1..1; ahead is positive. */
@@ -38,6 +46,16 @@ export interface TownMotion {
   pitch: number;
   /** Seconds since the player last turned the camera. */
   sinceLook: number;
+  /** Where the stick pointed when it was last pushed anew. */
+  stick: number;
+  /** How far `yaw` has turned since then to make room for a patient, which leaves the way of the hero alone. */
+  swing: number;
+  /** Radians a second by which `swing` grows. */
+  turning: number;
+  /** Metres the camera stands to the hero's right. */
+  aside: number;
+  /** The side of him on which the patient is seen: 1 is the right, 0 not decided yet. */
+  side: 1 | 0 | -1;
   boom: number;
   time: number;
 }
@@ -45,7 +63,7 @@ export interface TownMotion {
 export function createMotion(at: { x: number; z: number; heading: number } = SPAWN): TownMotion {
   return {
     x: at.x, y: groundY(at.x, at.z), z: at.z, heading: at.heading, speed: 0, walked: 0,
-    yaw: at.heading, pitch: 0.05, sinceLook: 9, boom: 4.6, time: 0,
+    yaw: at.heading, pitch: 0.05, sinceLook: 9, stick: 0, swing: 0, turning: 0, aside: SHOULDER, side: 0, boom: 4.6, time: 0,
   };
 }
 
@@ -100,8 +118,11 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
   const top = controls.hurry ? HURRY_SPEED : WALK_SPEED;
   m.speed = ease(m.speed, push * top, push * top > m.speed ? 0.09 : 0.07, dt);
   if (m.speed < 0.02 && push === 0) m.speed = 0;
+  const stick = Math.atan2(-controls.right, controls.ahead);
+  // Each push of the stick goes by the picture the player sees then; until the next one the hero keeps his way, though the picture turns.
+  if (push <= 0.05 || Math.abs(turnTo(m.stick, stick)) > NEW_PUSH) [m.stick, m.swing] = [stick, 0];
   if (push > 0.05) {
-    const want = m.yaw + Math.atan2(-controls.right, controls.ahead);
+    const want = m.yaw - m.swing + stick;
     m.heading += turnTo(m.heading, want) * (1 - Math.exp((-0.693147 * dt) / 0.075));
   }
   if (m.speed > 0) {
@@ -117,8 +138,8 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
   m.y = ease(m.y, groundY(m.x, m.z), 0.05, dt);
   // The camera drifts back behind a walking hero once the player stops steering it.
   m.sinceLook += dt;
-  if (m.sinceLook > 1.2 && m.speed > 0.5) {
-    const lag = turnTo(m.yaw, m.heading);
+  if (m.sinceLook > STEERING && m.speed > 0.5) {
+    const lag = turnTo(m.yaw - m.swing, m.heading);
     if (Math.abs(lag) < 2.4) m.yaw += lag * (1 - Math.exp((-0.693147 * dt) / 0.9));
     m.pitch = ease(m.pitch, 0.05, 1.2, dt);
   }
@@ -128,6 +149,7 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
 export function advance(m: TownMotion, controls: Controls, frame: number, solids: readonly Solid[] = SOLIDS): void {
   if (controls.lookYaw || controls.lookPitch) {
     m.yaw += controls.lookYaw;
+    m.swing = m.turning = 0;
     m.pitch = Math.max(-0.42, Math.min(0.62, m.pitch + controls.lookPitch));
     m.sinceLook = 0;
   }
@@ -177,25 +199,30 @@ export function betweenShots(from: CameraShot, to: CameraShot, k: number): Camer
 }
 
 const BOOM = 4.7;
+/** How much higher than the hero's shoulders the camera stands, in metres. */
+const LIFT = 0.28;
+/** Metres the camera keeps from everything solid, and those it needs at least. */
 const CAMERA_GAP = 0.28;
+const WALL_GAP = 0.12;
 
 /** How far a ray can travel, 0..1, before it meets a solid. */
 export function clearance(
   from: readonly [number, number, number],
   to: readonly [number, number, number],
   solids: readonly Solid[] = SOLIDS,
+  gap = CAMERA_GAP,
 ): number {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
   let best = 1;
   for (const solid of solids) {
     if (solid.see) continue;
-    const hw = (solid.kind === "box" ? solid.hw : solid.r) + CAMERA_GAP;
-    const hd = (solid.kind === "box" ? solid.hd : solid.r) + CAMERA_GAP;
+    const hw = (solid.kind === "box" ? solid.hw : solid.r) + gap;
+    const hd = (solid.kind === "box" ? solid.hd : solid.r) + gap;
     let near = 0;
     let far = 1;
     for (const [o, v, lo, hi] of [
       [from[0], d[0], solid.x - hw, solid.x + hw],
-      [from[1], d[1], -1, solid.h + CAMERA_GAP],
+      [from[1], d[1], -1, solid.h + gap],
       [from[2], d[2], solid.z - hd, solid.z + hd],
     ] as const) {
       if (Math.abs(v) < 1e-9) {
@@ -212,18 +239,83 @@ export function clearance(
   return best;
 }
 
-/** Third-person camera behind the hero's right shoulder. */
-export function followShot(m: TownMotion, dt: number): CameraShot {
+/** Where the camera begins to make room for a patient, in metres from them. By `TALK_RANGE` it is done. */
+const MAKE_ROOM = 4.6;
+/** Metres the camera steps aside for a patient, and the share of its distance that keeps the hero on a narrow screen. */
+const ASIDE = 1;
+const ON_SCREEN = 0.215;
+/** Radians a second the picture turns for a patient at most, how fast it gets there and stops again, and the seconds by which it is early for whoever hurries. */
+const TURN = 2.6;
+const SPEED_UP = 35;
+const EARLY = 0.12;
+/** A patient changes sides once that saves so many radians of turning. */
+const CHANGE_SIDES = 1;
+/** Half as wide as a head, with a little air around it. */
+const HEAD = 0.17;
+
+/** Half as wide as the banisher, `y` metres above his soles: narrow at the hat, wide at the elbows. */
+const coatAt = (y: number): number => Math.max(0.2, Math.min(0.36, 0.2 + (1.55 - y) * 0.45));
+
+/** Keeps the patient the hero comes up to beside him: the camera steps aside, and close by the picture turns a little too. */
+function makeRoom(m: TownMotion, dt: number, spots: Record<PatientId, PatientSpot>, reach: (aside: number) => number): void {
+  const away = ({ x, z }: { x: number; z: number }): number => Math.hypot(x - m.x, z - m.z);
+  const spot = away(spots.mariam) < away(spots.kamal) ? spots.mariam : spots.kamal;
+  // Whoever sits leans back a little.
+  const back = spot.seated ? 0.07 : 0;
+  const head = { x: spot.x - Math.sin(spot.heading) * back, z: spot.z - Math.cos(spot.heading) * back };
+  const chin = groundY(spot.x, spot.z) + spot.headY - 0.17;
+  const way = m.yaw - m.swing;
+  const left = turnTo(way, Math.atan2(head.x - m.x, head.z - m.z));
+  const near = 1 - smoothstep(TALK_RANGE + 0.1, MAKE_ROOM, away(head));
+  const ahead = 1 - smoothstep(1, 1.9, Math.abs(left));
+  // Their bodies keep them this far apart at least.
+  const gap = Math.max(0.66, away(head) - EARLY * m.speed);
+  // Any nearer and the hero is left out of the picture.
+  const boom = Math.max(0.8, m.boom);
+  const eye = m.y + 1.5 + (Math.sin(m.pitch) + LIFT / BOOM) * boom;
+  const coat = coatAt(eye + ((chin - eye) * boom) / (boom + gap) - m.y);
+  /** How far the picture has to turn until the coat no longer hides the head, with the camera so far to the hero's right. */
+  const turn = (side: number, aside: number): number => {
+    const slope = (coat - side * reach(aside)) / boom;
+    return Math.atan(slope) + Math.asin(Math.min(1, (coat + HEAD) / (gap * Math.hypot(1, slope)))) + side * left;
+  };
+  const room = Math.max(SHOULDER, Math.min(ASIDE, m.boom * ON_SCREEN));
+  // A new walk has nothing to ease from. Two frames may come at the same moment.
+  const pace = m.side === 0 ? 9 : Math.max(dt, 0.001);
+  if (m.side === 0) m.side = left > 0 ? -1 : 1;
+  else if (m.sinceLook > STEERING && turn(-m.side, -m.side * room) + CHANGE_SIDES * near < turn(m.side, m.side * room)) m.side = m.side === 1 ? -1 : 1;
+  m.aside = ease(m.aside, SHOULDER + near * ahead * (m.side * room - SHOULDER), 0.2, pace);
+  const needed = m.side * ahead * smoothstep(0.1, 0.6, m.boom) * near * near * Math.max(0, turn(m.side, m.aside));
+  const most = TURN * smoothstep(STEERING, STEERING + 1, m.sinceLook);
+  const late = needed - m.swing;
+  // No faster than it can still stop in time.
+  const rate = Math.abs(needed) > Math.abs(m.swing)
+    ? Math.sign(late) * Math.min(most, Math.abs(late) / pace, Math.sqrt(2 * SPEED_UP * Math.abs(late)))
+    : (ease(m.swing, needed, 0.4, pace) - m.swing) / pace;
+  m.turning += Math.max(-SPEED_UP * pace, Math.min(SPEED_UP * pace, rate - m.turning));
+  m.swing += m.turning * pace;
+  m.yaw = way + m.swing;
+}
+
+/** Third-person camera behind the hero's right shoulder, or beside him when he comes up to a patient. */
+export function followShot(m: TownMotion, dt: number, spots: Record<PatientId, PatientSpot> = PATIENT_SPOTS): CameraShot {
+  const head = [m.x, m.y + 1.5, m.z] as const;
+  /** A wall beside the hero takes the room to that side back. */
+  const reach = (aside: number): number =>
+    aside * clearance(head, [m.x - (Math.cos(m.yaw) * aside) / 0.9, head[1], m.z + (Math.sin(m.yaw) * aside) / 0.9]);
+  makeRoom(m, dt, spots, reach);
   const fx = Math.sin(m.yaw);
   const fz = Math.cos(m.yaw);
   const cp = Math.cos(m.pitch);
-  const head = [m.x, m.y + 1.5, m.z] as const;
-  // The hero stands a little left of centre, which leaves the street open; a wall beside the hero takes that room back.
-  const aside = 0.42 * 0.9 * clearance(head, [m.x - fz * 0.42, head[1], m.z + fx * 0.42]);
+  const aside = reach(m.aside);
   const pivot: [number, number, number] = [m.x - fz * aside, head[1], m.z + fx * aside];
-  const want = [pivot[0] - fx * cp * BOOM, pivot[1] + Math.sin(m.pitch) * BOOM + 0.28, pivot[2] - fz * cp * BOOM] as const;
-  const length = Math.max(0.1, clearance(pivot, want) * BOOM);
-  m.boom = length < m.boom ? ease(m.boom, length, 0.035, dt) : ease(m.boom, length, 0.3, dt);
+  const behind = (yaw: number): [number, number, number] =>
+    [pivot[0] - Math.sin(yaw) * cp * BOOM, pivot[1] + Math.sin(m.pitch) * BOOM + LIFT, pivot[2] - Math.cos(yaw) * cp * BOOM];
+  const want = behind(m.yaw);
+  // It comes closer before it has turned as far as a wall, and is never late for one.
+  const length = Math.max(0.1, Math.min(clearance(pivot, want), clearance(pivot, behind(m.yaw + m.swing))) * BOOM);
+  const most = Math.max(0.1, clearance(pivot, want, SOLIDS, WALL_GAP) * BOOM);
+  m.boom = Math.min(most, ease(m.boom, length, length < m.boom ? 0.12 : 0.3, dt));
   const k = m.boom / BOOM;
   const eye: [number, number, number] = [
     pivot[0] + (want[0] - pivot[0]) * k,

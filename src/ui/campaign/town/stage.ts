@@ -208,7 +208,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   };
 
   const moveCamera = (dt: number): void => {
-    const goal = !focus || !meeting ? followShot(motion, dt)
+    const goal = !focus || !meeting ? followShot(motion, dt, spots)
       : witness && isPatient(focus) ? settledShot(focus, canvas.width / canvas.height)
       : (facing === "banisher" ? answerShot : talkShot)(meeting);
     if (!cameraFrom) {

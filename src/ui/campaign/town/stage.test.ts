@@ -122,6 +122,28 @@ describe("a patient who has just been healed", () => {
     expect(rest()).toBe("lap");
   });
 
+  it("has her head beside the banisher, low as it is, whenever he can talk to her", () => {
+    /** Metres by which the banisher is out of the line from the camera to her. */
+    const clear = (): number => {
+      const { eye } = drawn.at(-1)!.shot;
+      const [he, she] = [shown.banisher!.place, shown.mariam!.place];
+      const [dx, dz] = [she.x - eye[0], she.z - eye[2]];
+      return Math.abs((he.x - eye[0]) * dz - (he.z - eye[2]) * dx) / Math.hypot(dx, dz);
+    };
+    stage.resume(HEALED, { beside: "mariam" });
+    run(0.1);
+    // Half as wide as his coat, where the line passes it, and as her head.
+    expect(clear()).toBeGreaterThan(0.3 + 0.07);
+    stage.focus("mariam");
+    run(2);
+    drawn.length = 0;
+    stage.focus(null);
+    run(2);
+    expect(clear()).toBeGreaterThan(0.3 + 0.07);
+    const jumps = drawn.slice(1).map(({ shot }, i) => Math.hypot(...shot.eye.map((v, axis) => v - drawn[i]!.shot.eye[axis]!)));
+    expect(Math.max(...jumps)).toBeLessThan(0.2);
+  });
+
   it("settles without a town to look at, and only when held", () => {
     stage.settle("mariam");
     wake();
