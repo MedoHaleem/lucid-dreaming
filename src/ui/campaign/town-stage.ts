@@ -31,6 +31,12 @@ export interface TownStage {
   focus(who: Acquaintance | null): void;
   /** Whose mouth moves while a line is being written out. */
   speak(who: Acquaintance | "banisher" | null): void;
+  /**
+   * Plays the ending by the river wall instead of the street: the shot for this line of it,
+   * counted from 0, or the closing picture for any number past the last line. Each call cuts
+   * to its shot; `resume()` gives the street back.
+   */
+  playEnding(line: number): void;
   /** Eyes close and the picture winds up; resolves when it is dark, or at once if the town is not moving. */
   fallAsleep(): Promise<void>;
   dispose(): void;

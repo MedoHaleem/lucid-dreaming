@@ -92,6 +92,7 @@ function fakeTown(): { factory: TownStageFactory; stage: TownStage; options: () 
     focus: vi.fn(),
     speak: vi.fn(),
     settle: vi.fn(),
+    playEnding: vi.fn(),
     fallAsleep: vi.fn(async () => {}),
     dispose: vi.fn(),
   };
@@ -794,6 +795,51 @@ describe("finding the way", () => {
     expect(sound.music).toHaveBeenLastCalledWith("ending");
     await click(choice("stay"));
     expect(sound.music).toHaveBeenLastCalledWith("town");
+  });
+
+  it("plays the ending by the river, line by line, and gives the street back", async () => {
+    const town = await withTown(healedBoth);
+    const played = (): number[] => vi.mocked(town.stage.playEnding).mock.calls.map(([line]) => line);
+    expect(played().at(-1)).toBe(0);
+    expect([get("#town").dataset.view, get("#town").dataset.scene]).toEqual(["street", "ending"]);
+    expect(town.stage.resume).not.toHaveBeenCalled();
+    town.options().onTalk("kamal");
+    vi.mocked(town.stage.playEnding).mockClear();
+    expect(await readOn()).toEqual(CAMPAIGN_ENDING.map(({ text }) => text));
+    // The shot after the last line is there for the choice.
+    expect(played()).toEqual([...CAMPAIGN_ENDING.keys()].slice(1).concat(CAMPAIGN_ENDING.length));
+    await click(choice("stay"));
+    expect(get("#town").dataset.scene).toBeUndefined();
+    expect(town.stage.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes straight to the closing picture when the ending is skipped", async () => {
+    const town = await withTown(healedBoth);
+    press("Escape");
+    await settle();
+    expect(town.stage.playEnding).toHaveBeenLastCalledWith(CAMPAIGN_ENDING.length);
+    expect(choice("title")).toBeDefined();
+  });
+
+  it("waits for the town before the ending, but not for ever", async () => {
+    vi.useFakeTimers();
+    openScreen({ createTown: () => new Promise(() => {}) }, healedBoth);
+    expect(talk().hidden).toBe(true);
+    expect(get(".town__loading").textContent).toContain("river");
+    expect([get(".town__list").hidden, hud("patients").hidden, hud("begin-again").hidden]).toEqual([true, true, true]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(line()).toBe(CAMPAIGN_ENDING[0]!.text);
+    expect(get("#town").dataset.view).toBe("page");
+  });
+
+  it("finishes the ending over the painting when the town is lost", async () => {
+    const town = await withTown(healedBoth);
+    await click(get('.talk [data-action="next"]'));
+    town.options().onLost!();
+    expect([get("#town").dataset.view, get("#town").dataset.scene]).toEqual(["page", undefined]);
+    expect(await readOn()).toEqual(CAMPAIGN_ENDING.slice(1).map(({ text }) => text));
+    await click(choice("stay"));
+    expect(get(".town__list").hidden).toBe(false);
   });
 
   it("keeps the talk's close-up while the options are open", async () => {

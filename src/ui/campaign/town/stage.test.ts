@@ -10,7 +10,8 @@ import { createTownStage } from "./stage";
 import { STROLLS } from "./strolls";
 
 /** The stage with everything that needs a graphics card replaced by notes of what was asked of it. */
-const { drawn, arranged, shown } = vi.hoisted(() => ({
+const { drawn, arranged, shown, lights } = vi.hoisted(() => ({
+  lights: { awake: 1, glasses: [] as { at: unknown }[] },
   drawn: [] as { shot: CameraShot; fade: number; dawn: number }[],
   arranged: {} as Record<string, boolean>,
   shown: {} as Record<string, { place: Place; input: PoseInput; visible: boolean }>,
@@ -19,6 +20,12 @@ vi.mock("./view", () => ({
   createView: async () => ({
     canvas: Object.assign(document.createElement("canvas"), { width: 1280, height: 720 }), lost: false, shared: {}, scene: {}, feet: [],
     resize() {}, dispose() {}, warmUp: async () => {}, project: () => ({ x: 0, y: 0, ahead: true }),
+    awake: (share: number) => (lights.awake = share),
+    prop: () => {
+      const glass = { at: null as unknown };
+      lights.glasses.push(glass);
+      return { put: (at: unknown) => (glass.at = at) };
+    },
     arrange: (patient: string, settled: boolean) => (arranged[patient] = settled),
     draw: (shot: CameraShot, _time: number, fade: number, _fall: number, dawn: number) => drawn.push({ shot, fade, dawn }),
   }),
@@ -28,6 +35,8 @@ vi.mock("./people-view", () => ({
   addPerson: async (_view: unknown, who: string) => ({
     show: (place: Place, input: PoseInput) => (shown[who] = { visible: shown[who]?.visible ?? true, place, input }),
     setVisible: (visible: boolean) => shown[who] && (shown[who].visible = visible),
+    withdraw: () => shown[who] && (shown[who].visible = false),
+    grip: () => [0, 1, 0],
     dispose() {},
   }),
 }));
@@ -263,6 +272,65 @@ describe("the people in the street", () => {
     const before = TOWNSPERSON_IDS.map((id) => shown[id]!.place);
     run(30);
     expect(TOWNSPERSON_IDS.map((id) => shown[id]!.place)).toEqual(before);
+  });
+});
+
+describe("the ending", () => {
+  const visible = (): string[] => Object.keys(shown).filter((who) => shown[who]!.visible).sort();
+  beforeEach(() => (lights.glasses.length = 0));
+
+  it("clears the street for its cast, and gives it back as it was", () => {
+    stage.resume(HEALED);
+    run(0.5);
+    const { x, z } = shown.banisher!.place;
+    stage.playEnding(1);
+    run(0.1);
+    expect(drawn.at(-1)!.fade).toBeGreaterThan(0.5);
+    run(4);
+    expect(visible()).toEqual(["banisher", "kamal", "mariam"]);
+    expect(shown.mariam!.input).toMatchObject({ rest: "glasses" });
+    expect(shown.mariam!.input.speed).toBeGreaterThan(1);
+    expect(lights.awake).toBeLessThan(1);
+    expect(drawn.at(-1)!.fade).toBeLessThan(0.01);
+    expect(steps.some(({ away }) => away)).toBe(true);
+
+    stage.resume(HEALED);
+    run(0.1);
+    expect(visible()).toContain("idris");
+    expect(lights.awake).toBe(1);
+    expect(lights.glasses.map(({ at }) => at)).toEqual([null, null, null]);
+    expect([shown.banisher!.place.x, shown.banisher!.place.z]).toEqual([x, z]);
+    expect(document.querySelector<HTMLElement>(".street")!.dataset.scene).toBeUndefined();
+  });
+
+  it("plays without the street having been walked, and cuts from line to line", () => {
+    stage.playEnding(3);
+    run(1);
+    expect(document.querySelector<HTMLElement>(".street")!.hidden).toBe(false);
+    stage.speak("mariam");
+    run(1);
+    expect(shown.mariam!.input.talking).toBeGreaterThan(0.8);
+    const before = drawn.at(-1)!.shot.eye;
+    stage.playEnding(4);
+    run(0.05);
+    const after = drawn.at(-1)!;
+    expect(Math.hypot(...after.shot.eye.map((v, i) => v - before[i]!))).toBeGreaterThan(1);
+    expect(after.fade).toBeLessThan(0.2);
+    expect(visible()).not.toContain("mariam");
+  });
+
+  it("holds still when motion is unwelcome", async () => {
+    stage.dispose();
+    still = true;
+    await open();
+    stage.playEnding(1);
+    run(0.1);
+    const [{ shot }, place] = [drawn.at(-1)!, shown.mariam!.place];
+    run(5);
+    expect(drawn.at(-1)!.shot).toEqual(shot);
+    expect(shown.mariam!.place).toEqual(place);
+    expect(shown.mariam!.input.speed).toBeCloseTo(0);
+    expect(steps).toEqual([]);
   });
 });
 

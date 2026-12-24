@@ -368,10 +368,22 @@ try {
   await sleep(500);
   await until('!!document.querySelector(\'[data-action="campaign"]\')', "the title page");
   await click('[data-action="campaign"]');
-  await until('!!document.querySelector(".talk") && !document.querySelector(".talk").hidden', "the ending");
-  await sleep(400);
-  await shoot("13-ending");
-  await readOn();
+  await until('!!document.querySelector(".talk") && !document.querySelector(".talk").hidden', "the ending", 40000);
+  assert(await run('document.getElementById("town").dataset.scene === "ending" && document.querySelector(".street").dataset.scene === "ending"'), "The ending does not play in the town");
+  for (let line = 1; !(await run('!!document.querySelector(".talk__choices button")')); line++) {
+    assert(line < 20, "The ending never reached its choice");
+    if (shots) await sleep(3500);
+    await shoot(`13-ending-${line}`);
+    // The first press writes the line out, the second goes on.
+    const text = await run('document.querySelector(".talk__spoken").textContent');
+    for (let press = 0; press < 2; press++) {
+      if (await run(`!!document.querySelector(".talk__choices button") || document.querySelector(".talk__spoken").textContent !== ${JSON.stringify(text)}`)) break;
+      await click(".talk .talk__next");
+      await sleep(40);
+    }
+  }
+  if (shots) await sleep(4000);
+  await shoot("13-ending-choice");
   await click('[data-option-id="stay"]');
   await until('document.querySelector(".talk").hidden', "the ending to close");
   assert((await progress()).endingSeen, "The ending was not remembered");

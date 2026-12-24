@@ -114,11 +114,11 @@ export class TownSound {
         for (const [i, rate] of [1, 1.06, 0.95].entries()) this.out.play({ key: "tea", gain: 0.5 - i * 0.08, rate, delay: i * 0.75, pan: (i - 1) * 0.3 });
         break;
       case "farewell":
-        // Two people walking off, one quick and one slow, until only the water is left.
+        // Two people walking off to the left, one quick and one slow, until only the water is left.
         for (const { steps, every, rate, first } of [{ steps: 13, every: 0.36, rate: 1.12, first: 0.3 }, { steps: 9, every: 0.52, rate: 0.88, first: 0.5 }]) {
           for (let i = 0; i < steps; i++) {
             const key = `step_stone_${(1 + ((i * 2) % STEP_TAKES)) as 1}` as const;
-            this.out.play({ key, gain: 0.32 * (1 - i / steps) ** 1.5, rate, delay: first + i * every, pan: 0.2 + i * 0.05 });
+            this.out.play({ key, gain: 0.32 * (1 - i / steps) ** 1.5, rate, delay: first + i * every, pan: -0.2 - i * 0.05 });
           }
         }
         break;

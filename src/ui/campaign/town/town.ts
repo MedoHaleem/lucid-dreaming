@@ -1,7 +1,7 @@
 import type { PatientId } from "../../../game/campaign/story";
 import { building, dish, lantern, laundry } from "./buildings";
 import { details } from "./details";
-import { BOXES, bush, C, CLOTHS, type Sign, type TownScene } from "./kit";
+import { BOXES, bush, C, CLOTHS, type FarLights, type Sign, type TownScene } from "./kit";
 import {
   BUILDINGS, CRATES, groundY, KAMAL_CHAIR, KERB, type Lamp, lampFoot, LAMPS, LOT_WALL, MOSQUE, type Palm, PALMS, PLANTERS, PROPS, RIVER_X,
   ROADS, SCHOOL_WALL, type Seat, seatAt, SHISHAS, spareChair, STOOL, STRINGS, TABLES, TREE,
@@ -16,9 +16,9 @@ import { car, microbus, tuktuk, wheel } from "./vehicles";
 
 export function buildTown(): TownScene {
   const mesh = new PaintMesh();
-  const scene: TownScene = { mesh, loose: [], signs: [], halos: [], pillars: [], houses: [] };
+  const scene: TownScene = { mesh, far: { groups: [], last: { z: 0, y: 0 } }, loose: [], signs: [], halos: [], pillars: [], houses: [] };
   ground(mesh);
-  river(mesh);
+  scene.far = river(mesh);
   for (const b of BUILDINGS) building(scene, b);
   backdrop(mesh);
   walls(scene);
@@ -83,7 +83,7 @@ function ground(mesh: PaintMesh): void {
   }
 }
 
-function river(mesh: PaintMesh): void {
+function river(mesh: PaintMesh): FarLights {
   const water: Look = { color: hex("#16406f"), skin: Skin.water, map: LONG_STROKES, id: mesh.freshId() };
   mesh.quad([-260, -1.7, 220], [RIVER_X - 0.6, -1.7, 220], [RIVER_X - 0.6, -1.7, -220], [-260, -1.7, -220], water, [0, 1, 0]);
   const stone: Look = { color: hex("#77719a"), skin: Skin.stone, id: mesh.freshId() };
@@ -103,11 +103,12 @@ function river(mesh: PaintMesh): void {
     for (let i = 1; i < 6; i++) mesh.bar([at, 0.4, z + 0.25 + i * 0.367], [at, 1.06, z + 0.25 + i * 0.367], 0.018, iron, 4);
   }
   landing(mesh, stone);
-  farBank(mesh);
+  const far = farBank(mesh);
   felucca(mesh, -64, 17, 0.5);
   felucca(mesh, -88, -26, -0.35);
   felucca(mesh, -126, 34, 0.9);
   felucca(mesh, -134, -6, 0.4);
+  return far;
 }
 
 /** Stone steps down to the water, and two rowing boats tied up beside them. */
@@ -129,8 +130,14 @@ function landing(mesh: PaintMesh, stone: Look): void {
   }
 }
 
-function farBank(mesh: PaintMesh): void {
+/** Lit windows go out in so many groups; the lamps on the shore are one more. */
+const BEDTIMES = 9;
+/** Seen past the banisher at the wall, clear of the sails. */
+const LAST_WINDOW = { z: -24, y: 16 };
+
+function farBank(mesh: PaintMesh): FarLights {
   const next = random(77);
+  const windows: { z: number; y: number; draw(on: PaintMesh): void }[] = [];
   const bank: Look = { color: hex("#1d2f5c"), skin: Skin.foliage };
   mesh.box(-215, -1.7, 0, 30, 2.6, 440, bank);
   const lit: Look = { color: C.lit, glow: 1, id: 251 };
@@ -149,16 +156,26 @@ function farBank(mesh: PaintMesh): void {
     for (let y = 2.4; y < h - 1.6; y += 3) for (let i = 0; i < columns; i++) {
       const at = z + w * 0.5 + (i - (columns - 1) / 2) * 2.1;
       const pick = next();
-      mesh.quad([front + 0.06, y, at + 0.6], [front + 0.06, y, at - 0.6], [front + 0.06, y + 1.6, at - 0.6], [front + 0.06, y + 1.6, at + 0.6], pick < 0.3 ? lit : pick < 0.36 ? cold : unlit, [1, 0, 0]);
+      const pane = (on: PaintMesh, look: Look): void =>
+        on.quad([front + 0.06, y, at + 0.6], [front + 0.06, y, at - 0.6], [front + 0.06, y + 1.6, at - 0.6], [front + 0.06, y + 1.6, at + 0.6], look, [1, 0, 0]);
+      if (pick < 0.36) windows.push({ z: at, y: y + 0.8, draw: (on) => pane(on, pick < 0.3 ? lit : cold) });
+      else pane(mesh, unlit);
     }
     z += w + next() * 3.5;
   }
-  for (let z = -200; z < 200; z += 14) mesh.box(-198, 3, z, 0.6, 0.9, 0.9, { color: C.litWarm, glow: 2.4 });
+  const shore = mesh.apart();
+  for (let z = -200; z < 200; z += 14) shore.box(-198, 3, z, 0.6, 0.9, 0.9, { color: C.litWarm, glow: 2.4 });
   // A low arched bridge downstream.
   const deck: Look = { color: hex("#33457f"), skin: Skin.stone };
   mesh.box(-120, 5, -104, 170, 1.5, 7, deck);
   for (let x = -190; x < -44; x += 21) mesh.box(x, -1.7, -104, 3.4, 7, 6, deck);
   for (let x = -198; x < -42; x += 10.5) mesh.box(x, 9.6, -100.6, 0.7, 0.8, 0.7, { color: C.lit, glow: 2.4 });
+  const away = ({ z, y }: { z: number; y: number }): number => Math.hypot(z - LAST_WINDOW.z, y - LAST_WINDOW.y);
+  const last = windows.reduce((a, b) => (away(b) < away(a) ? b : a));
+  const groups = Array.from({ length: BEDTIMES }, () => mesh.apart());
+  const own = mesh.apart();
+  windows.forEach((window, i) => window.draw(window === last ? own : groups[(i * 7) % BEDTIMES]!));
+  return { groups: [...groups, shore, own], last: { z: last.z, y: last.y } };
 }
 
 function felucca(mesh: PaintMesh, x: number, z: number, heading: number): void {

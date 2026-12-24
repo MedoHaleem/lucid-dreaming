@@ -4,6 +4,7 @@ import { prefersReducedMotion } from "../../dom";
 import type { Acquaintance, TownStage, TownStageFactory, TownState } from "../town-stage";
 import { createInput } from "./controls";
 import { createApproach, createFootsteps, overheard, sideOf, townMix } from "./hearing";
+import { AT_REST, eyesOf as eyesOfPlayer, GLASSES, lookAt, serve, stageEnding, type Staging, teaGlass } from "./ending";
 import { createHint } from "./hint";
 import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
@@ -16,7 +17,7 @@ import { createPace } from "./pace";
 import { type PoseInput, strideLength } from "./pose";
 import { createSettling } from "./settling";
 import { createStrolls, idleLook, inView, isSeated, STROLLS, settlesAt, type Walker } from "./strolls";
-import { createView } from "./view";
+import { createView, type Prop } from "./view";
 import "../../../styles/street.css";
 
 /** The town the player walks in: ties the view, the walking and the people together. */
@@ -130,6 +131,10 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   /** 0 awake, 1 asleep; waking winds the same picture back. */
   let fall = 0;
   let falling: (() => void) | null = null;
+  /** The ending, while it has the picture; the street waits behind it. */
+  let scene: { line: number; time: number; now: Staging } | null = null;
+  const glasses: Prop[] = [];
+  const treading = (["banisher", ...PATIENT_IDS] as const).map((who) => ({ who, stride: 0, footstep: createFootsteps() }));
   let running = false;
   let frame = 0;
   let last = 0;
@@ -155,7 +160,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   });
   const paint = (): void => {
     const dark = Math.max(fade, settling.dark);
-    view.draw(shot, still ? 12 : clock, dark < 0.004 ? 0 : dark, fall, settling.dawn);
+    view.draw(shot, still ? 12 : clock, dark < 0.004 ? 0 : dark, fall, scene ? scene.now.dawn : settling.dawn);
   };
 
   const talkToNearest = (): void => {
@@ -279,6 +284,49 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     for (const walker of strolls.walkers) showWalker(walker, dt);
   };
 
+  const staged = (line: number, time: number): Staging => stageEnding(line, still ? AT_REST : time, canvas.height > canvas.width);
+
+  const playScene = (dt: number): void => {
+    if (!scene) return;
+    scene.time += dt;
+    const now = (scene.now = staged(scene.line, scene.time));
+    shot = now.camera;
+    view.awake(now.awake);
+    const ear = { x: shot.eye[0], z: shot.eye[2], yaw: Math.atan2(shot.at[0] - shot.eye[0], shot.at[2] - shot.eye[2]) };
+    for (const tread of treading) {
+      const { who } = tread;
+      const acting = now.cast[who];
+      if (!acting) {
+        people[who].withdraw();
+        continue;
+      }
+      const { place, speed, stride: at, rest, leaving, watch, ease: calm } = acting;
+      const { yaw, nod } = lookAt(acting, eyesOfPlayer(who));
+      const face = act(who, place, { x: watch[0], z: watch[2], nod }, dt, { yaw, nod });
+      const trail = speed * 0.028;
+      people[who].setVisible(true);
+      people[who].show(
+        place, { time: clock + CAST.indexOf(who) * 3.1, speed, stride: at, rest, leaving, talking: actors[who].talking, look: { yaw: actors[who].yaw, nod: actors[who].nod } },
+        { ...face, ease: who === "banisher" ? calm : 1 }, { x: -Math.sin(place.heading) * trail, z: -Math.cos(place.heading) * trail },
+      );
+      const landed = tread.footstep(tread.stride, at, speed, place);
+      tread.stride = at;
+      const away = landed && overheard(ear, place.x, place.z);
+      if (landed && away && !now.hushed) onStep?.({ ...landed, away });
+    }
+    serve(glasses, people, now);
+  };
+
+  /** The street gets its picture back. */
+  const endScene = (): void => {
+    if (!scene) return;
+    scene = null;
+    for (const glass of glasses) glass.put(null);
+    view.awake(1);
+    for (const who of CAST) people[who]!.setVisible(true);
+    delete element.dataset.scene;
+  };
+
   const inPicture = ({ x, z }: { x: number; z: number }): boolean => Math.hypot(shot.eye[0] - x, shot.eye[2] - z) > IN_THE_WAY;
   const eyesOf = (walker: Walker): number => {
     const { eyes, seatedEyes } = STROLLS[walker.id];
@@ -346,6 +394,12 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     prompt.hidden = !near || Boolean(focus);
   };
 
+  const countFrame = (ms: number): void => {
+    element.dataset.frames = String(++frames);
+    // Slower graphics cards get fewer pixels rather than fewer frames.
+    if (!document.hidden && ms < 400 && pace.frame(ms, lines > LEAST_LINES)) fit();
+  };
+
   const tick = (now: number): void => {
     if (!running) return;
     frame = requestAnimationFrame(tick);
@@ -353,6 +407,14 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     last = now;
     const dt = Math.min(0.1, ms / 1000);
     clock += dt;
+    if (scene) {
+      fade = ease(fade, 0, 0.3, dt);
+      playScene(dt);
+      paint();
+      if (frames === 0) extra.dispose();
+      countFrame(ms);
+      return;
+    }
     const before = motion.walked;
     const controls = input.read(dt);
     if (!focus) advance(motion, controls, dt, obstacles);
@@ -391,9 +453,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     }
     showPrompt();
     showMarkers();
-    element.dataset.frames = String(++frames);
-    // Slower graphics cards get fewer pixels rather than fewer frames.
-    if (!document.hidden && ms < 400 && pace.frame(ms, lines > LEAST_LINES)) fit();
+    countFrame(ms);
   };
 
   const start = (): void => {
@@ -407,6 +467,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
 
   const stage: TownStage = {
     resume(next, options) {
+      endScene();
       state = next;
       // Nobody waits for him there any more, but the player can still find the way.
       for (const id of PATIENT_IDS) marks[id].box.dataset.rest = String(next.patients[id] === "healed");
@@ -429,6 +490,30 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       start();
       element.dataset.ready = "true";
     },
+    playEnding(line) {
+      if (!scene) {
+        for (const who of CAST) people[who]!.withdraw();
+        while (glasses.length < GLASSES) glasses.push(view.prop(teaGlass()));
+        focus = null;
+        speaker = null;
+        fall = 0;
+        fade = still ? 0 : 1;
+        input.setActive(false);
+        prompt.hidden = true;
+        element.dataset.scene = "ending";
+        element.hidden = false;
+      }
+      scene = { line, time: 0, now: staged(line, 0) };
+      // Nobody turns their head from where it was in another shot.
+      for (const tread of treading) {
+        const acting = scene.now.cast[tread.who];
+        if (!acting) continue;
+        Object.assign(actors[tread.who], lookAt(acting, eyesOfPlayer(tread.who)));
+        tread.stride = acting.stride;
+      }
+      start();
+      element.dataset.ready = "true";
+    },
     settle(patient) {
       settling.settle(patient, still || !running);
     },
@@ -447,6 +532,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       falling?.();
       falling = null;
       cancelAnimationFrame(frame);
+      endScene();
       settling.finish();
       input.setActive(false);
       element.hidden = true;

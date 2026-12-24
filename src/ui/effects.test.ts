@@ -314,7 +314,7 @@ describe("stage backgrounds, atmosphere, and visual effects", () => {
     expect(fxLayer.querySelector(".fx-nightmare-jolt")).not.toBeNull();
   });
 
-  it("dispatches all six tsParticles mechanics from their DreamCues", async () => {
+  it("dispatches all six particle mechanics from their DreamCues", async () => {
     const { dream } = createHarness();
     const board = new Board({ onCardClick: () => {}, onOpenRoom: () => {} });
     board.resetView();

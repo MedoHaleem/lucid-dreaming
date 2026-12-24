@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type FaceLook, FACES, MODELS, type PersonId, type PersonModel } from "./people";
 import { BODY_FRAGMENT, CONTOUR_FRAGMENT, FACE_FRAGMENT, PERSON_VERTEX } from "./people-shaders";
 import { createRig, type Place, pose, type PoseInput } from "./pose";
+import { BONES } from "./skeleton";
 import type { TownView } from "./view";
 
 export interface Expression {
@@ -17,6 +18,10 @@ export interface PersonFigure {
   show(place: Place, input: PoseInput, face: Expression, drag: { x: number; z: number }): void;
   /** Takes the figure out of the picture, for when the camera is backed into it. */
   setVisible(visible: boolean): void;
+  /** Takes them out of the picture together with their shadow, until they are shown again. */
+  withdraw(): void;
+  /** Where the thing in this hand is gripped, 1 for the left; in the town's own metres, as last shown. */
+  grip(side: 1 | -1): [number, number, number];
   dispose(): void;
 }
 
@@ -56,6 +61,14 @@ export async function addPerson(view: TownView, who: PersonId, shadow: number): 
     },
     setVisible(visible) {
       for (const mesh of meshes) mesh.visible = visible;
+    },
+    withdraw() {
+      for (const mesh of meshes) mesh.visible = false;
+      view.feet[shadow]!.z = 0;
+    },
+    grip(side) {
+      const at = BONES.indexOf(side > 0 ? "heldL" : "heldR") * 16 + 12;
+      return [rig.bones[at]!, rig.bones[at + 1]!, rig.bones[at + 2]!];
     },
     dispose() {
       for (const mesh of meshes) view.scene.remove(mesh);

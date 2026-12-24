@@ -62,9 +62,11 @@ export interface Place {
  * together, `bench` with a phone. Standing or walking: `clasp` holds the hands in front,
  * `behind` at the back, `tray` balances one on the left palm, `load` steadies one on the
  * head, `bags` hangs one from each hand, `phone` holds one up to read. `lean` rests both
- * arms on a railing.
+ * arms on a railing. `glass` holds one in the right hand, `glasses` one in each, `sip`
+ * brings the right one to the mouth and `heart` lays the right hand on the chest.
+ * `act` puts the hands where `PoseInput.hands` says.
  */
-export type Rest = "hang" | "clasp" | "sit" | "lap" | "bench" | "behind" | "tray" | "load" | "bags" | "phone" | "lean";
+export type Rest = "hang" | "clasp" | "sit" | "lap" | "bench" | "behind" | "tray" | "load" | "bags" | "phone" | "lean" | "glass" | "glasses" | "sip" | "heart" | "act";
 
 export interface PoseInput {
   time: number;
@@ -81,6 +83,17 @@ export interface PoseInput {
   leaving?: { rest: Rest; done: number };
   /** 0..1, how far somebody has put what they are doing aside for the hero. */
   heed?: number;
+  /** For `act`: where each hand goes, 1 for the left. A hand without a place hangs. */
+  hands?: Partial<Record<1 | -1, HandPlace>>;
+  /** Leans the back forward from the hips, in radians. */
+  bow?: number;
+}
+
+/** A wrist in the person's own metres (left, up, forward), where the fingers point and which way the palm looks. */
+export interface HandPlace {
+  at: P3;
+  fingers: P3;
+  palm: P3;
 }
 
 /** How high the hips are on a chair, a stool or a stone bench. */
@@ -184,7 +197,7 @@ export function pose(rig: Rig, place: Place, input: PoseInput): void {
   const turn = 6 * rad * Math.cos(cycle) * go;
   const sway = 0.018 * Math.sin(cycle - 0.31) * go + 0.012 * drift;
   const tilt = -2.4 * rad * Math.sin(cycle - 0.6) * go + 0.9 * rad * drift;
-  const lean = (lerp(1.5 + go * (1.5 + 2 * Math.max(0, speed - 1)), -5, seated) + 27 * bow) * rad;
+  const lean = (lerp(1.5 + go * (1.5 + 2 * Math.max(0, speed - 1)), -5, seated) + 27 * bow) * rad + (input.bow ?? 0);
   const hipTurn = mm(ry(turn), rz(tilt));
 
   const feet = ([1, -1] as const).map((side, i) => {
@@ -309,10 +322,17 @@ function handGoal(rest: Rest, input: PoseInput, side: 1 | -1, time: number, hips
   const beat = Math.sin(time * 2.6 + side) * 0.5 + Math.sin(time * 4.1) * 0.3;
   const held = (at: P3, fingers: P3, palm: P3, raised = 1): Reach =>
     ({ at: sided(at, side), twist: 0, flex: 0, fold: 0, raised, grip: { fingers: sided(fingers, side), palm: sided(palm, side) } });
+  if (rest === "act") {
+    const place = input.hands?.[side];
+    return place ? { at: place.at, twist: 0, flex: 0, fold: 0, raised: 1, grip: place } : null;
+  }
   if (rest === "tray" && side > 0) return held([0.25, chest[1] + 0.075 + Math.sin(time * 1.7) * 0.003, 0.27], [0.3, 0.05, 0.95], [0, 1, -0.05]);
   if (rest === "load" && side > 0) return held([0.32, chest[1] + 0.578, 0.075], [-0.1, 0.97, 0.1], [-0.96, -0.1, 0.05]);
   if (rest === "bags") return held([0.342, hips[1] - 0.115, 0.035 - swing * 0.12], [0.02, -1, 0.04], [-0.96, 0, -0.28], 0.4);
   if (rest === "behind") return held([0.045 + (side > 0 ? 0.01 : 0), hips[1] + (side > 0 ? 0.03 : -0.005), -0.215 - (side > 0 ? 0.03 : 0)], [-0.72, -0.62, -0.05], [0.12, 0.1, -1]);
+  if (rest === "glasses" || (rest === "glass" && side < 0)) return held([0.17, chest[1] - 0.03 + Math.sin(time * 1.7 + side) * 0.003, 0.27], [-0.42, 0.06, 0.9], [-0.9, 0, -0.42]);
+  if (rest === "sip" && side < 0) return held([0.135, chest[1] + 0.29, 0.205], [-0.8, 0.42, -0.1], [-0.12, 0.05, -0.99]);
+  if (rest === "heart" && side < 0) return held([0.1, chest[1] + 0.075 + Math.sin(time * 1.7) * 0.003, 0.215], [-0.93, 0.32, -0.05], [-0.05, 0, -1]);
   if (rest === "lean") return held([0.12, chest[1] - 0.115, 0.5], [-0.25, -0.1, 0.96], [-0.05, -0.99, -0.12]);
   if (rest === "phone" || rest === "bench") {
     if (side < 0) {

@@ -82,8 +82,8 @@ src/
     card-tooltip.ts          floating reading-text tooltip for board cards
     ornaments.ts             sun, crescent, cypress and impasto vector ornaments
     flow-field.ts            DOM-free ambient current + canvas pointer reaction
-    particles-config.ts      tsParticles sky profiles and event-burst blueprints
-    particles-stage.ts       dual-layer tsParticles sky / overlay lifecycle
+    particles-config.ts      sky profiles and event-burst blueprints
+    particles-stage.ts       Canvas 2D fear aura and event bursts, mounted only while active
     effects.ts               resolver cues, tiered impacts/hit-stop, actual-card SVG dissolve
     reel.ts                  zero-timer slot-reel numeric updates (textContent stays exact)
     pacing.ts                1× / 2× player-controlled presentation pacing
@@ -120,6 +120,7 @@ src/
         view.ts, shaders.ts  draws it and paints it over in brush strokes
         people*.ts, pose.ts  the banisher, the patients and the townspeople, and how they move
         strolls.ts           the strolls of the townspeople, and how they make way for the player
+        ending.ts            the shots of the ending: who stands where, the camera and the light
         pace.ts              finds the sharpest picture the device keeps up with
         stage.ts             ties it together behind town-stage.ts
     card-face.ts, dom.ts     card markup + view transitions / DOM helpers
@@ -267,7 +268,7 @@ The interface treats Vincent van Gogh's *The Starry Night* as a hierarchy rule r
 - **Two silhouettes, one language.** Bright cards carry a concentric sun/star sigil, bright parchment plate and ochre-edged frame. Dark enemies and memories carry a crescent + cypress-flame sigil and a twilight reading plate; fear uses a crimson eclipse. Abilities stay quiet indigo until their `data-playable="true"` + `data-rest="0"` state lets them wear gold.
 - **Painted around a hole.** Three gflow-generated night-sky backdrops are layered behind a radial mask and a calm central wash. The Dream Scene lane stays low-contrast while the outer perimeter keeps swirling cloud eddies and warm star clusters; four concentric impasto halo rings sit behind the Memory pile, and a matching halo fires when an ability refreshes. Dark cypress silhouettes frame the bottom-left ability bar and top-right Locked Room.
 - **Card anatomy.** `.val` and `.tg` are anchored at the top, names use italic Georgia and dominate the plate, and rules sit on normal-weight sans-serif at 15px in enlarged reading cards. `.bd` parchment/twilight washes carry >9:1 measured contrast, while the inner frame radius is half the outer card radius. On phones the ability grid scales the base type up so a 108px ability card lands at ~12.3px base rather than micro-type.
-- **Restrained motion.** A 2D flow field drifts 66 faint brushstroke dashes along four perimeter eddies (74% gold, 26% sparse indigo drift) and keeps the centre nearly still. A tsParticles sky layer grades the night with location-specific night/halo/ember/mist profiles and adds event bursts (memory ribbons, fear aura, location flakes, ability wakes, unlocks) on a pass-through overlay. Pointer proximity raises alpha and size only slightly and eases back out; `prefers-reduced-motion` paints a single static frame. Hover lifts actionable cards with a tinted shadow, keyboard focus has a double high-contrast ring, and resting/sideways or invalid abilities are dimmed on their leaf faces while the rest pill stays at full ink.
+- **Restrained motion.** A 2D flow field drifts 66 faint brushstroke dashes along four perimeter eddies (74% gold, 26% sparse indigo drift) and keeps the centre nearly still. It takes on a night, halo, ember or mist profile with the location. Event bursts (memory ribbons, fear aura, location flakes, ability wakes, unlocks) are drawn on a Canvas 2D overlay that exists only while one is running. Pointer proximity raises alpha and size only slightly and eases back out; `prefers-reduced-motion` paints a single static frame. Hover lifts actionable cards with a tinted shadow, keyboard focus has a double high-contrast ring, and resting/sideways or invalid abilities are dimmed on their leaf faces while the rest pill stays at full ink.
 
 See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, interaction states and audit results. `npm run test:visual` regenerates the screenshots in [docs/visual](docs/visual) and checks contrast, overflow, accessible names, hover/focus states, ambient canvas output and the grayscale + blur pass.
 

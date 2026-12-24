@@ -433,6 +433,74 @@ button.campaign-entry {
   }
 }
 
+/* The ending plays in the town, with its lines in a slim dark band below the picture. */
+#town[data-scene] .town__hud::before,
+#town[data-scene] .town__heading {
+  display: none;
+}
+
+#town[data-scene] .town__controls {
+  margin-left: auto;
+  opacity: 0.5;
+  transition: opacity 0.3s ease;
+}
+
+#town[data-scene] .town__controls:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+#town[data-scene] .talk {
+  width: 100%;
+  margin: auto 0 0;
+  padding: 10px max(20px, calc(50% - 480px)) 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--night-1000);
+  box-shadow: 0 -24px 48px rgba(8, 11, 32, 0.45);
+}
+
+/* The name and the line on the left, both buttons on the right. */
+#town[data-scene] .talk__body {
+  display: grid;
+  grid-template: auto 1fr / 1fr auto;
+  gap: 4px 24px;
+  align-items: center;
+}
+
+#town[data-scene] .talk__head {
+  display: contents;
+}
+
+#town[data-scene] .talk__speaker {
+  grid-area: 1 / 1;
+  min-height: 1.25em;
+}
+
+#town[data-scene] .talk__line {
+  grid-area: 2 / 1;
+}
+
+#town[data-scene] .talk__head button,
+#town[data-scene] .talk__next {
+  float: none;
+  grid-column: 2;
+  justify-self: end;
+  margin: 0;
+}
+
+#town[data-scene] .talk__head button {
+  grid-row: 1;
+}
+
+#town[data-scene] .talk__next {
+  grid-row: 2;
+}
+
+#town[data-scene] .talk__choices {
+  grid-area: 3 / 1 / auto / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+
 /* ── Dialogs ───────────────────────────────────────────────────────────────── */
 
 #dlg.options {

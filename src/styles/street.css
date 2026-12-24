@@ -192,6 +192,15 @@
   }
 }
 
+/* The ending has the picture to itself. */
+.street[data-scene] :is(.street__markers, .street__talk, .street__hint) {
+  display: none;
+}
+
+.street[data-scene] .street__canvas {
+  cursor: default;
+}
+
 .street__stick {
   position: absolute;
   width: 112px;

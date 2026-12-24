@@ -50,6 +50,9 @@ export interface CampaignScreenOptions {
   reducedMotion?: boolean;
 }
 
+/** Milliseconds the ending waits for a town that is still being drawn. */
+const LONGEST_WAIT = 15_000;
+
 function browserStorage(): ProgressStorage | null {
   try {
     return window.localStorage;
@@ -70,6 +73,10 @@ export class CampaignScreen {
   private loading = false;
   private listOpen = true;
   private ending = false;
+  /** The line of the ending that is on, counted from 0; past the last one the player chooses. */
+  private endingLine = 0;
+  /** Settles when the town has been drawn, or could not be. */
+  private built: Promise<void> = Promise.resolve();
   /** Why there is no street to walk, if there was meant to be one. */
   private missing: "never" | "lost" | null = null;
   /** The dream that just ended belonged to somebody who was at peace already. */
@@ -98,7 +105,7 @@ export class CampaignScreen {
     this.missing = null;
     this.pad = new PadMenu({ page: () => this.page(), onStart: () => this.onStart() });
     document.addEventListener("keydown", this.onKeyDown);
-    if (this.options.createTown) void this.buildStage(this.options.createTown);
+    if (this.options.createTown) this.built = this.buildStage(this.options.createTown);
     this.refresh();
     if (endingIsDue(this.progress)) void this.playEnding();
     else {
@@ -185,6 +192,11 @@ export class CampaignScreen {
     return this.stage !== null && !this.listOpen && !this.ending;
   }
 
+  /** True while the ending plays in the town; without a town it is read over a painting. */
+  private get staged(): boolean {
+    return this.stage !== null && this.ending;
+  }
+
   private async buildStage(createTown: TownStageFactory): Promise<void> {
     const visit = this.visit;
     this.loading = true;
@@ -230,7 +242,7 @@ export class CampaignScreen {
     this.updateStage();
     this.refreshBar();
     this.refreshNotice();
-    if (browsing) return;
+    if (browsing || this.ending) return;
     this.refreshList();
     if (!stage && this.present && !this.talk?.isOpen) this.sound.settle(true);
     if (this.present && !this.talk?.isOpen && !hasPendingDialog()) this.settleFocus();
@@ -246,6 +258,10 @@ export class CampaignScreen {
   /** The street moves only while the player is out in it. */
   private updateStage(beside?: PatientId, hold = false): void {
     if (!this.stage) return;
+    if (this.present && this.staged) {
+      this.stage.playEnding(this.endingLine);
+      return;
+    }
     if (!this.present || !this.onStreet) {
       this.stage.suspend();
       return;
@@ -395,12 +411,20 @@ export class CampaignScreen {
     const { talk, visit } = this;
     if (!talk) return;
     this.ending = true;
-    this.updateStage();
-    talk.open("Before dawn", "portrait_banisher", "Skip");
+    this.endingLine = 0;
     this.sound.ending();
+    if (this.loading) {
+      // The town is worth a wait, but the ending is not lost without it.
+      this.refresh();
+      await Promise.race([this.built, new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT))]);
+      if (visit !== this.visit) return;
+    }
+    talk.open("Before dawn", "portrait_banisher", "Skip");
     this.refresh();
     await talk.say(CAMPAIGN_ENDING);
     if (visit !== this.visit) return;
+    this.endingLine = CAMPAIGN_ENDING.length;
+    this.updateStage();
     this.keep(endingSeen(this.progress));
     const chosen = await talk.choose([
       { id: "title", label: "Back to the title", primary: true },
@@ -423,6 +447,10 @@ export class CampaignScreen {
   private readonly onLine = (line: StoryLine): void => {
     if (line.sound) this.sound.line(line.sound);
     else this.sound.voice(line.who);
+    if (this.ending) {
+      this.endingLine = CAMPAIGN_ENDING.indexOf(line);
+      this.updateStage();
+    }
     if (!this.onStreet) return;
     if (line.sound === "sits") this.stage?.settle("mariam");
     if (line.sound === "company") this.stage?.settle("kamal");
@@ -464,7 +492,7 @@ export class CampaignScreen {
     this.talk = new Conversation({
       instant: this.reducedMotion,
       onSpeak: (who) => {
-        if (this.onStreet) this.stage?.speak(who === "narrator" ? null : who);
+        if (this.onStreet || this.staged) this.stage?.speak(who === "narrator" ? null : who);
       },
       onLine: this.onLine,
       onClick: this.options.onClick,
@@ -497,18 +525,20 @@ export class CampaignScreen {
   private refreshBar(): void {
     if (!this.root) return;
     const talking = this.talk?.isOpen ?? false;
-    const waiting = this.loading && !this.listOpen && !this.ending;
-    this.root.dataset.view = this.onStreet ? "street" : "page";
+    const waiting = this.loading && (this.ending ? !talking : !this.listOpen);
+    this.root.dataset.view = this.onStreet || this.staged ? "street" : "page";
+    if (this.staged) this.root.dataset.scene = "ending";
+    else delete this.root.dataset.scene;
     this.root.dataset.talking = String(talking);
     this.part(".town__stage").inert = !this.onStreet || talking;
     this.part(".town__progress").textContent =
       `${healedCount(this.progress)}/${PATIENT_IDS.length} at peace`;
-    this.part(".town__loading").textContent = waiting ? "Walking into town…" : "";
+    this.part(".town__loading").textContent = waiting ? (this.ending ? "Walking down to the river…" : "Walking into town…") : "";
 
     const patients = this.part('[data-action="patients"]');
-    patients.hidden = talking || !(this.stage || this.loading);
+    patients.hidden = talking || this.ending || !(this.stage || this.loading);
     patients.textContent = this.listOpen ? "The street" : "Patients";
-    this.part('[data-action="begin-again"]').hidden = talking || !hasStarted(this.progress);
+    this.part('[data-action="begin-again"]').hidden = talking || this.ending || !hasStarted(this.progress);
     this.showSound(this.options.isMuted());
   }
 
@@ -516,7 +546,7 @@ export class CampaignScreen {
     if (!this.root) return;
     const allAsleep = healedCount(this.progress) === PATIENT_IDS.length;
     const list = this.part(".town__list");
-    list.hidden = (this.talk?.isOpen ?? false) || !this.listOpen;
+    list.hidden = (this.talk?.isOpen ?? false) || this.ending || !this.listOpen;
     list.querySelector("h2")!.textContent = allAsleep
       ? "Both minds are at rest tonight"
       : "Who cannot sleep tonight";
@@ -600,7 +630,7 @@ export class CampaignScreen {
         this.options.onClick();
         this.missing = null;
         this.listOpen = false;
-        if (this.options.createTown) void this.buildStage(this.options.createTown);
+        if (this.options.createTown) this.built = this.buildStage(this.options.createTown);
         this.refresh();
         this.settleFocus();
         break;

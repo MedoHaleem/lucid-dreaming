@@ -1,0 +1,23 @@
+{
+  "thing": "a faceless customer waiting in a queue, one simple smooth dark blue figure like a carved wooden chess piece: a long plain coat to the ankles, a shawl over the head and shoulders, a blank face with no features, one right forearm held out forward at waist height with an open flat hand, the left arm hidden under the coat",
+  "height": 1.7,
+  "person": false,
+  "page": "white",
+  "solid": false,
+  "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+  "model": "nano2",
+  "views": {
+    "front": {
+      "from": "words",
+      "prompt": "Orthographic front view of a faceless customer waiting in a queue, one simple smooth dark blue figure like a carved wooden chess piece: a long plain coat to the ankles, a shawl over the head and shoulders, a blank face with no features, one right forearm held out forward at waist height with an open flat hand, the left arm hidden under the coat. Seen square-on from the front. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "side": {
+      "from": "front.jpg",
+      "prompt": "Orthographic side view of a faceless customer waiting in a queue, one simple smooth dark blue figure like a carved wooden chess piece: a long plain coat to the ankles, a shawl over the head and shoulders, a blank face with no features, one right forearm held out forward at waist height with an open flat hand, the left arm hidden under the coat. Seen square-on from the side, turned exactly 90 degrees: its front points to the left edge of the picture and nothing of its front face is visible. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "back": {
+      "from": "front.jpg",
+      "prompt": "Orthographic back view of a faceless customer waiting in a queue, one simple smooth dark blue figure like a carved wooden chess piece: a long plain coat to the ankles, a shawl over the head and shoulders, a blank face with no features, one right forearm held out forward at waist height with an open flat hand, the left arm hidden under the coat. Seen square-on from behind, turned exactly 180 degrees. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    }
+  }
+}

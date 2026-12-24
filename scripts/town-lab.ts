@@ -6,6 +6,7 @@ import { hex, type Rgb } from "../src/ui/campaign/town/mesh";
 import type { TownspersonId } from "../src/game/campaign/townspeople";
 import { createStrolls, idleLook, isSeated, STROLLS, settlesAt } from "../src/ui/campaign/town/strolls";
 import type { PoseInput, Rest } from "../src/ui/campaign/town/pose";
+import { AT_REST, eyesOf, GLASSES, lookAt, type Player, serve, stageEnding, teaGlass } from "../src/ui/campaign/town/ending";
 import { createView } from "../src/ui/campaign/town/view";
 
 /** Poses the town for `scripts/town-capture.mjs`; served by Vite, never built. */
@@ -56,6 +57,8 @@ interface Pose {
   stop?: TownspersonId;
   /** Only these people, instead of the banisher and the patients. */
   cast?: readonly Extra[];
+  /** A shot of the ending, counted from 0, so many seconds after it began; without them, once it has come to rest. */
+  ending?: [shot: number, seconds?: number];
   /** Tries other faces out: any part of a `FaceLook`, with colours as "#rrggbb". */
   faces?: Partial<Record<PersonId, Record<string, string | number>>>;
 }
@@ -100,6 +103,24 @@ const streetAfter = (seconds: number, stop?: TownspersonId): { cast: Extra[]; me
   return { cast, meeting };
 };
 
+const glasses = Array.from({ length: GLASSES }, () => view.prop(teaGlass()));
+
+async function ending([index, seconds = AT_REST]: NonNullable<Pose["ending"]>, pose: Pose): Promise<{ shot: CameraShot; dawn: number }> {
+  const scene = stageEnding(index, seconds, (pose.height ?? 900) > (pose.width ?? 1600));
+  for (const figure of Object.values(people)) figure.withdraw();
+  for (const [who, acting] of Object.entries(scene.cast) as [Player, NonNullable<(typeof scene.cast)[Player]>][]) {
+    const figure = await person(who);
+    const speaking = pose.speaking === who;
+    const { place, speed, stride, rest, leaving, ease } = acting;
+    figure.setVisible(true);
+    figure.show(place, { time: seconds, speed, stride, look: lookAt(acting, eyesOf(who)), talking: speaking ? 1 : 0, rest, leaving },
+      { blink: 0, mouth: speaking ? pose.mouth ?? 0.7 : 0, browLift: 0, gaze: { x: 0, y: 0 }, ease: who === "banisher" ? ease : 1 }, { x: 0, z: 0 });
+  }
+  serve(glasses, people, scene);
+  view!.awake(scene.awake);
+  return { shot: scene.camera, dawn: scene.dawn };
+}
+
 /** Dresses people in another face; the next picture of them shows it. */
 function tryFaces(faces: NonNullable<Pose["faces"]>): void {
   for (const [who, changes] of Object.entries(faces) as [PersonId, Record<string, string | number>][]) {
@@ -143,6 +164,13 @@ const lab = {
   async pose(pose: Pose): Promise<string> {
     const { width = 1600, height = 900, scale = 1, time = 12 } = pose;
     view.resize(width, height, scale);
+    if (pose.ending) {
+      const { shot, dawn } = await ending(pose.ending, pose);
+      view.draw(pose.shot ?? shot, pose.ending[1] ?? time, pose.fade ?? 0, 0, dawn);
+      return view.canvas.toDataURL("image/jpeg", 0.92);
+    }
+    view.awake(1);
+    for (const glass of glasses) glass.put(null);
     const street = pose.night === undefined ? null : streetAfter(pose.night, pose.stop);
     const meeting = street?.meeting ?? (pose.talk ? meetingWith(pose.talk) : null);
     let shot = pose.shot ?? (meeting && (pose.answer ? answerShot : talkShot)(meeting));

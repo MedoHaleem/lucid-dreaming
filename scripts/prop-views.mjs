@@ -3,6 +3,9 @@
  *
  *   node scripts/prop-views.mjs <folder> --at=<x>,<z> --radius=<metres> [--heading=<radians>]
  *        [--high=<metres>] [--views=front,side,back,top,three-quarter] [--settled=mariam|kamal]
+ *   node scripts/prop-views.mjs <folder> --model=<name> [--views=...]
+ *        A model of src/ui/campaign/town/dream-models.ts by the name of its function, which is built around the
+ *        origin and stands in no street: no other option is needed.
  *
  * Write the numbers with "=", since a minus after a space reads as another option. The prop is every triangle
  * wholly within `radius` of (x, z), measured in a square turned by `heading`: layout.ts has places and headings,
@@ -31,12 +34,13 @@ const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
     at: { type: "string" }, radius: { type: "string" }, high: { type: "string", default: "99" }, heading: { type: "string", default: "0" },
-    views: { type: "string", default: "front,side,back,top,three-quarter" }, settled: { type: "string" },
+    views: { type: "string", default: "front,side,back,top,three-quarter" }, settled: { type: "string" }, model: { type: "string" },
   },
 });
 const [folder] = positionals;
-const [x, z] = (values.at ?? "").split(",").map(Number);
-const [radius, high, heading] = [Number(values.radius), Number(values.high), Number(values.heading)];
+const { model } = values;
+const [x, z] = (values.at ?? (model ? "0,0" : "")).split(",").map(Number);
+const [radius, high, heading] = [Number(values.radius ?? (model ? 99 : undefined)), Number(values.high), Number(values.heading)];
 const views = values.views.split(",");
 /** Each view: the prop's own (side, up, front) seen as (right, up, towards the viewer). */
 const turned = (side, up, front) => {
@@ -55,10 +59,14 @@ if (!folder || ![x, z, radius, high, heading].every(Number.isFinite) || strange.
 
 const cacheDir = mkdtempSync(path.join(tmpdir(), "prop-views-"));
 const server = await createServer({ root, cacheDir, logLevel: "error", server: { middlewareMode: true, ws: false, hmr: false, watch: null }, appType: "custom" });
-const { buildTown } = await server.ssrLoadModule("/src/ui/campaign/town/town.ts");
-const { groundY } = await server.ssrLoadModule("/src/ui/campaign/town/layout.ts");
+const { groundY } = model ? { groundY: () => 0 } : await server.ssrLoadModule("/src/ui/campaign/town/layout.ts");
 const { STRIDE } = await server.ssrLoadModule("/src/ui/campaign/town/mesh.ts");
-const town = buildTown();
+const alone = async () => {
+  const models = await server.ssrLoadModule("/src/ui/campaign/town/dream-models.ts");
+  if (typeof models[model] !== "function") throw new Error(`No model ${model}. Known: ${Object.keys(models).filter((name) => typeof models[name] === "function")}`);
+  return { mesh: models[model](), loose: [] };
+};
+const town = model ? await alone() : (await server.ssrLoadModule("/src/ui/campaign/town/town.ts")).buildTown();
 const counters = `paint id  ${town.mesh.freshId()}, rounds ${town.mesh.rounds.length}`;
 await server.close();
 rmSync(cacheDir, { recursive: true, force: true });

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { PatientId } from "../../../game/campaign/story";
-import { bakeLight } from "./light";
-import { breathe, type PaintMesh, Skin, STRIDE } from "./mesh";
+import type { Lamp, Solid } from "./layout";
+import { bakeLight, type LightField } from "./light";
+import { breathe, type PaintMesh, Skin, STRIDE, type Vec3 } from "./mesh";
 import type { CameraShot } from "./motion";
 import {
   BAKE_SKY, BAKE_TILE, EDGES, FULLSCREEN, HALO_FRAGMENT, HALO_VERTEX, PAINT, SIGN_FRAGMENT, SIGN_VERTEX, TOWN_FRAGMENT, TOWN_VERTEX, VARNISH,
@@ -15,9 +16,27 @@ import { buildTown } from "./town";
  * covers it in strokes, the varnish that lights the paint, and edge smoothing.
  */
 
+/** Something small that people carry about. */
+export interface Prop {
+  /** Turns it by `turn` about its upright axis and puts its foot at a point, tipped `tip` radians towards `heading`; null takes it out of the picture. */
+  put(at: Vec3 | null, tip?: number, heading?: number, turn?: number): void;
+}
+
+/** A place that takes over the picture from the town, with lamps of its own. */
+export interface Elsewhere {
+  mesh: PaintMesh;
+  lamps: readonly Lamp[];
+  /** What keeps the light in. */
+  walls: readonly Solid[];
+  /** Keeps the river and the far bank in the picture. */
+  river: boolean;
+}
+
 /** Stroke spacing in pixels on a 1080-line picture. */
 const STROKE_PIXELS = 12.5;
 const FAR_LIGHTS = 24;
+/** What stands beyond this, west of the river wall, is seen across the water. */
+const FAR_SIDE = -50;
 
 type Uniforms = Record<string, THREE.IUniform>;
 
@@ -33,6 +52,15 @@ export interface TownView {
   resize(width: number, height: number, scale: number): void;
   /** Shows the things around a patient as they are before or after the healing. */
   arrange(patient: PatientId, settled: boolean): void;
+  /** How many of the lights across the river are still on, 0..1. One window always is. */
+  awake(share: number): void;
+  /** Adds something that moves, modelled around the origin. It is out of the picture until it is put somewhere. */
+  prop(mesh: PaintMesh): Prop;
+  /**
+   * Builds another place, out of the same coordinates as the town; the answer shows it instead of the town, or
+   * gives the town back. Its mesh is one of its own, so round things in it need a stroke mapping without a table.
+   */
+  elsewhere(place: Elsewhere): (shown: boolean) => void;
   /** `fade` darkens the picture, `fall` winds it up and `dawn` brings the morning closer, each 0..1. */
   draw(shot: CameraShot, time: number, fade: number, fall?: number, dawn?: number): void;
   /** Where a point lands on the canvas, in canvas pixels; `ahead` is false behind the camera. */
@@ -101,6 +129,8 @@ export async function createView(): Promise<TownView | null> {
 
   const feet = Array.from({ length: 8 }, () => new THREE.Vector4());
   const wall = tile(0);
+  const glints = farLights();
+  const lampLight = glints.map(({ w }) => w);
   const shared: Uniforms = {
     uVP: { value: new THREE.Matrix4() },
     uInvVP: { value: new THREE.Matrix4() },
@@ -112,7 +142,7 @@ export async function createView(): Promise<TownView | null> {
     uSize: { value: new THREE.Vector2(1, 1) },
     uField: { value: new THREE.Vector4(field.x, field.z, 1 / field.spanX, 1 / field.spanZ) },
     uFeet: { value: feet },
-    uGlint: { value: farLights() },
+    uGlint: { value: glints },
     tLamp: { value: half(field.light) },
     tLampDir: { value: half(field.toward) },
     tWall: { value: wall },
@@ -128,22 +158,25 @@ export async function createView(): Promise<TownView | null> {
   scene.matrixWorldAutoUpdate = false;
   const material = (vertexShader: string, fragmentShader: string, uniforms: Uniforms, side: THREE.Side = THREE.FrontSide): THREE.RawShaderMaterial =>
     keep(new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, side, blending: THREE.NoBlending }));
+  /** The town on this side of the river, and the river with its far bank. People and what they carry belong to neither. */
+  const [street, river] = [new THREE.Object3D(), new THREE.Object3D()];
+  scene.add(street, river);
   const add = (geometry: THREE.BufferGeometry, paint: THREE.RawShaderMaterial): void => {
     const mesh = new THREE.Mesh(keep(geometry), paint);
     mesh.frustumCulled = false;
-    scene.add(mesh);
+    street.add(mesh);
   };
   const walls = material(TOWN_VERTEX, TOWN_FRAGMENT, shared);
-  const stand = (geometry: THREE.BufferGeometry): THREE.Mesh => {
+  const stand = (geometry: THREE.BufferGeometry, among: THREE.Object3D): THREE.Mesh => {
     const mesh = new THREE.Mesh(keep(geometry), walls);
-    scene.add(mesh);
+    among.add(mesh);
     return mesh;
   };
   const { blocks, water } = packMesh(town.mesh);
-  const still = blocks.map(stand);
+  const still = blocks.map((block) => stand(block, block.boundingSphere!.center.x < FAR_SIDE ? river : street));
   // The river costs the most to paint, so it comes after everything that may cover it.
-  stand(water).renderOrder = 1e6;
-  const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: packMesh(mesh).blocks.map(stand) }));
+  stand(water, river).renderOrder = 1e6;
+  const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: packMesh(mesh).blocks.map((block) => stand(block, street)) }));
   const arrange: TownView["arrange"] = (patient, settled) => {
     for (const piece of loose) if (piece.patient === patient) for (const part of piece.parts) part.visible = piece.settled === settled;
   };
@@ -151,6 +184,57 @@ export async function createView(): Promise<TownView | null> {
     still.push(...parts);
     arrange(patient, false);
   }
+  const { groups, last } = town.far;
+  const far = groups.map((mesh) => packMesh(mesh).blocks.map((block) => stand(block, river)));
+  for (const parts of far) still.push(...parts);
+  const lastGlint = glints.reduce((a, b) => (Math.abs(b.y - last.z) < Math.abs(a.y - last.z) ? b : a));
+  const awake: TownView["awake"] = (share) => {
+    // The shore lamps are the last group but one: the river keeps their light until they go out.
+    const gone = Math.round((1 - share) * (far.length - 1));
+    for (const [i, parts] of far.entries()) for (const part of parts) part.visible = i >= gone;
+    for (const [i, glint] of glints.entries()) glint.w = gone < far.length - 1 ? lampLight[i]! : glint === lastGlint ? lampLight[i]! * 0.6 : 0;
+  };
+  const prop: TownView["prop"] = (mesh) => {
+    const [geometry] = packMesh(mesh, Infinity).blocks;
+    const position = geometry!.getAttribute("position") as THREE.BufferAttribute;
+    const model = position.array.slice();
+    const { center, radius } = geometry!.boundingSphere!;
+    const reach = center.length() + radius;
+    const body = stand(geometry!, scene);
+    body.visible = false;
+    const [point, turn, spin, axis] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
+    return {
+      put(at, tip = 0, heading = 0, turned = 0) {
+        body.visible = at !== null;
+        if (!at) return;
+        turn.setFromAxisAngle(axis.set(Math.cos(heading), 0, -Math.sin(heading)), tip);
+        if (turned) turn.multiply(spin.setFromAxisAngle(axis.set(0, 1, 0), turned));
+        for (let i = 0; i < position.count; i++) {
+          point.fromArray(model, i * 3).applyQuaternion(turn);
+          position.setXYZ(i, point.x + at[0], point.y + at[1], point.z + at[2]);
+        }
+        position.needsUpdate = true;
+        geometry!.boundingSphere!.set(point.set(...at), reach);
+      },
+    };
+  };
+  const lampsOf = ({ light, toward }: LightField): { lamp: THREE.Texture; dir: THREE.Texture } => ({ lamp: half(light), dir: half(toward) });
+  const home = { lamp: shared.tLamp!.value as THREE.Texture, dir: shared.tLampDir!.value as THREE.Texture };
+  const elsewhere: TownView["elsewhere"] = ({ mesh, lamps, walls: solids, river: keepsRiver }) => {
+    const place = new THREE.Object3D();
+    place.visible = false;
+    scene.add(place);
+    still.push(...packMesh(mesh).blocks.map((block) => stand(block, place)));
+    const own = lampsOf(bakeLight(lamps, solids));
+    return (shown) => {
+      place.visible = shown;
+      street.visible = !shown;
+      river.visible = !shown || keepsRiver;
+      const { lamp, dir } = shown ? own : home;
+      shared.tLamp!.value = lamp;
+      shared.tLampDir!.value = dir;
+    };
+  };
   const sheet = drawSigns(town.signs);
   if (sheet) {
     const texture = keep(new THREE.CanvasTexture(sheet.canvas));
@@ -191,6 +275,9 @@ export async function createView(): Promise<TownView | null> {
     scene,
     feet,
     arrange,
+    awake,
+    prop,
+    elsewhere,
     resize(width, height, scale) {
       renderer.setSize(width, height, false);
       out.set(width, height);
@@ -241,7 +328,11 @@ export async function createView(): Promise<TownView | null> {
       return { x: ((spot.x / w) * 0.5 + 0.5) * out.x, y: (0.5 - (spot.y / w) * 0.5) * out.y, ahead: spot.w > 0 };
     },
     warmUp(more = []) {
-      const solo = [...scene.children, ...more].flatMap((thing) => {
+      const all: THREE.Object3D[] = [...more];
+      scene.traverse((thing) => {
+        if (thing instanceof THREE.Mesh) all.push(thing);
+      });
+      const solo = all.flatMap((thing) => {
         const { geometry, material } = thing as THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial | THREE.RawShaderMaterial[]>;
         return [material].flat().map((one) => ({ thing: new THREE.Mesh(geometry, one), target: drawn, eye: camera }));
       });
@@ -334,8 +425,8 @@ function farLights(): THREE.Vector4[] {
 /** Blocks are this many metres wide; the ones out of sight are not drawn. */
 const BLOCK = 12;
 
-/** Squeezes vertices to 24 bytes (colour as a square root, glow in fiftieths) and sorts the triangles into blocks. */
-function packMesh(mesh: PaintMesh): { blocks: THREE.BufferGeometry[]; water: THREE.BufferGeometry } {
+/** Squeezes vertices to 24 bytes (colour as a square root, glow in fiftieths) and sorts the triangles into blocks, `wide` metres each. */
+function packMesh(mesh: PaintMesh, wide = BLOCK): { blocks: THREE.BufferGeometry[]; water: THREE.BufferGeometry } {
   const { data } = mesh;
   const count = data.length / STRIDE;
   const members = new Map<number, number[]>();
@@ -345,7 +436,7 @@ function packMesh(mesh: PaintMesh): { blocks: THREE.BufferGeometry[]; water: THR
       river.push(v);
       continue;
     }
-    const middle = (k: number): number => Math.floor((data[v * STRIDE + k]! + data[(v + 1) * STRIDE + k]! + data[(v + 2) * STRIDE + k]!) / 3 / BLOCK);
+    const middle = (k: number): number => Math.floor((data[v * STRIDE + k]! + data[(v + 1) * STRIDE + k]! + data[(v + 2) * STRIDE + k]!) / 3 / wide);
     const block = middle(0) * 1000 + middle(2);
     const list = members.get(block);
     if (list) list.push(v);

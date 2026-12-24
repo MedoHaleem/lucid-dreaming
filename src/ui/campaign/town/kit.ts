@@ -26,8 +26,16 @@ export interface Loose {
   mesh: PaintMesh;
 }
 
+/** Lights across the river that go out as morning comes, in the order they do. The last one stays on. */
+export interface FarLights {
+  groups: PaintMesh[];
+  /** The window that stays lit. */
+  last: { z: number; y: number };
+}
+
 export interface TownScene {
   mesh: PaintMesh;
+  far: FarLights;
   loose: Loose[];
   signs: Sign[];
   halos: Halo[];

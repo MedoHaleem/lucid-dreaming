@@ -64,6 +64,7 @@ What follows from that:
 - **Consent matters:** he enters only when the patient clearly agrees. Either of them may raise it first.
 - **The keepsake is handed over in `consent`:** the night keys, the glass of tea. The picture and the patient list both rely on it.
 - **Six lines move something.** Each has a sound, and two of them change how a patient stands in the town. Keep what happens in them, in whatever words: `mariam.consent.1` (keys), `mariam.bright.4` (she sits down), `kamal.consent.2` (tea), `kamal.bright.4` (somebody takes the empty chair), `ending.3` (glasses) and `ending.7` (footsteps).
+- **The ending is staged line by line** in `src/ui/campaign/town/ending.ts`: they walk up (2), three glasses (3), his tea (4), the river behind him (5), a hand on the heart (6), one lit window (7). Another number of lines, or another order, needs new shots.
 - **Secular:** he is not a healer, priest or magician. Do not use *jinn*, *possession*, *exorcism*, *magic* or *curse*. No scripture or prayer, no diagnosis and no medical advice.
 - **Modern Egypt, no postcards:** no pharaohs, camels or bazaar mystique, and nobody explains their own culture to the player.
 
@@ -296,7 +297,7 @@ Each line starts with its id, then the speaker.
 
 ### 3. Ending
 
-**ending** · once, when both patients are at peace; over a painting, not in the town
+**ending** · once, when both patients are at peace; played in the town by the river wall, one shot for each line (over a painting when the town cannot be drawn)
 
 ```text
 [ending.1] NARRATOR: Just before dawn on the corniche. The river carries the last pale reflections of the streetlamps.
