@@ -1,4 +1,5 @@
 import type { ChoiceOption, DreamSnapshot, JournalEntry } from "../game/types";
+import { wakingLines, wakingPortrait, type WakingStory } from "./campaign/waking-story";
 import { isExpansionCard } from "./card-art";
 import { cardBackElement, staticFaceElement } from "./card-face";
 import {
@@ -52,8 +53,8 @@ export interface EndDialogOptions {
   wakingPose?: WakingPose;
   /** "tutorial" and "campaign" swap the footer for their own CTAs. */
   variant?: "standard" | "tutorial" | "campaign";
-  /** What this ending means for the patient, under the title. */
-  note?: string;
+  /** A patient's dream tells its story first, with the score folded up under it. */
+  story?: WakingStory;
 }
 
 export interface OptionsDialogSettings {
@@ -818,15 +819,30 @@ export function showEnd(
   const memory = snapshot.zones.memory
     .map((cardId) => snapshot.cards[cardId])
     .filter((card): card is NonNullable<typeof card> => Boolean(card));
+  const why = snapshot.outcome?.why ?? "";
+  const totals = `Bright ${score.bright}, dark ${score.dark}`;
+  const contests = `<ul>${score.bonusLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
+  const carriedBack = `<ul>${memory.map((card) => `<li>${escapeHtml(card.name)} · ${card.v}</li>`).join("")}</ul>`;
+  const { story } = options;
+  if (story) {
+    // Focus goes to the button under it, so a screen reader hears the story as the dialog's description.
+    dialog.classList.add("waking");
+    dialog.setAttribute("aria-labelledby", "waking-title");
+    dialog.setAttribute("aria-describedby", "waking-story");
+  }
   dialog.innerHTML =
-    `<h2>${escapeHtml(score.title)}</h2>` +
-    (options.note ? `<p class="end-note">${escapeHtml(options.note)}</p>` : "") +
-    `<p>${escapeHtml(snapshot.outcome?.why ?? "")}</p>` +
-    `<p>Bright ${score.bright}, dark ${score.dark}.</p>` +
-    `<ul>${score.bonusLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` +
-    `<details><summary>What you carried back</summary><ul>${memory
-      .map((card) => `<li>${escapeHtml(card.name)} · ${card.v}</li>`)
-      .join("")}</ul></details>` +
+    (story
+      ? wakingPortrait(story) +
+        '<div class="waking__body">' +
+        `<h2 id="waking-title">${escapeHtml(score.title)}</h2>` +
+        `<div class="waking__story" id="waking-story"><p class="end-note">${escapeHtml(story.note)}</p>` +
+        `${wakingLines(story.waking, why).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div>` +
+        `<details><summary>${totals}</summary>${contests}<h3>What you carried back</h3>${carriedBack}</details>`
+      : `<h2>${escapeHtml(score.title)}</h2>` +
+        `<p>${escapeHtml(why)}</p>` +
+        `<p>${totals}.</p>` +
+        contests +
+        `<details><summary>What you carried back</summary>${carriedBack}</details>`) +
     (tutorial
       ? '<div class="row">' +
         '<button type="button" class="go" data-action="start-real">Start Your First Real Dream</button>' +
@@ -842,7 +858,8 @@ export function showEnd(
           (callbacks.onPractise
             ? '<button type="button" data-action="practise">Practise first</button>'
             : "") +
-          '<button type="button" data-action="journal">Read the dream journal</button></div>'
+          '<button type="button" data-action="journal">Read the dream journal</button></div>' +
+          (story ? "</div>" : "")
         : '<div class="row"><button type="button" class="go" data-action="again">Dream again</button>' +
           '<button type="button" data-action="journal">Read the dream journal</button></div>');
 

@@ -110,6 +110,8 @@ export function prepareDialog(): HTMLDivElement {
   dialog.className = "box";
   dialog.style.maxWidth = "";
   delete dialog.dataset.wakingPose;
+  dialog.removeAttribute("aria-labelledby");
+  dialog.removeAttribute("aria-describedby");
   dialog.replaceChildren();
   return dialog;
 }

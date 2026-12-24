@@ -161,9 +161,9 @@ function expectEndedAtPeace(flow: TutorialFlow, finalMemory: string[]): void {
   expect(snapshot.outcome).toEqual(FINAL_OUTCOME);
   expect(snapshot.score).toMatchObject(FINAL_SCORE);
   expect(snapshot.score.contests.map((contest) => contest.bonusLine)).toEqual([
-    "Allies and enemies: 4 allies, 1 enemies. Bright +5",
-    "Memories: 2 bright memories, 1 dark memories. Bright +5",
-    "Places: 2 bright places, 1 dark places. Bright +5",
+    "Allies and enemies: 4 allies, 1 enemy. Bright +5",
+    "Memories: 2 bright memories, 1 dark memory. Bright +5",
+    "Places: 2 bright places, 1 dark place. Bright +5",
   ]);
   expect(snapshot.zones.memory).toEqual(finalMemory);
   expect(snapshot.zones.finalScene).toBe(true);

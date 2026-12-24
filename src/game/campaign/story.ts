@@ -1,3 +1,4 @@
+import type { WakingOutcome } from "../types";
 import type { TownspersonId } from "./townspeople";
 
 export const PATIENT_IDS = ["mariam", "kamal"] as const;
@@ -8,6 +9,9 @@ export type Speaker = PatientId | TownspersonId | "banisher" | "narrator";
 
 /** Something heard, and in town also seen, as a line begins. */
 export type LineSound = "keys" | "tea" | "sits" | "company" | "glasses" | "farewell";
+
+/** How a patient's dream ended, as the town tells it: by the score, or by the fear reaching the memory. */
+export type WakingScene = WakingOutcome | "fear";
 
 export interface StoryLine {
   who: Speaker;
@@ -38,7 +42,7 @@ export interface PatientStory {
   /** The banisher asks to carry one good memory, and they name the two in their deck's `carry`. Heard before every dream. */
   offer: readonly StoryLine[];
   /** Back in town, by how the dream ended. */
-  waking: Record<"bright" | "dark" | "tie", readonly StoryLine[]>;
+  waking: Record<WakingScene, readonly StoryLine[]>;
   /** Talking again before the dream has been won. */
   again: readonly StoryLine[];
   healed: readonly StoryLine[];
@@ -113,11 +117,19 @@ const MARIAM: PatientStory = {
       mariam("God, I can actually yawn. I'm calling the morning pharmacist—if he covers tomorrow night, I can sleep all weekend."),
       narrator("She pulls the stool out from behind the counter and, for the first time tonight, sits down.", "sits"),
     ],
-    dark: [
+    fear: [
       mariam("Hey—careful. You went pale right before your eyes opened, and my chest tightened up out of nowhere."),
-      banisher("It pushed me out early. It's crowded in there, Doctora, and it moves fast."),
+      banisher("It caught up with me, Doctora. The wrong name, right there on the label, and then I was out."),
       mariam("Look at your hand. You're gripping my keys hard enough to bend them. Leave it if it's hurting you."),
       banisher("Not a chance. Give me ten seconds to steady my breathing, then let me try again."),
+      mariam("Ten seconds, then. All right, go back in—but loosen your grip on my keys."),
+    ],
+    dark: [
+      mariam("You're back. I kept waiting to feel lighter, and my shoulders only got heavier."),
+      banisher("I stayed until it ran out, Doctora. The wrong name never reached me, but I came back with more dark than bright."),
+      mariam("So it was a bad shift, not a disaster. Most nights I can still tell the difference."),
+      banisher("Then let me work another one. Same keys, same open door, if you still want me in there."),
+      mariam("I do. Go on. I'll keep the kettle warm."),
     ],
     tie: [
       mariam("That was strange. My head felt lighter for a second, and then the weight settled right back in."),
@@ -200,11 +212,19 @@ const KAMAL: PatientStory = {
       kamal("I felt the hush lift right off my chest! Look at that—my eyelids are suddenly too heavy for backgammon."),
       narrator("Someone at the next table asks if the spare chair is free. Kamal blinks at it, smiles, and waves them over.", "company"),
     ],
-    dark: [
+    fear: [
       kamal("Steady, my friend! Your chin dropped, your breath caught, and a chill came over me right here at the table."),
-      banisher("Silence pushes back harder than you'd think, Ustaz. It forced me out before I could clear the room."),
+      banisher("It was the empty chair, Ustaz. It caught up with me, and the silence put me straight out of the room."),
       kamal("Leave it be, son. Your knuckles are white against my glass. An old man can bear one more wakeful night rather than wear out a guest."),
-      banisher("A teacher doesn't give up on a difficult room at the first bell. Give me a moment—I'm going back in."),
+      banisher("A teacher doesn't give up on a difficult room at the first bell. Give me a moment, and let me go back in."),
+      kamal("Ha! Now he quotes the staff room at me. Go on, then, son, you have my leave."),
+    ],
+    dark: [
+      kamal("Welcome back, my friend. I listened for my schoolyard the whole while, and heard only the street."),
+      banisher("I stayed to the last bell, Ustaz. The empty chair never reached me, but the dark I came back with outweighs the bright."),
+      kamal("Then it is a poor mark, not an expulsion! I gave out plenty, and most of those boys sat the paper again."),
+      banisher("Then let me sit it again, Ustaz. Only if you're willing."),
+      kamal("Willing? I insist! In you go, son, and take your time over the questions."),
     ],
     tie: [
       kamal("A draw, was it? For an instant the silence cracked, and then the hush settled back over my shoulders."),

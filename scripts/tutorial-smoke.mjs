@@ -1203,9 +1203,9 @@ try {
     assert(end.paragraphs.includes("The visions have run out."), `${runLabel}: ending reason missing (${JSON.stringify(end.paragraphs)})`);
     assert(end.paragraphs.includes("Bright 53, dark 11."), `${runLabel}: ending score line should be "Bright 53, dark 11." (${JSON.stringify(end.paragraphs)})`);
     const expectedBonus = [
-      "Allies and enemies: 4 allies, 1 enemies. Bright +5",
-      "Memories: 2 bright memories, 1 dark memories. Bright +5",
-      "Places: 2 bright places, 1 dark places. Bright +5",
+      "Allies and enemies: 4 allies, 1 enemy. Bright +5",
+      "Memories: 2 bright memories, 1 dark memory. Bright +5",
+      "Places: 2 bright places, 1 dark place. Bright +5",
     ];
     assert(JSON.stringify(end.bonusLines) === JSON.stringify(expectedBonus), `${runLabel}: contest lines mismatch: ${JSON.stringify(end.bonusLines)}`);
     assert(end.details === "What you carried back", `${runLabel}: standard memory breakdown missing (${end.details})`);

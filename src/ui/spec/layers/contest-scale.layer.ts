@@ -5,6 +5,7 @@ import {
   type MemoryDeltaContest,
   type MemoryDeltaPreview,
 } from "../../../game/preview";
+import { countOf } from "../../../game/scoring";
 import type { CardView, DreamSnapshot } from "../../../game/types";
 import { prefersReducedMotion } from "../../dom";
 import { triggerImpactFx } from "../../effects";
@@ -365,13 +366,13 @@ function contestAriaLabel(
       : view.bonus < 0
         ? "Dark wins +5"
         : "Tie, no bonus";
-  let text = `${view.label} (${view.title}): ${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}. ${lead}.`;
+  let text = `${view.label} (${view.title}): ${countOf(view.bright, view.brightLabel)}, ${countOf(view.dark, view.darkLabel)}. ${lead}.`;
   if (delta?.changed) text += ` Preview: ${delta.text}${suffix}.`;
   return text;
 }
 
 function contestTitle(view: ContestView, delta?: MemoryDeltaContest, suffix = ""): string {
-  let text = `${view.label} — ${view.title}: ${view.bright} : ${view.dark} (${view.bright} ${view.brightLabel}, ${view.dark} ${view.darkLabel}) · ${bonusWord(view)}`;
+  let text = `${view.label} — ${view.title}: ${view.bright} : ${view.dark} (${countOf(view.bright, view.brightLabel)}, ${countOf(view.dark, view.darkLabel)}) · ${bonusWord(view)}`;
   if (delta?.changed) text += ` · preview ${delta.text}${suffix}`;
   return text;
 }
@@ -801,8 +802,8 @@ function renderBar(
         view.bonus > 0 ? "bright" : view.bonus < 0 ? "dark" : "tie"
       }`;
       row.bonus.dataset.bonus = String(view.bonus);
-      const brightCount = el("b", "contest-drawer__count-bright", `${view.bright} ${view.brightLabel}`);
-      const darkCount = el("b", "contest-drawer__count-dark", `${view.dark} ${view.darkLabel}`);
+      const brightCount = el("b", "contest-drawer__count-bright", countOf(view.bright, view.brightLabel));
+      const darkCount = el("b", "contest-drawer__count-dark", countOf(view.dark, view.darkLabel));
       row.counts.replaceChildren(brightCount, " · ", darkCount);
       row.root.classList.remove("contest-drawer__row--warning", "contest-drawer__row--gain");
       row.delta.textContent = "";

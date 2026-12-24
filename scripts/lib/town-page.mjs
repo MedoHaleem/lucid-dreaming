@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-/** Opens scripts/town-lab.html in a browser without a window, for the scripts that photograph the town. */
+/** Opens the project's own pages in a browser without a window, for the scripts that photograph them. */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const chromePath = [
@@ -18,19 +18,40 @@ const chromePath = [
 ].filter(Boolean).find((candidate) => existsSync(candidate));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Serves the project's sources; `open` starts a browser on them, with a graphics card or without one. */
-export async function serveTown() {
+/** Serves the project's sources; `open` starts a browser on one of its pages, with a graphics card or without one. */
+export async function servePages(plugins = []) {
   if (!chromePath) throw new Error("No Chrome or Edge found. Set CHROME_PATH.");
-  const server = await createServer({ root, logLevel: "error", server: { port: 0, host: "127.0.0.1", hmr: false, watch: null } });
+  const server = await createServer({ root, plugins, logLevel: "error", server: { port: 0, host: "127.0.0.1", hmr: false, watch: null } });
   await server.listen();
   const { port } = server.httpServer.address();
   return {
-    open: ({ gpu = true } = {}) => openTown(`http://127.0.0.1:${port}/scripts/town-lab.html`, gpu),
+    open: (page, { gpu = true } = {}) => openPage(`http://127.0.0.1:${port}/${page}`, gpu),
     close: () => server.close(),
   };
 }
 
-async function openTown(page, gpu) {
+/** `open` starts a browser on scripts/town-lab.html and waits for the town. */
+export async function serveTown() {
+  const { open, close } = await servePages();
+  return { open: async (options) => openTown(await open("scripts/town-lab.html", options)), close };
+}
+
+async function openTown({ evaluate, close }) {
+  try {
+    for (let i = 0; !(await evaluate("Boolean(window.lab && window.lab.ready)")); i++) {
+      if (i === 600) throw new Error("The town did not open within a minute");
+      await sleep(100);
+    }
+    /** Calls a function of the page's `lab` with values that survive JSON. */
+    const lab = (name, ...values) => evaluate(`window.lab.${name}(${values.map((value) => JSON.stringify(value)).join(",")})`);
+    return { buildMs: await evaluate("window.lab.buildMs"), lab, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+async function openPage(page, gpu) {
   const profile = mkdtempSync(path.join(tmpdir(), "lucid-town-"));
   const chrome = spawn(chromePath, [
     "--headless=new", "--no-first-run", "--no-default-browser-check", gpu ? "--ignore-gpu-blocklist" : "--disable-gpu", "--hide-scrollbars",
@@ -82,13 +103,7 @@ async function openTown(page, gpu) {
       return result.result?.value;
     };
     await send("Runtime.enable");
-    for (let i = 0; !(await evaluate("Boolean(window.lab && window.lab.ready)")); i++) {
-      if (i === 600) throw new Error("The town did not open within a minute");
-      await sleep(100);
-    }
-    /** Calls a function of the page's `lab` with values that survive JSON. */
-    const lab = (name, ...values) => evaluate(`window.lab.${name}(${values.map((value) => JSON.stringify(value)).join(",")})`);
-    return { buildMs: await evaluate("window.lab.buildMs"), lab, close };
+    return { send, evaluate, close };
   } catch (error) {
     await close();
     throw error;
