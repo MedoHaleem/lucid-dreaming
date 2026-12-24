@@ -267,19 +267,21 @@ vec3 vary(vec3 c,float r,float amount){
 vec4 sky(vec3 ray){
   vec2 q=skyAt(ray);float cells=floor(TAU/(uStroke*1.15));float C=TAU/cells;
   vec2 cell=floor(q/C-1.5);float bz=-1.,bh=0.,bk=.5;vec2 bc=q;
+  // Each step first asks whether the stroke can still matter here, because the next one costs more.
   for(int j=0;j<4;j++)for(int i=0;i<4;i++){
-    vec2 c=cell+vec2(i,j),k=vec2(mod(c.x,cells),c.y);float z=h1(k+31.7);if(z<=bz)continue;
-    vec2 ctr=(c+h2(k))*C,d=q-ctr;if(dot(d,d)>4.4*C*C)continue;
-    vec2 f=textureLod(tFlow,skyUv(ctr),0.).rg*2.-1.;f=normalize(f+1e-4);
-    float life=fract(uTime*.09+h1(k+3.3));ctr+=f*(life-.5)*C*1.3;d=q-ctr;
-    f=normalize(textureLod(tFlow,skyUv(ctr),0.).rg*2.-1.+1e-4);
-    float g=smoothstep(0.,.2,life)*smoothstep(1.,.8,life);d/=max(g,.05);
-    float t=(h1(k+5.3)-.5)*.22;vec2 D=mat2(cos(t),sin(t),-sin(t),cos(t))*f;
-    float u=dot(d,D),v=dot(d,vec2(-D.y,D.x));u+=v*v*.25/C;
-    float L=C*(1.15+.8*h1(k+9.1)),B=C*(.34+.16*h1(k+2.9));
-    float br=vn(vec2(u/C*1.6,v/C*13.)+k*17.);float e=u*u/(L*L)+v*v/(B*B)+(br-.5)*.45;
-    if(e<1.){bz=z;bc=ctr;bk=h1(k+7.7);float edge=abs(v)/B;
-      bh=(.35+.65*br)*(1.-smoothstep(.75,1.,e))+.25*smoothstep(.5,.85,edge)*(1.-smoothstep(.85,1.,e));}}
+    vec2 c=cell+vec2(i,j),k=vec2(mod(c.x,cells),c.y);float z=h1(k+31.7);
+    if(z>bz){vec2 ctr=(c+h2(k))*C,d=q-ctr;if(dot(d,d)<=4.4*C*C){
+      vec2 f=textureLod(tFlow,skyUv(ctr),0.).rg*2.-1.;f=normalize(f+1e-4);
+      float life=fract(uTime*.09+h1(k+3.3));ctr+=f*(life-.5)*C*1.3;d=q-ctr;
+      float g=smoothstep(0.,.2,life)*smoothstep(1.,.8,life);d/=max(g,.05);
+      if(dot(d,d)<5.*C*C){
+        f=normalize(textureLod(tFlow,skyUv(ctr),0.).rg*2.-1.+1e-4);
+        float t=(h1(k+5.3)-.5)*.22;vec2 D=mat2(cos(t),sin(t),-sin(t),cos(t))*f;
+        float u=dot(d,D),v=dot(d,vec2(-D.y,D.x));u+=v*v*.25/C;
+        float L=C*(1.15+.8*h1(k+9.1)),B=C*(.34+.16*h1(k+2.9)),e=u*u/(L*L)+v*v/(B*B)-.225;
+        if(e<1.){float br=vn(vec2(u/C*1.6,v/C*13.)+k*17.);e+=br*.45;
+          if(e<1.){bz=z;bc=ctr;bk=h1(k+7.7);float edge=abs(v)/B;
+            bh=(.35+.65*br)*(1.-smoothstep(.75,1.,e))+.25*smoothstep(.5,.85,edge)*(1.-smoothstep(.85,1.,e));}}}}}}
   if(bz<0.)bc=q;vec3 c=textureLod(tSky,skyUv(bc),0.).rgb;if(uDawn>0.)c=dawnSky(c,bc);
   return vec4(vary(c/(1.+.35*c),bk,.62),bh);}
 void main(){
