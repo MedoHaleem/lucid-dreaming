@@ -1,0 +1,102 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   The place a patient dreams of, behind the board (Board.showPlace)
+
+   One still inside #stage-bg takes the seat of the painted skies and of the
+   location's parallax planes, under the same calm clearing and location tint,
+   so the board has fewer layers than in any other dream. While it arrives, a
+   few discs of the same picture unwind over it, the inner ones the furthest,
+   as the town was wound up when the banisher fell asleep. They are removed as
+   soon as they lie flat.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+#stage[data-place] {
+  /* The height of the still where it covers the stage, and how far it is moved
+     sideways: a phone sees a third of it, and the middle says the least. */
+  --tall: max(56.25cqw, 100cqh);
+  --aside: calc((var(--tall) * 16 / 9 - 100cqw) * 0.3);
+}
+
+#stage[data-place] #stage-bg {
+  container-type: size;
+}
+
+/* A cypress and a painted sky have no business in a room. */
+#stage[data-place] :is(.bg-layer:not(.bg-place), #parallax-sanctuary, .cypress, .frame-swirls) {
+  display: none;
+}
+
+#stage-bg .bg-place {
+  object-position: calc(50% + var(--aside)) 50%;
+  filter: brightness(0.86) saturate(0.9);
+  -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 45%, rgba(14, 16, 42, 0.3) 0%, rgba(14, 16, 42, 0.42) 40%, #0e102a 88%);
+  mask-image: radial-gradient(ellipse 60% 62% at 50% 45%, rgba(14, 16, 42, 0.3) 0%, rgba(14, 16, 42, 0.42) 40%, #0e102a 88%);
+}
+
+/* The faces of resting abilities are sheer: they keep the night behind their text. */
+#stage[data-place] .card[data-actor] {
+  border-radius: var(--card-radius);
+  background: #0c0f2a;
+}
+
+/* The School Playground dims whole cards, and that backing with them; here the
+   faces alone get as dim (0.64 of 0.62). */
+#stage[data-place] .card.actor-dim--playground[data-rest="0"]:not(.dim, .cand, .spot) {
+  opacity: 1;
+}
+
+#stage[data-place] .card.actor-dim--playground[data-rest="0"]:not(.dim, .cand, .spot) > .in > :is(.f, .k) {
+  opacity: 0.4;
+}
+
+#stage-bg .place-unwinds {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  animation: place-settles 1.15s linear both;
+}
+
+.place-unwinds i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--tall) * var(--wide));
+  aspect-ratio: 1;
+  background-image: var(--place);
+  background-position: calc(50% + var(--aside)) 50%;
+  background-size: calc(var(--tall) * 16 / 9) var(--tall);
+  -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent);
+  mask-image: radial-gradient(closest-side, #000 78%, transparent);
+  translate: -50% -50%;
+  animation: place-unwinds 1.05s cubic-bezier(0.3, 0.1, 0.25, 1) both;
+}
+
+/* Wound up and waiting for the board to be drawn. */
+#stage-bg .place-unwinds:not(.is-turning),
+#stage-bg .place-unwinds:not(.is-turning) i {
+  animation-play-state: paused;
+}
+
+@keyframes place-unwinds {
+  from {
+    rotate: var(--turn);
+    scale: 1.5;
+  }
+}
+
+@keyframes place-settles {
+  0%,
+  45% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #stage-bg .place-unwinds {
+    display: none;
+  }
+}

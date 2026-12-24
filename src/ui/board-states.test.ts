@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PATIENT_DECKS } from "../game/campaign/patients";
 import { abilityActorId } from "../game/types";
 import { createHarness, takeFirst } from "../test/helpers";
@@ -109,6 +109,40 @@ describe("keyboard and tactile card states", () => {
     expect(document.querySelectorAll("#fear-particles")).toHaveLength(1);
     expect(document.querySelectorAll("#fx-particles")).toHaveLength(1);
     expect(document.querySelectorAll(".halo-memory")).toHaveLength(1);
+  });
+
+  it("shows a place instead of the painted skies until it is taken away or the board starts anew", async () => {
+    const { board, dream } = await mountBoard();
+    const stage = document.getElementById("stage")!;
+    const count = (selector: string): number => stage.querySelectorAll(selector).length;
+    board.showPlace("room.webp", true);
+    board.sync(dream.snapshot);
+    expect(stage.dataset.place).toBe("");
+    expect(stage.querySelector("#stage-bg")!.firstElementChild!.getAttribute("src")).toBe("room.webp");
+    expect(count(".place-unwinds i")).toBeGreaterThan(3);
+
+    // Every disc ends before the spiral does; only its own end removes it.
+    const ended = (element: Element): boolean => element.dispatchEvent(new Event("animationend", { bubbles: true }));
+    ended(stage.querySelector(".place-unwinds i")!);
+    expect(count(".place-unwinds")).toBe(1);
+    ended(stage.querySelector(".place-unwinds")!);
+    expect(count(".place-unwinds")).toBe(0);
+    expect(count(".bg-place")).toBe(1);
+
+    board.showPlace("other.webp");
+    expect(count(".bg-place")).toBe(1);
+    expect(count(".place-unwinds")).toBe(0);
+    board.showPlace(null);
+    expect(count(".bg-place")).toBe(0);
+    expect(stage.dataset.place).toBeUndefined();
+
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    board.showPlace("room.webp", true);
+    vi.restoreAllMocks();
+    expect(count(".place-unwinds"), "with reduced motion it is simply there").toBe(0);
+    board.resetView();
+    expect(count(".bg-place")).toBe(0);
+    expect(stage.dataset.place).toBeUndefined();
   });
 
   it("dims non-candidates and promotes only the active targets", async () => {

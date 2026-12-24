@@ -3,7 +3,7 @@ import { FEAR_CARD_ID, terrorCardId, type DreamCue, type DreamSnapshot, type Loc
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
 import { cardBackMarkup, cardStatuses, faceFor, faceSignature } from "./card-face";
 import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
-import { byId, escapeHtml } from "./dom";
+import { byId, escapeHtml, prefersReducedMotion } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
 import { mountFlowField, type AmbientField, type StageAtmo, type StageLean } from "./flow-field";
 import { stageOrnamentsMarkup } from "./ornaments";
@@ -136,6 +136,22 @@ const TURN_PHASES: readonly { id: TurnPhase; label: string; desc: string }[] = [
   { id: "dark", label: "Dark Turn", desc: "Dark cards act, enemies push, scene settles" },
 ];
 
+/** The discs a place unwinds in: how wide, as a share of the picture's height, and how far each is wound, in degrees. */
+const UNWINDING = [1, 0.84, 0.7, 0.57, 0.45, 0.34, 0.24].map((wide) => [wide, Math.round(344 * Math.exp(-3.2 * (wide / 2) ** 2))] as const);
+
+/** Drawing a new board for the first time can hold up most of a second, in which a short motion would be over unseen. */
+function onceSmooth(go: () => void): void {
+  let [last, quick, frames] = [performance.now(), 0, 0];
+  const look = (now: number): void => {
+    quick = now - last < 60 ? quick + 1 : 0;
+    last = now;
+    // A slow device never gets there, and is not kept waiting for it.
+    if (quick === 3 || ++frames === 12) go();
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
 /**
  * The browser stage. It owns DOM card elements, placement geometry and
  * highlight/spot state; the dream snapshot stays the only gameplay source.
@@ -263,6 +279,7 @@ export class Board {
     this.lastAstroRot = "";
     this.stage.dataset.atmo = "none";
     this.stage.dataset.lean = "neutral";
+    delete this.stage.dataset.place;
     delete this.stage.dataset.location;
     this.stage.style.removeProperty("--astro-rot");
     this.stage.setAttribute("aria-label", "Dream board");
@@ -298,6 +315,40 @@ export class Board {
     roomButton.addEventListener("click", () => this.callbacks.onOpenRoom());
     this.ensureTurnMeter();
     for (const listener of this.resetListeners) listener();
+  }
+
+  /**
+   * Puts a picture behind the board instead of the painted skies, or takes it away again (`null`).
+   * `resetView` starts without one. With `unwinding` it turns out of the spiral the town fell asleep in.
+   */
+  showPlace(url: string | null, unwinding = false): void {
+    const background = this.stage.querySelector("#stage-bg");
+    background?.querySelectorAll(".bg-place, .place-unwinds").forEach((element) => element.remove());
+    delete this.stage.dataset.place;
+    if (!background || !url) return;
+    this.stage.dataset.place = "";
+    const still = document.createElement("img");
+    still.className = "bg-layer bg-place";
+    still.src = url;
+    still.alt = "";
+    still.draggable = false;
+    background.prepend(still);
+    if (!unwinding || prefersReducedMotion()) return;
+    const spiral = document.createElement("div");
+    spiral.className = "place-unwinds";
+    spiral.setAttribute("aria-hidden", "true");
+    spiral.style.setProperty("--place", `url("${url}")`);
+    spiral.append(...UNWINDING.map(([wide, turn]) => {
+      const disc = document.createElement("i");
+      disc.style.setProperty("--wide", String(wide));
+      disc.style.setProperty("--turn", `${turn}deg`);
+      return disc;
+    }));
+    spiral.addEventListener("animationend", ({ target }) => {
+      if (target === spiral) spiral.remove();
+    });
+    background.append(spiral);
+    onceSmooth(() => spiral.classList.add("is-turning"));
   }
 
   /** Presentation layers subscribe here; every hook returns its unsubscriber. */

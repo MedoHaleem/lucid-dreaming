@@ -328,6 +328,7 @@ try {
   await sleep(400);
   assert((await run('+document.querySelector(".street").dataset.frames')) === asleep, "The town still draws behind the dream");
   await shoot("07-dream");
+  assert(await run('document.querySelectorAll("#stage .bg-place").length === 1 && !document.querySelector("#parallax-sanctuary")?.checkVisibility()'), "The patient's room is not behind the board");
   const cards = await run('[...document.querySelectorAll("#stage .card")].map((el) => el.dataset.cardId)');
   console.log(`✓ the dream started with ${cards.length} cards; the town stopped drawing`);
   const dreamStarted = Date.now();
