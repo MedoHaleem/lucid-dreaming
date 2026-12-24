@@ -36,11 +36,11 @@ import {
   selectExpansionTrack,
   type ExpansionTrackKey,
 } from "./expansion-audio";
+import { urlToArrayBuffer } from "./data-url";
 import { musicUrl, sfxUrl, type MusicMood, type SfxKey } from "./sound-assets";
 import { computeStemMix, StemMixer, type SceneActorBalance } from "./stem-mixer";
 import {
   loadStudioManifest,
-  urlToArrayBuffer,
   type StingerKey,
   type StudioManifest,
 } from "./studio-assets";

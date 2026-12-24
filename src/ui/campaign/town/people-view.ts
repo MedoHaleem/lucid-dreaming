@@ -3,7 +3,7 @@ import { type FaceLook, FACES, MODELS, type PersonId, type PersonModel } from ".
 import { BODY_FRAGMENT, CONTOUR_FRAGMENT, FACE_FRAGMENT, PERSON_VERTEX } from "./people-shaders";
 import { createRig, type Place, pose, type PoseInput } from "./pose";
 import { BONES } from "./skeleton";
-import type { TownView } from "./view";
+import { freeOnceUploaded, type TownView } from "./view";
 
 export interface Expression {
   blink: number;
@@ -34,6 +34,7 @@ const CONTOUR = 0.0021;
 export async function addPerson(view: TownView, who: PersonId, shadow: number): Promise<PersonFigure> {
   const model = await MODELS[who]();
   const geometry = geometryOf(model);
+  freeOnceUploaded(geometry);
   const look = FACES[who];
   const { rig, uniforms, paint, line } = wardrobe(view, who);
   // The bones put every point where it belongs in the town, so only this sphere follows the person about.

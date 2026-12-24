@@ -1,6 +1,6 @@
 /**
  * Judges how the 3D town looks: photographs a fixed set of views, measures how bright the
- * important places are and times a frame.
+ * important places are, times a frame and counts what it asks of the graphics card.
  *
  *   node scripts/town-look.mjs <folder> [<folder of an earlier run>]
  *
@@ -75,7 +75,7 @@ const SCREENS = [
 ];
 
 const started = Date.now();
-const look = { areas: {}, times: {}, openMs: {} };
+const look = { areas: {}, times: {}, costs: {}, openMs: {} };
 let failed = false;
 let server;
 const towns = [];
@@ -98,6 +98,7 @@ try {
   if (process.env.TOWN_TIME !== "0") for (const { value: { screen, town } } of opened) {
     look.openMs[screen.name] = town.buildMs;
     for (const { name, pose } of TIMES) look.times[`${name}, ${screen.name}`] = await town.lab("time", { ...pose, ...screen.size }, screen.frames);
+    if (screen.gpu) for (const { name, pose } of TIMES) look.costs[name] = await town.lab("cost", { ...pose, ...screen.size });
   }
   writeFileSync(path.join(folder, "look.json"), `${JSON.stringify(look, null, 2)}\n`);
   report();
@@ -117,6 +118,10 @@ function report() {
     ...Object.entries(look.areas).map(([name, { brightness }]) => [name, ...(before ? [before.areas[name]?.brightness.toFixed(0) ?? "-"] : []), brightness.toFixed(0)]),
     ["Milliseconds per frame", ...(before ? ["before"] : []), "now"],
     ...Object.entries(look.times).map(([name, ms]) => [name, ...(before ? [before.times[name]?.toFixed(1) ?? "-"] : []), ms.toFixed(1)]),
+    ...[["Draw calls", "calls", 0], ["Triangles", "triangles", 0], ["Milliseconds to hand over a frame", "submitMs", 2], ["Milliseconds when the sharpness changes", "rescaleMs", 1]].flatMap(([title, key, digits]) => [
+      [title, ...(before ? ["before"] : []), "now"],
+      ...Object.entries(look.costs).map(([name, cost]) => [name, ...(before ? [before.costs?.[name]?.[key].toFixed(digits) ?? "-"] : []), cost[key].toFixed(digits)]),
+    ]),
   ];
   const wide = Math.max(...rows.map(([name]) => name.length));
   for (const [name, ...cells] of rows) console.log(name.padEnd(wide + 2), ...cells.map((cell) => cell.padStart(8)));

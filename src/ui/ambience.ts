@@ -1,4 +1,4 @@
-import { urlToArrayBuffer } from "./studio-assets";
+import { urlToArrayBuffer } from "./data-url";
 
 /** Background sounds of places: several can sound at once, each at its own level and side. */
 

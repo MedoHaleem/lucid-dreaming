@@ -52,6 +52,9 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - New: `src/game/campaign/`, `src/ui/campaign/`, `npm run test:campaign`.
 - New: `scripts/town-look.mjs` judges the look of the town: seven fixed views, the brightness of named places, frame times, and a page with before and after.
 - The eight people are modelled as code with GeoMeshy (`assets/campaign-models/`) and shipped as about 548 KB of geometry. Playing and building the game does not need GeoMeshy.
+- The open game takes about 50 MB less memory (195 to 145 MB for the page in Chrome) and opens slightly sooner. 226 arrows and Arabic letters made the browser keep the whole script, media included, at two bytes a character; `vite.config.ts` now writes them as escapes, and packaging fails if one gets through.
+- When the town's picture gets coarser or sharper to keep pace, it uses part of the textures it has instead of new ones: that frame takes about 1 ms instead of 3.5 on a fast graphics card. The town also lets go of 21 MB of shapes once the graphics card holds them, and unpacks the people without a slow step per byte.
+- `scripts/town-look.mjs` also reports draw calls, triangles, and what handing over a frame and changing the sharpness cost.
 - The end-turn preview no longer promises a bright place's after-dark effect when Annoying Neighbor banishes that place first. This also corrects it for bright expansion places.
 
 ## Unreleased — Lighter rendering

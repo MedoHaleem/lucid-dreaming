@@ -106,6 +106,9 @@ if (externalCssUrls.length > 0) {
 if (/https?:\/\//i.test(htmlText)) fail("the page still contains an http(s) URL");
 if (!/<script[^>]*type=["']module["'][^>]*>/i.test(htmlText)) fail("the inlined game module is missing");
 if (!/<style[^>]*>/i.test(htmlText)) fail("the inlined stylesheet is missing");
+// One character outside Latin-1 makes the browser keep the whole script, media included, at two bytes a character.
+const wide = [...htmlText.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1].match(/[^\x00-\xff]/)?.[0]).find(Boolean);
+if (wide) fail(`the game module contains "${wide}", which doubles its size in memory; see narrowScript in vite.config.ts`);
 
 const embeddedImages = (htmlText.match(/data:image\/webp/g) ?? []).length;
 const embeddedAudio = (htmlText.match(/data:audio\/[a-z0-9.+-]+/gi) ?? []).length;

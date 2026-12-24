@@ -18,9 +18,28 @@ function stripThreeNamespaceUrl(): Plugin {
   };
 }
 
+/**
+ * Browsers keep a script at one byte a character only while all of it is Latin-1. A single arrow or Arabic
+ * letter would double the 50 MB of media inside, so those characters are written as escapes.
+ */
+function narrowScript(): Plugin {
+  return {
+    name: "narrow-script",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        // An escape after a backslash, or in raw text, would mean something else.
+        if (/\\[^\x00-\x7f]|String\.raw/.test(chunk.code)) this.error("the script holds text that narrowScript cannot escape");
+        chunk.code = chunk.code.replace(/[^\x00-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [stripThreeNamespaceUrl(), viteSingleFile()],
+  plugins: [stripThreeNamespaceUrl(), narrowScript(), viteSingleFile()],
   build: {
     target: "es2022",
     cssCodeSplit: false,

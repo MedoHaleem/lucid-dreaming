@@ -7,6 +7,7 @@ import mariamModel from "../../../assets/campaign/people/mariam.bin?url&inline";
 import salmaModel from "../../../assets/campaign/people/salma.bin?url&inline";
 import sayedModel from "../../../assets/campaign/people/sayed.bin?url&inline";
 import ummKarimModel from "../../../assets/campaign/people/umm_karim.bin?url&inline";
+import { urlToArrayBuffer } from "../../data-url";
 import { hex, type Rgb } from "./mesh";
 import { BONES, JOINT } from "./skeleton";
 
@@ -120,7 +121,7 @@ const VERSION = 2;
 
 /** Unpacks one model; the layout is written by scripts/build-campaign-models.mjs. */
 export async function unpack(url: string): Promise<PersonModel> {
-  const packed = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+  const packed = await urlToArrayBuffer(url);
   const data = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
   let at = 0;
   const take = <T>(kind: new (buffer: ArrayBuffer, start: number, length: number) => T, length: number, size: number): T => {

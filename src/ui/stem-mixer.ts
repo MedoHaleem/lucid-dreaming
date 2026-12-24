@@ -1,5 +1,6 @@
 import type { ScoreView } from "../game/types";
-import { urlToArrayBuffer, type StemName, type StudioManifest } from "./studio-assets";
+import { urlToArrayBuffer } from "./data-url";
+import type { StemName, StudioManifest } from "./studio-assets";
 
 export interface StemWeights {
   readonly core: number;

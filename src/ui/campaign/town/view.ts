@@ -184,16 +184,22 @@ export async function createView(): Promise<TownView | null> {
     street.add(mesh);
   };
   const walls = material(TOWN_VERTEX, TOWN_FRAGMENT, shared);
+  /** For what never changes its shape. */
+  const build = (mesh: PaintMesh): ReturnType<typeof packMesh> => {
+    const pieces = packMesh(mesh);
+    freeOnceUploaded(pieces.water); // which shares its attributes with the blocks
+    return pieces;
+  };
   const stand = (geometry: THREE.BufferGeometry, among: THREE.Object3D): THREE.Mesh => {
     const mesh = new THREE.Mesh(keep(geometry), walls);
     among.add(mesh);
     return mesh;
   };
-  const { blocks, water } = packMesh(town.mesh);
+  const { blocks, water } = build(town.mesh);
   const still = blocks.map((block) => stand(block, block.boundingSphere!.center.x < FAR_SIDE ? river : street));
   // The river costs the most to paint, so it comes after everything that may cover it.
   stand(water, river).renderOrder = 1e6;
-  const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: packMesh(mesh).blocks.map((block) => stand(block, street)) }));
+  const loose = town.loose.map(({ patient, settled, mesh }) => ({ patient, settled, parts: build(mesh).blocks.map((block) => stand(block, street)) }));
   const arrange: TownView["arrange"] = (patient, settled) => {
     for (const [i, piece] of loose.entries()) {
       if (piece.patient !== patient) continue;
@@ -207,7 +213,7 @@ export async function createView(): Promise<TownView | null> {
     arrange(patient, false);
   }
   const { groups, last } = town.far;
-  const far = groups.map((mesh) => packMesh(mesh).blocks.map((block) => stand(block, river)));
+  const far = groups.map((mesh) => build(mesh).blocks.map((block) => stand(block, river)));
   for (const parts of far) still.push(...parts);
   const lastGlint = glints.reduce((a, b) => (Math.abs(b.y - last.z) < Math.abs(a.y - last.z) ? b : a));
   const awake: TownView["awake"] = (share) => {
@@ -255,7 +261,7 @@ export async function createView(): Promise<TownView | null> {
     const place = new THREE.Object3D();
     place.visible = false;
     scene.add(place);
-    still.push(...packMesh(mesh).blocks.map((block) => stand(block, place)));
+    still.push(...build(mesh).blocks.map((block) => stand(block, place)));
     const own = lampsOf(bakeLight(lamps, solids));
     return (shown) => {
       place.visible = shown;
@@ -311,14 +317,19 @@ export async function createView(): Promise<TownView | null> {
     prop,
     elsewhere,
     resize(width, height, scale) {
-      renderer.setSize(width, height, false);
-      out.set(width, height);
+      const anew = out.x !== width || out.y !== height;
+      if (anew) {
+        renderer.setSize(width, height, false);
+        out.set(width, height);
+      }
       const w = Math.max(2, Math.round(width * scale));
       const h = Math.max(2, Math.round(height * scale));
       (shared.uSize!.value as THREE.Vector2).set(w, h);
-      drawn.setSize(w, h);
-      painted.setSize(w, h);
-      varnished.setSize(w, h);
+      // A coarser picture uses a corner of what is there: new textures would hold up the very frames that are late.
+      for (const target of [drawn, painted, varnished]) {
+        if (anew || w > target.width || h > target.height) target.setSize(w, h);
+        target.viewport.set(0, 0, w, h);
+      }
       camera.aspect = w / h;
     },
     draw(shot, time, fade, fall = 0, dawn = 0) {
@@ -413,9 +424,12 @@ function fullscreen(renderer: THREE.WebGLRenderer, keep: <T extends { dispose():
   const make = (fragmentShader: string, uniforms: Uniforms): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   });
+  const gl = renderer.getContext() as WebGL2RenderingContext;
   const draw: Screen["draw"] = (material, target) => {
     mesh.material = material;
     renderer.setRenderTarget(target);
+    // Every pixel is painted over, so phones need not fetch the last picture first.
+    if (target) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     renderer.render(scene, camera);
   };
   return {
@@ -435,7 +449,6 @@ function fullscreen(renderer: THREE.WebGLRenderer, keep: <T extends { dispose():
         renderer.setRenderTarget(target);
         return renderer.compileAsync(set, eye);
       }));
-      const gl = renderer.getContext() as WebGL2RenderingContext;
       for (const { set, target, eye } of scenes) {
         if (gl.isContextLost()) return;
         renderer.setRenderTarget(target);
@@ -455,6 +468,16 @@ function farLights(): THREE.Vector4[] {
     const z = -200 + (i / (FAR_LIGHTS - 1)) * 400 + Math.sin(i * 12.9) * 5;
     return new THREE.Vector4(-198, z, 3, 0.75 + 0.5 * Math.abs(Math.sin(i * 7.7)));
   });
+}
+
+/** Lets go of the shape once the graphics card has it. It cannot be changed after that. */
+export function freeOnceUploaded(geometry: THREE.BufferGeometry): void {
+  for (const attribute of Object.values(geometry.attributes)) {
+    if (!(attribute instanceof THREE.BufferAttribute)) continue;
+    attribute.onUpload(() => {
+      attribute.array = new (attribute.array.constructor as new (length: number) => THREE.TypedArray)(0);
+    });
+  }
 }
 
 /** Blocks are this many metres wide; the ones out of sight are not drawn. */

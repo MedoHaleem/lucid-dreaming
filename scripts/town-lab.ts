@@ -94,6 +94,17 @@ interface Measure {
   box: [number, number, number, number];
 }
 
+interface Cost {
+  calls: number;
+  triangles: number;
+  /** Milliseconds the processor spends on handing a frame over. */
+  submitMs: number;
+  /** Milliseconds on the graphics card for the scene, the painter, the varnish and the edges; empty where the browser cannot tell. */
+  passMs: number[];
+  /** Milliseconds of a frame whose picture has just become sharper or coarser. */
+  rescaleMs: number;
+}
+
 const built = performance.now();
 const view = await createView();
 if (!view) throw new Error("This browser has no WebGL 2");
@@ -285,6 +296,64 @@ const lab = {
       times.push(performance.now() - start);
     }
     return times.sort((a, b) => a - b)[frames >> 1]!;
+  },
+  /** What a usual frame asks of the graphics card, and what it costs when the size of the picture changes. */
+  async cost(pose: Pose, frames = 40): Promise<Cost> {
+    await lab.pose(pose);
+    const { width = 1600, height = 900 } = pose;
+    const gl = view.canvas.getContext("webgl2")!;
+    const pixel = new Uint8Array(4);
+    const settle = (): void => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    const middle = (all: number[]): number => all.sort((a, b) => a - b)[all.length >> 1]!;
+    const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+    let [calls, triangles] = [0, 0];
+    let into: WebGLFramebuffer | null | undefined;
+    let passes: WebGLQuery[] = [];
+    const count = (vertices: number, copies = 1): void => {
+      calls++;
+      triangles += (vertices / 3) * copies;
+    };
+    // The view keeps its passes to itself, but each of them draws into a picture of its own.
+    const watched = gl as unknown as Record<string, unknown>;
+    const { drawArrays, drawElementsInstanced, bindFramebuffer } = gl;
+    watched.drawArrays = (...all: Parameters<typeof drawArrays>) => (count(all[2]), drawArrays.apply(gl, all));
+    watched.drawElementsInstanced = (...all: Parameters<typeof drawElementsInstanced>) => (count(all[1], all[4]), drawElementsInstanced.apply(gl, all));
+    watched.bindFramebuffer = (...all: Parameters<typeof bindFramebuffer>) => {
+      if (timer && all[1] !== into) {
+        if (passes.length > 0) gl.endQuery(timer.TIME_ELAPSED_EXT);
+        const query = gl.createQuery()!;
+        passes.push(query);
+        gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      }
+      into = all[1];
+      bindFramebuffer.apply(gl, all);
+    };
+    const [submitted, onCard]: [number[], number[][]] = [[], []];
+    try {
+      for (let i = 0; i < frames; i++) {
+        [calls, triangles, passes, into] = [0, 0, [], undefined];
+        const start = performance.now();
+        view.draw(camera, i / 60, 0);
+        submitted.push(performance.now() - start);
+        if (passes.length > 0) gl.endQuery(timer!.TIME_ELAPSED_EXT);
+        settle();
+        for (let wait = 0; wait < 50 && !passes.every((query) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)); wait++) await new Promise((next) => setTimeout(next));
+        const whole = !timer || !gl.getParameter(timer.GPU_DISJOINT_EXT);
+        if (whole) for (const [k, query] of passes.entries()) if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) (onCard[k] ??= []).push(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+        for (const query of passes) gl.deleteQuery(query);
+      }
+    } finally {
+      for (const name of ["drawArrays", "drawElementsInstanced", "bindFramebuffer"]) delete watched[name];
+    }
+    const changes: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const start = performance.now();
+      view.resize(width, height, i % 2 ? 1 : 0.82);
+      view.draw(camera, i / 60, 0);
+      settle();
+      changes.push(performance.now() - start);
+    }
+    return { calls, triangles: Math.round(triangles), submitMs: middle(submitted), passMs: onCard.map(middle), rescaleMs: middle(changes) };
   },
 };
 Object.assign(window, { lab });

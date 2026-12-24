@@ -396,7 +396,7 @@ void main(){
   vec3 Y=X+e0*(s.centre.x-q.x)+e1*(s.centre.y-q.y);vec4 cp=uVP*vec4(Y+blown,1.);
   // Never carry colour in from another object, nor what a smooth lookup would blend in at its edge.
   // Flat things take none from their own other sides either.
-  vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=c0;vec4 there=textureLod(tInfo,uv,0.);
+  vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=c0;vec4 there=texelFetch(tInfo,ivec2(uv*uSize),0);
   if(abs(there.z-g.z)<=.002&&((map>0&&map<200)||dot(octD(there.xy),N)>=.9))c=texelFetch(tColor,ivec2(uv*uSize),0).rgb;
   c=vary(c,s.rnd,map==202&&N.y>.9?.8:1.)*(1.-DIM*away);
   if(uDawn>0.){c=dawnLight(c,N);
@@ -433,15 +433,17 @@ void main(){vec2 at=gl_FragCoord.xy;
 export const EDGES = /* glsl */ `
 precision highp float;precision highp sampler2D;
 uniform sampler2D tPicture;uniform vec2 uOut,uSize;layout(location=0) out vec4 o;
+// The picture may fill only a corner of its texture; what lies beyond is left over from a larger one.
+vec4 at(vec2 u){return textureLod(tPicture,min(u*uSize,uSize-.5)/vec2(textureSize(tPicture,0)),0.);}
 void main(){vec2 u=gl_FragCoord.xy/uOut,s=1./uSize;
-  vec4 m=textureLod(tPicture,u,0.);
-  float nw=textureLod(tPicture,u+vec2(-.5,.5)*s,0.).a,ne=textureLod(tPicture,u+vec2(.5,.5)*s,0.).a;
-  float sw=textureLod(tPicture,u+vec2(-.5,-.5)*s,0.).a,se=textureLod(tPicture,u+vec2(.5,-.5)*s,0.).a;
+  vec4 m=at(u);
+  float nw=at(u+vec2(-.5,.5)*s).a,ne=at(u+vec2(.5,.5)*s).a;
+  float sw=at(u+vec2(-.5,-.5)*s).a,se=at(u+vec2(.5,-.5)*s).a;
   float lo=min(m.a,min(min(nw,ne),min(sw,se))),hi=max(m.a,max(max(nw,ne),max(sw,se)));
   if(hi-lo<max(.045,hi*.14)){o=vec4(m.rgb,1.);return;}
   vec2 d=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));d.x=(sw+se)-(nw+ne);d.y=(nw+sw)-(ne+se);
   float k=max((nw+ne+sw+se)*.03125,.0078);d=clamp(d/(min(abs(d.x),abs(d.y))+k),-6.,6.)*s;
-  vec3 a=.5*(textureLod(tPicture,u-d*.16667,0.).rgb+textureLod(tPicture,u+d*.16667,0.).rgb);
-  vec3 b=a*.5+.25*(textureLod(tPicture,u-d*.5,0.).rgb+textureLod(tPicture,u+d*.5,0.).rgb);
+  vec3 a=.5*(at(u-d*.16667).rgb+at(u+d*.16667).rgb);
+  vec3 b=a*.5+.25*(at(u-d*.5).rgb+at(u+d*.5).rgb);
   float lb=dot(b,vec3(.299,.587,.114));o=vec4(lb<lo||lb>hi?a:b,1.);}
 `;
