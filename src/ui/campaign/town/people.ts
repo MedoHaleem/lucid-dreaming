@@ -9,7 +9,7 @@ import sayedModel from "../../../assets/campaign/people/sayed.bin?url&inline";
 import ummKarimModel from "../../../assets/campaign/people/umm_karim.bin?url&inline";
 import { urlToArrayBuffer } from "../../data-url";
 import { hex, type Rgb } from "./mesh";
-import { BONES, JOINT } from "./skeleton";
+import { BONES, JOINT, PAINTS } from "./skeleton";
 
 /**
  * The banisher, the two patients and the townspeople. Their shapes are modelled with GeoMeshy in
@@ -19,11 +19,11 @@ import { BONES, JOINT } from "./skeleton";
 
 export type PersonId = "banisher" | "mariam" | "kamal" | TownspersonId;
 
-/** A model with three corners of its own for every triangle, so each plane is flat. */
+/** A model with three corners of its own for every triangle, so a real edge can stay sharp. */
 export interface PersonModel {
   corners: number;
   position: Float32Array;
-  /** The triangle's own direction, then how much light reaches the corner. */
+  /** The way the cloth or skin faces here (see `soften`), then how much light reaches the corner. */
   normal: Int8Array;
   /** The rounded direction the outline grows along, then 0 or, for loose cloth, 64 and its height above the innermost layer. */
   soft: Int8Array;
@@ -171,14 +171,98 @@ export async function unpack(url: string): Promise<PersonModel> {
       out.wrap[c * 2] = a[0]! + (b[0]! - a[0]!) * along;
       out.wrap[c * 2 + 1] = a[2]! + (b[2]! - a[2]!) * along;
     }
-    const at0 = first * 3;
-    const [ax, ay, az] = [p[at0 + 3]! - p[at0]!, p[at0 + 4]! - p[at0 + 1]!, p[at0 + 5]! - p[at0 + 2]!];
-    const [bx, by, bz] = [p[at0 + 6]! - p[at0]!, p[at0 + 7]! - p[at0 + 1]!, p[at0 + 8]! - p[at0 + 2]!];
+  }
+  soften(out, index);
+  return out;
+}
+
+/** Planes that meet at a sharper angle than this keep an edge between them: lapels, a brim, the rim of a pair of glasses. */
+const CREASE = Math.cos((58 * Math.PI) / 180);
+/** How many triangles away a plane's colour runs into the colours around it. */
+const WASHES = 2;
+/** Colours further apart than this (of 255) are a pattern and stay apart: stripes, or tea in its glass. */
+const PATTERN = 56;
+/** On the coat only the edging of the belt stands out, and only a little. Faces and hair have no patterns, just light and shade. */
+const PATTERNS: Partial<Record<(typeof PAINTS)[number], number>> = { coat: 24, face: Infinity, hair: Infinity };
+
+/**
+ * Turns planes into rounded cloth and skin. The models give each triangle a colour and a direction of its own, which
+ * from close by reads as cut glass; here both run on across every edge that is not a crease, the colour
+ * only where it is no pattern. Parts of a model share no points, so a collar never runs into the coat under it. `index` names the points of each triangle.
+ */
+export function soften({ corners, position: p, normal, color }: Pick<PersonModel, "corners" | "position" | "normal" | "color">, index: readonly ArrayLike<number>[]): void {
+  const triangles = corners / 3;
+  const flat = new Float32Array(corners);
+  /** How much each corner counts: its angle, so that the way a quad was cut in two makes no difference. */
+  const angle = new Float32Array(corners);
+  const side = (from: number, to: number): [number, number, number] => [p[to * 3]! - p[from * 3]!, p[to * 3 + 1]! - p[from * 3 + 1]!, p[to * 3 + 2]! - p[from * 3 + 2]!];
+  for (let t = 0; t < triangles; t++) {
+    const first = t * 3;
+    const [[ax, ay, az], [bx, by, bz]] = [side(first, first + 1), side(first, first + 2)];
     const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
     const size = Math.hypot(...n) || 1;
-    for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) out.normal[(first + k) * 4 + i] = Math.round((n[i]! / size) * 127);
+    for (let i = 0; i < 3; i++) flat[first + i] = n[i]! / size;
+    for (let k = 0; k < 3; k++) {
+      const [u, v] = [side(first + k, first + ((k + 1) % 3)), side(first + k, first + ((k + 2) % 3))];
+      const cos = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+      angle[first + k] = Math.acos(Math.max(-1, Math.min(1, cos)));
+    }
   }
-  return out;
+
+  // Corners that lie at one point of one rounded surface get the same number, and so do those of one plain colour.
+  const [round, plain] = [Int32Array.from({ length: corners }, (_, c) => c), Int32Array.from({ length: corners }, (_, c) => c)];
+  const root = (same: Int32Array, c: number): number => {
+    while (same[c] !== c) c = same[c] = same[same[c]!]!;
+    return c;
+  };
+  const edges = new Map<number, number[]>();
+  for (let c = 0; c < corners; c++) {
+    const next = c % 3 === 2 ? c - 2 : c + 1;
+    const [from, to] = [index[c % 3]![Math.floor(c / 3)]!, index[next % 3]![Math.floor(c / 3)]!];
+    const key = Math.min(from, to) * 65536 + Math.max(from, to);
+    const known = edges.get(key);
+    // Each side of the edge as its two corners, the lower point first.
+    const own = from < to ? [c, next] : [next, c];
+    if (!known) {
+      edges.set(key, own);
+      continue;
+    }
+    for (let i = 0; i < known.length; i += 2) {
+      const [a, b] = [Math.floor(known[i]! / 3) * 3, Math.floor(c / 3) * 3];
+      if (flat[a]! * flat[b]! + flat[a + 1]! * flat[b + 1]! + flat[a + 2]! * flat[b + 2]! < CREASE) continue;
+      const apart = Math.max(...[0, 1, 2].map((k) => Math.abs(color[a * 4 + k]! - color[b * 4 + k]!)));
+      for (const same of apart > (PATTERNS[PAINTS[color[a * 4 + 3]!]!] ?? PATTERN) ? [round] : [round, plain]) {
+        same[root(same, own[0]!)] = root(same, known[i]!);
+        same[root(same, own[1]!)] = root(same, known[i + 1]!);
+      }
+    }
+    known.push(...own);
+  }
+  for (const same of [round, plain]) for (let c = 0; c < corners; c++) same[c] = root(same, c);
+
+  /** Shares a value of each corner among all corners of its point. */
+  const share = (same: Int32Array, of: (corner: number, i: number) => number): { sum: Float32Array; weight: Float32Array } => {
+    const [sum, weight] = [new Float32Array(corners * 3), new Float32Array(corners)];
+    for (let c = 0; c < corners; c++) {
+      const to = same[c]!;
+      weight[to] = weight[to]! + angle[c]!;
+      for (let i = 0; i < 3; i++) sum[to * 3 + i] = sum[to * 3 + i]! + of(c, i) * angle[c]!;
+    }
+    return { sum, weight };
+  };
+  const { sum } = share(round, (c, i) => flat[c - (c % 3) + i]!);
+  for (let c = 0; c < corners; c++) {
+    const at = round[c]! * 3;
+    const size = Math.hypot(sum[at]!, sum[at + 1]!, sum[at + 2]!);
+    for (let i = 0; i < 3; i++) normal[c * 4 + i] = Math.round((size > 1e-6 ? sum[at + i]! / size : flat[c - (c % 3) + i]!) * 127);
+  }
+  const tint = Float32Array.from({ length: corners }, (_, at) => color[Math.floor(at / 3) * 12 + (at % 3)]!);
+  for (let wash = 1; wash <= WASHES; wash++) {
+    const { sum: all, weight } = share(plain, (c, i) => tint[c - (c % 3) + i]!);
+    const mixed = (c: number, i: number): number => all[plain[c]! * 3 + i]! / (weight[plain[c]!]! || 1);
+    if (wash === WASHES) for (let c = 0; c < corners; c++) for (let i = 0; i < 3; i++) color[c * 4 + i] = Math.round(mixed(c, i));
+    else for (let t = 0; t < triangles; t++) for (let i = 0; i < 3; i++) tint[t * 3 + i] = (mixed(t * 3, i) + mixed(t * 3 + 1, i) + mixed(t * 3 + 2, i)) / 3;
+  }
 }
 
 export const MODELS: Record<PersonId, () => Promise<PersonModel>> = {

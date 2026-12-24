@@ -7,34 +7,39 @@ export const PERSON_VERTEX = /* glsl */ `
 precision highp float;
 in vec3 position;in vec4 normal,soft,color,joint,weight;in vec2 wrap;
 uniform mat4 uVP;uniform mat4 uBones[${BONES.length}];uniform vec3 uLegs[6];uniform vec3 uDrag,uEye;uniform float uContour,uScale,uLap;
-out vec3 vQ,vP;out vec2 vWrap;out float vOpen;flat out vec3 vC,vN;flat out int vPaint;
+out vec3 vQ,vP;out vec2 vWrap;out float vOpen;out vec3 vC,vN;flat out int vPaint;
 // A leg pushes cloth outward along way. p is a point of the innermost layer; the others move with it. Below the leg the cloth hangs straight down.
 float push(vec3 p,vec3 a,vec3 b,float r1,float r2,vec2 way){
   p.y=max(p.y,min(a.y,b.y));vec3 ab=b-a;float l=dot(ab,ab),h=dot(p-a,ab)/l,t=clamp(h,0.,1.);vec3 d=p-a-ab*t,n=vec3(way.x,0.,way.y);n-=ab*(dot(n,ab)/l)*(1.-smoothstep(0.,.05*uScale,abs(h-t)*sqrt(l)));
   float r=(mix(r1,r2,t)+.021)*uScale,m=.03*uScale,w=max(length(n),.5),along=dot(d,n)/w,off=sqrt(max(0.,dot(d,d)-along*along)),rim=sqrt(max(0.,r*r-off*off));
   if(along>rim+m||off>r+m)return 0.;
   return (rim+m*exp((along-rim-m)/m)-along)/w*smoothstep(r+m,r,off)*smoothstep(-r-.34*uScale,-r-.20*uScale,along);}
+// How far both legs push it.
+float pushed(vec3 q,vec2 way,float k){float at=0.;
+  for(int i=0;i<2;i++){vec3 s=q;s.xz+=way*at;at+=push(s,uLegs[i*3],uLegs[i*3+1],.092,.080,way)*k;s=q;s.xz+=way*at;at+=push(s,uLegs[i*3+1],uLegs[i*3+2],.080,.100,way)*k;}
+  return at;}
 void main(){
   mat4 m=uBones[int(joint.x)]*weight.x+uBones[int(joint.y)]*weight.y+uBones[int(joint.z)]*weight.z+uBones[int(joint.w)]*weight.w;
-  vec3 p=(m*vec4(position,1.)).xyz;
+  vec3 p=(m*vec4(position,1.)).xyz,away=vec3(0.),bent=vec3(0.);
   if(soft.w>.4&&uLap>0.){ // sitting down: the skirts lie along the thighs, bend at the knees and are sat on
     float t=smoothstep(1.,.86,position.y),knee=smoothstep(.56,.44,position.y),left=smoothstep(-.07,.07,position.x);
     m=m*(1.-t)+((uBones[3]*(1.-knee)+uBones[4]*knee)*left+(uBones[9]*(1.-knee)+uBones[10]*knee)*(1.-left))*t;
     p=(m*vec4(position.xy,mix(position.z,max(position.z,-.10),t),1.)).xyz+normalize(mat3(m)*soft.xyz)*.016*uScale*t;}
   else if(soft.w>.4){ // a coat hangs from the hips, trails a little, and the legs push it
     float low=clamp((1.0-position.y)/.56,0.,1.),k=min(1.,low*3.);p+=uDrag*low*low;vec3 out_=mat3(m)*vec3(position.x*.3,0.,position.z+.008);vec2 way=normalize(out_.xz); // mostly fore and aft, so the cloth lies over a leading leg instead of parting round it
-    vec3 q=p;q.xz-=way*(soft.w*127.-64.)*.0006*uScale;float at=0.;
-    for(int i=0;i<2;i++){vec3 s=q;s.xz+=way*at;at+=push(s,uLegs[i*3],uLegs[i*3+1],.092,.080,way)*k;s=q;s.xz+=way*at;at+=push(s,uLegs[i*3+1],uLegs[i*3+2],.080,.100,way)*k;}
-    p.xz+=way*at;}
+    vec3 q=p;q.xz-=way*(soft.w*127.-64.)*.0006*uScale;float at=pushed(q,way,k);away=vec3(way.x,0.,way.y);
+    // Where the push grows along the cloth, the cloth turns: how fast is found by asking a little to the side and a little lower.
+    if(uContour<=0.&&at>0.){float e=.02*uScale;vec3 side=vec3(way.y,0.,-way.x);bent=((pushed(q+side*e,way,k)-at)*side+vec3(0.,at-pushed(q-vec3(0.,e,0.),way,k),0.))/e;}
+    p+=away*at;}
   if(uContour>0.){float a=color.a*255.;p+=normalize(mat3(m)*soft.xyz)*uContour*length(p-uEye)*(a<.5?.6:abs(a-8.)<.5?.3:1.);} // finer round the face and the glasses
-  vQ=position;vP=p;vN=normalize(mat3(m)*normal.xyz);vOpen=normal.w;vC=color.rgb*color.rgb;vWrap=wrap;vPaint=int(color.a*255.+.5);gl_Position=uVP*vec4(p,1.);}
+  vQ=position;vP=p;vec3 n=normalize(mat3(m)*normal.xyz);vN=normalize(n-bent*dot(n,away));vOpen=normal.w;vC=color.rgb*color.rgb;vWrap=wrap;vPaint=int(color.a*255.+.5);gl_Position=uVP*vec4(p,1.);}
 `;
 
 /** A dark, wavering line around the figure, as Van Gogh drew his sitters. On a speaker it catches the light from above and behind. */
 export const CONTOUR_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
 ${NOISE}${TALK}
-in vec3 vQ,vP;flat in vec3 vN;uniform vec3 uRight,uUp;
+in vec3 vQ,vP,vN;uniform vec3 uRight,uUp;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float n=vn(vQ.xy*38.+vQ.z*20.);if(n<.16)discard;
   vec3 c=vec3(.010,.016,.052)*(.8+.9*n);
@@ -99,6 +104,8 @@ export const CLOTH_PAINT = /* glsl */ `
 float spark(vec2 p,float cell,float size){vec2 i=floor(p/cell),f=p/cell-i-.5,o=(h2(i+7.)-.5)*.62;float k=h1(i+3.);
   vec2 d=abs(f-o)*cell;float r=size*(.45+.85*k);return k<.28?0.:S(r,r*.55,d.x+d.y+min(d.x,d.y)*2.);}
 vec3 dress(vec3 p,vec3 c){
+  if(vPaint==2||vPaint==11){ // soft folds that slant down shirts, trousers and wool; in wool they are deep, from brown to ochre
+    float fold=S(.22,.80,vn(vec2((p.x+p.z*.8)*15.+p.y*11.,p.y*8.-p.x*5.)));c*=vPaint==11?mix(vec3(.66,.58,.62),vec3(1.28,1.32,1.22),fold):vec3(.78+.44*fold);}
   if(vPaint==3){ // gabardine: soft folds below the belt, a seam down the back and a stitched hem, all in its own blue
     float a=atan(p.x,p.z+.008),low=S(1.0,.55,p.y),w=.0011+fwidth(p.y);c*=1.+(vn(vec2(a*13.,p.y*2.2))-.5)*(.16+.34*low);
     float seam=S(w,w*.3,abs(p.x))*step(p.z,0.)*S(.80,.83,p.y)*S(1.33,1.31,p.y),hem=S(w,w*.3,abs(p.y-.462))*step(p.y,.6);c*=1.-.42*max(seam,hem);}
@@ -134,7 +141,7 @@ vec3 dress(vec3 p,vec3 c){
 const personFragment = (face: boolean): string => /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
 ${NOISE}${LIGHT}${TILE}${TALK}
-in vec3 vQ,vP;in vec2 vWrap;in float vOpen;flat in vec3 vC,vN;flat in int vPaint;
+in vec3 vQ,vP;in vec2 vWrap;in float vOpen;in vec3 vC,vN;flat in int vPaint;
 uniform sampler2D tRound;uniform float uStroke;uniform vec3 uRight,uUp;
 uniform int uWho;uniform float uAge,uWide,uBrows,uBlink,uMouth,uBrowLift;uniform vec2 uGaze;
 uniform vec3 uSkin,uBlush,uShadow,uIris,uLine,uBrow,uLip,uStubble;uniform vec4 uFace; // stubble, brow tilt, smile, tired
@@ -144,8 +151,7 @@ float G(float a,float b){return exp(-a*a-b*b);}
 vec3 lin(float r,float g,float b){return pow(vec3(r,g,b)/255.,vec3(2.2));}
 ${face ? FACE_PAINT : CLOTH_PAINT}
 void main(){
-  vec3 V=normalize(uEye-vP),N=${face ? "normalize(vN)" : "normalize(cross(dFdx(vP),dFdy(vP)))"};
-  ${face ? "" : "if(dot(N,V)<0.)N=-N; // each plane as it lies now, after a leg has pushed it"}
+  vec3 V=normalize(uEye-vP),N=normalize(vN);
   float dist=length(uEye-vP);
   // Strokes wrap around each limb and stay glued to it as it moves.
   vec3 A=vec3(vQ.x-vWrap.x,vQ.y,vQ.z-vWrap.y);float rad=max(length(A.xz),.022),R0=exp2(floor(log2(rad)*2.+.5)*.5),th=atan(A.z,A.x);
@@ -156,7 +162,7 @@ void main(){
   ${face ? "alb=faceTones(C)*vC;" : `if(vPaint==4)alb*=.75+1.1*pow(vn(vec2(vQ.x*170.,vQ.y*22.+vQ.z*40.)),2.);
   else alb=dress(vQ,alb);`}
   float r=s.rnd;vec3 k=h3(r)-.5;
-  // Each plane keeps one direction, so its edges stay crisp; strokes only stir its colour.
+  // Light follows the rounded cloth; strokes only stir its colour.
   float shut=mix(.42,1.,vOpen);
   vec3 c=shade(alb,N,vP)*feet(vP+vec3(0.,.35,0.))*shut;
   // A soft studio light from the painter's side keeps people readable at night.
