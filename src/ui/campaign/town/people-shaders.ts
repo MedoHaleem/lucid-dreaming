@@ -169,7 +169,8 @@ void main(){
   if(gloss>0.)c+=mix(vec3(.10,.13,.22),alb*1.6,vPaint==6?.8:.2)*gloss*pow(max(dot(N,normalize(key+V)),0.),18.);`}
   // Bright shops would bleach the cloth: strong light is taken back, so colours stay themselves.
   float bright=lum(c)/max(lum(alb),.02);c/=1.+.42*max(0.,bright-.62);
-  o0=vec4(squash(max(c,0.)),1.);o1=vec4(octE(N),1.,mix(s.height,.5,fine));}
+  c=mix(max(c,0.),HORIZON,air(vP)*.6); // people fade less than walls, so they can be told apart down the street
+  o0=vec4(squash(c),1.);o1=vec4(octE(N),1.,mix(s.height,.5,fine));}
 `;
 
 export const FACE_FRAGMENT = personFragment(true);

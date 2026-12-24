@@ -13,11 +13,26 @@ vec3 octD(vec2 e){e=e*2.-1.;vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z
   n.xy+=vec2(n.x>=0.?-t:t,n.y>=0.?-t:t);return normalize(n);}
 `;
 
+/**
+ * Night air between the eye and a place. Over the town it starts a few steps away, lies thick on the ground
+ * and is thin above the roofs; over the river it is even and light. It never hides anything altogether, and
+ * whatever shines is seen through it too.
+ */
+export const AIR = /* glsl */ `
+uniform vec3 uEye;
+const vec3 HORIZON=vec3(.050,.135,.300);
+float air(vec3 P){float far=length(P-uEye),town=P.x<-40.?far*clamp((uEye.x+40.)/(uEye.x-P.x),0.,1.):far;
+  // How much of the ground mist lies along the way, whose thickness halves every 3 m up; close to the exact sum, and cheaper.
+  float eye=(uEye.y+1.)/4.5,rise=(P.y-uEye.y)/4.5,low=1./((1.+eye+.5*eye*eye)*(1.+rise*(.5+.1*rise)));
+  return .82*(1.-exp(-max(town-9.,0.)*(.0015+.046*low)-(far-town)*.0075));}
+vec3 distant(vec3 c,vec3 P){return mix(c,HORIZON,air(P));}
+`;
+
 /** Lamp light is looked up from a map of the town, so any number of lamps costs the same. */
 export const LIGHT = /* glsl */ `
+${AIR}
 uniform sampler2D tLamp,tLampDir;
 uniform vec4 uField;
-uniform vec3 uEye;
 uniform vec4 uFeet[8];
 const vec3 MOON=vec3(-.50,.74,.45);
 vec3 squash(vec3 c){return c/(1.+.35*c);}
@@ -34,8 +49,6 @@ vec3 shade(vec3 alb,vec3 N,vec3 P){
   vec3 sky=mix(vec3(.044,.060,.150),vec3(.070,.120,.285),.5+.5*N.y)*ao;
   vec3 c=alb*(sky+vec3(.23,.31,.56)*max(dot(N,MOON),0.)*ao);
   return c+lamps(alb,N,P,.32);}
-vec3 distant(vec3 c,vec3 P){float d=length(P-uEye);
-  return mix(c,vec3(.055,.105,.250),1.-exp(-max(d-14.,0.)*.0075));}
 float feet(vec3 P){float k=1.;for(int i=0;i<8;i++){vec4 s=uFeet[i];if(s.z<=0.)continue;
   vec2 d=(P.xz-s.xy)/s.z;k*=1.-.62*exp(-dot(d,d)*2.2)*smoothstep(.5,0.,P.y-s.w);}return k;}
 `;
@@ -185,7 +198,7 @@ void main(){
     alb*=mix(vec3(.72,.78,1.02),vec3(1.24,1.06,.86),vn(f*vec2(2.6,7.)+vI.x));alb*=.80+.36*big;}
   else if(skin==2){alb*=mix(vec3(.80,.86,1.06),vec3(1.16,1.05,.90),big);alb*=.86+.26*mid;
     alb=mix(alb,alb*vec3(.55,.56,.72),smoothstep(.62,.9,vn(f*vec2(1.6,.45)+9.))*.7);}
-  else if(skin==3){alb*=mix(vec3(.66,.80,1.16),vec3(1.30,1.06,.90),mid);alb*=.62+.70*big;}
+  else if(skin==3){alb*=mix(vec3(.66,.80,1.16),vec3(1.30,1.06,.90),mid);alb*=.86+.50*big;} // no patch so dark that the coat is lost against it
   else if(skin==4){vec2 t=floor(f*vec2(1.6,1.6)+vec2(floor(f.y*1.6)*.5,0.));alb*=mix(vec3(.58,.72,1.08),vec3(1.38,1.12,.88),h1(t));alb*=.74+.5*big;}
   else if(skin==5)alb*=.7+.7*mid;
   else if(skin==6)alb*=mix(vec3(.74,.78,.96),vec3(1.2,1.06,.9),vn(f*vec2(7.,1.6)+vI.x));
@@ -193,7 +206,8 @@ void main(){
   else alb*=.92+.18*mid;
   vec3 c;
   if(vI.z>0.)c=alb*vI.z*(skin==2?.72+.5*vn(f*1.9+vI.x):1.);
-  else{if(N.y>.6)alb*=feet(vP);c=distant(shade(alb,N,vP),vP);}
+  else{if(N.y>.6)alb*=feet(vP);c=shade(alb,N,vP);}
+  c=distant(c,vP);
   o0=vec4(squash(c),1.);o1=vec4(octE(N),vI.x/255.,vI.y/255.);}
 `;
 
@@ -219,15 +233,15 @@ void main(){vec3 N=normalize(vN);vec2 q=abs(N.x)>.6?vP.zy:vP.xy;
 export const HALO_VERTEX = /* glsl */ `
 precision highp float;
 layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;
-uniform mat4 uVP;uniform vec3 uEye,uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;
+${AIR}uniform mat4 uVP;uniform vec3 uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir;
 void main(){vec3 to=uEye-centre.xyz;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
-  vT=tint;vS=vec2(centre.w,h_(centre.xyz));
+  vT=tint;vS=vec2(centre.w,h_(centre.xyz));vAir=air(centre.xyz);
   vec3 p=centre.xyz+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
 `.replace("precision highp float;", "precision highp float;\nfloat h_(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}");
 export const HALO_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
 ${NOISE}
-in vec2 vQ;flat in vec3 vT;flat in vec2 vS;uniform float uTime;uniform vec3 uEye;
+${AIR}in vec2 vQ;flat in vec3 vT;flat in vec2 vS;flat in float vAir;uniform float uTime;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float r=length(vQ);if(r>=1.)discard;
   float rings=vS.x>.6?9.:vS.x>.4?6.:3.5,n0=r*rings+(vn(vQ*2.5+vS.y*40.)-.5)*.5,ring=floor(n0);
@@ -240,7 +254,7 @@ void main(){float r=length(vQ);if(r>=1.)discard;
   if(e>(ring<1.?1.7:.95))discard;
   vec3 c=mix(vec3(2.1,1.72,.86),vT*vec3(1.75,1.35,.42),smoothstep(0.,.34,r));
   c=mix(c,vec3(.42,.44,.16),smoothstep(.45,.95,r)*(.35+.6*h1(id+8.)));c*=(.70+.55*h1(id+5.))*(1.15-.55*r);
-  c=c/(1.+.35*c);o0=vec4(c,1.);o1=vec4(.5,.5,1.,(.35+.6*bristle)*(1.-smoothstep(.62,.95,e)));}
+  c=mix(c,HORIZON,vAir);c=c/(1.+.35*c);o0=vec4(c,1.);o1=vec4(.5,.5,1.,(.35+.6*bristle)*(1.-smoothstep(.62,.95,e)));}
 `;
 
 /** The painter: repaints every visible surface from the stroke tiles, and the sky live. */

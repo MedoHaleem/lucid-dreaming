@@ -10,6 +10,15 @@ describe("lamp light over the town", () => {
   };
   const strength = (x: number, z: number): number => Math.max(...lightAt(x, z));
 
+  it("leaves warm pools under the street lamps and dark road between them", () => {
+    const pools = [-25, -7.2, 9.2, 23.6];
+    const between = [-15, 1, 16];
+    for (const x of pools) expect(lightAt(x, 0)[0], `red at ${x}`).toBeGreaterThan(lightAt(x, 0)[2] * 2);
+    for (const [i, x] of between.entries()) for (const pool of [pools[i]!, pools[i + 1]!]) {
+      expect(strength(pool, 0), `${pool} against ${x}`).toBeGreaterThan(strength(x, 0) * 4);
+    }
+  });
+
   it("spills cool light from the pharmacy, most at its door and hardly any on the road", () => {
     const door = strength(18.6, -5.3);
     const [r, , b] = lightAt(18.6, -5.3);

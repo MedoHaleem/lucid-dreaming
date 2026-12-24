@@ -123,7 +123,7 @@ const OCHRE = "#ffb765";
 const COOL = "#cfe6ff";
 
 const streetLamp = (x: number, side: -1 | 1): Lamp => ({
-  x, y: 5.1, z: side * 3.3, color: SODIUM, power: 1.9, radius: 11, post: "street", halo: 1.5, arm: side < 0 ? Math.PI / 2 : -Math.PI / 2,
+  x, y: 5.1, z: side * 3.3, color: SODIUM, power: 3.2, radius: 8.5, post: "street", halo: 1.5, arm: side < 0 ? Math.PI / 2 : -Math.PI / 2,
 });
 const cornicheLamp = (z: number): Lamp => ({
   x: -38.3, y: 3.9, z, color: OCHRE, power: 1.6, radius: 10, post: "corniche", halo: 1.35,
@@ -137,12 +137,12 @@ export const LAMPS: readonly Lamp[] = [
   streetLamp(-27, -1), streetLamp(-7.2, -1), streetLamp(9.2, 1), streetLamp(24.5, -1), streetLamp(-23, 1),
   // Shopfronts spill onto the pavement
   glow(18.6, 2.3, -5.8, COOL, 1.2, 2.7), glow(16.4, 2.4, -5.8, COOL, 0.5, 2.3), glow(14.2, 2.4, -5.8, COOL, 0.5, 2.3),
-  glow(-17.6, 2.7, 4.4, OCHRE, 2.1, 7), glow(-12.6, 2.7, 4.4, OCHRE, 2.1, 7),
+  glow(-17.6, 2.7, 4.4, OCHRE, 2.3, 5.4), glow(-12.6, 2.7, 4.4, OCHRE, 2.3, 5.4),
   glow(-26.1, 2.3, -5, OCHRE, 1.1, 5), glow(-9.6, 2.3, -5, OCHRE, 1, 5), glow(-1.5, 2.3, -5, SODIUM, 1.3, 5.5),
   glow(-25, 2.4, 5, SODIUM, 1.2, 5.5), glow(0.6, 2.4, 5, OCHRE, 1.1, 5.5), glow(20.4, 2.4, 5, OCHRE, 1.1, 5.5),
   glow(36, 2.4, -9, OCHRE, 1.1, 6), glow(10.4, 2.2, 4.3, OCHRE, 0.9, 4.5),
   // The square, the lane and its courtyard
-  { x: 31.8, y: 5.4, z: 5.6, color: SODIUM, power: 1.8, radius: 11, post: "street", halo: 1.5, arm: -Math.PI / 2 },
+  { x: 31.8, y: 5.4, z: 5.6, color: SODIUM, power: 2.8, radius: 9, post: "street", halo: 1.5, arm: -Math.PI / 2 },
   glow(41.9, 3, 0, "#ffd9a0", 1.6, 9), glow(4, 3.2, -15, SODIUM, 1.3, 7, 0.9), glow(4, 3.6, -27, OCHRE, 1.6, 8, 1),
 ];
 
