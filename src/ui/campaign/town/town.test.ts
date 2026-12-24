@@ -144,6 +144,24 @@ describe("the town's geometry", () => {
     expect(BUILDINGS.find(({ id }) => id === "school")!.floors).toBe(3);
   });
 
+  it("lights the pharmacy from the tubes on its ceiling", () => {
+    // How bright everything that shines in the room behind the window is, by where it is and which way it faces.
+    const shining = (where: (y: number, up: number, out: number) => boolean): number => {
+      const found: number[] = [];
+      for (let at = 0; at < mesh.data.length; at += STRIDE) {
+        const [x, y, z, , up, out, r, g, b, , , glow] = mesh.data.slice(at, at + STRIDE) as number[];
+        if (x! < 13.2 || x! > 19.2 || z! > -6.1 || z! < -8.31 || y! > 2.8 || !glow || !where(y!, up!, out!)) continue;
+        found.push((0.299 * r! + 0.587 * g! + 0.114 * b!) * glow);
+      }
+      return found.reduce((sum, one) => sum + one, 0) / found.length;
+    };
+    const wall = (low: number, high: number): number => shining((y, _, out) => out > 0.9 && y >= low && y <= high);
+    const tubes = shining((y, up) => up < -0.9 && y > 2.6 && y < 2.75);
+    expect(wall(1.8, 2.6)).toBeLessThan(tubes * 0.5);
+    expect(wall(0.1, 0.9)).toBeLessThan(wall(1.8, 2.6) * 0.7);
+    expect(shining((y, up) => up > 0.9 && y < 0.2)).toBeLessThan(wall(1.8, 2.6) * 0.5);
+  });
+
   it("shares no paint id with the empty sky or the people", () => {
     for (const { data } of [mesh, ...loose.map((piece) => piece.mesh)]) for (let at = 9; at < data.length; at += STRIDE) {
       const id = data[at]!;

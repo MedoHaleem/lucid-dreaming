@@ -136,7 +136,7 @@ export const LAMPS: readonly Lamp[] = [
   cornicheLamp(-22), cornicheLamp(-11), cornicheLamp(0), cornicheLamp(11), cornicheLamp(22),
   streetLamp(-27, -1), streetLamp(-7.2, -1), streetLamp(9.2, 1), streetLamp(24.5, -1), streetLamp(-23, 1),
   // Shopfronts spill onto the pavement
-  glow(16.2, 2.7, -4.6, COOL, 1.05, 8.5), glow(13.2, 2.4, -5.1, COOL, 0.6, 5), glow(18.9, 2.4, -5.1, COOL, 0.6, 5),
+  glow(18.6, 2.3, -5.8, COOL, 1.2, 2.7), glow(16.4, 2.4, -5.8, COOL, 0.5, 2.3), glow(14.2, 2.4, -5.8, COOL, 0.5, 2.3),
   glow(-17.6, 2.7, 4.4, OCHRE, 2.1, 7), glow(-12.6, 2.7, 4.4, OCHRE, 2.1, 7),
   glow(-26.1, 2.3, -5, OCHRE, 1.1, 5), glow(-9.6, 2.3, -5, OCHRE, 1, 5), glow(-1.5, 2.3, -5, SODIUM, 1.3, 5.5),
   glow(-25, 2.4, 5, SODIUM, 1.2, 5.5), glow(0.6, 2.4, 5, OCHRE, 1.1, 5.5), glow(20.4, 2.4, 5, OCHRE, 1.1, 5.5),

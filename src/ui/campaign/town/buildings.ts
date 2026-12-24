@@ -1,7 +1,7 @@
 import { bush, C, BOXES, CLOTHS, facade, WALLS, type Facade, type House, type Side, type TownScene } from "./kit";
 import { AWNING_POSTS, buildingHeight, FLOOR, groundY, KERB, SHOP_FLOOR, type Building, type Shop } from "./layout";
 import {
-  blend, cross, EDGE_ON, FINE_STROKES, hex, LONG_STROKES, norm, random, sagging, scale, Skin, type Look, type PaintMesh, type Rgb, type Vec3,
+  blend, cross, EDGE_ON, FINE_STROKES, hex, LONG_STROKES, norm, random, sagging, scale, Skin, STRIDE, type Look, type PaintMesh, type Rgb, type Vec3,
 } from "./mesh";
 
 /** Apartment blocks: lit rooms at street level, shutters and balconies above, tanks and dishes on the roof. */
@@ -205,16 +205,25 @@ function shopfronts(scene: TownScene, b: Building, next: () => number): void {
   }
 }
 
-/** The inside of a shop: back and side walls, floor and ceiling, each lit a little less than the last. */
-function room(f: Facade, shop: Shop, wall: Rgb, floor: Rgb, glow: number): void {
+/**
+ * The inside of a shop: back and side walls, floor and ceiling, each lit a little less than the last.
+ * `pieces` cuts the back wall and the ceiling up for `tubeLight`, which can only change from corner to corner.
+ */
+function room(f: Facade, shop: Shop, wall: Rgb, floor: Rgb, glow: number, ceiling = 0.5, pieces = 1): void {
   const { at, width: w } = shop;
   const { high, deep } = ROOMS[shop.kind]!;
   const [u0, u1, y0, y1] = [at - w / 2, at + w / 2, KERB, KERB + high];
   const plaster: Look = { color: wall, skin: Skin.plaster, glow };
-  f.panel(u0, u1, y0, y1, -deep, { ...plaster, id: f.mesh.freshId() });
+  const cut = (from: number, to: number, i: number): number => from + ((to - from) * i) / pieces;
+  const grid = (piece: (a: number, b: number, k: number) => void): void => {
+    for (let i = 0; i < pieces; i++) for (let k = 0; k < pieces; k++) piece(cut(u0, u1, i), cut(u0, u1, i + 1), k);
+  };
+  const back: Look = { ...plaster, id: f.mesh.freshId() };
+  grid((a, b, k) => f.panel(a, b, cut(y0, y1, k), cut(y0, y1, k + 1), -deep, back));
   f.sheet([[u0, y0, -deep], [u0, y0, 0], [u0, y1, 0], [u0, y1, -deep]], [1, 0, 0], { ...plaster, glow: glow * 0.74, id: f.mesh.freshId() });
   f.sheet([[u1, y0, -deep], [u1, y0, 0], [u1, y1, 0], [u1, y1, -deep]], [-1, 0, 0], { ...plaster, glow: glow * 0.74, id: f.mesh.freshId() });
-  f.sheet([[u0, y1, -deep], [u1, y1, -deep], [u1, y1, 0], [u0, y1, 0]], [0, -1, 0], { ...plaster, glow: glow * 0.5, id: f.mesh.freshId() });
+  const above: Look = { ...plaster, glow: glow * ceiling, id: f.mesh.freshId() };
+  grid((a, b, k) => f.sheet([[a, y1, cut(-deep, 0, k)], [b, y1, cut(-deep, 0, k)], [b, y1, cut(-deep, 0, k + 1)], [a, y1, cut(-deep, 0, k + 1)]], [0, -1, 0], above));
   // Cement tiles in two tones.
   const tiles = Math.max(4, Math.round(w / 0.42));
   const rows = Math.max(3, Math.round(deep / 0.42));
@@ -223,6 +232,25 @@ function room(f: Facade, shop: Shop, wall: Rgb, floor: Rgb, glow: number): void 
     const [a, c, p, q] = [u0 + (i / tiles) * w, u0 + ((i + 1) / tiles) * w, -deep + (k / rows) * deep, -deep + ((k + 1) / rows) * deep];
     const dark = (i + k) % 2;
     f.sheet([[a, y0 + 0.004, p], [c, y0 + 0.004, p], [c, y0 + 0.004, q], [a, y0 + 0.004, q]], [0, 1, 0], { color: scale(floor, dark ? 0.55 : 1), glow: glow * 0.55, id: ids[dark]! });
+  }
+}
+
+/** Lays the light of ceiling tubes over everything built since `from`: less far away, less on what turns from it, and bluer where it is weak. */
+function tubeLight(mesh: PaintMesh, from: number, tubes: readonly (readonly [Vec3, Vec3])[]): void {
+  const { data } = mesh;
+  for (let at = from; at < data.length; at += STRIDE) {
+    let light = 0.08;
+    for (const [a, b] of tubes) {
+      const along: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const reach = [0, 1, 2].reduce((sum, k) => sum + (data[at + k]! - a[k]!) * along[k]!, 0) / (along[0] ** 2 + along[1] ** 2 + along[2] ** 2);
+      const t = Math.max(0, Math.min(1, reach));
+      const to = [0, 1, 2].map((k) => a[k]! + along[k]! * t - data[at + k]!);
+      const far = Math.hypot(...to);
+      const facing = Math.max(0, to.reduce((sum, d, k) => sum + d * data[at + 3 + k]!, 0) / (far || 1));
+      light += (2.4 * (0.3 + 0.7 * facing)) / (1 + 1.3 * far * far);
+    }
+    const lit = Math.min(1, light ** 1.4);
+    for (const [k, tint] of [0.72, 0.86, 1.12].entries()) data[at + 6 + k] = Math.min(1, data[at + 6 + k]! * lit * (tint + (1 - tint) * lit));
   }
 }
 
@@ -411,7 +439,8 @@ function pharmacy(scene: TownScene, f: Facade, shop: Shop, next: () => number): 
   const { high, deep } = ROOMS.pharmacy!;
   const frame: Look = { color: hex("#dfe8ee"), id: f.mesh.freshId() };
   const green = hex("#3f8f7a");
-  room(f, shop, C.cool, hex("#b9cbd6"), 1.02);
+  const inside = f.mesh.data.length;
+  room(f, shop, C.cool, hex("#b9cbd6"), 1.25, 0.9, 6);
   const [u0, u1, y1] = [at - width / 2, at + width / 2, KERB + high];
   const box = (): Rgb => BOXES[Math.floor(next() * BOXES.length)]!;
   // Shelves up to the ceiling on the back wall and one side. Boxes that overlap stand one a little before the other.
@@ -432,7 +461,9 @@ function pharmacy(scene: TownScene, f: Facade, shop: Shop, next: () => number): 
   f.box(at - 1.7, KERB + 1.12, -1.14, 0.34, 0.24, 0.05, { color: hex("#9fd8e8"), glow: 1.1 });
   const jar = f.at(at - 0.2, 0, -1.06);
   f.mesh.lathe(jar[0], KERB + 0.92, jar[2], [[0.1, 0], [0.12, 0.05], [0.12, 0.2], [0.07, 0.24], [0.07, 0.29], [0, 0.3]], { color: hex("#d9705a"), glow: 0.75 }, 10);
-  for (const u of [at - 1.4, at + 1.2]) f.box(u, y1 - 0.09, -1.3, 1.5, 0.05, 0.12, { color: hex("#f2fbff"), glow: 2.6 }, "");
+  const tubes = [at - 1.75, at + 0.35]; // Over the counter, so the corner behind Mariam is darker than Mariam.
+  tubeLight(f.mesh, inside, tubes.map((u) => [f.at(u - 0.75, y1 - 0.09, -1.24), f.at(u + 0.75, y1 - 0.09, -1.24)] as const));
+  for (const u of tubes) f.box(u, y1 - 0.09, -1.3, 1.5, 0.05, 0.12, { color: hex("#f2fbff"), glow: 2.6 }, "");
   // Shop window: white bars over a green panel, which hides their feet, and an open doorway behind Mariam.
   const door = u1 - 1.4;
   f.box((u0 + door) / 2, 0, -0.06, door - u0, 0.56, 0.195, { color: green, skin: Skin.plaster });

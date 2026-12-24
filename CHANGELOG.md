@@ -13,6 +13,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **The Banisher himself**: black hair, a navy fedora with a gold band, and a belted double-breasted trench coat in plain blue.
 - **Two patients.** Mariam Adel, a night pharmacist afraid of handing over the wrong box, and Ustaz Kamal Mansour, a retired teacher afraid of being forgotten. Ask them questions in any order before you enter.
 - **Five townspeople fill the street.** Hamada carries tea round the ahwa's tables, Umm Karim walks home with her shopping, Sayed balances bread on his head, Salma studies on a bench by the river, and Rayyis Idris strolls along the corniche. They walk around you, wait a moment when you stop in front of them, and each has four short talks. They change nothing in the story.
+- **The pharmacy is lit by the tubes on its ceiling**: bright shelves at the top, a darker floor and corners, and cool light on the tiles that is strongest at the door and gone before the road.
 - **28 new cards**, 14 in each patient's dream: their memories, one ally, two enemies, two places and their own worst fear, all with new paintings.
 - **Falling asleep** closes the banisher's eyes and winds the street up like paint before the dream opens. It is skipped with reduced motion.
 - **Waking them at peace** ends their nightmare and changes how you find them. A troubled or unsure waking can be tried again at no cost.
