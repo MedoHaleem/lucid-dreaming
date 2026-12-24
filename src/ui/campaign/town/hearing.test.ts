@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createApproach, createFootsteps, groundAt, sideOf, townMix, type Footstep } from "./hearing";
+import { createApproach, createFootsteps, groundAt, overheard, sideOf, townMix, type Footstep } from "./hearing";
 import { PATIENT_SPOTS, SPAWN } from "./layout";
 import { HURRY_SPEED, WALK_SPEED } from "./motion";
 import { strideLength } from "./pose";
@@ -68,6 +68,15 @@ describe("footsteps", () => {
     expect(last[0]!.side).toBe("left");
     expect(last[0]!.weight).toBeLessThan(0.6);
     expect(footstep(0.725, 0.725, 0, { x: 0, z: 0 })).toBeNull();
+  });
+
+  it("of others are heard close by, from the side they walk on", () => {
+    // Facing east, south is on the right.
+    const hero = ear(0, 0, Math.PI / 2);
+    expect(overheard(hero, 9, 0)).toBeNull();
+    expect(overheard(hero, 2, 0)!.level).toBeGreaterThan(overheard(hero, 6, 0)!.level);
+    expect(overheard(hero, 0, 2)!.pan).toBeGreaterThan(0.2);
+    expect(overheard(hero, 0, -2)!.pan).toBeLessThan(-0.2);
   });
 
   it("sound of sand on the road and of stone beside it", () => {

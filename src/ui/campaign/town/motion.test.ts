@@ -7,7 +7,7 @@ import {
   AWNING_POSTS, groundY, KAMAL_CHAIR, lampFoot, LAMPS, PATIENT_SPOTS, seatAt, SOLIDS, solidsWith, SPAWN, spareChair, spotOf, STOOL, TABLES,
 } from "./layout";
 import {
-  advance, answerShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, nearestPatient, nodTo, pushOut, settledShot, STEP,
+  advance, answerShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, meetingWith, nearestPerson, nodTo, pushOut, settledShot, STEP,
   TALK_RANGE, talkShot, WALK_SPEED,
 } from "./motion";
 
@@ -105,7 +105,28 @@ describe("walking the town", () => {
 
   it("starts in the open, out of talking range", () => {
     expect(pushOut(SPAWN.x, SPAWN.z, RADIUS)).toEqual({ x: SPAWN.x, z: SPAWN.z });
-    expect(nearestPatient(SPAWN)).toBeNull();
+    expect(nearestPerson({ ...SPAWN, heading: 0 })).toBeNull();
+  });
+});
+
+describe("whom the prompt names", () => {
+  const towards = (from: { x: number; z: number }, to: { x: number; z: number }) => ({ ...from, heading: Math.atan2(to.x - from.x, to.z - from.z) });
+  const { kamal } = PATIENT_SPOTS;
+
+  it("is whoever the hero stands in front of, though a patient sits close by", () => {
+    // The stops Hamada makes around Kamal's table.
+    for (const at of [{ x: -13.2, z: 5.4 }, { x: -11.2, z: 3.6 }, { x: -16.2, z: 3 }]) {
+      const hamada = { id: "hamada", ...at };
+      for (let turn = 0; turn < 6.2; turn += 0.4) {
+        const hero = { x: at.x + Math.sin(turn), z: at.z + Math.cos(turn) };
+        if (Math.hypot(kamal.x - hero.x, kamal.z - hero.z) > 1) expect(nearestPerson(towards(hero, at), [hamada]), `${at.x}, ${at.z}`).toBe("hamada");
+      }
+    }
+  });
+
+  it("is nobody who is only passing further off", () => {
+    expect(nearestPerson({ ...SPAWN, heading: 0 }, [{ id: "idris", x: SPAWN.x, z: SPAWN.z + 2.1 }])).toBeNull();
+    expect(nearestPerson({ ...SPAWN, heading: 0 }, [{ id: "idris", x: SPAWN.x, z: SPAWN.z + 1.9 }])).toBe("idris");
   });
 });
 
@@ -114,7 +135,7 @@ describe("the town's plan", () => {
 
   it("lets the player walk up to both patients", () => {
     for (const id of PATIENT_IDS) {
-      const near = [...spots.values()].filter(([x, z]) => nearestPatient({ x, z }) === id);
+      const near = [...spots.values()].filter(([x, z]) => nearestPerson({ x, z, heading: 0 }) === id);
       expect(near.length, id).toBeGreaterThan(12);
       const { stand } = PATIENT_SPOTS[id];
       expect(near.some(([x, z]) => Math.hypot(x - stand.x, z - stand.z) < 0.4), `${id} stand`).toBe(true);
@@ -157,7 +178,7 @@ describe("the town's plan", () => {
     for (const id of PATIENT_IDS) {
       const { x, z, stand } = PATIENT_SPOTS[id];
       expect(Math.hypot(x - stand.x, z - stand.z)).toBeLessThan(TALK_RANGE);
-      expect(nearestPatient(stand)).toBe(id);
+      expect(nearestPerson({ ...stand, heading: 0 })).toBe(id);
       expect(Math.hypot(pushOut(stand.x, stand.z, RADIUS).x - stand.x, pushOut(stand.x, stand.z, RADIUS).z - stand.z)).toBeLessThan(0.05);
     }
   });
@@ -169,7 +190,7 @@ describe("a town with everybody at peace", () => {
     for (const id of PATIENT_IDS) {
       const { stand } = spotOf(id, true);
       expect(spots.some(([x, z]) => Math.hypot(x - stand.x, z - stand.z) < 0.4), id).toBe(true);
-      expect(nearestPatient(stand)).toBe(id);
+      expect(nearestPerson({ ...stand, heading: 0 })).toBe(id);
     }
   });
 
@@ -251,7 +272,7 @@ describe("the camera", () => {
   it("sees both faces in every talk", () => {
     for (const id of PATIENT_IDS) for (const settled of [false, true]) {
       const spot = spotOf(id, settled);
-      for (const shot of [talkShot(id, spot), answerShot(id, spot)]) {
+      for (const shot of [talkShot(meetingWith(id, spot)), answerShot(meetingWith(id, spot))]) {
         expect(buried(shot.eye), id).toBe(false);
         expect(clearance(shot.eye, [shot.at[0], shot.at[1] + 0.2, shot.at[2]])).toBe(1);
       }
@@ -259,7 +280,7 @@ describe("the camera", () => {
   });
 
   it("meets a seated face at its own height", () => {
-    const [stands, sits] = [false, true].map((settled) => talkShot("mariam", spotOf("mariam", settled))) as [ReturnType<typeof talkShot>, ReturnType<typeof talkShot>];
+    const [stands, sits] = [false, true].map((settled) => talkShot(meetingWith("mariam", spotOf("mariam", settled)))) as [ReturnType<typeof talkShot>, ReturnType<typeof talkShot>];
     const lower = spotOf("mariam", false).headY - spotOf("mariam", true).headY;
     expect(stands.eye[1] - sits.eye[1]).toBeCloseTo(lower);
     expect(stands.at[1] - sits.at[1]).toBeCloseTo(lower);

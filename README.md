@@ -118,7 +118,8 @@ src/
         layout.ts, motion.ts where things stand; walking, collisions and the camera
         town.ts              builds the place from buildings.ts, vehicles.ts and kit.ts
         view.ts, shaders.ts  draws it and paints it over in brush strokes
-        people*.ts, pose.ts  the banisher and the patients, and how they move
+        people*.ts, pose.ts  the banisher, the patients and the townspeople, and how they move
+        strolls.ts           the strolls of the townspeople, and how they make way for the player
         pace.ts              finds the sharpest picture the device keeps up with
         stage.ts             ties it together behind town-stage.ts
     card-face.ts, dom.ts     card markup + view transitions / DOM helpers
@@ -222,7 +223,7 @@ The Title screen carries two top-level modes side by side: **New Dreamer** and t
 
 ### Campaign — The Banisher (prototype)
 
-You are the banisher, who enters other people's dreams when they ask. Walk a small Egyptian riverside town at night, hear what keeps Mariam or Ustaz Kamal awake, and enter their dream: a normal game with 14 cards found nowhere else. Wake them at peace and they sleep. Anything else can be tried again.
+You are the banisher, who enters other people's dreams when they ask. Walk a small Egyptian riverside town at night, hear what keeps Mariam or Ustaz Kamal awake, and enter their dream: a normal game with 14 cards found nowhere else. Wake them at peace and they sleep. Anything else can be tried again. Five townspeople work, walk and rest in the street around them; stop any of them for a word.
 
 | | Walk | Look | Talk |
 | --- | --- | --- | --- |
@@ -249,6 +250,12 @@ To add a patient, add:
 - pictures: `portrait_<id>.webp`, `entry_<id>.webp` and the card art.
 
 The type check and the tests report most of what is missing, but not a missing picture.
+
+To add a townsperson, add:
+
+- in `src/game/campaign/townspeople.ts`: their id, name and a few short talks;
+- in `src/ui/campaign/`: a pitch and a greeting sound in `town-sound.ts`, and their stroll in `town/strolls.ts`; `strolls.test.ts` walks it for minutes and reports every bump;
+- a model: reference sheets in `docs/campaign/reference/references.json`, a script in `assets/campaign-models/`, and the face and file in `town/people.ts`.
 
  Design notes are in [docs/campaign/PRD.md](docs/campaign/PRD.md) and [docs/campaign/RESEARCH.md](docs/campaign/RESEARCH.md). [docs/campaign/SCRIPT.md](docs/campaign/SCRIPT.md) is the whole script with a brief for a writer.
 
@@ -309,7 +316,7 @@ See [docs/STARRY-NIGHT.md](docs/STARRY-NIGHT.md) for the palette, prompts, inter
 
 `npm run test:visual` launches the same built single file in a deterministic fine-pointer desktop environment at 1440×1100 and switches on touch emulation for a 390×844 mobile pass. It drives the real UI through ranking, a turn, target selection, a zoomed card preview, the Dream Journal and a crowded second-round board, and writes `docs/visual/audit-report.json` with **66 measured checks** on the default seed. These include the balance needle and 44px contest target, named-card View Transition hooks, astrolabe +30°/round, Hell's crimson-plum sky, 3D-safe leaf dimming, pinned preview, first-touch inspection, a 39px no-commit / 48px flick-up commit touch drag, and the 1×/2× speed HUD. It saves backdrop-only frames for each score mood plus phone screenshots. Set `E2E_SEED` to audit a different full game, `VISUAL_HTML` to audit an already built or extracted `index.html`, and `VISUAL_OUT_DIR` to write the screenshots and report somewhere else.
 
-`npm run test:campaign` builds the single file and runs `scripts/campaign-smoke.mjs`: title, town, a walk to Kamal, the talk, his dream, waking, the town again, the patient list and the title, then a phone with the thumb stick. It fails on any console error or external request. Set `CAMPAIGN_GPU=1` to use the graphics card and `CAMPAIGN_SHOTS=<folder>` to keep screenshots.
+`npm run test:campaign` builds the single file and runs `scripts/campaign-smoke.mjs`: title, town, a word with a townsperson, a walk to Kamal, the talk, his dream, waking, the town again, the patient list and the title, then a phone with the thumb stick. It fails on any console error or external request. Set `CAMPAIGN_GPU=1` to use the graphics card and `CAMPAIGN_SHOTS=<folder>` to keep screenshots.
 
 `node scripts/sound-smoke.mjs` records what the built page really plays, from the title to a dream. It reports how loud each scene is and which sounds started, and fails on silence, clipping or a sound that cannot be decoded. `SOUND_LEVELS=0,1,0` keeps only the ambience.
 

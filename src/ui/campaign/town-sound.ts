@@ -1,4 +1,5 @@
 import type { LineSound, PatientId, Speaker } from "../../game/campaign/story";
+import type { TownspersonId } from "../../game/campaign/townspeople";
 import type { WakingOutcome } from "../../game/types";
 import type { AmbienceMix } from "../ambience";
 import type { CampaignTrackKey } from "../campaign-audio";
@@ -12,7 +13,16 @@ export interface SoundOutput {
   ambience(mix: AmbienceMix, glideS?: number): void;
 }
 
-const VOICES: Record<Speaker, Instrument | null> = { mariam: "qanun", kamal: "oud", banisher: "felt", narrator: null };
+const VOICES: Record<Speaker, Instrument | null> = {
+  mariam: "qanun", kamal: "oud", banisher: "felt", narrator: null, hamada: "ney", umm_karim: "ney", sayed: "ney", salma: "ney", idris: "ney",
+};
+/** The street shares one reed flute. Fourths and fifths up or down tell the players apart and stay in the music's key. */
+const PITCH: Partial<Record<Speaker, number>> = { umm_karim: 2 ** (5 / 12), sayed: 2 ** (-5 / 12), salma: 2 ** (7 / 12), idris: 2 ** (-7 / 12) };
+/** What is in their hands when the player stops them. */
+const GREETINGS: Record<TownspersonId, Foley> = {
+  hamada: { key: "tray", gain: 0.3 }, umm_karim: { key: "bags", gain: 0.45 }, sayed: { key: "crust", gain: 0.45 },
+  salma: { key: "phone_ting", gain: 0.22, rate: 1.2 }, idris: { key: "boat", gain: 0.25, pan: -0.3 },
+};
 const KEEPSAKES: Record<PatientId, FoleyKey> = { mariam: "keys", kamal: "tea" };
 /** Before the town has been drawn, and when it cannot be. */
 const FROM_AFAR: AmbienceMix = { amb_street: { level: 0.5 }, amb_river: { level: 0.3 } };
@@ -47,15 +57,16 @@ export class TownSound {
     if (!this.sleeping) this.out.ambience(mix);
   }
 
-  step({ ground, effort, weight, side }: Footstep): void {
+  step({ ground, effort, weight, side, away }: Footstep): void {
+    if (away && this.sleeping) return;
     let take = 1 + Math.floor(this.random() * (STEP_TAKES - 1));
     if (take >= this.lastTake) take += 1;
     this.lastTake = take;
     this.out.play({
       key: `step_${ground}_${take as 1}`,
-      gain: (0.55 + 0.3 * effort) * weight * (0.88 + 0.24 * this.random()),
+      gain: (0.55 + 0.3 * effort) * weight * (away?.level ?? 1) * (0.88 + 0.24 * this.random()),
       rate: 0.96 + 0.08 * this.random() + 0.05 * effort,
-      pan: side === "left" ? -0.08 : 0.08,
+      pan: away?.pan ?? (side === "left" ? -0.08 : 0.08),
     });
   }
 
@@ -69,10 +80,16 @@ export class TownSound {
     this.out.play({ key: patient === "mariam" ? "shop_bell" : "chair", gain: 0.3 });
   }
 
+  /** The player stops somebody in the street; the town goes on around them. */
+  greet(who: TownspersonId): void {
+    this.out.play(GREETINGS[who]);
+  }
+
   /** One soft note as each person begins to speak. */
   voice(who: Speaker): void {
     const instrument = VOICES[who];
-    if (instrument) this.out.play({ key: noteFor(instrument, this.turn++), gain: instrument === "felt" ? 0.34 : 0.26 });
+    const rate = PITCH[who];
+    if (instrument) this.out.play({ key: noteFor(instrument, this.turn++), gain: instrument === "felt" ? 0.34 : 0.26, ...(rate && { rate }) });
   }
 
   line(mark: LineSound): void {

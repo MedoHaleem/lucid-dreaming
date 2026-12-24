@@ -36,6 +36,18 @@ const arc = (from: P3, to: P3): M3 => {
   ];
 };
 const sided = (p: P3, side: 1 | -1): P3 => [p[0] * side, p[1], p[2]];
+/** A turn from the directions its x, y and z axes point in. */
+const facing = (x: P3, y: P3, z: P3): M3 => [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+/** Part of the way from one turn to another. */
+const turned = (a: M3, b: M3, t: number): M3 => {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const column = (m: M3, k: number): P3 => [m[k]!, m[3 + k]!, m[6 + k]!];
+  const y = unit(between(column(a, 1), column(b, 1), t));
+  const z = between(column(a, 2), column(b, 2), t);
+  const x = unit(crossed(y, z));
+  return facing(x, y, crossed(x, y));
+};
 
 export interface Place {
   x: number;
@@ -44,6 +56,15 @@ export interface Place {
   heading: number;
   scale: number;
 }
+
+/**
+ * What the body does besides walking. Seated: `sit` at a table, `lap` with both hands
+ * together, `bench` with a phone. Standing or walking: `clasp` holds the hands in front,
+ * `behind` at the back, `tray` balances one on the left palm, `load` steadies one on the
+ * head, `bags` hangs one from each hand, `phone` holds one up to read. `lean` rests both
+ * arms on a railing.
+ */
+export type Rest = "hang" | "clasp" | "sit" | "lap" | "bench" | "behind" | "tray" | "load" | "bags" | "phone" | "lean";
 
 export interface PoseInput {
   time: number;
@@ -55,9 +76,15 @@ export interface PoseInput {
   look: { yaw: number; nod: number };
   /** 0..1, how much the person is speaking right now. */
   talking: number;
-  /** Hands held together in front, or seated: at a table, or with both hands in the lap. */
-  rest: "hang" | "clasp" | "sit" | "lap";
+  rest: Rest;
+  /** What they are just giving up for `rest`, and how far that change has come, 0..1. */
+  leaving?: { rest: Rest; done: number };
+  /** 0..1, how far somebody has put what they are doing aside for the hero. */
+  heed?: number;
 }
+
+/** How high the hips are on a chair, a stool or a stone bench. */
+const SEAT: Partial<Record<Rest, number>> = { sit: 0.52, lap: 0.52, bench: 0.585 };
 
 /** Bone matrices ready for the shader and the leg joints that push the coat. */
 export interface Rig {
@@ -83,6 +110,9 @@ const TOE = 0.2;
 /** The arms are modelled held out. These turns, left then right, let them hang from the shoulder and elbow. */
 const DROP = ([1, -1] as const).map((side) => arc(sided(sub(JOINT.elbow, JOINT.shoulder), side), sided([0.21, -0.975, 0], side)));
 const STRAIGHTEN = ([1, -1] as const).map((side) => arc(sided(sub(JOINT.wrist, JOINT.elbow), side), sided([0.12, -0.985, 0.12], side)));
+/** Where the fingers of the modelled left hand point and its palm looks; see `hands()` in assets/campaign-models. */
+const FINGERS: P3 = [0.407, -0.914, 0];
+const PALM: P3 = [-0.72, -0.321, -0.616];
 const undo = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 
 /** Longer strides at speed, as people take them. */
@@ -134,8 +164,15 @@ function reach(start: P3, goal: P3, restA: P3, restB: P3, restC: P3, pole: P3): 
 
 export function pose(rig: Rig, place: Place, input: PoseInput): void {
   const { time, speed } = input;
-  const seated = input.rest === "sit" || input.rest === "lap";
-  const go = seated ? 0 : smoothstep(0.1, 0.9, speed);
+  const change = input.leaving ? smoothstep(0, 1, input.leaving.done) : 1;
+  const last = input.leaving?.rest ?? input.rest;
+  /** Hands to or from the back go round the hips, not through them. */
+  const detour = (last === "behind") === (input.rest === "behind") ? 0 : 0.2 * Math.sin(Math.PI * change);
+  /** The share of a pose in what is seen now. */
+  const share = (is: (rest: Rest) => boolean): number => lerp(Number(is(last)), Number(is(input.rest)), change);
+  const seated = share((rest) => rest in SEAT);
+  const bow = share((rest) => rest === "lean");
+  const go = smoothstep(0.1, 0.9, speed) * (1 - seated);
   const u = input.stride;
   const cycle = Math.PI * 2 * u;
   const stride = strideLength(speed);
@@ -147,18 +184,18 @@ export function pose(rig: Rig, place: Place, input: PoseInput): void {
   const turn = 6 * rad * Math.cos(cycle) * go;
   const sway = 0.018 * Math.sin(cycle - 0.31) * go + 0.012 * drift;
   const tilt = -2.4 * rad * Math.sin(cycle - 0.6) * go + 0.9 * rad * drift;
-  const lean = (seated ? -5 : 1.5 + go * (1.5 + 2 * Math.max(0, speed - 1))) * rad;
+  const lean = (lerp(1.5 + go * (1.5 + 2 * Math.max(0, speed - 1)), -5, seated) + 27 * bow) * rad;
   const hipTurn = mm(ry(turn), rz(tilt));
 
   const feet = ([1, -1] as const).map((side, i) => {
     const step = ankle(u + i * 0.5, stride, onGround);
-    if (seated) return { at: [side * 0.13, ANKLE, 0.42 + (side > 0 ? 0.03 : -0.05)] as P3, pitch: 0 };
     const still: P3 = [side * 0.112, ANKLE, side > 0 ? 0.045 : -0.035];
-    return { at: between(still, [sway * 0.2 + side * 0.075, step.y, step.z], go), pitch: step.pitch * go };
+    const standing = between(still, [sway * 0.2 + side * 0.075, step.y, step.z], go);
+    return { at: between(standing, [side * 0.13, ANKLE, 0.42 + (side > 0 ? 0.03 : -0.05)], seated), pitch: step.pitch * go };
   });
 
-  let height = seated ? 0.52 : 0.935;
-  if (!seated) {
+  let height = 0.935;
+  if (seated < 1) {
     // The pelvis hangs as low as the shorter leg needs.
     ([1, -1] as const).forEach((side, i) => {
       const o = mv(hipTurn, sub([side * JOINT.hip[0], 0.935, 0], JOINT.hips));
@@ -168,26 +205,29 @@ export function pose(rig: Rig, place: Place, input: PoseInput): void {
       height = Math.min(height, top) - gap * gap * 0.008;
     });
   }
-  const hips: P3 = [seated ? 0 : sway, height + 0.055, seated ? -0.04 : 0];
+  height = lerp(height, SEAT[input.rest] ?? SEAT[last] ?? 0, seated);
+  const hips: P3 = [sway * (1 - seated), height + 0.055, -0.04 * seated];
   joints.hips = { h: JOINT.hips, p: hips, r: hipTurn };
   const chestTurn = mm(ry(-turn * 0.9), mm(rx(lean + breath * 0.006), rz(-tilt * 0.8)));
   const chest = add(hips, mv(mm(rx(lean * 0.5), rz(tilt * 0.4)), sub(JOINT.chest, JOINT.hips)));
   joints.chest = { h: JOINT.chest, p: add(chest, [0, breath * 0.0015, 0]), r: chestTurn };
   const neck = add(joints.chest.p, mv(chestTurn, sub(JOINT.neck, JOINT.chest)));
+  // Bread on the head leaves little room for a nod.
+  const nod = input.look.nod * lerp(1, 0.15, share((rest) => rest === "load"));
   const chat = input.talking * (Math.sin(time * 5.1) * 0.5 + Math.sin(time * 3.3 + 1) * 0.5);
   joints.head = {
     h: JOINT.neck, p: neck,
-    r: mm(ry(input.look.yaw + drift * 0.03), mm(rx(input.look.nod - 2 * rad + chat * 0.045 + breath * 0.004), rz(chat * 0.02 + drift * 0.012))),
+    r: mm(ry(input.look.yaw + drift * 0.03), mm(rx(nod - 2 * rad + chat * 0.045 + breath * 0.004), rz(chat * 0.02 + drift * 0.012))),
   };
 
   ([1, -1] as const).forEach((side, i) => {
     const tag = side > 0 ? "L" : "R";
     const [hip, knee, ank] = [sided(JOINT.hip, side), sided(JOINT.knee, side), sided(JOINT.ankle, side)];
     const from = add(hips, mv(hipTurn, sub(hip, JOINT.hips)));
-    const leg = reach(from, feet[i]!.at, hip, knee, ank, [side * (seated ? 0.28 : 0.12), 0, 1]);
+    const leg = reach(from, feet[i]!.at, hip, knee, ank, [side * lerp(0.12, 0.28, seated), 0, 1]);
     joints[`thigh${tag}`] = { h: hip, p: from, r: leg.first };
     joints[`shin${tag}`] = { h: knee, p: leg.mid, r: leg.second };
-    joints[`foot${tag}`] = { h: ank, p: leg.end, r: mm(ry(seated || go < 1 ? side * 0.16 * (1 - go) : 0), rx(-feet[i]!.pitch)) };
+    joints[`foot${tag}`] = { h: ank, p: leg.end, r: mm(ry(side * 0.16 * (1 - go)), rx(-feet[i]!.pitch)) };
 
     const [sho, elb, wri] = [sided(JOINT.shoulder, side), sided(JOINT.elbow, side), sided(JOINT.wrist, side)];
     const at = add(joints.chest.p, mv(chestTurn, sub(sho, JOINT.chest)));
@@ -197,18 +237,24 @@ export function pose(rig: Rig, place: Place, input: PoseInput): void {
     const lower = mm(upper, rx(-bend));
     const hang = { elbow: add(at, mv(upper, mv(DROP[i]!, sub(elb, sho)))), upper: mm(upper, DROP[i]!), lower: mm(lower, STRAIGHTEN[i]!) };
     const wrist = add(hang.elbow, mv(hang.lower, sub(wri, elb)));
-    const goal = handGoal(input, side, time, hips, joints.chest.p, wrist);
-    if (goal) {
-      const arm = reach(at, goal.at, sho, elb, wri, between(sub(hang.elbow, at), [side * 0.85, -0.55, -0.45], goal.raised));
+    const [before, after] = [last, input.rest].map((rest) => handGoal(rest, input, side, time, hips, joints.chest.p, wrist, swing));
+    if (before || after) {
+      const idle: Reach = { at: wrist, twist: 0, flex: 0, fold: 0, raised: 0 };
+      const [a, b] = [before ?? idle, after ?? idle];
+      const raised = lerp(a.raised, b.raised, change);
+      const arm = reach(at, add(between(a.at, b.at, change), [side * detour, 0, 0]), sho, elb, wri, between(sub(hang.elbow, at), [side * 0.85, -0.55, -0.45], raised));
       // The palm turns with the task, not with the bone.
+      const palm = (goal: Reach): M3 => (goal.grip ? grasp(goal.grip, side)
+        : mm(arm.second, mm(undo(STRAIGHTEN[i]!), mm(ry(side * goal.twist), mm(rx(goal.flex), mm(rz(-side * goal.fold), mm(STRAIGHTEN[i]!, rx(-8 * rad * (1 - goal.raised)))))))));
       joints[`arm${tag}`] = { h: sho, p: at, r: arm.first };
       joints[`fore${tag}`] = { h: elb, p: arm.mid, r: arm.second };
-      joints[`hand${tag}`] = { h: wri, p: arm.end, r: mm(arm.second, mm(undo(STRAIGHTEN[i]!), mm(ry(side * goal.twist), mm(rx(goal.flex), mm(rz(-side * goal.fold), mm(STRAIGHTEN[i]!, rx(-8 * rad * (1 - goal.raised)))))))) };
+      joints[`hand${tag}`] = { h: wri, p: arm.end, r: turned(palm(a), palm(b), change) };
     } else {
       joints[`arm${tag}`] = { h: sho, p: at, r: hang.upper };
       joints[`fore${tag}`] = { h: elb, p: hang.elbow, r: hang.lower };
       joints[`hand${tag}`] = { h: wri, p: wrist, r: mm(hang.lower, rx(-8 * rad)) };
     }
+    joints[`held${tag}`] = carried(input.rest, side, joints[`hand${tag}`], joints.head, { time, swing, tilt, go });
   });
 
   write(rig, place, joints);
@@ -225,28 +271,77 @@ interface Reach {
   fold: number;
   /** 0 is an arm that still hangs, 1 one that has left that pose altogether. */
   raised: number;
+  /** Turns the hand by where its fingers point and its palm looks, whatever the arm does; replaces the three angles. */
+  grip?: Grip;
+}
+interface Grip {
+  fingers: P3;
+  palm: P3;
 }
 
-function handGoal(input: PoseInput, side: 1 | -1, time: number, hips: P3, chest: P3, hanging: P3): Reach | null {
+/** The turn that points a modelled hand the way a grip asks. */
+function grasp({ fingers, palm }: Grip, side: 1 | -1): M3 {
+  const axes = (y: P3, z: P3): M3 => {
+    const x = unit(crossed(y, z));
+    return facing(x, unit(y), crossed(x, unit(y)));
+  };
+  return mm(axes(fingers, palm), undo(axes(sided(FINGERS, side), sided(PALM, side))));
+}
+
+/** Where a thing in the hand is: a tray stays level, bags hang, a load sits on the head and the rest lies in the palm. */
+function carried(rest: Rest, side: 1 | -1, hand: Joint, head: Joint, walk: { time: number; swing: number; tilt: number; go: number }): Joint {
+  const fingers = mv(hand.r, sided(FINGERS, side));
+  const palm = mv(hand.r, sided(PALM, side));
+  const origin: P3 = [0, 0, 0];
+  if (rest === "tray" && side > 0) {
+    const ripple = Math.sin(walk.time * 2.3) * 0.012 + walk.tilt * 0.4;
+    return { h: origin, p: add(hand.p, add(times(fingers, 0.1), [0, 0.03, 0])), r: mm(ry(0.4), mm(rx(ripple), rz(-ripple * 0.7))) };
+  }
+  if (rest === "load" && side > 0) return { h: origin, p: add(head.p, mv(head.r, [0, 0.3, 0.012])), r: mm(rx(0.03 * walk.go), rz(walk.tilt * 0.5)) };
+  if (rest === "bags") return { h: origin, p: add(hand.p, add(times(fingers, 0.112), times(palm, 0.022))), r: mm(ry(side * 0.12), mm(rx(walk.swing * 0.5), rz(side * 0.02 * Math.sin(walk.time * 1.3 + side)))) };
+  const x = unit(crossed(fingers, palm));
+  return { h: origin, p: add(hand.p, add(times(fingers, 0.128), times(palm, 0.029))), r: facing(x, unit(fingers), crossed(x, unit(fingers))) };
+}
+
+function handGoal(rest: Rest, input: PoseInput, side: 1 | -1, time: number, hips: P3, chest: P3, hanging: P3, swing: number): Reach | null {
   const talk = input.talking;
+  const heed = input.heed ?? 0;
   const beat = Math.sin(time * 2.6 + side) * 0.5 + Math.sin(time * 4.1) * 0.3;
-  if (input.rest === "sit") {
+  const held = (at: P3, fingers: P3, palm: P3, raised = 1): Reach =>
+    ({ at: sided(at, side), twist: 0, flex: 0, fold: 0, raised, grip: { fingers: sided(fingers, side), palm: sided(palm, side) } });
+  if (rest === "tray" && side > 0) return held([0.25, chest[1] + 0.075 + Math.sin(time * 1.7) * 0.003, 0.27], [0.3, 0.05, 0.95], [0, 1, -0.05]);
+  if (rest === "load" && side > 0) return held([0.32, chest[1] + 0.578, 0.075], [-0.1, 0.97, 0.1], [-0.96, -0.1, 0.05]);
+  if (rest === "bags") return held([0.342, hips[1] - 0.115, 0.035 - swing * 0.12], [0.02, -1, 0.04], [-0.96, 0, -0.28], 0.4);
+  if (rest === "behind") return held([0.045 + (side > 0 ? 0.01 : 0), hips[1] + (side > 0 ? 0.03 : -0.005), -0.215 - (side > 0 ? 0.03 : 0)], [-0.72, -0.62, -0.05], [0.12, 0.1, -1]);
+  if (rest === "lean") return held([0.12, chest[1] - 0.115, 0.5], [-0.25, -0.1, 0.96], [-0.05, -0.99, -0.12]);
+  if (rest === "phone" || rest === "bench") {
+    if (side < 0) {
+      const up = held([0.1, chest[1] + 0.07 + Math.sin(time * 1.7) * 0.003, 0.27], [-0.42, 0.74, 0.52], [-0.15, 0.5, -0.85]);
+      const down: P3 = rest === "bench" ? [-0.15, chest[1] - 0.12, 0.3] : [-0.2, chest[1] - 0.14, 0.24];
+      return { ...up, at: between(up.at, down, heed) };
+    }
+    if (rest === "bench") return held([0.18, hips[1] + 0.045, 0.24], [-0.15, -0.3, 0.94], [-0.05, -0.95, -0.3]);
+    // The free hand does the talking.
+    if (talk > 0.01) return { at: between(hanging, [0.22, chest[1] + 0.02 + beat * 0.05, 0.33], smoothstep(0, 1, talk)), twist: 0.4 * talk, flex: -0.3 * talk, fold: 0, raised: smoothstep(0, 1, talk) };
+    return null;
+  }
+  if (rest === "sit") {
     // One hand by the tea, the other on the knee; both speak a little.
     const quiet: P3 = side > 0 ? [0.17, 0.79, 0.37] : [-0.15, 0.66, 0.27];
     const open: P3 = [side * 0.24, chest[1] + 0.05 + beat * 0.05, 0.38];
     return { at: between(quiet, open, talk * (side > 0 ? 0.35 : 0.9)), twist: lerp(-1.25, 0.5, talk * (side > 0 ? 0.3 : 1)), flex: 0, fold: lerp(-0.45, 0.1, talk), raised: 1 };
   }
-  if (input.rest === "lap") {
+  if (rest === "lap") {
     const held: P3 = [side * 0.07, 0.7 + (side > 0 ? 0.02 : 0), 0.24 + (side > 0 ? 0.02 : 0)];
     const open: P3 = [side * 0.22, chest[1] + 0.02 + beat * 0.045, 0.34];
     return { at: between(held, open, talk * 0.7), twist: lerp(-1.25, 0.45, talk), flex: lerp(-0.1, -0.2, talk), fold: lerp(0, 0.1, talk), raised: 1 };
   }
-  if (input.rest === "clasp") {
+  if (rest === "clasp") {
     const held: P3 = [side * 0.078, hips[1] + 0.055 + (side > 0 ? 0.014 : -0.004), 0.2 + (side > 0 ? 0.022 : -0.006)];
     const open: P3 = [side * 0.2, chest[1] + 0.02 + beat * 0.045, 0.32];
     return { at: between(held, open, talk * 0.8), twist: lerp(-0.1, 0.55, talk), flex: lerp(-0.1, -0.3, talk), fold: lerp(1.05, 0.15, talk), raised: 1 };
   }
-  // The banisher speaks with one hand, which rises from where it hangs.
+  // Whoever has a hand free speaks with it; it rises from where it hangs.
   if (talk > 0.01 && side < 0) {
     const raised = smoothstep(0, 1, talk);
     return { at: between(hanging, [-0.2, chest[1] + 0.06 + beat * 0.05, 0.36], raised), twist: 0.4 * raised, flex: -0.3 * raised, fold: 0, raised };

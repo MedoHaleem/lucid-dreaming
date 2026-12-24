@@ -14,7 +14,7 @@ It leaves out small buttons such as Next and Leave, the scores on the results sc
 
 **How a dream works.** The patient stays awake, in public and in the light. Only the banisher sleeps: he goes in alone, stands in the patient's place, and meets the fear for them. The patient does not see the dream, but may feel something of it. How much is up to you, as long as it is the same for both patients.
 
-**How the words reach the player.** Everything is read; there are no voices. One line shows at a time, written out letter by letter, and the player presses Next. They can leave at any line. In the town the camera shows whoever is speaking, close up, and cuts between the two faces. Narrator lines are in italics, with no name. Nobody else is modelled in the town, so other people can be heard or mentioned, but never seen.
+**How the words reach the player.** Everything is read; there are no voices. One line shows at a time, written out letter by letter, and the player presses Next. They can leave at any line. In the town the camera shows whoever is speaking, close up, and cuts between the two faces. Narrator lines are in italics, with no name. Five townspeople also walk the street (end of section 2). Anybody else can be heard or mentioned, but never seen.
 
 ## 2. The people
 
@@ -24,11 +24,13 @@ It leaves out small buttons such as Next and Leave, the scores on the results sc
 
 **Ustaz Kamal Mansour**, 64, is a retired geography teacher. Grey hair, moustache, round glasses, rust-brown cardigan. He taught across the road for thirty-six years. His children live abroad and call every Friday. He sits at the ahwa every night with a backgammon board set for two and an empty chair. His fear is being forgotten; his dream is absence. He is courteous and a little theatrical, and turns pain into a lesson or a joke. The banisher calls him *Ustaz*.
 
-The pharmacy and the ahwa are a short walk apart. Whether Mariam and Kamal know each other before the ending is not settled; you may decide. The ahwagy exists in the town, but is only ever talked about.
+The pharmacy and the ahwa are a short walk apart. Whether Mariam and Kamal know each other before the ending is not settled; you may decide. The ahwagy who serves Kamal can be met in the street.
+
+**Five townspeople** fill the street and have a few words for him: **Hamada**, 20, the ahwagy; **Umm Karim**, 56, a neighbour with her shopping; **Sayed**, 35, who carries bread on his head; **Salma**, 19, an engineering student; and **Rayyis Idris**, 66, a felucca captain. They need nothing from him, and nothing depends on them.
 
 **The narrator** speaks rarely, in the present tense, and only says what someone standing there could see or hear.
 
-**Words used:** *ahwa*, a street coffeehouse; *ahwagy*, its waiter; *corniche*, the riverside walk; *Ustaz*, a respectful title, used for teachers; *Doctora*, a title used for a woman pharmacist.
+**Words used:** *ahwa*, a street coffeehouse; *ahwagy*, its waiter; *corniche*, the riverside walk; *Ustaz*, a respectful title, used for teachers; *Doctora*, a title used for a woman pharmacist; *Umm Karim*, “Karim's mother”, how a neighbour is called; *Rayyis*, a boat's captain; *basha*, a friendly “sir”.
 
 ## 3. How a story plays
 
@@ -55,7 +57,7 @@ What follows from that:
 - **Length:** aim for 130 characters a line, never more than 180. Player questions: 30 characters fit on one line on a phone, 48 is the limit.
 - **Lines in a scene:** you may add, cut or split lines, up to two more than today.
 - **Three questions per patient**, each with its own answer.
-- **Only these speakers:** the banisher, Mariam, Kamal, the narrator. `opening`, the answers, `consent` and the waking scenes belong to one patient each; only `ending` has both.
+- **Only these speakers:** the banisher, Mariam, Kamal, the narrator and, in their own short talks, the five townspeople. `opening`, the answers, `consent` and the waking scenes belong to one patient each; only `ending` has both.
 - **Plain text:** no Markdown, emoji, web addresses or stage directions inside a line.
 - **Already painted or modelled, so it stays:** the names, looks and places above; the night keys in an open palm and the glass of tea, which open the dreams; the backgammon board and the empty chair; the pharmacy's white light; what each card shows (section 7).
 - **English**, with the few Egyptian words above. No invented Arabic: every Arabic word and form of address will be checked by an Egyptian Arabic speaker.
@@ -81,7 +83,8 @@ Found while putting the rewrite into the game. Nothing here was changed without 
 6. **British and American spelling are mixed** (“travellers”, “Marvelously”).
 7. **Two cards show somebody else** than the lines describe: the boy in Mariam's bright memory and Mahmoud.
 8. **An Egyptian Arabic reader** still has to check the forms of address, the names, and the mild religious exclamations.
-9. **New facts that are now fixed:** Tariq lives in Munich and Nadia in Toronto; Mariam's mistake was in October, 50 mg in place of 25 mg.
+9. **The townspeople's lines are new** and were not part of the rewrite. Kamal's dream card shows a middle-aged ahwagy, while Hamada is twenty; as a dream of somebody from years ago that can stay.
+10. **New facts that are now fixed:** Tariq lives in Munich and Nadia in Toronto; Mariam's mistake was in October, 50 mg in place of 25 mg.
 
 ## 6. The script
 
@@ -303,6 +306,85 @@ Each line starts with its id, then the speaker.
 [ending.5] BANISHER: Nowhere far yet, Doctora. Just walking the river until my head clears out. Go home and get some sleep, both of you.
 [ending.6] KAMAL: Good morning to you, my friend. Remember your geography—follow the Nile long enough and it always brings you back to good company.
 [ending.7] NARRATOR: Their footsteps fade up the side street. Alone by the river wall, he watches one lit window across the dark water.
+```
+
+### 4. The townspeople
+
+Each has four short talks, one for every time the player stops them, and then starts again. They can be met at any point of the story, so they never mention the patients or their dreams.
+
+**hamada** · Hamada, 20, the ahwagy, always with a full tray
+
+```text
+[hamada.1.1] HAMADA: Evening, basha! Tea, coffee, or the coffee I only make for people who look as tired as you?
+[hamada.1.2] BANISHER: Nothing yet. I only drink standing up.
+[hamada.1.3] HAMADA: Then we're the same, basha. I'll keep the water hot.
+[hamada.2.1] HAMADA: Six glasses went out, five came back. Every night this street owes me a glass.
+[hamada.2.2] BANISHER: Try the window sills.
+[hamada.2.3] HAMADA: The window sills! Basha, you've worked in an ahwa.
+[hamada.3.1] HAMADA: Mint tea, three sugars, back table. Don't talk to me, I'm carrying numbers.
+[hamada.3.2] BANISHER: Mint tea, three sugars, back table.
+[hamada.3.3] HAMADA: See? You'd last a whole week here.
+[hamada.4.1] HAMADA: Everybody tells me the town is asleep. And where do they come to tell me? Here, at midnight, with two sugars.
+```
+
+**umm_karim** · Umm Karim, 56, a neighbour with her shopping
+
+```text
+[umm_karim.1.1] UMM_KARIM: Good evening, son. You should see what the grocer charges for tomatoes, and he calls me sister while he weighs them.
+[umm_karim.1.2] BANISHER: Can I carry one of those for you?
+[umm_karim.1.3] UMM_KARIM: These? I raised four boys. This is a light evening.
+[umm_karim.2.1] UMM_KARIM: I only went down for lemons. Look at me. Nobody comes home with only lemons.
+[umm_karim.2.2] BANISHER: Did you get the lemons?
+[umm_karim.2.3] UMM_KARIM: Oh, for heaven's sake. Walk on, son. I have to go back.
+[umm_karim.3.1] UMM_KARIM: You're too thin under that coat. Who cooks for you?
+[umm_karim.3.2] BANISHER: I manage.
+[umm_karim.3.3] UMM_KARIM: Nobody, then. Eat something hot tonight, and don't argue with me.
+[umm_karim.4.1] UMM_KARIM: In this street somebody is always awake. You learn to walk quietly and mind your own window.
+```
+
+**sayed** · Sayed, 35, carries bread from the bakery on his head
+
+```text
+[sayed.1.1] SAYED: Careful, careful! Hot bread, and I can't see my own feet.
+[sayed.1.2] BANISHER: You're clear on the left.
+[sayed.1.3] SAYED: Bless you. Every street needs a man like you on the corner.
+[sayed.2.1] SAYED: Forty loaves for the koshary shop, forty for the ahwa, and I'm hungry the whole way.
+[sayed.2.2] BANISHER: And you never take one?
+[sayed.2.3] SAYED: The baker counts to forty. I count to thirty-nine.
+[sayed.3.1] SAYED: Ten years with this on my head. My wife says I even sleep standing straight.
+[sayed.3.2] BANISHER: Do you sleep well?
+[sayed.3.3] SAYED: Like a sack of flour. Why, do I look tired?
+[sayed.4.1] SAYED: Night bread is the best bread. By morning it's only breakfast.
+```
+
+**salma** · Salma, 19, an engineering student with her phone
+
+```text
+[salma.1.1] SALMA: Sorry, one second. We have an exam at nine and nobody in the group chat has slept.
+[salma.1.2] BANISHER: Put the phone down and you might.
+[salma.1.3] SALMA: You sound like my mother. She doesn't have the tie, though.
+[salma.2.1] SALMA: I study better out here. At home the fridge keeps calling my name.
+[salma.2.2] BANISHER: And the river doesn't?
+[salma.2.3] SALMA: The river doesn't have leftovers.
+[salma.3.1] SALMA: Is that a real trench coat? Here? On this street?
+[salma.3.2] BANISHER: It has deep pockets.
+[salma.3.3] SALMA: Fair enough. Mine are full of receipts.
+[salma.4.1] SALMA: Third bridge I've designed this week. The professor says it would stand. He won't say for how long.
+```
+
+**idris** · Rayyis Idris, 66, a felucca captain by the river
+
+```text
+[idris.1.1] IDRIS: Good evening, my friend. The wind went home early, so my boat is asleep and I am not.
+[idris.1.2] BANISHER: Does that worry you?
+[idris.1.3] IDRIS: The wind? It always comes back. It has nowhere better to go.
+[idris.2.1] IDRIS: Come by daylight and I'll take you across. No motor, no music, only an old man who talks.
+[idris.2.2] BANISHER: I don't see much daylight.
+[idris.2.3] IDRIS: Then come by moonlight, and bring a blanket.
+[idris.3.1] IDRIS: That cat on the wall has watched this river longer than I have.
+[idris.3.2] BANISHER: What has she seen?
+[idris.3.3] IDRIS: I ask her every night. She says it's private.
+[idris.4.1] IDRIS: People stand at that rail and tell the river everything. It listens well, because it is always leaving.
 ```
 
 ## 7. Cards

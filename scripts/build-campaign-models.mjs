@@ -1,7 +1,7 @@
 /**
  * Builds the campaign's people from their GeoMeshy scripts:
  *
- *   GEOMESHY_BIN=<path to geomeshy> node scripts/build-campaign-models.mjs [banisher|mariam|kamal ...]
+ *   GEOMESHY_BIN=<path to geomeshy> node scripts/build-campaign-models.mjs [who ...]
  *
  * assets/campaign-models/<who>.rhai -> src/assets/campaign/people/<who>.bin
  *
@@ -60,6 +60,7 @@ const RIGS = {
   leg: (p) => blend(blend({ hips: 1 }, { thighS: 1 }, smooth(0.98, 0.84, p[1])), blend({ shinS: 1 }, { footS: 1 }, 0.35 * smooth(0.13, 0.06, p[1])), smooth(0.57, 0.43, p[1])),
   seat: (p) => blend({ hips: 1 }, { thighS: 1 }, 0.6 * smooth(0.95, 0.82, p[1]) * smooth(0.0, 0.05, p[0])),
   foot: () => ({ footS: 1 }),
+  held: () => ({ heldS: 1 }),
 };
 function trunk(p) {
   const raise = smooth(-0.05, 0.06, dot(sub(p, JOINT.shoulder), upperArm)) * smooth(1.35, 1.44, p[1]);
@@ -72,7 +73,8 @@ function blend(a, b, t) {
 }
 function bind(rig, p) {
   const name = rig.replace(/[LR]$/, "");
-  const side = p[0] < 0 ? "R" : "L";
+  // What a hand carries is modelled around its grip, so its name says which hand.
+  const side = name === "held" ? rig.at(-1) : p[0] < 0 ? "R" : "L";
   const weights = Object.entries(RIGS[name]([Math.abs(p[0]), p[1], p[2]]))
     .map(([bone, w]) => [BONES.indexOf(bone.replace(/S$/, side)), Math.round(w * 255)])
     .filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -208,8 +210,10 @@ function build(who) {
     if (run.error) throw run.error;
     if (run.status !== 0) throw new Error(run.stderr || run.stdout || `geomeshy stopped with ${run.signal ?? run.status}`);
     const parts = readParts(path.join(scratch, `${who}.glb`)).sort((a, b) => a.paint - b.paint);
-    const all = parts.flatMap((part) => Array.from({ length: part.points.length / 3 }, (_, i) => part.points.slice(i * 3, i * 3 + 3)));
-    const open = shadeMap(all);
+    // Things in the hands are modelled apart from the body, so neither shades the other.
+    const group = ({ rig }) => (rig.startsWith("held") ? rig : "body");
+    const open = Object.fromEntries([...new Set(parts.map(group))].map((name) => [name, shadeMap(parts.filter((part) => group(part) === name)
+      .flatMap((part) => Array.from({ length: part.points.length / 3 }, (_, i) => part.points.slice(i * 3, i * 3 + 3))))]));
     const under = layers(parts.filter((part) => part.rig === "skirt"));
     const vertices = [];
     const triangles = [];
@@ -226,7 +230,7 @@ function build(who) {
           const key = at(p);
           if (!known.has(key)) {
             known.set(key, vertices.length);
-            vertices.push({ p, key, sums, bones: bind(part.rig, p), hangs: part.rig === "skirt" ? 64 + under(p) : 0 });
+            vertices.push({ p, key, sums, open: open[group(part)], bones: bind(part.rig, p), hangs: part.rig === "skirt" ? 64 + under(p) : 0 });
           }
           return known.get(key);
         });
@@ -235,7 +239,7 @@ function build(who) {
     }
     for (const v of vertices) {
       v.normal = unit(v.sums.get(v.key));
-      v.open = open(v.p, v.normal);
+      v.open = v.open(v.p, v.normal);
     }
     if (vertices.length > 65535) throw new Error(`${who} has too many vertices`);
     write(who, vertices, triangles);
@@ -269,4 +273,4 @@ function write(who, vertices, triangles) {
   console.log(`${who}: ${triangles.length} triangles, ${vertices.length} corners, ${(packed.length / 1024).toFixed(0)} KB (${(raw.length / 1024).toFixed(0)} KB open)`);
 }
 
-for (const who of people.length ? people : ["banisher", "mariam", "kamal"]) build(who);
+for (const who of people.length ? people : ["banisher", "mariam", "kamal", "hamada", "umm_karim", "sayed", "salma", "idris"]) build(who);

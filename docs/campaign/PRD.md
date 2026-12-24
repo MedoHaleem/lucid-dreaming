@@ -82,6 +82,7 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 - The patient's story sets the memory weights; there is no ranking step in the campaign.
 - Waking at peace heals the patient. Troubled or unsure returns to town with a retry and no penalty.
 - Dialogue is in English, 6-8 short exchanges per patient.
+- The five townspeople, their names, ages, jobs and lines were invented here; an Egyptian Arabic reader should check them with the rest.
 - `three` and `@types/three` are added as development dependencies, because the user asked for Three.js.
 
 ### Modules
@@ -113,12 +114,14 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 
 - The banisher follows the four images the user supplied (`docs/campaign/reference/banisher-*.png`): navy fedora with a gold band, black hair, stubble, navy shirt, star-dotted tie, navy trousers, brown shoes. The coat differs from those images on the user's later request: a belted double-breasted trench coat in plain blue with horn buttons and a camel lining (`banisher-blue-coat.png`), with no Starry Night print.
 - Mariam and Kamal are modelled from turnaround and head sheets made the same way.
+- Five townspeople, made the same way as the main cast, populate the street: Hamada the ahwagy (20), Umm Karim (56), Sayed the bread carrier (35), Salma the student (19) and Rayyis Idris the felucca captain (66). Each has a stroll of their own with idle stops, and has four short talks that repeat in order.
+- Townspeople keep clear of the patients and of the place where the player talks to them, and the prompt there always names the patient. They have no marker, are not on the patient list and save nothing. Their talk is generic on purpose, so it is true at any point of the story.
 - Models are built as code with [GeoMeshy](https://github.com/LucasLuchetta/GeoMeshy) (MIT) by `scripts/build-campaign-models.mjs` and shipped as compact files; the paint pipeline then covers them like everything else.
 
 ### Sound
 
 - Flow Music makes the music. It turns every request into a song, so ambience and effects are synthesised in code instead: free, repeatable, and with no recordings to license.
-- Everything sits in one key family (D, F, A, C), so the notes that introduce each speaker fit whatever is playing.
+- Everything sits in one key, D minor, so the notes that introduce each speaker fit whatever is playing.
 - A patient's dream has four pieces that follow how it is going: normal, bright ahead, dark ahead, and their fear in the scene.
 - Ambience follows the place. In town it follows distance and where the hero faces; asleep, it is silent.
 - Three volumes, music, ambience and effects, are kept between visits.

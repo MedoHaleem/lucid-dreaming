@@ -1,15 +1,16 @@
 import { LIGHT, NOISE, TILE } from "./shaders";
+import { BONES } from "./skeleton";
 
 /** Skin, cloth and hair for the people, painted in the same strokes as the town. */
 
 export const PERSON_VERTEX = /* glsl */ `
 precision highp float;
 in vec3 position;in vec4 normal,soft,color,joint,weight;in vec2 wrap;
-uniform mat4 uVP;uniform mat4 uBones[15];uniform vec3 uLegs[6];uniform vec3 uDrag,uEye;uniform float uContour,uScale,uLap;
+uniform mat4 uVP;uniform mat4 uBones[${BONES.length}];uniform vec3 uLegs[6];uniform vec3 uDrag,uEye;uniform float uContour,uScale,uLap;
 out vec3 vQ,vP;out vec2 vWrap;out float vOpen;flat out vec3 vC,vN;flat out int vPaint;
-// A leg pushes cloth outward along way. p is a point of the innermost layer; the others move with it.
+// A leg pushes cloth outward along way. p is a point of the innermost layer; the others move with it. Below the leg the cloth hangs straight down.
 float push(vec3 p,vec3 a,vec3 b,float r1,float r2,vec2 way){
-  vec3 ab=b-a;float l=dot(ab,ab),h=dot(p-a,ab)/l,t=clamp(h,0.,1.);vec3 d=p-a-ab*t,n=vec3(way.x,0.,way.y);n-=ab*(dot(n,ab)/l)*(1.-smoothstep(0.,.05*uScale,abs(h-t)*sqrt(l)));
+  p.y=max(p.y,min(a.y,b.y));vec3 ab=b-a;float l=dot(ab,ab),h=dot(p-a,ab)/l,t=clamp(h,0.,1.);vec3 d=p-a-ab*t,n=vec3(way.x,0.,way.y);n-=ab*(dot(n,ab)/l)*(1.-smoothstep(0.,.05*uScale,abs(h-t)*sqrt(l)));
   float r=(mix(r1,r2,t)+.021)*uScale,m=.03*uScale,w=max(length(n),.5),along=dot(d,n)/w,off=sqrt(max(0.,dot(d,d)-along*along)),rim=sqrt(max(0.,r*r-off*off));
   if(along>rim+m||off>r+m)return 0.;
   return (rim+m*exp((along-rim-m)/m)-along)/w*smoothstep(r+m,r,off)*smoothstep(-r-.34*uScale,-r-.20*uScale,along);}
@@ -23,7 +24,7 @@ void main(){
   else if(soft.w>.4){ // a coat hangs from the hips, trails a little, and the legs push it
     float low=clamp((1.0-position.y)/.56,0.,1.),k=min(1.,low*3.);p+=uDrag*low*low;vec3 out_=mat3(m)*vec3(position.x*.3,0.,position.z+.008);vec2 way=normalize(out_.xz); // mostly fore and aft, so the cloth lies over a leading leg instead of parting round it
     vec3 q=p;q.xz-=way*(soft.w*127.-64.)*.0006*uScale;float at=0.;
-    for(int i=0;i<2;i++){vec3 s=q;s.xz+=way*at;at+=push(s,uLegs[i*3],uLegs[i*3+1],.092,.080,way)*k;s=q;s.xz+=way*at;at+=push(s,uLegs[i*3+1],uLegs[i*3+2],.080,.072,way)*k;}
+    for(int i=0;i<2;i++){vec3 s=q;s.xz+=way*at;at+=push(s,uLegs[i*3],uLegs[i*3+1],.092,.080,way)*k;s=q;s.xz+=way*at;at+=push(s,uLegs[i*3+1],uLegs[i*3+2],.080,.100,way)*k;}
     p.xz+=way*at;}
   if(uContour>0.){float a=color.a*255.;p+=normalize(mat3(m)*soft.xyz)*uContour*length(p-uEye)*(a<.5?.6:abs(a-8.)<.5?.3:1.);} // finer round the face and the glasses
   vQ=position;vP=p;vN=normalize(mat3(m)*normal.xyz);vOpen=normal.w;vC=color.rgb*color.rgb;vWrap=wrap;vPaint=int(color.a*255.+.5);gl_Position=uVP*vec4(p,1.);}
@@ -60,7 +61,7 @@ vec3 features(vec3 p,vec3 c,out float fine){float ax=abs(p.x),side=p.x>0.?1.:-1.
   float aw=max(fwidth(p.y),fwidth(p.x))*.8+.0002;
   // The eye: an almond from .0205 to .0535, its outer corner a little higher.
   float open=1.-uBlink,glad=max(0.,uFace.z-.004)*170.,ex=(ax-.0370)/(uWho==1?.0188:.0165),e1=clamp(ex,-1.,1.);
-  float mid=1.6434+.0011*ex,low=-(uWho==1?.0064:.0050)*pow(max(0.,1.-e1*e1),.8)*(1.-.5*min(glad,1.)),up=mix((uWho==1?.0084:.0047+.0004*float(uWho))-.0008*uFace.w,0.,uBlink)*pow(max(0.,1.-e1*e1),.62)*(1.+.10*uBrowLift);up=mix(up,low+.0003,uBlink);
+  float mid=1.6434+.0011*ex,low=-(uWho==1?.0064:.0050)*pow(max(0.,1.-e1*e1),.8)*(1.-.5*min(glad,1.)),up=mix((uWho==1?.0084:.0047+.0004*float(uWho))+.0016*uWide-.0008*uFace.w,0.,uBlink)*pow(max(0.,1.-e1*e1),.62)*(1.+.10*uBrowLift);up=mix(up,low+.0003,uBlink);
   float ey=p.y-mid,eye=S(aw,-aw,ey-up)*S(-aw,aw,ey-low)*S(1.01,.97,abs(ex));
   if(eye>0.){vec3 w=vec3(.52,.52,.50)*mix(.50,1.,S(.0062,-.001,ey-up+.0062));w=mix(w,uBlush,.28*S(.55,1.,abs(ex)));
     vec2 i=vec2(p.x-side*.0370-uGaze.x*.0045,ey-.0006-uGaze.y*.003);float r=length(i)*(uWho==1?.86:1.);
@@ -75,7 +76,7 @@ vec3 features(vec3 p,vec3 c,out float fine){float ax=abs(p.x),side=p.x>0.?1.:-1.
   float fold=abs(p.y-mid-.0060*open-.0026-.0030*(1.-ex*ex)*open)-.0004;c=mix(c,uShadow*.75,.55*S(aw,-aw,fold)*S(1.1,.8,abs(ex)));
   // Brows: a bar that climbs to its peak, then falls to a point.
   float by=1.6634+(uWho==2?.0055:uWho==1?.0015:0.)+uBrowLift*.004+(min(ax,.050)-.033)*uFace.y-max(0.,ax-.050)*.80;
-  float bw=(uWho==1?.0044:uWho==2?.0054:.0048)*(1.-(uWho==1?.45:.12)*S(.012,.05,ax))*(1.-S(.050,.0655,ax)*.92);float hair=vn(vec2(ax*900.,p.y*260.))*.0009;
+  float bw=uBrows*(uWho==1?.0044:uWho==2?.0054:.0048)*(1.-(uWho==1?.45:.12)*S(.012,.05,ax))*(1.-S(.050,.0655,ax)*.92);float hair=vn(vec2(ax*900.,p.y*260.))*.0009;
   float brow=S(aw+.0004,-aw-.0004,abs(p.y-by)-bw+hair)*S(.0120,.0132,ax)*S(.0655,.0640,ax);c=mix(c,uBrow,brow);
   // Lips: two peaks above, a fuller curve below, the corners at .030.
   float bend=pow(ax/.030,2.)*(uFace.z+.0022),gape=uMouth*.0066*(1.-pow(min(ax/.024,1.),2.)),my=p.y-(uWho==2?1.5610:1.5680)-bend,lx=ax/.030,lush=uWho==1?1.28:uWho==2?.72:1.;
@@ -85,10 +86,11 @@ vec3 features(vec3 p,vec3 c,out float fine){float ax=abs(p.x),side=p.x>0.?1.:-1.
   c=mix(c,uShadow,.45*G(p.x/.014,(my+.0125+gape)/.0032));
   float mouth=S(aw,-aw,abs(my+gape*.5)-.0008-max(gape,0.)*.5)*S(1.04,.97,lx);c=mix(c,mix(uLine,vec3(.10,.015,.02),uMouth),mouth);
   float nostril=G((ax-.0115)/.0032,(p.y-1.5908)/.0014)*step(.112,p.z);c=mix(c,uShadow*.35,nostril*.8);
-  if(uWho==2){ // the years: three lines across the forehead and one from nose to mouth
-    for(int i=0;i<3;i++){float y0=1.690+.0125*float(i)+.0022*sin(ax*90.+float(i)*2.)-.0016*uBrowLift;c=mix(c,uShadow,.55*S(aw+.0005,-aw,abs(p.y-y0)-.0005)*S(.050-.006*float(i),.030,ax));}
-    c=mix(c,uShadow,.6*S(.0022,.0,abs(ax-.026-(1.600-p.y)*.42))*S(1.560,1.575,p.y)*S(1.604,1.596,p.y));}
-  fine=max(fine,max(max(line,brow),max(mouth,lips)));return c;}
+  float years=0.;
+  if(uAge>0.){ // three lines across the forehead and one from nose to mouth
+    for(int i=0;i<3;i++){float y0=1.690+.0125*float(i)+.0022*sin(ax*90.+float(i)*2.)-.0016*uBrowLift;years=max(years,S(aw+.0005,-aw,abs(p.y-y0)-.0009)*S(.050-.006*float(i),.030,ax));}
+    years=.9*uAge*max(years,S(.0032,.0004,abs(ax-.026-(1.600-p.y)*.42))*S(1.560,1.575,p.y)*S(1.604,1.596,p.y));c=mix(c,uShadow,years);}
+  fine=max(fine,max(max(years,max(line,brow)),max(mouth,lips)));return c;}
 `;
 
 /** Patterns the clothes carry on top of each plane's own colour; numbers follow PAINTS in skeleton.ts. */
@@ -115,6 +117,15 @@ vec3 dress(vec3 p,vec3 c){
     c=mix(c,lin(166.,118.,54.),.42*S(.8,1.15,h));c=mix(c,lin(122.,50.,22.),.45*S(.62,.38,h));
     float g=abs(fract(b)-.5)*2.;c=mix(c,lin(58.,22.,14.),(.25+.6*back)*S(1.-max(.14,fwidth(b)*3.),1.,g));}
   else if(vPaint==12){vec2 d=p.xz-vWrap;c*=.62+.5*S(-.5,.5,sin(atan(d.x,d.y)*mix(18.,62.,S(.08,.14,length(d)))));} // ribbing
+  else if(vPaint==15){ // a printed scarf: big pale flowers with an ochre eye, dark leaves between them; six fit round the head, so the ends meet
+    vec2 q=vec2(atan(p.x,p.z+.02)*6./6.2831853,(p.y+p.z*.35)/.115),i=floor(q);float bloom=0.,eye=0.,leaf=0.;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=i+vec2(x,y),e=vec2(mod(g.x+.5,6.)-.5,g.y);float k=h1(e+5.);vec2 d=q-g-.5-(h2(e+2.)-.5)*.55;float r=length(d),a=atan(d.y,d.x)+k*6.;
+      if(k>.16){float petal=.33+.09*k+.055*cos(a*5.);bloom=max(bloom,S(petal,petal-.07,r)*(.82+.18*cos(a*5.)));eye=max(eye,S(.11,.06,r));}
+      else leaf=max(leaf,S(.17,.11,abs(d.x*cos(k*9.)+d.y*sin(k*9.))*2.2+abs(d.y*cos(k*9.)-d.x*sin(k*9.))*.75));}
+    c=mix(c,lin(70.,78.,60.),leaf*.75);c=mix(c,lin(238.,208.,166.),bloom*.9);c=mix(c,lin(206.,146.,58.),eye);}
+  else if(vPaint==16){ // cotton with fine white stripes that run down the robe; the sleeves have rings of their own
+    float a=atan(p.x,p.z+.008)*.17,w=fwidth(a),line=S(.0032+w,.0016,abs(fract(a/.050+.5)-.5)*.050)*S(.016,.005,w)*step(p.y>.9?abs(p.x):0.,.215);
+    c*=1.+(vn(vec2(a*70.,p.y*2.4))-.5)*.30*S(1.15,.5,p.y);c=mix(c,lin(236.,240.,244.),line*.6);}
   return c;}
 `;
 
@@ -124,7 +135,7 @@ precision highp float;precision highp int;precision highp sampler2D;
 ${NOISE}${LIGHT}${TILE}
 in vec3 vQ,vP;in vec2 vWrap;in float vOpen;flat in vec3 vC,vN;flat in int vPaint;
 uniform sampler2D tRound;uniform float uStroke;uniform vec3 uRight,uUp;
-uniform int uWho;uniform float uBlink,uMouth,uBrowLift;uniform vec2 uGaze;
+uniform int uWho;uniform float uAge,uWide,uBrows,uBlink,uMouth,uBrowLift;uniform vec2 uGaze;
 uniform vec3 uSkin,uBlush,uShadow,uIris,uLine,uBrow,uLip,uStubble;uniform vec4 uFace; // stubble, brow tilt, smile, tired
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 float S(float a,float b,float x){return smoothstep(a,b,x);}
@@ -132,7 +143,8 @@ float G(float a,float b){return exp(-a*a-b*b);}
 vec3 lin(float r,float g,float b){return pow(vec3(r,g,b)/255.,vec3(2.2));}
 ${face ? FACE_PAINT : CLOTH_PAINT}
 void main(){
-  vec3 N=normalize(vN),V=normalize(uEye-vP);
+  vec3 V=normalize(uEye-vP),N=${face ? "normalize(vN)" : "normalize(cross(dFdx(vP),dFdy(vP)))"};
+  ${face ? "" : "if(dot(N,V)<0.)N=-N; // each plane as it lies now, after a leg has pushed it"}
   float dist=length(uEye-vP);
   // Strokes wrap around each limb and stay glued to it as it moves.
   vec3 A=vec3(vQ.x-vWrap.x,vQ.y,vQ.z-vWrap.y);float rad=max(length(A.xz),.022),R0=exp2(floor(log2(rad)*2.+.5)*.5),th=atan(A.z,A.x);
@@ -149,7 +161,7 @@ void main(){
   // A soft studio light from the painter's side keeps people readable at night.
   vec3 key=normalize(uUp*.75-uRight*.55+V*.65);c+=alb*vec3(.215,.220,.262)*pow(.5+.5*dot(N,key),1.6)*shut;
   c+=vec3(.085,.150,.330)*pow(1.-max(dot(N,V),0.),3.)*(.35+.65*max(N.y+.3,0.))*(.4+.6*vOpen);
-  ${face ? "" : "if(vPaint==3)c=mix(c,alb*lum(c)/max(lum(alb),.001),.62); // yellow lamps would turn a blue coat grey"}
+  ${face ? "" : "if(vPaint==3||vPaint==16)c=mix(c,alb*lum(c)/max(lum(alb),.001),.62); // yellow lamps would turn blue cloth grey"}
   c*=1.+(r-.5)*.46*calm;${face ? "" : "if(vPaint==3)c*=1.+k*vec3(.10,.26,.34);else "}c+=k*vec3(.30,.22,.42)*lum(c)*.9*calm;
   ${face ? `vec3 lit=features(vQ,alb,fine);
   if(fine>0.){vec3 f=(shade(lit,N,vP)+lit*vec3(.215,.220,.262)*pow(.5+.5*dot(N,key),1.6))*shut;c=mix(c,f,min(1.,fine*1.4));}`

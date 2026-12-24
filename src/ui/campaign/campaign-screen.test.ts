@@ -11,6 +11,7 @@ import {
   type ProgressStorage,
 } from "../../game/campaign/progress";
 import { CAMPAIGN_ENDING, PATIENT_STORIES } from "../../game/campaign/story";
+import { TOWNSPEOPLE, TOWNSPERSON_IDS, type TownspersonId } from "../../game/campaign/townspeople";
 import { CampaignScreen, type CampaignScreenOptions } from "./campaign-screen";
 import type { SoundOutput } from "./town-sound";
 import type { TownStage, TownStageFactory, TownStageOptions } from "./town-stage";
@@ -496,6 +497,79 @@ describe("with a town", () => {
     await settle();
     expect(town.stage.focus).toHaveBeenLastCalledWith(null);
     expect(document.activeElement).toBe(get("#town"));
+  });
+
+  it("has a different word with a townsperson every time, without choices or anything to save", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory });
+    await settle();
+    vi.mocked(town.stage.resume).mockClear();
+    sound.music.mockClear();
+    const heard: string[][] = [];
+    for (let i = 0; i <= TOWNSPEOPLE.salma.chats.length; i++) {
+      town.options().onTalk("salma");
+      town.options().onTalk("kamal");
+      expect(talk().getAttribute("aria-label")).toBe(TOWNSPEOPLE.salma.name);
+      expect(town.stage.focus).toHaveBeenLastCalledWith("salma");
+      heard.push(await readOn());
+      expect([talk().hidden, vi.mocked(town.stage.focus).mock.lastCall]).toEqual([true, [null]]);
+    }
+    const chats = TOWNSPEOPLE.salma.chats.map((chat) => chat.map(({ text }) => text));
+    expect(heard).toEqual([...chats, chats[0]]);
+    // The street and its music simply go on.
+    expect([town.stage.resume, sound.music].map((spy) => vi.mocked(spy).mock.calls.length)).toEqual([0, 0]);
+    expect(loadProgress(storage)).toEqual(restart());
+    expect(document.activeElement).toBe(get("#town"));
+  });
+
+  it("names and greets each townsperson, and forgets the talks with a new night", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory }, metMariam);
+    await settle();
+    const meet = (who: TownspersonId): string => {
+      sound.play.mockClear();
+      town.options().onTalk(who);
+      expect(get(".talk__speaker").textContent).toBe(TOWNSPEOPLE[who].name);
+      // What is in their hands is heard before their voice.
+      expect(sound.play.mock.calls[0]![0].key, who).not.toMatch(/^ney_/);
+      return line();
+    };
+    for (const who of TOWNSPERSON_IDS) {
+      expect(meet(who)).toBe(TOWNSPEOPLE[who].chats[0]![0]!.text);
+      press("Escape");
+      await settle();
+    }
+    await click(hud("begin-again"));
+    await click(get('#dlg [data-option-id="restart"]'));
+    expect(meet("hamada")).toBe(TOWNSPEOPLE.hamada.chats[0]![0]!.text);
+  });
+
+  it("quietens the street when the town is lost during a word with somebody", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory });
+    await settle();
+    const street = sound.ambience.mock.lastCall![0];
+    town.options().onTalk("sayed");
+    town.options().onLost?.();
+    await readOn();
+    expect(get(".town__list").hidden).toBe(false);
+    const [key, layer] = Object.entries(street)[0]!;
+    expect(sound.ambience.mock.lastCall![0][key as keyof typeof street]!.level).toBeLessThan(layer.level * 0.6);
+  });
+
+  it("lets the player walk away from a townsperson, or close the page on them", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory });
+    await settle();
+    town.options().onTalk("idris");
+    press("Escape");
+    await settle();
+    expect([talk().hidden, vi.mocked(town.stage.focus).mock.lastCall]).toEqual([true, [null]]);
+    town.options().onTalk("idris");
+    expect(line()).toBe(TOWNSPEOPLE.idris.chats[1]![0]!.text);
+    screen.close();
+    await settle();
+    expect(query("#town")).toBeNull();
   });
 
   it("stops the town for a dream and brings the hero back beside the patient", async () => {

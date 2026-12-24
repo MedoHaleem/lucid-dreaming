@@ -13,12 +13,14 @@ import {
 } from "../../game/campaign/progress";
 import {
   CAMPAIGN_ENDING,
+  isPatient,
   PATIENT_IDS,
   PATIENT_STORIES,
   type PatientId,
   type PatientStory,
   type StoryLine,
 } from "../../game/campaign/story";
+import { chatWith, TOWNSPEOPLE, type TownspersonId } from "../../game/campaign/townspeople";
 import type { WakingOutcome } from "../../game/types";
 import { chooseOption, hasPendingDialog } from "../dialogs";
 import { escapeHtml, prefersReducedMotion } from "../dom";
@@ -72,6 +74,8 @@ export class CampaignScreen {
   private missing: "never" | "lost" | null = null;
   /** The dream that just ended belonged to somebody who was at peace already. */
   private walkedAgain = false;
+  /** How often each townsperson was spoken to tonight. */
+  private readonly chats = new Map<TownspersonId, number>();
   /** False while a dream has the screen. */
   private present = false;
   /** Bumped by every opening and closing; work that outlives one checks it and stops. */
@@ -189,8 +193,9 @@ export class CampaignScreen {
     try {
       stage = await createTown({
         root: this.part(".town__stage"),
-        onTalk: (patient) => {
-          if (this.present && this.onStreet && !this.talk?.isOpen) void this.talkTo(patient);
+        onTalk: (who) => {
+          if (!this.present || !this.onStreet || this.talk?.isOpen) return;
+          void (isPatient(who) ? this.talkTo(who) : this.passTheTime(who));
         },
         onStep: (step) => this.sound.step(step),
         onHear: (mix) => this.sound.hear(mix),
@@ -275,6 +280,26 @@ export class CampaignScreen {
       );
     });
     if (enter) await this.enterDream(patient);
+  }
+
+  /** A few words with somebody in the street: nothing to choose, nothing to keep. */
+  private async passTheTime(who: TownspersonId): Promise<void> {
+    const { talk, visit } = this;
+    if (!talk) return;
+    const turn = this.chats.get(who) ?? 0;
+    this.chats.set(who, turn + 1);
+    talk.open(TOWNSPEOPLE[who].name, `portrait_${who}`);
+    this.sound.greet(who);
+    this.refresh();
+    this.stage?.focus(who);
+    await talk.say(chatWith(who, turn));
+    if (visit !== this.visit) return;
+    talk.close();
+    // The town may have been lost during the talk.
+    if (!this.stage) this.sound.settle(true);
+    this.stage?.focus(null);
+    this.refresh();
+    this.settleFocus();
   }
 
   private async wake(patient: PatientId, outcome: WakingOutcome): Promise<void> {
@@ -664,6 +689,7 @@ export class CampaignScreen {
     if (visit !== this.visit) return;
     if (answer === "restart") {
       this.keep(restart());
+      this.chats.clear();
       this.sound.turnPage(this.listOpen);
     }
     this.updateStage();

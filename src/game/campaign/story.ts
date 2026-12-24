@@ -1,7 +1,10 @@
+import type { TownspersonId } from "./townspeople";
+
 export const PATIENT_IDS = ["mariam", "kamal"] as const;
 export type PatientId = (typeof PATIENT_IDS)[number];
+export const isPatient = (who: string | null): who is PatientId => (PATIENT_IDS as readonly (string | null)[]).includes(who);
 
-export type Speaker = PatientId | "banisher" | "narrator";
+export type Speaker = PatientId | TownspersonId | "banisher" | "narrator";
 
 /** Something heard, and in town also seen, as a line begins. */
 export type LineSound = "keys" | "tea" | "sits" | "company" | "glasses" | "farewell";

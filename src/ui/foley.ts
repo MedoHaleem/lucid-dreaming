@@ -4,7 +4,7 @@ import type { DreamCue, DreamSnapshot } from "../game/types";
 
 const NOTE_NAMES = ["D", "A", "F", "C"] as const;
 type NoteName = (typeof NOTE_NAMES)[number];
-const INSTRUMENTS = ["oud", "qanun", "felt"] as const;
+const INSTRUMENTS = ["oud", "qanun", "felt", "ney"] as const;
 export type Instrument = (typeof INSTRUMENTS)[number];
 const GROUNDS = ["stone", "dust"] as const;
 const TAKES = [1, 2, 3, 4, 5] as const;
@@ -13,7 +13,7 @@ const THINGS = [
   "keys", "tea", "dice", "clack", "chair", "chair_far", "shop_bell", "counter_bell",
   "paper", "page", "pills", "stamp", "labels", "phone", "phone_ting", "receiver",
   "eraser", "drip", "pen", "tray", "school_bell", "desk_lock", "shutter", "tremble", "clock",
-  "knock", "boxes", "boat", "asleep", "breath_in", "breath_out",
+  "knock", "boxes", "boat", "bags", "crust", "asleep", "breath_in", "breath_out",
 ] as const;
 
 export type FoleyKey =

@@ -5,8 +5,12 @@ import { groundY, PATIENT_SPOTS, type PatientSpot, SOLIDS, SPAWN, type Solid } f
 
 export const WALK_SPEED = 1.9;
 export const HURRY_SPEED = 3.3;
-const HERO_RADIUS = 0.32;
+export const HERO_RADIUS = 0.32;
 export const TALK_RANGE = 2.6;
+/** How near to come to somebody who is only passing. */
+export const PASSING_RANGE = 2;
+/** Metres that a radian of turning is worth to somebody who chooses whom to speak to. */
+const FACING = 0.6;
 
 export const STEP = 1 / 60;
 const MAX_FRAME = 0.1;
@@ -131,17 +135,23 @@ export function advance(m: TownMotion, controls: Controls, frame: number, solids
   for (let left = Math.min(MAX_FRAME, frame); left > 1e-6; left -= STEP) stepOnce(m, controls, Math.min(STEP, left), solids);
 }
 
-export function nearestPatient(m: Pick<TownMotion, "x" | "z">): PatientId | null {
-  let best: PatientId | null = null;
-  let range = TALK_RANGE;
-  for (const id of PATIENT_IDS) {
-    const spot = PATIENT_SPOTS[id];
-    const gap = Math.hypot(m.x - spot.x, m.z - spot.z);
-    if (gap < range) {
-      range = gap;
-      best = id;
-    }
-  }
+/**
+ * Whoever the hero would speak to: a patient within `TALK_RANGE` or somebody passing within
+ * `PASSING_RANGE`. The nearest wins, and whoever the hero faces counts as nearer than somebody to the side.
+ */
+export function nearestPerson<T extends string = never>(
+  hero: Pick<TownMotion, "x" | "z" | "heading">, passing: readonly { id: T; x: number; z: number }[] = [],
+): PatientId | T | null {
+  let best: PatientId | T | null = null;
+  let least = Infinity;
+  const consider = (id: PatientId | T, at: { x: number; z: number }, range: number): void => {
+    const [dx, dz] = [at.x - hero.x, at.z - hero.z];
+    const gap = Math.hypot(dx, dz);
+    const effort = gap + FACING * Math.abs(turnTo(hero.heading, Math.atan2(dx, dz)));
+    if (gap < range && effort < least) [best, least] = [id, effort];
+  };
+  for (const id of PATIENT_IDS) consider(id, PATIENT_SPOTS[id], TALK_RANGE);
+  for (const person of passing) consider(person.id, person, PASSING_RANGE);
   return best;
 }
 
@@ -214,14 +224,96 @@ export const nodTo = (gap: number, below: number): number => Math.atan2(below, M
 /** The banisher's chin sinks as he falls asleep, 0..1, and comes up again as he wakes. */
 export const chinDrop = (fall: number): number => 0.35 * fall * fall * (3 - 2 * fall);
 
-/** Over the patient's shoulder to the banisher's face, for his own lines. */
-export function answerShot(patient: PatientId, spot: PatientSpot = PATIENT_SPOTS[patient]): CameraShot {
-  const { x, z } = spot.stand;
-  const reach = Math.hypot(spot.x - x, spot.z - z);
-  const to = { x: (spot.x - x) / reach, z: (spot.z - z) / reach };
-  const side = patient === "mariam" ? -0.5 : 0.55;
+/** Two people talking: where each of them stands, and from which side the camera looks at them. */
+export interface Meeting {
+  x: number;
+  z: number;
+  /** How high the other person's eyes are. */
+  headY: number;
+  /** Where the banisher stands. */
+  stand: { x: number; z: number };
+  /** Looking at them: metres to their face, and radians to the side of the banisher's own eyes. */
+  reach: number;
+  turn: number;
+  /** Looking past them at the banisher: metres to their right. */
+  aside: number;
+}
+
+const FRAMING: Record<PatientId, Pick<Meeting, "reach" | "turn" | "aside">> = {
+  mariam: { reach: 1.25, turn: 0.14, aside: -0.5 },
+  kamal: { reach: 1.32, turn: 0.36, aside: 0.55 },
+};
+export const meetingWith = (patient: PatientId, spot: PatientSpot = PATIENT_SPOTS[patient]): Meeting => ({ ...spot, ...FRAMING[patient] });
+
+/** Over the other person's shoulder to the banisher's face, for his own lines. */
+export function answerShot(meeting: Meeting): CameraShot {
+  const { x, z } = meeting.stand;
+  const reach = Math.hypot(meeting.x - x, meeting.z - z);
+  const to = { x: (meeting.x - x) / reach, z: (meeting.z - z) / reach };
   const y = groundY(x, z) + 1.62;
-  return { eye: [x + to.x * 1.3 + to.z * side, y + 0.02, z + to.z * 1.3 - to.x * side], at: [x, y - 0.26, z], fov: 42 };
+  return { eye: [x + to.x * 1.3 + to.z * meeting.aside, y + 0.02, z + to.z * 1.3 - to.x * meeting.aside], at: [x, y - 0.26, z], fov: 42 };
+}
+
+/** From beside the banisher to the other person's face, so that they look just past us. */
+export function talkShot(meeting: Meeting): CameraShot {
+  const angle = Math.atan2(meeting.stand.x - meeting.x, meeting.stand.z - meeting.z) + meeting.turn;
+  const y = groundY(meeting.x, meeting.z) + meeting.headY;
+  return {
+    eye: [meeting.x + Math.sin(angle) * meeting.reach, y + 0.06, meeting.z + Math.cos(angle) * meeting.reach],
+    // Looking a little low lifts the face above the conversation panel.
+    at: [meeting.x, y - 0.24, meeting.z],
+    fov: 42,
+  };
+}
+
+/** Somebody the banisher stops in the street. `faces` is set for whoever stays seated. */
+export interface Stranger extends Pick<Meeting, "x" | "z" | "headY"> {
+  faces?: number;
+  /** The arm that should stay out of the picture, 1 for the left. */
+  busy: 1 | -1;
+}
+
+const ARMS_LENGTH = 1.4;
+/** Half as wide as a person, in metres. */
+const SHOULDERS = 0.32;
+/** Ways to stand in front of somebody, from where the banisher already is to the other side of them. */
+const ROUND_THEM = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.5, -1.5, 2.2, -2.2, Math.PI] as const;
+
+/** Whether a post stands before somebody's face or shoulders. The walking camera looks past posts; a close-up cannot. */
+export function isBehindPost(eye: readonly number[], person: { x: number; z: number }, solids: readonly Solid[] = SOLIDS): boolean {
+  const [dx, dz] = [person.x - eye[0]!, person.z - eye[2]!];
+  const far = Math.hypot(dx, dz) || 1;
+  return solids.some((solid) => {
+    if (solid.kind !== "post" || solid.h < 1.4) return false;
+    const [x, z] = [solid.x - eye[0]!, solid.z - eye[2]!];
+    const ahead = (x * dx + z * dz) / far;
+    const aside = Math.abs(x * dz - z * dx) / far;
+    return ahead > 0 && ahead < far && aside < SHOULDERS * (ahead / far) + solid.r;
+  });
+}
+
+/** Finds room for a talk in the street: a free spot in front of them and a clear view of both faces. */
+export function meetInStreet(person: Stranger, hero: { x: number; z: number }, solids: readonly Solid[] = SOLIDS): Meeting {
+  const from = Math.atan2(hero.x - person.x, hero.z - person.z);
+  const ahead = person.faces === undefined ? from : person.faces + Math.max(-0.6, Math.min(0.6, turnTo(person.faces, from)));
+  const { x, z, headY } = person;
+  const face: [number, number, number] = [x, groundY(x, z) + headY, z];
+  const meeting = (angle: number, side: number): Meeting =>
+    ({ x, z, headY, stand: { x: x + Math.sin(angle) * ARMS_LENGTH, z: z + Math.cos(angle) * ARMS_LENGTH }, reach: 1.3, turn: 0.32 * side, aside: 0.52 * side });
+  // A post at somebody's shoulder is worth a few steps to the side, but not a walk around them.
+  for (const [strict, angle] of [...ROUND_THEM.filter((angle) => Math.abs(angle) < 1.1).map((angle) => [true, angle] as const), ...ROUND_THEM.map((angle) => [false, angle] as const)]) {
+    if (person.faces !== undefined && Math.abs(angle) > 0.7) continue;
+    for (const side of [person.busy, -person.busy]) {
+      const found = meeting(ahead + angle, side);
+      const { stand } = found;
+      const free = pushOut(stand.x, stand.z, HERO_RADIUS, solids);
+      if (Math.hypot(free.x - stand.x, free.z - stand.z) > 0.02) break;
+      if (strict && (isBehindPost(talkShot(found).eye, person, solids) || isBehindPost(answerShot(found).eye, stand, solids))) continue;
+      const banisher: [number, number, number] = [stand.x, groundY(stand.x, stand.z) + 1.6, stand.z];
+      if (clearance(face, talkShot(found).eye, solids) === 1 && clearance(banisher, answerShot(found).eye, solids) === 1) return found;
+    }
+  }
+  return meeting(ahead, person.busy);
 }
 
 /** Steps back, past the banisher, to show what a healing changed: Mariam on her stool, or Kamal's chair at the next table. */
@@ -230,18 +322,4 @@ export function settledShot(patient: PatientId, aspect: number): CameraShot {
   if (patient === "mariam") return { eye: [19.9, 1.5, -2.35], at: [18.6, tall ? 0.3 : 0.38, -5.28], fov: 42 };
   // A narrow screen has to look from across the street to see both tables.
   return { eye: tall ? [-15.6, 1.8, -5.2] : [-15.5, 1.5, -0.5], at: [-15.4, tall ? 0 : 0.3, 3.9], fov: 42 };
-}
-
-/** From beside the banisher to the patient's face. */
-export function talkShot(patient: PatientId, spot: PatientSpot = PATIENT_SPOTS[patient]): CameraShot {
-  // A little to the side of the banisher's own eyes, so the patient looks just past us.
-  const angle = Math.atan2(spot.stand.x - spot.x, spot.stand.z - spot.z) + (patient === "mariam" ? 0.14 : 0.36);
-  const reach = patient === "mariam" ? 1.25 : 1.32;
-  const y = groundY(spot.x, spot.z) + spot.headY;
-  return {
-    eye: [spot.x + Math.sin(angle) * reach, y + 0.06, spot.z + Math.cos(angle) * reach],
-    // Looking a little low lifts the face above the conversation panel.
-    at: [spot.x, y - 0.24, spot.z],
-    fov: 42,
-  };
 }

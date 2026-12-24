@@ -53,6 +53,14 @@ export interface Footstep {
   /** How hard this foot comes down, 1 is a normal step. */
   weight: number;
   side: "left" | "right";
+  /** Somebody else's: how much of it reaches the player, and from which side. */
+  away?: { level: number; pan: number };
+}
+
+/** How the steps of somebody walking by reach the player; null when they are too far off. */
+export function overheard(ear: Ear, x: number, z: number): Footstep["away"] | null {
+  const level = 0.6 * near(distance(ear, x, z), 3, 9);
+  return level > 0 ? { level, pan: 0.8 * sideOf(ear, x, z) } : null;
 }
 
 /** Turns the walk into footsteps: the left heel lands at stride 0, the right one at 0.5. */

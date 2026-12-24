@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TownStage, TownState } from "../town-stage";
+import { TOWNSPERSON_IDS } from "../../../game/campaign/townspeople";
+import type { TownStage, TownStageOptions, TownState } from "../town-stage";
+import type { Footstep } from "./hearing";
 import { spotOf } from "./layout";
 import type { CameraShot } from "./motion";
 import type { Place, PoseInput } from "./pose";
 import { createTownStage } from "./stage";
+import { STROLLS } from "./strolls";
 
 /** The stage with everything that needs a graphics card replaced by notes of what was asked of it. */
 const { drawn, arranged, shown } = vi.hoisted(() => ({
@@ -34,6 +37,8 @@ let stage: TownStage;
 let frames: FrameRequestCallback[];
 let now: number;
 let still: boolean;
+let onTalk: ReturnType<typeof vi.fn<TownStageOptions["onTalk"]>>;
+let steps: Footstep[];
 
 const run = (seconds: number): void => {
   for (let t = 0; t < seconds; t += 1 / 60) {
@@ -45,7 +50,8 @@ const rest = (): string => shown.mariam!.input.rest;
 const open = async (): Promise<void> => {
   const root = document.createElement("div");
   document.body.replaceChildren(root);
-  stage = (await createTownStage({ root, onTalk() {} }))!;
+  [onTalk, steps] = [vi.fn(), []];
+  stage = (await createTownStage({ root, onTalk, onStep: (step) => steps.push(step) }))!;
 };
 
 beforeEach(async () => {
@@ -130,6 +136,133 @@ describe("a patient who has just been healed", () => {
     run(1);
     expect(rest()).toBe("lap");
     expect(Math.max(...drawn.map(({ fade }) => fade))).toBe(0);
+  });
+});
+
+describe("the people in the street", () => {
+  const prompt = (): HTMLButtonElement => document.querySelector(".street__talk")!;
+  const press = (code: string, down = true): boolean =>
+    window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code, key: code, bubbles: true }));
+  /** Walks east from the river until somebody can be spoken to. */
+  const meet = (): void => {
+    stage.resume(HEALED);
+    press("KeyW");
+    for (let i = 0; i < 60 && prompt().hidden; i++) run(0.25);
+    press("KeyW", false);
+    run(0.1);
+  };
+
+  it("are all there, and most of them on their feet", () => {
+    stage.resume(HEALED);
+    run(20);
+    const moved = TOWNSPERSON_IDS.filter((id) => {
+      const { x, z } = STROLLS[id].path[0]!;
+      return Math.hypot(shown[id]!.place.x - x, shown[id]!.place.z - z) > 1;
+    });
+    expect(moved.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("can be stopped for a word, look at the hero and then walk on", () => {
+    meet();
+    expect(prompt().hidden).toBe(false);
+    expect(prompt().textContent).toContain("Idris");
+    prompt().click();
+    expect(onTalk).toHaveBeenCalledWith("idris");
+    stage.focus("idris");
+    run(2);
+    const { banisher, idris } = shown;
+    const between = Math.atan2(banisher!.place.x - idris!.place.x, banisher!.place.z - idris!.place.z);
+    expect(Math.cos(idris!.place.heading - between)).toBeCloseTo(1, 2);
+    expect(Math.cos(banisher!.place.heading - between)).toBeCloseTo(-1, 2);
+    expect(idris!.input.rest).toBe("hang");
+    const to = (who: "idris" | "banisher"): number => {
+      const { at } = drawn.at(-1)!.shot;
+      return Math.hypot(at[0] - shown[who]!.place.x, at[2] - shown[who]!.place.z);
+    };
+    expect(to("idris")).toBeLessThan(0.1);
+    // Whoever is nearest to the camera is left out of the picture.
+    const seen = (): boolean[] => [shown.idris!.visible, shown.banisher!.visible];
+    stage.speak("banisher");
+    run(0.1);
+    expect(to("banisher")).toBeLessThan(0.1);
+    expect(seen()).toEqual([false, true]);
+    stage.speak("idris");
+    run(0.5);
+    expect(seen()).toEqual([true, false]);
+    expect(idris!.input.talking).toBe(0);
+    expect(shown.idris!.input.talking).toBeGreaterThan(0.8);
+    const { x, z } = shown.idris!.place;
+    stage.focus(null);
+    run(30);
+    expect(Math.hypot(shown.idris!.place.x - x, shown.idris!.place.z - z)).toBeGreaterThan(2);
+  });
+
+  it("leave the talk with a patient alone, however close they pass", () => {
+    stage.resume(HEALED, { beside: "kamal" });
+    let close = 0;
+    for (let t = 0; t < 60; t += 0.1) {
+      run(0.1);
+      expect(document.querySelector<HTMLElement>(".street")!.dataset.near).toBe("kamal");
+      const { x, z } = shown.banisher!.place;
+      if (TOWNSPERSON_IDS.some((id) => Math.hypot(shown[id]!.place.x - x, shown[id]!.place.z - z) < 2)) close += 1;
+    }
+    expect(close).toBeGreaterThan(20);
+  });
+
+  it("cannot be walked through", () => {
+    meet();
+    stage.focus("idris");
+    run(1.2);
+    stage.focus(null);
+    press("KeyW");
+    let gap = Infinity;
+    for (let i = 0; i < 120; i++) {
+      run(1 / 60);
+      gap = Math.min(gap, Math.hypot(shown.idris!.place.x - shown.banisher!.place.x, shown.idris!.place.z - shown.banisher!.place.z));
+    }
+    expect(gap).toBeLessThan(0.8);
+    expect(gap).toBeGreaterThan(0.55);
+  });
+
+  it("walk with what they carry, on their own feet and at the height of the ground", () => {
+    stage.resume(HEALED);
+    run(0.1);
+    expect(TOWNSPERSON_IDS.map((id) => shown[id]!.input.rest)).toEqual(["tray", "bags", "load", "bench", "behind"]);
+    let [fastest, highest, last] = [0, 0, shown.hamada!.place.y];
+    const strides = new Set<number>();
+    for (let i = 0; i < 1200; i++) {
+      run(1 / 60);
+      const { place, input } = shown.hamada!;
+      fastest = Math.max(fastest, input.speed);
+      strides.add(Math.floor(input.stride * 10));
+      highest = Math.max(highest, Math.abs(place.y - last));
+      last = place.y;
+    }
+    expect(fastest).toBeGreaterThan(0.8);
+    expect(strides.size).toBe(10);
+    // He takes the kerb in this time, and not in one frame.
+    expect(highest).toBeGreaterThan(0.005);
+    expect(highest).toBeLessThan(0.03);
+  });
+
+  it("are heard, quietly, when they pass", () => {
+    stage.resume(HEALED);
+    run(40);
+    const others = steps.filter(({ away }) => away);
+    expect(steps.length).toBe(others.length);
+    expect(others.length).toBeGreaterThan(5);
+    for (const { away } of others) expect(away!.level).toBeLessThan(0.6);
+  });
+
+  it("stay where they are when motion is unwelcome", async () => {
+    stage.dispose();
+    still = true;
+    await open();
+    stage.resume(HEALED);
+    run(0.1);
+    const before = TOWNSPERSON_IDS.map((id) => shown[id]!.place);
+    run(30);
+    expect(TOWNSPERSON_IDS.map((id) => shown[id]!.place)).toEqual(before);
   });
 });
 

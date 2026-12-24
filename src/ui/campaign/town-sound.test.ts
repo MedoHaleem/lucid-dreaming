@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TOWNSPERSON_IDS } from "../../game/campaign/townspeople";
 import type { AmbienceMix } from "../ambience";
 import type { Foley } from "../foley";
 import { TownSound } from "./town-sound";
@@ -52,6 +53,9 @@ describe("the sound of the town", () => {
     expect(around).toEqual({});
     town.hear({ amb_street: { level: 1 } });
     expect(around).toEqual({});
+    const before = played.length;
+    town.step({ ground: "stone", effort: 0, weight: 1, side: "left", away: { level: 0.5, pan: 0 } });
+    expect(played).toHaveLength(before);
     town.wake("mariam", "tie");
     expect(levels(around)).toEqual({ amb_street: 1 });
     expect(music).toEqual(["town", "talk_mariam"]);
@@ -60,6 +64,29 @@ describe("the sound of the town", () => {
   it("gives each speaker their own instrument, and the narrator none", () => {
     for (const who of ["kamal", "mariam", "banisher", "narrator"] as const) town.voice(who);
     expect(keys().map((key) => key.split("_")[0])).toEqual(["oud", "qanun", "felt"]);
+  });
+
+  it("gives the street one flute, tuned apart for each of its people and always in key", () => {
+    for (const who of TOWNSPERSON_IDS) town.voice(who);
+    expect(new Set(keys().map((key) => key.split("_")[0]))).toEqual(new Set(["ney"]));
+    const semitones = played.map(({ rate = 1 }) => 12 * Math.log2(rate));
+    expect(new Set(semitones).size).toBe(TOWNSPERSON_IDS.length);
+    // Wherever they are moved to, the flute's D, F, A and C stay in D minor; semitones counted from D.
+    const scale = [0, 2, 3, 5, 7, 8, 10];
+    for (const shift of semitones) for (const note of [0, 3, 7, 10]) expect(scale, `${note} moved by ${shift}`).toContain((note + Math.round(shift) + 24) % 12);
+  });
+
+  it("greets everybody in the street their own way and leaves the music alone", () => {
+    for (const who of TOWNSPERSON_IDS) town.greet(who);
+    expect(new Set(keys()).size).toBe(TOWNSPERSON_IDS.length);
+    expect(music).toEqual([]);
+  });
+
+  it("lets the steps of others come from where they are", () => {
+    town.step({ ground: "dust", effort: 0, weight: 1, side: "left" });
+    town.step({ ground: "dust", effort: 0, weight: 1, side: "left", away: { level: 0.2, pan: 0.7 } });
+    expect(played[1]!.gain!).toBeLessThan(played[0]!.gain! * 0.3);
+    expect(played[1]!.pan).toBe(0.7);
   });
 
   it("walks two people out of hearing at the end", () => {

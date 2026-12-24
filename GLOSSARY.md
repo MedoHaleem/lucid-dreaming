@@ -142,8 +142,16 @@ The hero the player controls in the town; someone who enters other people's drea
 _Avoid_: Exorcist, healer, dream hunter
 
 **Patient**:
-A townsperson who cannot sleep and whose dream the banisher can enter. A patient is new, talked to, or healed.
+Somebody in the town who cannot sleep and whose dream the banisher can enter. A patient is new, talked to, or healed.
 _Avoid_: Client, victim, NPC
+
+**Townsperson**:
+Somebody who spends the night in the street: they work, walk or rest, and have a few words for the banisher. Nothing in the story depends on them.
+_Avoid_: NPC, extra, passer-by
+
+**Stroll**:
+The walk a townsperson repeats all night, with the stops they make on it.
+_Avoid_: Round, patrol, route
 
 **Patient dream**:
 A dream under base rules, dealt from a patient deck. It never mixes with an expansion or the Guided Tutorial.

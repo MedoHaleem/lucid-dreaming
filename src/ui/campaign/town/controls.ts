@@ -1,3 +1,4 @@
+import { isTooSoon } from "../../dom";
 import type { Controls } from "./motion";
 
 /** Keyboard, mouse, touch and gamepad for walking the town. */
@@ -34,7 +35,13 @@ export function createInput(root: HTMLElement, canvas: HTMLElement, onTalk: () =
   let stickPointer: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
   /** A button that is already down when the hero can walk again was meant for the page before. */
   let padTalk = true;
+  /** When the hero could walk again. Whoever is still tapping through the last talk does not want another. */
+  let freeAt = 0;
 
+  const tapToTalk = (): void => {
+    if (isTooSoon(freeAt)) freeAt = performance.now();
+    else onTalk();
+  };
   const drop = (): void => {
     held.clear();
     lookPointer = null;
@@ -57,7 +64,7 @@ export function createInput(root: HTMLElement, canvas: HTMLElement, onTalk: () =
     } else if (event.key === "Enter") {
       // Enter on a focused button presses that button.
       if (event.repeat || target?.closest("button, a")) return;
-      onTalk();
+      tapToTalk();
       event.preventDefault();
     } else if (event.code in WALK || event.key === "Shift") {
       held.add(event.key === "Shift" ? "Shift" : event.code);
@@ -127,6 +134,7 @@ export function createInput(root: HTMLElement, canvas: HTMLElement, onTalk: () =
     setActive(on) {
       active = on;
       padTalk = true;
+      if (on) freeAt = performance.now();
       if (!on) drop();
     },
     read(dt) {
@@ -158,7 +166,7 @@ export function createInput(root: HTMLElement, canvas: HTMLElement, onTalk: () =
         look.y += axis(3) * PAD_LOOK.y * dt;
         out.hurry ||= Boolean(pad.buttons[7]?.pressed || pad.buttons[10]?.pressed);
         const talk = Boolean(pad.buttons[0]?.pressed);
-        if (talk && !padTalk) onTalk();
+        if (talk && !padTalk) tapToTalk();
         padTalk = talk;
       }
       out.lookYaw = -look.x * LOOK_PER_PIXEL;

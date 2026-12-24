@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FACES, MODELS, type PersonId, type PersonModel } from "./people";
+import { type FaceLook, FACES, MODELS, type PersonId, type PersonModel } from "./people";
 import { BODY_FRAGMENT, CONTOUR_FRAGMENT, FACE_FRAGMENT, PERSON_VERTEX } from "./people-shaders";
 import { createRig, type Place, pose, type PoseInput } from "./pose";
 import type { TownView } from "./view";
@@ -20,7 +20,9 @@ export interface PersonFigure {
   dispose(): void;
 }
 
-const WHO: Record<PersonId, number> = { banisher: 0, mariam: 1, kamal: 2 };
+const FEATURES: Record<FaceLook["like"], number> = { banisher: 0, mariam: 1, kamal: 2 };
+/** Reaches from the soles to a load on the head; whoever is out of the picture is not drawn. */
+const REACH = 1.45;
 /** Contour width as a share of the distance, about two pixels at full size. */
 const CONTOUR = 0.0021;
 
@@ -29,15 +31,17 @@ export async function addPerson(view: TownView, who: PersonId, shadow: number): 
   const geometry = geometryOf(model);
   const look = FACES[who];
   const { rig, uniforms, paint, line } = wardrobe(view, who);
+  // The bones put every point where it belongs in the town, so only this sphere follows the person about.
+  const around = (geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), REACH));
   const meshes = [paint, line].map((material) => {
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.frustumCulled = false;
     view.scene.add(mesh);
     return mesh;
   });
   return {
     show(place, input, face, drag) {
       pose(rig, place, input);
+      around.center.set(place.x, place.y + 1, place.z);
       uniforms.uBlink!.value = face.blink;
       uniforms.uMouth!.value = face.mouth;
       uniforms.uBrowLift!.value = face.browLift + face.ease * 0.6;
@@ -90,7 +94,7 @@ function wardrobe(view: TownView, who: PersonId) {
   const uniforms: Record<string, THREE.IUniform> = {
     ...view.shared,
     uBones: { value: rig.bones }, uLegs: { value: rig.legs }, uDrag: { value: new THREE.Vector3() }, uScale: { value: 1 }, uLap: { value: 0 }, uContour: { value: 0 },
-    uWho: { value: WHO[who] }, uBlink: { value: 0 }, uMouth: { value: 0 }, uBrowLift: { value: 0 }, uGaze: { value: new THREE.Vector2() },
+    uWho: { value: FEATURES[look.like] }, uAge: { value: look.age }, uWide: { value: look.wide ?? 0 }, uBrows: { value: look.brows ?? 1 }, uBlink: { value: 0 }, uMouth: { value: 0 }, uBrowLift: { value: 0 }, uGaze: { value: new THREE.Vector2() },
     uSkin: tone(look.skin), uBlush: tone(look.blush), uShadow: tone(look.shadow), uIris: tone(look.iris), uLine: tone(look.line),
     uBrow: tone(look.brow), uLip: tone(look.lip), uStubble: tone(look.stubble),
     uFace: { value: new THREE.Vector4(look.stubbleAmount, look.browTilt, look.smile, look.tired) },

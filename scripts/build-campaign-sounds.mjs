@@ -304,6 +304,20 @@ const felt = (seed, frequency) => effect(1.6, (take) => {
   take.add(0, struck([[1, 1, 2], [2.002, 0.35, 1.3], [3.006, 0.16, 0.8], [4.013, 0.05, 0.5]].map(([n, a, d]) => [frequency * n, a, d]), { attack: 0.011 }), 1).add(0, hiss(r, 0.05, 80, 500, pulse(0.02)), 0.25);
   take.data = shape(take.data, (t) => Math.min(1, (1.6 - t) / 0.7));
 });
+/** A reed flute blown from the side: a pure tone that slides up into place, with the breath around it. */
+const ney = (seed, frequency) => effect(1.3, (take) => {
+  const r = dice(seed);
+  let phase = 0;
+  const blown = tone(1.3, (t) => {
+    const slide = 1 - 0.035 * Math.exp(-t * 16);
+    const shake = 1 + 0.006 * Math.sin(TAU * 5.2 * t) * Math.min(1, t * 1.6);
+    phase += (TAU * frequency * slide * shake) / 44100;
+    return Math.sin(phase) + 0.34 * Math.sin(2 * phase + 0.4) + 0.12 * Math.sin(3 * phase) + 0.05 * Math.sin(4 * phase);
+  });
+  const swellUp = (t) => Math.min(1, t / 0.09) * Math.min(1, (1.3 - t) / 0.75) ** 1.4;
+  take.add(0, shape(blown, swellUp), 0.8);
+  take.add(0, shape(filter(noise(1.3, r), "band", frequency * 2.6, 1.6), (t) => swellUp(t) * (0.35 + 0.9 * Math.exp(-t * 14))), 0.55);
+});
 const NOTES = { D: 146.83, F: 174.61, A: 220, C: 130.81 };
 const inRoom = (take, seconds, bright, seed, dry = 0.6) => {
   const longer = new Take(take.data.length / 44100 + seconds * 0.8).add(0, take.data);
@@ -341,11 +355,16 @@ const EFFECTS = {
   clock: () => effect(1.3, (take) => { for (const [at, f] of [[0, 900], [0.5, 760], [1, 900]]) take.add(at, struck([[f, 1, 0.05], [f * 2.3, 0.6, 0.03], [f * 4.1, 0.3, 0.015]]), 1); }),
   knock: () => effect(0.2, (take) => { const r = dice(27); take.add(0, wood(r, 1.9), 0.7).add(0, thump(160, 95, 0.08), 0.9); }),
   boat: () => inRoom(effect(0.9, (take) => { const r = dice(28); take.add(0, wood(r, 2.4), 1).add(0, thump(120, 80, 0.14), 0.8).add(0.3, scrape(r, 0.45, () => 30, [[260, 1, 8], [540, 0.5, 8]], (t) => Math.sin(Math.PI * t)), 0.5); }), 0.5, 1500, 281),
+  // Shopping set down on the pavement: thin plastic, then the oranges find their places.
+  bags: () => effect(0.8, (take) => { const r = dice(29); for (let i = 0; i < 22; i++) take.add(0.42 * r() ** 0.9, hiss(r, r.between(0.012, 0.04), 1400, 6500, pulse(0.016, 0.002)), r.between(0.25, 0.7)); for (const at of [0.3, 0.38, 0.47]) take.add(at, thump(r.between(170, 220), 100, 0.07), r.between(0.35, 0.7)); }),
+  // A warm loaf pressed by a thumb, and the palm slats under it.
+  crust: () => effect(0.7, (take) => { const r = dice(30); for (let i = 0; i < 30; i++) take.add(0.34 * r(), struck([[r.between(1500, 3400), 1, 0.008], [r.between(3800, 6200), 0.5, 0.005]]), r.between(0.1, 0.5)); take.add(0.02, hiss(r, 0.3, 300, 1500, (t) => Math.sin((Math.PI * t) / 0.3) ** 2), 0.4); for (const at of [0.36, 0.45]) take.add(at, wood(r, 1.5), 0.35); }),
   // One soft note as each person begins to speak, from the key all the campaign's music shares.
   ...Object.fromEntries(Object.entries(NOTES).flatMap(([name, frequency], i) => [
     [`oud_${name}`, () => oud(40 + i, frequency)],
     [`qanun_${name}`, () => qanun(50 + i, frequency * 4)],
     [`felt_${name}`, () => felt(60 + i, name === "D" ? frequency : frequency / 2)],
+    [`ney_${name}`, () => ney(70 + i, frequency * 2)],
   ])),
   /** A music box that winds down while the ground sinks away. */
   asleep: () => inRoom(effect(3.1, (take) => {

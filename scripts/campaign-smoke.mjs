@@ -1,6 +1,6 @@
 /**
  * Plays the campaign in a real browser, from the built page:
- * title → town → walk → talk → dream → waking → town, then a phone visit and the ending.
+ * title → town → a word with a townsperson → walk → talk → dream → waking → town, then a phone visit and the ending.
  *
  *   node scripts/campaign-smoke.mjs
  *
@@ -186,6 +186,37 @@ try {
   const rate = ((await run('+document.querySelector(".street").dataset.frames')) - frames) / 2;
   console.log(`✓ about ${Math.round(rate)} frames a second`);
   assert(rate > 8, "The town is too slow to walk in");
+
+  // ── A word with somebody in the street ─────────────────────────────────────
+  const kept = JSON.stringify(await progress());
+  await hold("KeyW", true);
+  await until('document.querySelector(".street").dataset.near === "idris"', "somebody to talk to", 12000);
+  await hold("KeyW", false);
+  await hold("KeyE", true);
+  await hold("KeyE", false);
+  await until('!document.querySelector(".talk").hidden', "a word in the street");
+  const greeted = await run('document.querySelector(".talk").getAttribute("aria-label")');
+  await sleep(1500);
+  await shoot("01b-townsperson");
+  await readOn();
+  assert(await run('document.querySelector(".talk").hidden && !document.querySelector(".street").dataset.focus'), "The street did not go on after the talk");
+  assert(JSON.stringify(await progress()) === kept, "A word in the street was saved as progress");
+  console.log(`✓ had a word with ${greeted}`);
+  await sleep(1100);
+  // The talk turned the hero round. Look down the middle of the street again, with the patient a little to their own side of it.
+  for (let i = 0; i < 30; i++) {
+    const aside = await run(`(() => {
+      const { left, width } = [...document.querySelectorAll(".street__mark")].find((box) => box.querySelector("b").textContent === "${label}").getBoundingClientRect();
+      return left + width / 2 - innerWidth / 2 ${patient === "kamal" ? "- 90" : "+ 90"};
+    })()`);
+    if (Math.abs(aside) < 15) break;
+    const mouse = (type, x) => send("Input.dispatchMouseEvent", { type, x, y: 260, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    const to = 640 + Math.max(-90, Math.min(90, aside * 0.25));
+    await mouse("mousePressed", 640);
+    await mouse("mouseMoved", to);
+    await mouse("mouseReleased", to);
+    await sleep(60);
+  }
 
   // ── Walk to the patient and talk ───────────────────────────────────────────
   await hold("ShiftLeft", true);

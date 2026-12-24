@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   input.dispose();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -44,6 +45,28 @@ describe("walking controls", () => {
     expect(onTalk).toHaveBeenCalledTimes(1);
   });
 
+  it("does not start another talk while the player taps through the end of the last one", () => {
+    const pad = { pressed: false };
+    vi.stubGlobal("navigator", { getGamepads: () => [{ connected: true, axes: [0, 0, 0, 0], buttons: [pad] }] });
+    let now = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    input.setActive(true);
+    for (let i = 0; i < 12; i++) {
+      now += 180;
+      if (i % 2) key("keydown", "Enter", { key: "Enter" });
+      pad.pressed = !(i % 2);
+      input.read(0.016);
+    }
+    expect(onTalk).not.toHaveBeenCalled();
+    now += 450;
+    key("keydown", "Enter", { key: "Enter" });
+    expect(onTalk).toHaveBeenCalledTimes(1);
+    // E means nothing in a talk, so it always means this.
+    input.setActive(true);
+    key("keydown", "KeyE");
+    expect(onTalk).toHaveBeenCalledTimes(2);
+  });
+
   it("turns with the gamepad equally fast at any frame rate", () => {
     const pad = { connected: true, axes: [0, 0, 1, 0], buttons: [] };
     vi.stubGlobal("navigator", { getGamepads: () => [pad] });
@@ -63,6 +86,7 @@ describe("walking controls", () => {
     expect(onTalk).not.toHaveBeenCalled();
     a.pressed = false;
     input.read(0.016);
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 1000);
     a.pressed = true;
     input.read(0.016);
     input.read(0.016);

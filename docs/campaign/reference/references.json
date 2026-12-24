@@ -98,6 +98,72 @@
       "aspect": "16:9",
       "ref": "docs/campaign/reference/inputs/blue-coat.jpg",
       "prompt": "Character turnaround sheet of this same man, four full-body views side by side on a plain light grey background: front, three-quarter, side, back. Same faceted low-poly 3D style, same face, navy fedora with a gold band, navy shirt, tie with small gold stars, navy trousers and brown lace-up shoes, relaxed A-pose. One change: the coat is a modern, well-tailored, belted double-breasted trench coat in a plain rich blue wool cloth: no stars, no moon, no swirls, no pattern of any kind on the coat. A slightly darker belt and seams, horn-brown buttons and buckle, epaulettes, cuff straps, a storm flap and a back vent that shows a warm camel lining. Fashionable, clean, wearable. Even light, no text, no labels, no logos."
+    },
+    {
+      "name": "hamada-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/cast-hamada.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; exactly the same rendering style, faceting, light, body proportions, pose and page layout as the model sheet in the reference image, but a different person in different clothes: an Egyptian man of 20, slim and quick, a waiter at a street coffeehouse. Cheerful open face, tan skin, short curly black hair faded at the sides, a thin young moustache. A white shirt with the sleeves rolled above the elbows so the bare forearms show, a dark burgundy waistcoat, a short burgundy waist apron tied over black trousers, a red and cream striped towel folded over his left shoulder, worn black trainers with white soles. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and empty open hands: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "hamada-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/heads-hamada.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes and hand-painted Van Gogh oil brushwork. Head model sheet of exactly the person in the reference image, same face, same colours: an Egyptian man of 20, cheerful, tan skin, short curly black hair faded at the sides, a thin young moustache, white shirt collar. Two rows of four large heads. Top row: front, three-quarter, side profile, back, with a calm friendly look. Bottom row, front view only: calm, warm smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "umm-karim-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/cast-umm-karim.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; exactly the same rendering style, faceting, light, body proportions, pose and page layout as the model sheet in the reference image, but a different person in different clothes: an Egyptian woman of 56, short and stout with a broad soft figure, a warm neighbour on her way home. Round face, olive skin, laugh lines. A long loose aubergine purple robe that falls straight to the ankles, with a band of ochre embroidery down the neck opening and round the wide cuffs, a large rose and cream flowered headscarf that covers her hair, neck and shoulders, flat black slip-on shoes. The robe is closed all round and hides the legs. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and empty open hands: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "umm-karim-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/heads-umm-karim.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes and hand-painted Van Gogh oil brushwork. Head model sheet of exactly the person in the reference image, same face, same colours: an Egyptian woman of 56, round warm face, olive skin, laugh lines, a large rose and cream flowered headscarf that covers hair, ears and neck. Two rows of four large heads. Top row: front, three-quarter, side profile, back, with a calm friendly look. Bottom row, front view only: calm, warm smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "sayed-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/cast-sayed.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; exactly the same rendering style, faceting, light, body proportions, pose and page layout as the model sheet in the reference image, but a different person in different clothes: an Egyptian man of 35, stocky with broad shoulders and strong arms, a bread carrier for a bakery. Brown skin, a short thick black beard and moustache, short black hair under a flat ring of twisted white cloth that cushions loads on top of his head. A faded brick-red long-sleeved jersey dusted with white flour, sleeves pushed up to the elbows, a cream apron from the waist to the knees, faded grey-blue jeans turned up at the ankles, brown leather sandals. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and empty open hands: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "sayed-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/heads-sayed.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes and hand-painted Van Gogh oil brushwork. Head model sheet of exactly the person in the reference image, same face, same colours: an Egyptian man of 35, brown skin, short thick black beard and moustache, heavy brows, short black hair under a flat ring of twisted white cloth that sits on top of the head, brick-red jersey neckline. Two rows of four large heads. Top row: front, three-quarter, side profile, back, with a calm friendly look. Bottom row, front view only: calm, warm smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "salma-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/cast-salma.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; exactly the same rendering style, faceting, light, body proportions, pose and page layout as the model sheet in the reference image, but a different person in different clothes: an Egyptian woman of 19, an engineering student. Lively face, light brown skin, long curly dark brown hair falling loose to the shoulders, no headscarf. A mustard yellow hooded sweatshirt under an open blue denim jacket, loose dark olive trousers, white trainers, a small grey backpack, big cream headphones resting round her neck. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and empty open hands: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "salma-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/heads-salma.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes and hand-painted Van Gogh oil brushwork. Head model sheet of exactly the person in the reference image, same face, same colours: an Egyptian woman of 19, lively face, light brown skin, dark brown eyes, long curly dark brown hair falling loose to the shoulders, big cream headphones round the neck, mustard yellow hood behind the neck. Two rows of four large heads. Top row: front, three-quarter, side profile, back, with a calm friendly look. Bottom row, front view only: calm, warm smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "idris-turnaround",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/cast-idris.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes, clean sharp silhouette and hand-painted Van Gogh oil brushwork on the clothes; exactly the same rendering style, faceting, light, body proportions, pose and page layout as the model sheet in the reference image, but a different person in different clothes: an Egyptian man of 66 from the south, tall and lean, captain of a small sailing boat on the Nile. Deep brown skin, a short white beard and moustache, kind deep-set eyes, a large white cotton turban wound round the head. A long loose pale sky-blue robe that falls straight to the ankles with thin white vertical stripes, a small buttoned neck opening and wide sleeves, an indigo wool scarf hanging round the neck with both ends down the chest, a coil of pale rope slung over his left shoulder and across the body, brown leather sandals. The robe is closed all round and hides the legs. Four full-body views side by side in a relaxed A-pose with arms slightly away from the body and empty open hands: front, side, back, three-quarter. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "idris-heads",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/heads-idris.jpg",
+      "prompt": "Stylised low-poly 3D game character with crisp faceted planes and hand-painted Van Gogh oil brushwork. Head model sheet of exactly the person in the reference image, same face, same colours: an Egyptian man of 66 from the south, deep brown skin, short white beard and moustache, kind deep-set eyes with crow's feet, a large white cotton turban wound round the head, indigo scarf at the neck. Two rows of four large heads. Top row: front, three-quarter, side profile, back, with a calm friendly look. Bottom row, front view only: calm, warm smile, eyes closed, mouth open speaking. Orthographic model sheet for a 3D artist, even studio light, plain light grey background, nothing cropped, consistent scale and design in every view. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    {
+      "name": "townspeople-props",
+      "aspect": "16:9",
+      "ref": "docs/campaign/reference/inputs/street-props.jpg",
+      "prompt": "Stylised low-poly 3D game props with crisp faceted planes and hand-painted Van Gogh oil brushwork, same rendering style as the reference image. Orthographic prop sheet on a plain light grey background, tidy grid, each prop large, separate and complete, each from the front and from above: a round brass coffeehouse tray with four small glasses of dark tea, a sugar bowl and a glass of water; a wide flat rectangular rack of thin pale palm-wood slats piled with two layers of round puffy Egyptian flatbreads; a bulging blue plastic shopping bag with tomatoes and greens showing at the top; a string bag of oranges; a modern smartphone; a coil of pale rope. Even studio light. No text, no letters, no numbers, no logos, no watermark."
     }
   ]
 }

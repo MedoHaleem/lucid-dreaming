@@ -1,6 +1,10 @@
 import type { PatientId } from "../../game/campaign/story";
+import type { TownspersonId } from "../../game/campaign/townspeople";
 import type { AmbienceMix } from "../ambience";
 import type { Footstep } from "./town/hearing";
+
+/** Anybody the player can talk to in the street. */
+export type Acquaintance = PatientId | TownspersonId;
 
 export type PatientStatus = "new" | "talked" | "healed";
 
@@ -23,10 +27,10 @@ export interface TownStage {
   settle(patient: PatientId): void;
   /** Stop drawing and ignore input while a dream or another screen is up. */
   suspend(): void;
-  /** Close-up on a patient while a conversation runs; null gives walking back. */
-  focus(patient: PatientId | null): void;
+  /** Close-up on somebody while a conversation runs; null gives walking back. */
+  focus(who: Acquaintance | null): void;
   /** Whose mouth moves while a line is being written out. */
-  speak(who: PatientId | "banisher" | null): void;
+  speak(who: Acquaintance | "banisher" | null): void;
   /** Eyes close and the picture winds up; resolves when it is dark, or at once if the town is not moving. */
   fallAsleep(): Promise<void>;
   dispose(): void;
@@ -35,10 +39,10 @@ export interface TownStage {
 export interface TownStageOptions {
   /** Element that receives the canvas and the walking controls. */
   root: HTMLElement;
-  onTalk(patient: PatientId): void;
+  onTalk(who: Acquaintance): void;
   /** The graphics card gave up on the town; it has to be disposed of. */
   onLost?(): void;
-  /** One foot landed. */
+  /** One foot landed: his own, or with `away` that of somebody near by. */
   onStep?(step: Footstep): void;
   /** What the player hears where they stand, a few times a second. */
   onHear?(mix: AmbienceMix): void;

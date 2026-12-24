@@ -1,4 +1,5 @@
 import { PATIENT_STORIES, type Speaker, type StoryLine } from "../../game/campaign/story";
+import { TOWNSPEOPLE, TOWNSPERSON_IDS, type TownspersonId } from "../../game/campaign/townspeople";
 import { isTooSoon } from "../dom";
 import { campaignArtUrl } from "./campaign-art";
 
@@ -10,6 +11,7 @@ const SPEAKER_NAMES: Record<Speaker, string> = {
   kamal: PATIENT_STORIES.kamal.name,
   banisher: "The Banisher",
   narrator: "",
+  ...(Object.fromEntries(TOWNSPERSON_IDS.map((id) => [id, TOWNSPEOPLE[id].name])) as Record<TownspersonId, string>),
 };
 
 export interface TalkOption {

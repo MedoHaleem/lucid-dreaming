@@ -1,25 +1,30 @@
-import { PATIENT_IDS, PATIENT_STORIES, type PatientId } from "../../../game/campaign/story";
+import { isPatient, PATIENT_IDS, PATIENT_STORIES, type PatientId } from "../../../game/campaign/story";
+import { TOWNSPEOPLE, TOWNSPERSON_IDS, type TownspersonId } from "../../../game/campaign/townspeople";
 import { prefersReducedMotion } from "../../dom";
-import type { TownStage, TownStageFactory, TownState } from "../town-stage";
+import type { Acquaintance, TownStage, TownStageFactory, TownState } from "../town-stage";
 import { createInput } from "./controls";
-import { createApproach, createFootsteps, sideOf, townMix } from "./hearing";
+import { createApproach, createFootsteps, overheard, sideOf, townMix } from "./hearing";
 import { createHint } from "./hint";
-import { groundY, PATIENT_SPOTS, type PatientSpot, solidsWith, spareChair, spotOf } from "./layout";
+import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
-  advance, answerShot, type CameraShot, chinDrop, createMotion, ease, followShot, nearestPatient, nodTo, settledShot, talkShot, turnTo,
+  advance, answerShot, type CameraShot, chinDrop, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
+  settledShot, talkShot, turnTo,
 } from "./motion";
 import { addPerson, type Expression, type PersonFigure, standIn } from "./people-view";
 import type { PersonId } from "./people";
 import { createPace } from "./pace";
 import { type PoseInput, strideLength } from "./pose";
 import { createSettling } from "./settling";
+import { createStrolls, idleLook, inView, isSeated, STROLLS, settlesAt, type Walker } from "./strolls";
 import { createView } from "./view";
 import "../../../styles/street.css";
 
 /** The town the player walks in: ties the view, the walking and the people together. */
 
-const SHADOW: Record<PersonId, number> = { banisher: 0, mariam: 1, kamal: 2 };
-const SCALE: Record<PersonId, number> = { banisher: 1, mariam: 0.93, kamal: 0.98 };
+const CAST = ["banisher", "mariam", "kamal", ...TOWNSPERSON_IDS] as const;
+const SCALE: Record<"banisher" | PatientId, number> = { banisher: 1, mariam: 0.93, kamal: 0.98 };
+/** Nearer than this a person would fill the whole picture, so they are left out of it. */
+const IN_THE_WAY = 0.8;
 /** How high the banisher's eyes are, in metres. */
 const EYES = 1.62;
 const MAX_PIXELS = 2_600_000;
@@ -37,6 +42,7 @@ interface Actor {
   nextBlink: number;
 }
 
+const nameOf = (who: Acquaintance): string => (isPatient(who) ? PATIENT_STORIES[who] : TOWNSPEOPLE[who]).name;
 const restOf = (id: PatientId, { seated }: PatientSpot): PoseInput["rest"] => (!seated ? "clasp" : id === "kamal" ? "sit" : "lap");
 
 export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, onStep, onHear, onApproach }) => {
@@ -45,14 +51,14 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   // The graphics card readies the shaders while the processor models the people.
   const extra = standIn(view);
   const ready = view.warmUp(extra.meshes);
-  const people = {} as Record<PersonId, PersonFigure>;
+  const people = {} as Record<"banisher" | PatientId, PersonFigure> & Partial<Record<TownspersonId, PersonFigure>>;
   const discard = (): void => {
     for (const figure of Object.values(people)) figure.dispose();
     extra.dispose();
     view.dispose();
   };
   try {
-    for (const who of ["banisher", "mariam", "kamal"] as const) people[who] = await addPerson(view, who, SHADOW[who]);
+    for (const [i, who] of CAST.entries()) people[who] = await addPerson(view, who, i);
   } catch (error) {
     // An older browser may be unable to unpack them. The patient list need not wait for the shaders.
     void ready.then(discard, discard);
@@ -95,17 +101,22 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   }
 
   const still = prefersReducedMotion();
-  const actors = Object.fromEntries((["banisher", "mariam", "kamal"] as const).map((who, i) =>
+  const actors = Object.fromEntries(CAST.map((who, i) =>
     [who, { yaw: 0, nod: 0, talking: 0, ease: 0, nextBlink: 1 + i * 1.3 }])) as Record<PersonId, Actor>;
   let motion = createMotion();
   let state: TownState = { patients: { mariam: "new", kamal: "new" } };
-  let near: PatientId | null = null;
-  let focus: PatientId | null = null;
+  let near: Acquaintance | null = null;
+  let focus: Acquaintance | null = null;
+  /** Where the talk takes place. */
+  let meeting: Meeting | null = null;
   let speaker: PersonId | null = null;
   /** Who the camera favours during a talk; stays on them while they pause. */
   let facing: PersonId | null = null;
   let stride = 0;
   const footstep = createFootsteps();
+  const strolls = createStrolls();
+  const passing = strolls.walkers.map((walker) => ({ walker, footstep: createFootsteps() }));
+  const walkerOf = (who: Acquaintance | null): Walker | undefined => strolls.walkers.find(({ id }) => id === who);
   const approach = createApproach();
   let listenAt = 0;
   let clock = 0;
@@ -127,13 +138,17 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   let disposed = false;
 
   const spots: Record<PatientId, PatientSpot> = { ...PATIENT_SPOTS };
+  /** What stands still, and that with everybody who walks about. */
   let solids = solidsWith(new Set());
+  let obstacles: readonly Solid[] = [...solids, ...strolls.bodies];
   const settling = createSettling((moved) => {
     for (const id of PATIENT_IDS) {
       spots[id] = spotOf(id, settling.settled.has(id));
       view.arrange(id, settling.settled.has(id));
     }
     solids = solidsWith(settling.settled);
+    obstacles = [...solids, ...strolls.bodies];
+    if (moved && moved === focus) meeting = meetingWith(moved, spots[moved]);
     if (!moved || moved !== focus) return;
     witness = true;
     cameraFrom = null;
@@ -183,9 +198,9 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   };
 
   const moveCamera = (dt: number): void => {
-    const goal = !focus ? followShot(motion, dt)
-      : witness ? settledShot(focus, canvas.width / canvas.height)
-      : (facing === "banisher" ? answerShot : talkShot)(focus, spots[focus]);
+    const goal = !focus || !meeting ? followShot(motion, dt)
+      : witness && isPatient(focus) ? settledShot(focus, canvas.width / canvas.height)
+      : (facing === "banisher" ? answerShot : talkShot)(meeting);
     if (!cameraFrom) {
       shot = goal;
       return;
@@ -199,11 +214,15 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     if (t >= 1) cameraFrom = null;
   };
 
-  const act = (who: PersonId, place: { x: number; z: number; heading: number }, eyesOn: { x: number; z: number; nod?: number } | null, dt: number): Expression => {
+  const act = (
+    who: PersonId, place: { x: number; z: number; heading: number }, eyesOn: { x: number; z: number; nod?: number } | null, dt: number,
+    otherwise = { yaw: 0, nod: 0 },
+  ): Expression => {
     const actor = actors[who];
-    let [yaw, nod] = [0, 0];
+    let { yaw, nod } = otherwise;
     if (eyesOn) {
       const turn = turnTo(place.heading, Math.atan2(eyesOn.x - place.x, eyesOn.z - place.z));
+      // Whoever would have to look behind them does not try.
       if (Math.abs(turn) < 1.9) [yaw, nod] = [Math.max(-0.95, Math.min(0.95, turn)), eyesOn.nod ?? 0];
     } else if (who === "mariam") {
       // Mariam keeps checking the shelf; Kamal watches the empty chair.
@@ -216,24 +235,27 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     actor.yaw = ease(actor.yaw, yaw, 0.16, dt);
     actor.nod = ease(actor.nod, nod, 0.2, dt);
     actor.talking = ease(actor.talking, speaker === who ? 1 : 0, 0.14, dt);
-    actor.ease = ease(actor.ease, who !== "banisher" && state.patients[who] === "healed" ? 1 : 0, 0.4, dt);
-    if (clock > actor.nextBlink + 0.16) actor.nextBlink = clock + 1.8 + 2.6 * Math.abs(Math.sin(clock * 12.9 + SHADOW[who]));
+    actor.ease = ease(actor.ease, isPatient(who) && state.patients[who] === "healed" ? 1 : 0, 0.4, dt);
+    const own = CAST.indexOf(who);
+    if (clock > actor.nextBlink + 0.16) actor.nextBlink = clock + 1.8 + 2.6 * Math.abs(Math.sin(clock * 12.9 + own));
     const since = clock - actor.nextBlink;
     const blink = since > 0 && since < 0.16 ? Math.sin((since / 0.16) * Math.PI) : 0;
     const syllable = Math.abs(Math.sin(clock * 11.3) * 0.6 + Math.sin(clock * 17.9) * 0.4);
     return {
       // Only the banisher sleeps: his eyes close as the dream begins and open again on waking.
       blink: who === "banisher" ? Math.max(blink, Math.min(1, fall * 3)) : blink, mouth: actor.talking * syllable, browLift: actor.talking * Math.sin(clock * 1.9) * 0.6, ease: actor.ease,
-      gaze: { x: Math.sin(clock * 0.7 + SHADOW[who] * 2) > 0.86 ? 0.5 : 0, y: 0 },
+      gaze: { x: Math.sin(clock * 0.7 + own * 2) > 0.86 ? 0.5 : 0, y: 0 },
     };
   };
 
   const showPeople = (dt: number): void => {
     const gap = (id: PatientId): number => Math.hypot(spots[id].x - motion.x, spots[id].z - motion.z);
-    const noticed = focus ?? PATIENT_IDS.find((id) => gap(id) < 5) ?? null;
-    const heroFace = act("banisher", motion, noticed ? { ...spots[noticed], nod: nodTo(gap(noticed), EYES - spots[noticed].headY) } : null, dt);
+    const noticed = (isPatient(focus) ? focus : PATIENT_IDS.find((id) => gap(id) < 5)) ?? null;
+    const passerBy = walkerOf(focus ?? near);
+    const face = passerBy ? { x: passerBy.x, z: passerBy.z, headY: eyesOf(passerBy) } : noticed && spots[noticed];
+    const heroFace = act("banisher", motion, face && { ...face, nod: nodTo(Math.hypot(face.x - motion.x, face.z - motion.z), EYES - face.headY) }, dt);
     const trail = Math.min(0.09, motion.speed * 0.028);
-    people.banisher.setVisible(!witness && Math.hypot(shot.eye[0] - motion.x, shot.eye[2] - motion.z) > 0.8);
+    people.banisher.setVisible(!witness && inPicture(motion));
     people.banisher.show(
       { x: motion.x, y: motion.y, z: motion.z, heading: motion.heading, scale: SCALE.banisher },
       {
@@ -248,11 +270,46 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       people[id].show(
         { x: spot.x, y: groundY(spot.x, spot.z), z: spot.z, heading: spot.heading, scale: SCALE[id] },
         {
-          time: clock + SHADOW[id] * 3.1, speed: 0, stride: 0, rest: restOf(id, spot), talking: actors[id].talking,
+          time: clock + CAST.indexOf(id) * 3.1, speed: 0, stride: 0, rest: restOf(id, spot), talking: actors[id].talking,
           look: { yaw: actors[id].yaw, nod: actors[id].nod },
         },
         face, { x: 0, z: 0 },
       );
+    }
+    for (const walker of strolls.walkers) showWalker(walker, dt);
+  };
+
+  const inPicture = ({ x, z }: { x: number; z: number }): boolean => Math.hypot(shot.eye[0] - x, shot.eye[2] - z) > IN_THE_WAY;
+  const eyesOf = (walker: Walker): number => {
+    const { eyes, seatedEyes } = STROLLS[walker.id];
+    return (isSeated(walker) && seatedEyes) || eyes;
+  };
+
+  const showWalker = (walker: Walker, dt: number): void => {
+    const { id, x, z, heading, speed } = walker;
+    const eyesOn = walker.heed > 0.3 ? { x: motion.x, z: motion.z, nod: nodTo(Math.hypot(motion.x - x, motion.z - z), eyesOf(walker) - EYES) } : null;
+    const face = act(id, walker, eyesOn, dt, idleLook(walker, clock));
+    const trail = Math.min(0.06, speed * 0.028);
+    people[id]!.setVisible(inPicture(walker));
+    people[id]!.show(
+      { x, y: walker.y, z, heading, scale: STROLLS[id].scale },
+      {
+        time: clock + CAST.indexOf(id) * 3.1, speed, stride: walker.stride, rest: walker.rest, talking: actors[id].talking,
+        look: { yaw: actors[id].yaw, nod: actors[id].nod }, leaving: { rest: walker.leaving, done: walker.done }, heed: walker.heed,
+      },
+      face, { x: -Math.sin(heading) * trail, z: -Math.cos(heading) * trail },
+    );
+  };
+
+  /** Everybody else gets on with the night, and is heard doing so. */
+  const passTime = (dt: number): void => {
+    const talk = focus ? { x: (motion.x + meeting!.x) / 2, z: (motion.z + meeting!.z) / 2 } : null;
+    const before = strolls.walkers.map(({ stride: at }) => at);
+    strolls.advance({ hero: motion, solids, called: isPatient(focus) ? null : focus, talk, still }, dt);
+    for (const [i, { walker, footstep: foot }] of passing.entries()) {
+      const landed = foot(before[i]!, walker.stride, walker.speed, walker);
+      const away = landed && overheard(motion, walker.x, walker.z);
+      if (landed && away) onStep?.({ ...landed, away });
     }
   };
 
@@ -280,11 +337,11 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   };
 
   const showPrompt = (): void => {
-    const now = focus ? null : nearestPatient(motion);
+    const now = focus ? null : nearestPerson(motion, strolls.walkers.filter((walker) => inView(walker, motion)));
     if (now !== near) {
       near = now;
       element.dataset.near = near ?? "";
-      if (near) prompt.lastElementChild!.textContent = `Talk to ${PATIENT_STORIES[near].name}`;
+      if (near) prompt.lastElementChild!.textContent = `Talk to ${nameOf(near)}`;
     }
     prompt.hidden = !near || Boolean(focus);
   };
@@ -298,9 +355,8 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     clock += dt;
     const before = motion.walked;
     const controls = input.read(dt);
-    if (!focus) {
-      advance(motion, controls, dt, solids);
-    }
+    if (!focus) advance(motion, controls, dt, obstacles);
+    passTime(dt);
     const step = motion.walked - before;
     const done = String(!showHint(step, dt, !focus));
     if (hint.dataset.done !== done) hint.dataset.done = done;
@@ -356,6 +412,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       for (const id of PATIENT_IDS) marks[id].box.dataset.rest = String(next.patients[id] === "healed");
       witness = false;
       focus = null;
+      meeting = null;
       facing = null;
       speaker = null;
       cameraFrom = null;
@@ -395,21 +452,25 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       element.hidden = true;
       element.dataset.ready = "false";
     },
-    focus(patient) {
-      if (patient === focus) return;
+    focus(who) {
+      if (who === focus) return;
       if (!still) cameraFrom = shot;
       cameraTime = 0;
-      focus = patient;
-      facing = patient;
+      focus = who;
+      facing = who;
       witness = false;
       speaker = null;
-      input.setActive(!patient);
-      element.dataset.focus = patient ?? "";
-      if (patient) {
-        const spot = PATIENT_SPOTS[patient];
-        const heading = Math.atan2(spot.x - spot.stand.x, spot.z - spot.stand.z);
-        placeHero(spot.stand.x, spot.stand.z, heading);
-      }
+      input.setActive(!who);
+      element.dataset.focus = who ?? "";
+      const walker = walkerOf(who);
+      if (walker) {
+        const { heading } = walker;
+        const seated = isSeated(walker);
+        meeting = meetInStreet({ ...settlesAt(walker), headY: eyesOf(walker), busy: STROLLS[walker.id].busy, ...(seated && { faces: heading }) }, motion, solids);
+      } else meeting = isPatient(who) ? meetingWith(who, spots[who]) : null;
+      if (!meeting) return;
+      const { stand } = meeting;
+      placeHero(stand.x, stand.z, Math.atan2(meeting.x - stand.x, meeting.z - stand.z));
     },
     speak(who) {
       speaker = who;
