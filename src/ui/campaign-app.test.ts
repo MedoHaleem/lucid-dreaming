@@ -6,7 +6,7 @@ import { dreamEnded, loadProgress, restart, saveProgress, type CampaignProgress 
 import type { PatientId } from "../game/campaign/story";
 import type { Dream } from "../game/dream";
 import { createRandom } from "../game/random";
-import { wakingOutcome, type DreamEvent, type DreamHost, type DreamSnapshot } from "../game/types";
+import { wakingOutcome, type DreamEvent, type DreamHost, type DreamSnapshot, type MemoryRanks } from "../game/types";
 import { App, type AppOptions } from "./app";
 import type { DreamAudio } from "./audio";
 import type { TownStage } from "./campaign/town-stage";
@@ -33,6 +33,7 @@ interface Internals {
   audio: DreamAudio;
   tutorialRun: boolean;
   showSetup(transition?: boolean): void;
+  startDream(ranks: MemoryRanks): void;
   showEnd(snapshot: DreamSnapshot): Promise<void>;
 }
 
@@ -245,6 +246,34 @@ describe("campaign on plain pages", () => {
     await inDream();
     expect(isShown("#wrap")).toBe(true);
   }, 15000);
+
+  it("keeps the patient's own room behind the board for as long as the dream lasts", async () => {
+    const room = () => query("#stage .bg-place")?.getAttribute("src") ?? null;
+    openTown();
+    await talkIntoDream("kamal");
+    await inDream();
+    expect(room()).toContain("room_kamal");
+    expect(query(".place-unwinds"), "nothing turns in fast mode").toBeNull();
+    await wake("You wake troubled");
+    expect(room(), "the ending is still in the dream").toContain("room_kamal");
+    const first = app.dream;
+    get('#dlg [data-action="retry-dream"]').click();
+    await until(() => app.dream !== first, "a second dream");
+    await inDream();
+    expect(document.querySelectorAll("#stage .bg-place")).toHaveLength(1);
+    get("#bLeave").click();
+    get('#dlg [data-option-id="leave"]').click();
+    await pause(0);
+    expect(room()).toBeNull();
+    expect(get("#stage").dataset.place).toBeUndefined();
+
+    get('#town [data-action="title"]').click();
+    const ranks = Array.from({ length: 10 }, (_, i) => i + 1);
+    app.startDream({ bright: ranks, dark: ranks });
+    await inDream();
+    expect(room(), "a dream of one's own has the painted sky").toBeNull();
+    expect(get("#stage").dataset.place).toBeUndefined();
+  }, 20000);
 
   it("holds the dark turn while the player decides whether to leave", async () => {
     openTown();

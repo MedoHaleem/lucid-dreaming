@@ -16,6 +16,7 @@ import { BackGuard } from "./back-guard";
 import { LucidityDial } from "./lucidity-dial";
 import { Board } from "./board";
 import { BrowserHost, syncMood } from "./browser-host";
+import { campaignArtUrl } from "./campaign/campaign-art";
 import { CampaignScreen } from "./campaign/campaign-screen";
 import type { TownStageFactory } from "./campaign/town-stage";
 import { stageBackgroundUrls } from "./card-art";
@@ -559,6 +560,7 @@ export class App {
     this.dream = null;
     this.busy = false;
     this.board.stopAmbient();
+    this.board.showPlace(null);
     this.board.destroyTooltip();
     this.board.busy = false;
     this.lucidityDial.hide();
@@ -804,6 +806,7 @@ export class App {
       byId("wrap").hidden = false;
       hideVeil();
       this.board.resetView();
+      if (patient) this.board.showPlace(campaignArtUrl(`room_${patient}`), !this.fast);
       this.board.sync(dream.snapshot);
       void this.runGame(async () => {
         await dream.start();

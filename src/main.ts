@@ -15,6 +15,7 @@ import "./styles/spec-feel.css";
 import "./styles/spec-feel-canvas.css";
 import "./styles/spec-living-cards.css";
 import "./styles/spec-parallax.css";
+import "./styles/dream-place.css";
 import "./styles/tutorial.css";
 import "./styles/expansion.css";
 import "./styles/card-tooltip.css";
