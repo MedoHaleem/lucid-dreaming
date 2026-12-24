@@ -42,6 +42,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - `src/game/deck.ts` now describes what a dream is dealt from; base, expansion and patient dreams each supply a deck.
 - People can now carry things: two more bones hold whatever is in each hand, and the pose decides how a tray, a rack, a bag or a phone sits there. Whoever is out of the picture is not drawn.
 - New: `src/game/campaign/`, `src/ui/campaign/`, `npm run test:campaign`.
+- New: `scripts/town-look.mjs` judges the look of the town: seven fixed views, the brightness of named places, frame times, and a page with before and after.
 - The eight people are modelled as code with GeoMeshy (`assets/campaign-models/`) and shipped as about 548 KB of geometry. Playing and building the game does not need GeoMeshy.
 - The end-turn preview no longer promises a bright place's after-dark effect when Annoying Neighbor banishes that place first. This also corrects it for bright expansion places.
 

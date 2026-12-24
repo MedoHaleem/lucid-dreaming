@@ -1,16 +1,17 @@
-import { answerShot, createMotion, followShot, type Meeting, meetingWith, meetInStreet, talkShot, type CameraShot } from "../src/ui/campaign/town/motion";
-import { groundY, PATIENT_SPOTS, solidsWith } from "../src/ui/campaign/town/layout";
+import { answerShot, createMotion, followShot, type Meeting, meetingWith, meetInStreet, settledShot, talkShot, type CameraShot } from "../src/ui/campaign/town/motion";
+import { groundY, solidsWith, spotOf } from "../src/ui/campaign/town/layout";
 import { addPerson, type Expression, type PersonFigure } from "../src/ui/campaign/town/people-view";
 import { FACES, type FaceLook, type PersonId } from "../src/ui/campaign/town/people";
 import { hex, type Rgb } from "../src/ui/campaign/town/mesh";
 import type { TownspersonId } from "../src/game/campaign/townspeople";
+import { PATIENT_IDS, type PatientId } from "../src/game/campaign/story";
 import { createStrolls, idleLook, isSeated, STROLLS, settlesAt } from "../src/ui/campaign/town/strolls";
 import type { PoseInput, Rest } from "../src/ui/campaign/town/pose";
 import { AT_REST, eyesOf, GLASSES, lookAt, type Player, serve, stageEnding, teaGlass } from "../src/ui/campaign/town/ending";
 import { createDreamSet, stageDream } from "../src/ui/campaign/town/dreams";
 import { createView } from "../src/ui/campaign/town/view";
 
-/** Poses the town for `scripts/town-capture.mjs`; served by Vite, never built. */
+/** Poses the town for `scripts/town-capture.mjs` and `scripts/town-look.mjs`; served by Vite, never built. */
 
 /** One person in a picture of a cast; whatever is left out stands still and looks ahead. */
 interface Extra {
@@ -39,7 +40,7 @@ interface Pose {
   time?: number;
   /** Where the hero stands, or a camera of your own. */
   hero?: [x: number, z: number, heading: number];
-  talk?: "mariam" | "kamal";
+  talk?: PatientId;
   shot?: CameraShot;
   /** Hero's walk: speed in metres per second and place in the stride. */
   speed?: number;
@@ -50,6 +51,12 @@ interface Pose {
   ease?: number;
   fade?: number;
   fall?: number;
+  /** How near morning is, 0 to 1. */
+  dawn?: number;
+  /** Patients already at peace: their corner of the town has changed. */
+  healed?: readonly PatientId[];
+  /** Steps back to show what the healing of this patient changed. */
+  settled?: PatientId;
   /** Looks back at the hero during a talk. */
   answer?: boolean;
   /** Fills the street with the townspeople as they are after so many seconds of the night. */
@@ -64,6 +71,27 @@ interface Pose {
   dream?: [patient: "mariam" | "kamal", shot: number, seconds?: number];
   /** Tries other faces out: any part of a `FaceLook`, with colours as "#rrggbb". */
   faces?: Partial<Record<PersonId, Record<string, string | number>>>;
+}
+
+/** A patch of a picture around a place in the town, so that it stays on its subject when the camera moves. */
+interface Area {
+  name: string;
+  at: [x: number, y: number, z: number];
+  /** Width and height in metres, as seen by the camera. */
+  size: [w: number, h: number];
+}
+
+/** What a patch of the picture looks like, each from 0 to 255. */
+interface Measure {
+  name: string;
+  /** Average grey level. */
+  brightness: number;
+  /** How far the grey levels lie apart (their standard deviation). */
+  contrast: number;
+  /** Average distance between the strongest and the weakest of red, green and blue. */
+  colour: number;
+  /** Where it was measured, as shares of the picture: left, top, width, height. */
+  box: [number, number, number, number];
 }
 
 const built = performance.now();
@@ -84,9 +112,9 @@ async function gather(cast: readonly Extra[], time: number): Promise<void> {
 }
 
 /** The street after `seconds` in which the hero stood out of everybody's way, and then stopped somebody if `stop` says so. */
-const streetAfter = (seconds: number, stop?: TownspersonId): { cast: Extra[]; meeting: Meeting | null } => {
+const streetAfter = (seconds: number, healed: ReadonlySet<PatientId>, stop?: TownspersonId): { cast: Extra[]; meeting: Meeting | null } => {
   const strolls = createStrolls();
-  const street = { hero: { x: 90, z: 90, speed: 0 }, solids: solidsWith(new Set()), called: null, talk: null, still: false };
+  const street = { hero: { x: 90, z: 90, speed: 0 }, solids: solidsWith(healed), called: null, talk: null, still: false };
   strolls.advance(street, seconds);
   let meeting: Meeting | null = null;
   const walker = strolls.walkers.find(({ id }) => id === stop);
@@ -144,7 +172,7 @@ function tryFaces(faces: NonNullable<Pose["faces"]>): void {
   }
 }
 
-async function stand(pose: Pose, meeting: Meeting | null): Promise<void> {
+async function stand(pose: Pose, meeting: Meeting | null, healed: ReadonlySet<PatientId>): Promise<void> {
   for (const figure of Object.values(people)) figure.setVisible(false);
   for (const foot of view!.feet) foot.z = 0;
   if (pose.faces) tryFaces(pose.faces);
@@ -163,12 +191,49 @@ async function stand(pose: Pose, meeting: Meeting | null): Promise<void> {
   });
   banisher.show({ x, y: groundY(x, z), z, heading, scale: 1 },
     { ...input("banisher", "hang"), speed: pose.speed ?? 0, stride: pose.stride ?? 0 }, face("banisher"), { x: 0, z: 0 });
-  for (const who of ["mariam", "kamal"] as const) {
-    const spot = PATIENT_SPOTS[who];
+  for (const who of PATIENT_IDS) {
+    const spot = spotOf(who, healed.has(who));
     (who === "mariam" ? mariam : kamal).show({ x: spot.x, y: groundY(spot.x, spot.z), z: spot.z, heading: spot.heading, scale: who === "mariam" ? 0.93 : 0.98 },
-      input(who, who === "mariam" ? "clasp" : "sit"), face(who), { x: 0, z: 0 });
+      input(who, !spot.seated ? "clasp" : who === "kamal" ? "sit" : "lap"), { ...face(who), ...(healed.has(who) && { ease: 1 }) }, { x: 0, z: 0 });
   }
 }
+
+/** Measures the picture just drawn; call it before the browser clears the canvas. */
+function measure(areas: readonly Area[]): Measure[] {
+  const { width, height } = view!.canvas;
+  const copy = document.createElement("canvas");
+  Object.assign(copy, { width, height });
+  const pen = copy.getContext("2d", { willReadFrequently: true })!;
+  pen.drawImage(view!.canvas, 0, 0);
+  return areas.map(({ name, at: [x, y, z], size: [w, h] }) => {
+    const middle = view!.project([x, y, z]);
+    if (!middle.ahead) throw new Error(`${name} is behind the camera`);
+    const metre = Math.abs(view!.project([x, y + 0.5, z]).y - view!.project([x, y - 0.5, z]).y);
+    const left = Math.max(0, Math.round(middle.x - (w * metre) / 2));
+    const top = Math.max(0, Math.round(middle.y - (h * metre) / 2));
+    const wide = Math.min(width, Math.round(middle.x + (w * metre) / 2)) - left;
+    const high = Math.min(height, Math.round(middle.y + (h * metre) / 2)) - top;
+    if (wide < 2 || high < 2) throw new Error(`${name} is outside the picture`);
+    const { data } = pen.getImageData(left, top, wide, high);
+    let [sum, squares, colour] = [0, 0, 0];
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      const grey = 0.299 * r + 0.587 * g + 0.114 * b;
+      sum += grey;
+      squares += grey * grey;
+      colour += Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    const count = data.length / 4;
+    const brightness = sum / count;
+    return {
+      name, brightness, contrast: Math.sqrt(Math.max(0, squares / count - brightness * brightness)), colour: colour / count,
+      box: [left / width, top / height, wide / width, high / height],
+    };
+  });
+}
+
+/** The camera of the last picture. */
+let camera: CameraShot;
 
 const lab = {
   ready: true,
@@ -179,36 +244,46 @@ const lab = {
     if (!pose.dream) dreams.close();
     if (pose.ending || pose.dream) {
       const { shot, dawn } = await playing(pose);
-      view.draw(pose.shot ?? shot, (pose.dream?.[2] ?? pose.ending?.[1]) ?? time, pose.fade ?? 0, 0, dawn);
+      camera = pose.shot ?? shot;
+      view.draw(camera, (pose.dream?.[2] ?? pose.ending?.[1]) ?? time, pose.fade ?? 0, 0, dawn);
       return view.canvas.toDataURL("image/jpeg", 0.92);
     }
     view.awake(1);
     for (const glass of glasses) glass.put(null);
-    const street = pose.night === undefined ? null : streetAfter(pose.night, pose.stop);
-    const meeting = street?.meeting ?? (pose.talk ? meetingWith(pose.talk) : null);
-    let shot = pose.shot ?? (meeting && (pose.answer ? answerShot : talkShot)(meeting));
+    const healed = new Set(pose.healed);
+    for (const id of PATIENT_IDS) view.arrange(id, healed.has(id));
+    const street = pose.night === undefined ? null : streetAfter(pose.night, healed, pose.stop);
+    const meeting = street?.meeting ?? (pose.talk ? meetingWith(pose.talk, spotOf(pose.talk, healed.has(pose.talk))) : null);
+    let shot = pose.shot ?? (pose.settled ? settledShot(pose.settled, width / height) : meeting && (pose.answer ? answerShot : talkShot)(meeting));
     if (!shot) {
       const [x, z, heading] = pose.hero ?? [-34.4, 0.6, Math.PI / 2];
       const motion = createMotion({ x, z, heading });
       for (let i = 0; i < 90; i++) shot = followShot(motion, 1 / 60);
     }
-    await stand(pose, meeting);
+    await stand(pose, meeting, healed);
     if (street) await gather(street.cast.map((one) => (one.who === pose.speaking ? { ...one, talking: 1, mouth: pose.mouth ?? 0.7 } : one)), time);
-    view.draw(shot!, time, pose.fade ?? 0, pose.fall ?? 0);
+    camera = shot!;
+    view.draw(camera, time, pose.fade ?? 0, pose.fall ?? 0, pose.dawn ?? 0);
     return view.canvas.toDataURL("image/jpeg", 0.92);
   },
-  /** Mean milliseconds a frame takes, measured by waiting for the graphics card. */
+  /** A picture, and how bright and colourful each area of it is. */
+  async look(pose: Pose, areas: readonly Area[]): Promise<{ picture: string; areas: Measure[] }> {
+    const picture = await lab.pose(pose);
+    return { picture, areas: measure(areas) };
+  },
+  /** Milliseconds a usual frame takes, measured by waiting for the graphics card. */
   async time(pose: Pose, frames = 40): Promise<number> {
     await lab.pose(pose);
     const gl = view.canvas.getContext("webgl2")!;
     const pixel = new Uint8Array(4);
-    const shot = pose.shot ?? (pose.dream ? stageDream(...pose.dream.slice(0, 2) as ["mariam" | "kamal", number], pose.dream[2] ?? AT_REST).camera : talkShot(meetingWith("mariam")));
-    const start = performance.now();
+    const times: number[] = [];
     for (let i = 0; i < frames; i++) {
-      view.draw(shot, i / 60, 0);
+      const start = performance.now();
+      view.draw(camera, i / 60, 0);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      times.push(performance.now() - start);
     }
-    return (performance.now() - start) / frames;
+    return times.sort((a, b) => a - b)[frames >> 1]!;
   },
 };
 Object.assign(window, { lab });

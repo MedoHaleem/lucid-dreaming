@@ -150,7 +150,7 @@ A good test checks what a player or caller can observe, not how the code is arra
 - **Motion:** walls stop the hero, no spot in the town traps them, the camera stays out of buildings, both patients are reachable from the start.
 - **Flow:** title → talk → dream → result → town, using the plain list in happy-dom.
 - **Release:** no external requests, no `http(s)://` in the built page, only files in `src/ui/campaign/town/` import Three.js.
-- **Seen, not assumed:** screenshots of the town, both patients, and each dream's opening, reviewed at real resolution.
+- **Seen, not assumed:** screenshots of the town, both patients, and each dream's opening, reviewed at real resolution. `node scripts/town-look.mjs <folder> [<earlier folder>]` photographs the town from seven fixed views at the same minute of the night, measures how bright the faces, floors, walls and shops are, times a frame with and without a graphics card, and puts two runs side by side.
 
 Targets: 60 frames per second at 1080p on the user's PC; under 25 ms per frame at 1280x720 without a GPU; town visible within 3 seconds of the click.
 
