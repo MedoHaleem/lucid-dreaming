@@ -218,7 +218,7 @@ describe("campaign sources", () => {
     expect(base.summary).toMatchObject({ aborted: 0, depth: 0, effectRates: {} });
 
     const { mariam } = PATIENT_DECKS;
-    const { summary } = await runSimBatch("mariam", mariam, 40, 11, "greedy");
+    const { summary } = await runSimBatch("mariam", { patient: mariam }, 40, 11, "greedy");
     expect(summary.aborted).toBe(0);
     expect(Object.keys(summary.effectRates).sort()).toEqual([
       "ally:mariam_senior",

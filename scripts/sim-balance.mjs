@@ -16,7 +16,8 @@ const DEPTH_NAMES = { I: 1, II: 2, III: 3, IV: 4, V: 5 };
  *                                [--depths 0,1,2,3,4,5 or I,II,III,IV,V (default: all; cards: 2)] [--seed N] [--json path]
  *
  * `compare` always runs both policies; `bosses` always runs Depths III and V;
- * `patients` plays the base deck and each patient's deck on the same seeds and has no depths.
+ * `patients` plays the base deck and each patient's deck on the same seeds and has no depths:
+ * first with nothing carried in, then with each memory the patient offers.
  */
 const USAGE = `Usage: node scripts/sim-balance.mjs [--mode ${MODES.join("|")}] [--policy greedy|lookahead (default: lookahead)] [--runs N] [--depths 0,1,2,3,4,5 or I,II,III,IV,V (default: all; cards: 2)] [--seed N] [--json out.json]`;
 
@@ -220,7 +221,11 @@ async function main() {
       console.log(`\n=== Campaign patients vs base deck (${opts.runs} runs/deck, policy=${opts.policy}, seed=${opts.seed}) ===`);
       printHeader();
       const rows = [];
-      for (const [label, source] of [["base", "base"], ...Object.entries(PATIENT_DECKS)]) {
+      const decks = [["base", "base"]];
+      for (const [id, patient] of Object.entries(PATIENT_DECKS)) {
+        decks.push([id, { patient }], ...patient.carry.map((carry) => [carry, { patient, carry }]));
+      }
+      for (const [label, source] of decks) {
         const { summary } = await sim.runSimBatch(label, source, opts.runs, opts.seed, opts.policy);
         rows.push(summary);
         const delta = summary.winRate - rows[0].winRate;

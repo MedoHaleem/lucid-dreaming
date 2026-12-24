@@ -213,6 +213,8 @@ export interface Card {
   altered: CardAlterations;
   /** True for cards belonging to the Shadows of the Subconscious expansion. */
   isExpansion?: boolean;
+  /** True for the memory the player carried into a patient's dream. */
+  carried?: boolean;
 }
 
 export type CardView = Omit<Card, "orig" | "altered"> & {

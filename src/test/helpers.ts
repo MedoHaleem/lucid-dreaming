@@ -27,6 +27,7 @@ export interface HarnessOptions {
   ranks?: MemoryRanks;
   responder?: HeadlessResponder;
   patient?: PatientDeck;
+  carry?: string;
 }
 
 export function createHarness(options: HarnessOptions = {}): Harness {
@@ -42,6 +43,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     host,
     rng: createRandom(options.seed ?? 42),
     patient: options.patient,
+    carry: options.carry,
   });
   return { dream, host };
 }

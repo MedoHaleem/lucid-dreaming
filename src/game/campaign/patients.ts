@@ -49,6 +49,8 @@ const MARIAM: PatientDeck = {
     bright: [10, 6, 9, 7, 8, 3, 2, 4, 5, 1],
     dark: [10, 7, 8, 5, 6, 3, 1, 9, 2, 4],
   },
+  // the Child Who Got Better, your Sister's Voice Note.
+  carry: ["bmem:mariam_0", "bmem:mariam_2"],
   allyIds: swap(BASE_DECK.allyIds, { mate: "mariam_senior" }),
   enemyIds: swap(BASE_DECK.enemyIds, { dentist: "mariam_prescription", partner: "mariam_phone" }),
   terrorIds: [],
@@ -93,6 +95,8 @@ const KAMAL: PatientDeck = {
     bright: [10, 6, 9, 7, 8, 1, 5, 2, 3, 4],
     dark: [10, 7, 5, 8, 6, 3, 4, 2, 9, 1],
   },
+  // A Student Says Hello, A Call From Abroad.
+  carry: ["bmem:kamal_0", "bmem:kamal_3"],
   allyIds: swap(BASE_DECK.allyIds, { mate: "kamal_ahwagy" }),
   enemyIds: swap(BASE_DECK.enemyIds, { dentist: "kamal_map", partner: "kamal_street" }),
   terrorIds: [],

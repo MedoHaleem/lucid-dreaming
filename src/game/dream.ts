@@ -1,6 +1,6 @@
 import { ABILITY_KEYS, ABILITY_RULES, type AbilityCost } from "./abilities";
 import type { ActionDescriptor, AskSettings, DreamContext, ShowCardsSettings } from "./contracts";
-import type { PatientDeck } from "./campaign/patient";
+import { openOnPatient, type PatientDeck } from "./campaign/patient";
 import { BASE_DECK, expansionDeck, type DeckList } from "./deck";
 import { collectorRestsAbility, ENEMY_RULES } from "./enemies";
 import {
@@ -76,6 +76,8 @@ export interface DreamOptions {
    * with the patient's own `ranks`. Never combined with `expansion` or `tutorialPreset`.
    */
   patient?: PatientDeck;
+  /** Card id of the memory carried into the patient's dream, one of the patient's `carry`. */
+  carry?: string;
 }
 
 type ActorRef =
@@ -116,6 +118,10 @@ export class Dream implements DreamContext {
     const patient = options.patient;
     if (patient && (preset || options.expansion)) {
       throw new Error("A patient's dream cannot be combined with an expansion or the tutorial");
+    }
+    const { carry } = options;
+    if (carry && !patient?.carry.includes(carry)) {
+      throw new Error(`This dream has no such memory to carry in: ${carry}`);
     }
     this.rng = preset ? createRandom(preset.seed) : (options.rng ?? createRandom());
     this.state = {
@@ -191,6 +197,7 @@ export class Dream implements DreamContext {
       const half = Math.ceil(visionIds.length / 2);
       const fearIndex = half + this.rng.int(visionIds.length - half + 1);
       visionIds.splice(fearIndex, 0, fearCardId);
+      if (patient) openOnPatient(patient, { visionIds, roomIds }, this.rng, carry);
 
       for (const card of cards) card.seen = false;
       const firstRoomId = roomIds[0];
@@ -199,6 +206,8 @@ export class Dream implements DreamContext {
 
       locationIds = this.rng.shuffle(built.locationIds);
     }
+
+    if (carry) byId.get(carry)!.carried = true;
 
     this.zones = new DreamZones(
       cards,
@@ -1719,5 +1728,6 @@ function toCardView(card: Card): CardView {
   if (card.draw !== undefined) view.draw = card.draw;
   if (card.rounds !== undefined) view.rounds = card.rounds;
   if (card.isExpansion) view.isExpansion = true;
+  if (card.carried) view.carried = true;
   return view;
 }

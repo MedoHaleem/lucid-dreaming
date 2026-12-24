@@ -29,8 +29,11 @@ import {
 
 export type SimPolicy = "greedy" | "lookahead";
 
+/** One patient's deck, with the memory carried in, if any. */
+export type PatientSource = Pick<DreamOptions, "carry"> & { patient: PatientDeck };
+
 /** What a run is dealt from: an expansion pool, the base deck or one patient's deck. */
-export type SimSource = ExpansionConfig | "base" | PatientDeck;
+export type SimSource = ExpansionConfig | "base" | PatientSource;
 
 /** Per-run loss telemetry shared by the engine bridge and summaries. */
 export interface SimDiagnostics {
@@ -883,9 +886,9 @@ export function brightPointsLost(before: BrightState, after: BrightState): numbe
 function dealFrom(
   source: SimSource,
   rng: RandomSource,
-): Pick<DreamOptions, "ranks" | "expansion" | "memoryIndices" | "patient"> {
+): Pick<DreamOptions, "ranks" | "expansion" | "memoryIndices" | "patient" | "carry"> {
   if (source === "base") return { ranks: buildRanks(10, rng) };
-  if ("fear" in source) return { ranks: source.ranks, patient: source };
+  if ("patient" in source) return { ranks: source.patient.ranks, ...source };
   const memoryCount = resolveMemoryCount(source);
   const sampled = sampleExpansionMemories(rng, source.poolMode, memoryCount, source.edition ?? "full");
   return {
@@ -1109,7 +1112,7 @@ export async function runSimBatch(
   let upgradeSum = 0;
   let allySum = 0;
   const cBright: [number, number, number] = [0, 0, 0];
-  const patient = typeof source === "object" && "fear" in source ? source : null;
+  const patient = typeof source === "object" && "patient" in source ? source.patient : null;
   const effectRuns = new Map((patient ? uniqueEffectCards(patient) : []).map((id) => [id, 0]));
 
   for (let i = 0; i < runs; i += 1) {
