@@ -1,7 +1,7 @@
 import { bush, C, BOXES, CLOTHS, facade, WALLS, type Facade, type Side, type TownScene } from "./kit";
 import { AWNING_POSTS, buildingHeight, FLOOR, groundY, KERB, SHOP_FLOOR, type Building, type Shop } from "./layout";
 import {
-  blend, cross, FINE_STROKES, hex, LONG_STROKES, norm, random, sagging, scale, Skin, type Look, type PaintMesh, type Rgb, type Vec3,
+  blend, cross, EDGE_ON, FINE_STROKES, hex, LONG_STROKES, norm, random, sagging, scale, Skin, type Look, type PaintMesh, type Rgb, type Vec3,
 } from "./mesh";
 
 /** Apartment blocks: lit rooms at street level, shutters and balconies above, tanks and dishes on the roof. */
@@ -11,6 +11,9 @@ const ROOMS: Partial<Record<Shop["kind"], { high: number; deep: number }>> = {
   open: { high: 2.72, deep: 1.7 }, pharmacy: { high: 2.66, deep: 2.3 }, ahwa: { high: 3, deep: 2.6 },
 };
 const BROWN = hex("#7a5236");
+
+/** How thick the concrete pillars on the corners of the houses are. */
+export const PILLAR = 0.43;
 
 export function building(scene: TownScene, b: Building): void {
   const { mesh } = scene;
@@ -25,13 +28,18 @@ export function building(scene: TownScene, b: Building): void {
   mesh.box(cx, 0, cz, w, redFrom, d, body, `bt${b.front[0]}`);
   frontWall(facade(scene, b, b.front), b, redFrom, body);
   if (b.redTop) mesh.box(cx, redFrom, cz, w - 0.1, FLOOR, d - 0.1, { color: WALLS.redbrick.color, skin: Skin.brick }, "bt");
-  // Concrete floor slabs show on the outside of most Cairo blocks.
+  // Concrete floor slabs show on the outside of most Cairo blocks. Next-door slabs overlap, so every other house has smaller ones.
+  const slim = (b.seed % 2) * 0.02;
   for (let f = 1; f <= b.floors; f++) {
     const y = SHOP_FLOOR + FLOOR * (f - 1);
-    mesh.box(cx, y - 0.16, cz, w + 0.14, 0.26, d + 0.14, { color: scale(C.concrete, 0.9 + next() * 0.25), skin: Skin.stone }, "");
+    mesh.box(cx, y - 0.16, cz, w + 0.14 - slim, 0.26, d + 0.14 - slim, { color: scale(C.concrete, 0.9 + next() * 0.25), skin: Skin.stone }, "");
   }
   for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
-    mesh.box(px, 0, pz, 0.42, top, 0.42, { color: C.concrete, skin: Skin.stone }, "bt");
+    // Where neighbours share a corner their two pillars are painted as one. All others keep an id of their own.
+    const own = mesh.freshId();
+    const id = scene.pillars.find((p) => Math.abs(p.x - px) < PILLAR && Math.abs(p.z - pz) < PILLAR)?.id ?? own;
+    scene.pillars.push({ x: px, z: pz, id });
+    mesh.box(px, 0, pz, PILLAR, top, PILLAR, { color: C.concrete, skin: Skin.stone, id }, "bt");
   }
   roof(scene, b, next);
   shopfronts(scene, b, next);
@@ -175,7 +183,7 @@ export function dish(mesh: PaintMesh, x: number, y: number, z: number, r: number
 }
 
 function shopfronts(scene: TownScene, b: Building, next: () => number): void {
-  const f = facade(scene, b, b.front);
+  const f = facade(scene, b, b.front, EDGE_ON);
   for (const shop of b.shops) {
     if (shop.kind === "shutter") shutter(f, shop, next);
     else if (shop.kind === "door") streetDoor(f, shop);
@@ -230,7 +238,7 @@ function shutter(f: Facade, shop: Shop, next: () => number): void {
   for (const s of [-1, 1]) f.box(shop.at + s * (shop.width / 2 + 0.05), KERB, 0.04, 0.12, 2.66, 0.14, { color: scale(paint, 0.6) });
   f.box(shop.at, 2.74, 0.04, shop.width + 0.24, 0.36, 0.28, { color: scale(paint, 0.78) });
   f.box(shop.at, KERB + 0.02, 0.1, shop.width, 0.09, 0.09, { color: scale(paint, 0.5) });
-  for (const s of [-1, 1]) f.box(shop.at + s * shop.width * 0.3, KERB + 0.1, 0.13, 0.1, 0.13, 0.06, { color: C.brass });
+  for (const s of [-1, 1]) f.box(shop.at + s * shop.width * 0.3, KERB + 0.1, 0.13, 0.1, 0.13, 0.065, { color: C.brass });
 }
 
 /** Way up to the flats: two panelled leaves under a round fanlight. */
@@ -241,7 +249,7 @@ function streetDoor(f: Facade, shop: Shop): void {
   const spring = 2.18;
   for (const s of [-1, 1]) f.box(at + s * (r + 0.13), 0, 0, 0.26, spring, 0.16, stone);
   f.disc(at, spring, 0.16, r + 0.27, stone, 0, Math.PI, r);
-  f.disc(at, spring, 0.15, r + 0.3, { ...stone, color: scale(C.trim, 0.6) }, 0, Math.PI, r + 0.26);
+  f.disc(at, spring, 0.15, r + 0.3, { ...stone, color: scale(C.trim, 0.6), id: 10 }, 0, Math.PI, r + 0.26);
   f.disc(at, spring, 0.05, r, { color: C.lit, glow: 1.05, id: f.mesh.freshId() }, 0, Math.PI);
   const iron: Look = { color: C.metalDark, map: FINE_STROKES, id: f.mesh.freshId() };
   for (let i = 1; i < 6; i++) f.mesh.bar(f.at(at, spring, 0.08), f.at(at + Math.cos((i / 6) * Math.PI) * r, spring + Math.sin((i / 6) * Math.PI) * r, 0.08), 0.014, iron, 3);
@@ -296,7 +304,7 @@ function wares(f: Facade, shop: Shop, next: () => number): void {
       for (const y of [0.8, 1.2, 1.6, 2]) row(y, 0.27, (u) => pot(u, y, back + 0.16, 0.12, 0.06, { color: scale(hex("#d9a45a"), 0.8 + next() * 0.4), glow: 0.8 }));
       f.disc(at + w * 0.32, 0.7, back + 0.32, 0.3, { color: hex("#ff7a2c"), glow: 1.8 }, 0, Math.PI);
       f.box(at, KERB, -0.5, w - 0.7, 0.72, 0.4, { color: hex("#d8c28f"), glow: 0.35, skin: Skin.wood });
-      for (let i = 0; i < 26; i++) pot(at + (next() - 0.5) * (w - 1), KERB + 0.72 + next() * 0.12, -0.3 + (next() - 0.5) * 0.22, 0.12, 0.05, { color: scale(hex("#d9a45a"), 0.75 + next() * 0.45), glow: 0.7 });
+      for (let i = 0; i < 26; i++) pot(at + (next() - 0.5) * (w - 1), KERB + 0.72 + next() * 0.12 + (i % 5) * 0.002, -0.3 + (next() - 0.5) * 0.22, 0.12, 0.05, { color: scale(hex("#d9a45a"), 0.75 + next() * 0.45), glow: 0.7 });
       return;
     case "كشري":
       // Great copper pots of rice, lentils and pasta behind a tiled counter.
@@ -329,13 +337,15 @@ function wares(f: Facade, shop: Shop, next: () => number): void {
         const [u, y, out] = [at - w / 2 + 0.32 + (i * (w - 0.64)) / 4, KERB + 0.62 - tier * 0.24, -0.72 + tier * 0.34];
         f.box(u, y - 0.16, out - 0.02, 0.5, 0.18, 0.34, { color: hex("#9a6a3a"), glow: 0.4 });
         const tone = fruit[(i + tier * 2) % 6]!;
-        for (let k = 0; k < 9; k++) pot(u - 0.17 + (k % 3) * 0.17, y + 0.01 + (k === 4 ? 0.05 : 0), out + 0.05 + Math.floor(k / 3) * 0.1, 0.075, 0.1, { color: scale(tone, 0.8 + next() * 0.45), glow: 0.62 });
+        for (let k = 0; k < 9; k++) pot(u - 0.17 + (k % 3) * 0.17, y + 0.01 + (k === 4 ? 0.05 : Math.floor(k / 3) * 0.004), out + 0.05 + Math.floor(k / 3) * 0.1, 0.075, 0.1, { color: scale(tone, 0.8 + next() * 0.45), glow: 0.62 });
       }
       return;
     }
-    default:
-      for (const y of [0.95, 1.5, 2.05]) row(y, 0.2, (u) => f.box(u, y, back + 0.06, 0.12 + next() * 0.08, 0.16 + next() * 0.24, 0.16, { color: pick(CLOTHS), glow: 0.65 }));
+    default: {
+      let placed = 0;
+      for (const y of [0.95, 1.5, 2.05]) row(y, 0.2, (u) => f.box(u, y, back + 0.06 + (placed++ % 2) * 0.01, 0.12 + next() * 0.08, 0.16 + next() * 0.24, 0.16, { color: pick(CLOTHS), glow: 0.65 }));
       f.box(at - w * 0.12, KERB, -0.6, w * 0.62, 0.86, 0.42, { color: C.wood, skin: Skin.wood, glow: 0.35 });
+    }
   }
 }
 
@@ -392,12 +402,13 @@ function pharmacy(scene: TownScene, f: Facade, shop: Shop, next: () => number): 
   room(f, shop, C.cool, hex("#b9cbd6"), 1.02);
   const [u0, u1, y1] = [at - width / 2, at + width / 2, KERB + high];
   const box = (): Rgb => BOXES[Math.floor(next() * BOXES.length)]!;
-  // Shelves up to the ceiling on the back wall and one side.
+  // Shelves up to the ceiling on the back wall and one side. Boxes that overlap stand one a little before the other.
+  let placed = 0;
   for (let row = 0; row < 5; row++) {
     const y = 0.78 + row * 0.4;
     f.box(at - 0.5, y - 0.04, -deep, width - 1.4, 0.035, 0.3, { color: hex("#8fb3c4"), glow: 0.55 });
     for (let u = u0 + 0.36; u < at - 0.5 + (width - 1.4) / 2 - 0.1; u += 0.13 + next() * 0.09) {
-      f.box(u, y, -deep + 0.06, 0.09 + next() * 0.07, 0.12 + next() * 0.19, 0.16, { color: box(), glow: 0.8 });
+      f.box(u, y, -deep + 0.06 + (placed++ % 2) * 0.01, 0.09 + next() * 0.07, 0.12 + next() * 0.19, 0.16, { color: box(), glow: 0.8 });
     }
     f.box(u0 + 0.12, y - 0.04, -deep + 0.4, 0.24, 0.035, 1.5, { color: hex("#8fb3c4"), glow: 0.5 });
     for (let out = -deep + 0.5; out < -0.5; out += 0.16 + next() * 0.08) f.box(u0 + 0.12, y, out, 0.17, 0.12 + next() * 0.19, 0.11, { color: box(), glow: 0.72 });
@@ -410,9 +421,9 @@ function pharmacy(scene: TownScene, f: Facade, shop: Shop, next: () => number): 
   const jar = f.at(at - 0.2, 0, -1.06);
   f.mesh.lathe(jar[0], KERB + 0.92, jar[2], [[0.1, 0], [0.12, 0.05], [0.12, 0.2], [0.07, 0.24], [0.07, 0.29], [0, 0.3]], { color: hex("#d9705a"), glow: 0.75 }, 10);
   for (const u of [at - 1.4, at + 1.2]) f.box(u, y1 - 0.09, -1.3, 1.5, 0.05, 0.12, { color: hex("#f2fbff"), glow: 2.6 }, "");
-  // Shop window: white bars over a green panel, and an open doorway behind Mariam.
+  // Shop window: white bars over a green panel, which hides their feet, and an open doorway behind Mariam.
   const door = u1 - 1.4;
-  f.box((u0 + door) / 2, 0, -0.06, door - u0, 0.56, 0.18, { color: green, skin: Skin.plaster });
+  f.box((u0 + door) / 2, 0, -0.06, door - u0, 0.56, 0.195, { color: green, skin: Skin.plaster });
   f.box((u0 + door) / 2, 0.56, -0.08, door - u0 + 0.06, 0.06, 0.24, frame);
   for (let i = 0; i <= 3; i++) f.box(u0 + ((door - u0) * i) / 3, KERB, -0.04, i % 3 ? 0.06 : 0.13, high, 0.16, frame);
   f.box((u0 + door) / 2, 2.16, -0.02, door - u0, 0.05, 0.1, frame);
@@ -434,7 +445,7 @@ function pharmacy(scene: TownScene, f: Facade, shop: Shop, next: () => number): 
   f.mesh.bar(f.at(cross, 3.1, 0), f.at(cross, 3.1, 0.4), 0.03, { color: C.metalDark }, 5);
   for (const [k, look] of [[0, { color: hex("#1f7558"), glow: 0.7 }], [0.06, { color: hex("#8ff0c4"), glow: 1.9 }]] as const) {
     f.box(cross, 2.62 + k, 0.62 + k, 0.16 + k, 0.96 - 2 * k, 0.32 - 2 * k, look, "");
-    f.box(cross, 2.94 + k, 0.3 + k, 0.16 + k, 0.32 - 2 * k, 0.96 - 2 * k, look, "");
+    f.box(cross, 2.94 + k, 0.3 + k, 0.17 + k, 0.32 - 2 * k, 0.96 - 2 * k, look, "");
   }
   scene.halos.push({ at: f.at(cross, 3.1, 0.78), size: 0.62, color: hex("#8ff0c4") });
 }
@@ -461,9 +472,9 @@ function ahwaFront(scene: TownScene, f: Facade, shop: Shop, next: () => number):
   // Teal boards to the elbow, a rail, and a dark way through to the kitchen.
   f.box(at, KERB, -deep, width, 1, 0.05, { color: teal, glow: 0.36, skin: Skin.wood });
   for (let u = -width / 2 + 0.3; u < width / 2; u += 0.45) f.box(at + u, KERB + 0.06, -deep + 0.05, 0.03, 0.88, 0.02, { color: scale(teal, 0.6), glow: 0.3 });
-  for (const s of [-1, 1]) f.box(at + s * (width / 2 - 0.03), KERB, -deep, 0.06, 1, deep, { color: teal, glow: 0.28, skin: Skin.wood });
+  for (const s of [-1, 1]) f.box(at + s * (width / 2 - 0.03), KERB, -deep + 0.05, 0.06, 1, deep - 0.05, { color: teal, glow: 0.28, skin: Skin.wood });
   f.box(at, KERB + 1, -deep, width, 0.06, 0.1, { color: C.woodDark, glow: 0.35 });
-  f.box(at + 3.9, KERB, -deep + 0.02, 0.9, 2.05, 0.08, { color: C.woodDark, glow: 0.3 });
+  f.box(at + 3.9, KERB, -deep + 0.02, 0.9, 2.05, 0.085, { color: C.woodDark, glow: 0.3 });
   f.box(at + 3.9, KERB, -deep + 0.1, 0.74, 1.95, 0.01, { color: hex("#3a2030"), glow: 0.5 });
   // Behind the counter: rows of glasses.
   const bar = at + 1.9;
@@ -658,18 +669,19 @@ function mashrabiya(f: Facade, u: number, y: number, w: number): void {
   f.box(u, y - 0.16, 0, w + 0.16, 0.16, d + 0.12, wood, "");
   f.box(u, y + h, 0, w + 0.24, 0.12, d + 0.2, wood, "");
   f.box(u, y + h + 0.12, 0, w, 0.12, d, { ...wood, color: scale(BROWN, 0.8) });
-  for (const s of [-0.38, 0, 0.38]) f.sheet([[u + s * w - 0.08, y - 0.16, 0], [u + s * w + 0.08, y - 0.16, 0], [u + s * w + 0.08, y - 0.16, d], [u + s * w - 0.08, y - 0.62, 0]], [1, 0, 0], wood);
+  for (const s of [-0.38, 0, 0.38]) f.sheet([[u + s * w - 0.08, y - 0.165, 0], [u + s * w + 0.08, y - 0.165, 0], [u + s * w + 0.08, y - 0.165, d], [u + s * w - 0.08, y - 0.62, 0]], [1, 0, 0], wood);
   for (const s of [-0.38, 0, 0.38]) f.box(u + s * w, y - 0.42, 0, 0.12, 0.26, 0.24, wood, "");
   f.box(u, y, 0, w - 0.06, h, d - 0.04, light);
   // Boards below, lattice above.
   f.box(u, y, 0, w, 0.52, d, wood);
   for (let i = 0; i < 4; i++) f.box(u - w / 2 + (i + 0.5) * (w / 4), y + 0.09, d, w / 4 - 0.12, 0.34, 0.03, { ...wood, color: scale(BROWN, 1.4), id: f.mesh.freshId() });
+  // The uprights stand in the lowest bar.
   const slim: Look = { color: scale(BROWN, 1.15), map: FINE_STROKES, id: f.mesh.freshId() };
-  for (let i = 0; i <= 14; i++) f.box(u - w / 2 + (i / 14) * w, y + 0.52, d - 0.03, i % 7 ? 0.05 : 0.11, h - 0.52, 0.05, slim);
+  for (let i = 0; i <= 14; i++) f.box(u - w / 2 + (i / 14) * w, y + 0.53, d - 0.03, i % 7 ? 0.05 : 0.11, h - 0.53, 0.05, slim);
   for (let k = 0; k <= 9; k++) f.box(u, y + 0.52 + (k / 9) * (h - 0.6), d - 0.03, w, k % 9 ? 0.045 : 0.1, 0.055, slim);
   for (const s of [-1, 1]) {
-    for (let i = 0; i <= 4; i++) f.box(u + (s * w) / 2, y + 0.52, (i / 4) * (d - 0.06), 0.05, h - 0.52, 0.05, slim, "");
-    for (let k = 0; k <= 9; k++) f.box(u + (s * w) / 2, y + 0.52 + (k / 9) * (h - 0.6), 0, 0.055, 0.045, d, slim, "");
+    for (let i = 0; i <= 4; i++) f.box(u + (s * w) / 2, y + 0.54, (i / 4) * (d - 0.06), 0.05, h - 0.54, 0.05, slim, "");
+    for (let k = 0; k <= 9; k++) f.box(u + (s * w) / 2, y + 0.52 + (k / 9) * (h - 0.6), 0, 0.055, 0.045, d - 0.03, slim, "");
   }
 }
 
@@ -688,7 +700,7 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
   for (const s of [-1, 1]) louvre(f, u + s * 0.57, y + 0.08, s, 0.54, 2.1, Math.PI - 0.1 - next() * 0.9, tone);
   // Slab with a drip edge; brackets only where no shop sign hangs below.
   f.box(u, y - 0.1, 0, width, 0.16, deep, stone, "");
-  f.box(u, y - 0.15, deep - 0.1, width + 0.06, 0.24, 0.14, { ...stone, color: scale(C.concrete, 1.25) }, "");
+  f.box(u, y - 0.15, deep - 0.1, width + 0.07, 0.24, 0.14, { ...stone, color: scale(C.concrete, 1.25) }, "");
   if (y > SHOP_FLOOR) for (const s of [-1, 1]) f.box(u + s * width * 0.36, y - 0.36, 0, 0.14, 0.28, deep * 0.42, stone, "");
   const kind = next();
   if (kind < 0.3) solidRail(f, u, y, width, deep, { color: scale(WALLS[b.wall].color, 1.1), skin: WALLS[b.wall].skin, id: mesh.freshId() });
@@ -720,7 +732,7 @@ function solidRail(f: Facade, u: number, y: number, width: number, deep: number,
   for (const s of [-1, 1]) f.box(u + s * (width / 2 - 0.05), y + 0.06, 0, 0.1, 0.84, deep - 0.1, look, "");
   const cap: Look = { color: C.trim, skin: Skin.stone, id: f.mesh.freshId() };
   f.box(u, y + 0.9, deep - 0.14, width + 0.08, 0.08, 0.18, cap, "");
-  for (const s of [-1, 1]) f.box(u + s * (width / 2 - 0.05), y + 0.9, 0, 0.18, 0.08, deep, cap, "");
+  for (const s of [-1, 1]) f.box(u + s * (width / 2 - 0.05), y + 0.9, 0, 0.18, 0.08, deep - 0.14, cap, "");
   for (let i = 0; i < 3; i++) f.box(u - width / 2 + ((i + 0.5) * width) / 3, y + 0.2, deep, width / 3 - 0.22, 0.52, 0.03, { ...look, color: scale(look.color, 0.8), id: f.mesh.freshId() });
 }
 
@@ -730,10 +742,11 @@ function blockRail(f: Facade, u: number, y: number, width: number, deep: number,
   const hole: Look = { color: scale(C.concrete, 0.32), id: f.mesh.freshId() };
   const count = Math.max(4, Math.round(width / 0.42));
   const w = width / count;
-  f.box(u, y + 0.06, deep - 0.09, width, 0.84, 0.06, hole);
+  // The dark behind the blocks ends inside them, and the uprights stand in the lowest course.
+  f.box(u, y + 0.08, deep - 0.09, width - 0.02, 0.8, 0.06, hole);
   for (const s of [-1, 1]) f.box(u + s * (width / 2 - 0.05), y + 0.06, 0, 0.1, 0.84, deep - 0.05, look, "");
   for (const yy of [0.06, 0.46, 0.84]) f.box(u, y + yy, deep - 0.05, width, 0.07, 0.07, look);
-  for (let i = 0; i <= count; i++) f.box(u - width / 2 + i * w, y + 0.06, deep - 0.05, 0.06, 0.84, 0.06, look);
+  for (let i = 0; i <= count; i++) f.box(u - width / 2 + i * w, y + 0.07, deep - 0.05, 0.06, 0.83, 0.06, look);
   for (let i = 0; i < count; i++) for (const yy of [0.13, 0.53]) {
     // A turned square in every block.
     const [c, m, r] = [u - width / 2 + (i + 0.5) * w, y + yy + 0.165, 0.165];

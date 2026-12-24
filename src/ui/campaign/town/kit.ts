@@ -31,6 +31,8 @@ export interface TownScene {
   loose: Loose[];
   signs: Sign[];
   halos: Halo[];
+  /** Corner pillars so far, for the houses that share a corner. */
+  pillars: { x: number; z: number; id: number }[];
 }
 
 export type Side = Building["front"];
@@ -68,7 +70,8 @@ export const CLOTHS = ["#eef0e6", "#d9705a", "#b9cbd6", "#e6d3a4", "#5f86c4", "#
 
 export const BOXES = ["#e9efe9", "#5fa7c9", "#d9705a", "#8fc4a4", "#f0e2b0", "#7d8fd0", "#eef0e6"].map(hex);
 
-export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Side): Facade {
+/** `map` is how strokes lie on everything built here that does not say so itself. */
+export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Side, map = 0): Facade {
   const { mesh } = scene;
   const alongX = side === "north" || side === "south";
   const [ox, oz] = side === "south" ? [b.x[0], b.z[1]] : side === "north" ? [b.x[0], b.z[0]] : side === "east" ? [b.x[1], b.z[0]] : [b.x[0], b.z[0]];
@@ -84,7 +87,7 @@ export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Sid
     at,
     box(u, y, out, w, h, d, look, skip = "") {
       const c = at(u, y, out + d / 2);
-      mesh.box(c[0], y, c[2], alongX ? w : d, h, alongX ? d : w, look, hidden + skip);
+      mesh.box(c[0], y, c[2], alongX ? w : d, h, alongX ? d : w, { map, ...look }, hidden + skip);
     },
     sign(u, y, out, w, h, text, paper, ink, glow = 0) {
       const l = u - (right * w) / 2;
@@ -93,9 +96,10 @@ export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Sid
     },
     panel(u0, u1, y0, y1, out, look) {
       const [l, r] = right > 0 ? [u0, u1] : [u1, u0];
-      mesh.quad(at(l, y0, out), at(r, y0, out), at(r, y1, out), at(l, y1, out), look);
+      mesh.quad(at(l, y0, out), at(r, y0, out), at(r, y1, out), at(l, y1, out), { map, ...look });
     },
-    sheet(corners, towards, look) {
+    sheet(corners, towards, own) {
+      const look = { map, ...own };
       const [p, q, r, s] = corners.map(([u, y, out]) => at(u, y, out)) as [Vec3, Vec3, Vec3, Vec3];
       const want: Vec3 = [ux * towards[0] + nx * towards[2], towards[1], uz * towards[0] + nz * towards[2]];
       const n = cross([r[0] - p[0], r[1] - p[1], r[2] - p[2]], [s[0] - q[0], s[1] - q[1], s[2] - q[2]]);
@@ -108,7 +112,7 @@ export function facade(scene: TownScene, b: Pick<Building, "x" | "z">, side: Sid
         const t = from + ((to - from) * i) / steps;
         return at(u + right * Math.cos(t) * k, y + Math.sin(t) * k, out);
       };
-      for (let i = 0; i < steps; i++) mesh.quad(rim(i, inner), rim(i, r), rim(i + 1, r), rim(i + 1, inner), look, [nx, 0, nz]);
+      for (let i = 0; i < steps; i++) mesh.quad(rim(i, inner), rim(i, r), rim(i + 1, r), rim(i + 1, inner), { map, ...look }, [nx, 0, nz]);
     },
   };
 }

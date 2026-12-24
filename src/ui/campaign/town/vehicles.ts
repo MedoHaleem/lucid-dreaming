@@ -68,7 +68,7 @@ export function car(scene: TownScene, at: { x: number; z: number; heading: numbe
     for (const [low, high] of [[0.98, 0.42], [-0.18, -0.2], [-1.4, -0.98]] as const) mesh.bar(point(side * 0.745, 0.88, low), point(side * 0.61, 1.37, high), 0.034, pillar, 5);
     mesh.bar(point(side * 0.75, 0.9, 1), point(side * 0.75, 0.92, -1.42), 0.022, chrome, 4);
     // Door edges, handles, a rubbing strip and mirrors.
-    for (const along of [0.86, -0.2, -1.14]) put(side * 0.812, 0.42, along, 0.02, 0.44, 0.022, dark);
+    for (const along of [0.87, -0.2, -1.15]) put(side * 0.812, 0.42, along, 0.02, 0.44, 0.022, dark);
     for (const along of [0, -1]) put(side * 0.82, 0.76, along, 0.03, 0.035, 0.16, chrome);
     put(side * 0.83, 0.56, -0.1, 0.02, 0.05, 2.6, dark);
     put(side * 0.86, 0.92, 0.72, 0.15, 0.11, 0.06, dark);
@@ -87,7 +87,7 @@ export function car(scene: TownScene, at: { x: number; z: number; heading: numbe
   put(0, 0.53, 2.08, 0.74, 0.2, 0.03, dark);
   for (let i = 0; i < 4; i++) put(0, 0.55 + i * 0.045, 2.1, 0.7, 0.014, 0.015, chrome);
   for (const [along, turn] of [[2.17, 1], [-2.23, -1]] as const) {
-    put(0, along > 0 ? 0.36 : 0.62, along > 0 ? along : -2.14, 0.44, 0.13, 0.025, { color: hex("#e4e9f2") });
+    put(0, along > 0 ? 0.36 : 0.62, along > 0 ? along : -2.14, 0.44, 0.125, 0.025, { color: hex("#e4e9f2") });
     for (let i = 0; i < 5; i++) put(-0.15 + i * 0.075, along > 0 ? 0.385 : 0.645, along > 0 ? along + 0.014 : -2.155 - 0.002 * turn, 0.035, 0.08, 0.012, dark);
   }
   if (!taxi) return;

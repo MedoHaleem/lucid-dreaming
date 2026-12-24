@@ -220,8 +220,9 @@ export const HALO_VERTEX = /* glsl */ `
 precision highp float;
 layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;
 uniform mat4 uVP;uniform vec3 uEye,uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;
-void main(){vec3 to=normalize(uEye-centre.xyz);vQ=corner;vT=tint;vS=vec2(centre.w,h_(centre.xyz));
-  vec3 p=centre.xyz+to*min(.35,centre.w*.5)+(uRight*corner.x+uUp*corner.y)*centre.w;gl_Position=uVP*vec4(p,1.);}
+void main(){vec3 to=uEye-centre.xyz;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
+  vT=tint;vS=vec2(centre.w,h_(centre.xyz));
+  vec3 p=centre.xyz+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
 `.replace("precision highp float;", "precision highp float;\nfloat h_(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}");
 export const HALO_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
@@ -288,7 +289,7 @@ void main(){
   float d=texelFetch(tDepth,ip,0).x;vec3 X=world(px,d);
   if(d>=1.){o=sky(normalize(X-uEye));return;}
   vec3 N=octD(g.xy);int map=int(g.w*255.+.5);float id=g.z*255.,ideal=uStroke*length(X-uEye),seed=id*3.17;
-  ideal/=sqrt(clamp(abs(dot(N,normalize(X-uEye))),.12,1.));vec2 q;vec3 e0,e1;Stroke s;
+  float facing=abs(dot(N,normalize(X-uEye)));ideal/=sqrt(clamp(facing,.12,1.));vec2 q;vec3 e0,e1;Stroke s;
   if(map>0&&map<200){
     vec4 rd=texelFetch(tRounds,ivec2(map,0),0);vec3 A=X-rd.xyz;float rad=max(length(A.xz),.05);
     float R0=exp2(floor(log2(rad)*2.+.5)*.5),th=atan(A.z,A.x);q=vec2(th*R0,A.y);
@@ -302,12 +303,20 @@ void main(){
     if(map==201)ideal*=.5;
     if(map==202){if(floor_){q=X.zx;e0=vec3(0,0,1);e1=vec3(1,0,0);ideal*=.8;}else ideal*=.62;s=strokeAt(tLong,q,ideal,seed);}
     else if(floor_)s=strokeAt(tGround,q,ideal,seed);
+    else if(map==203&&facing<.3){
+      // Seen almost edge-on: strokes grow along the surface, stroke by stroke, until they look whole again.
+      float lv=log2(.3/max(facing,.01)),f=smoothstep(.35,.65,fract(lv)),k=exp2(floor(lv)),z=q.x;ideal=uStroke*length(X-uEye)/sqrt(.3);
+      s=strokeAt(tWall,vec2(z/k,q.y),ideal,seed);
+      if(f>.01){Stroke b=strokeAt(tWall,vec2(z/k*.5,q.y),ideal,seed+7.);if(b.hit&&(b.rnd<f||s.rnd<f)){s=b;k*=2.;}}
+      q.x=z/k;e0*=k;
+    }
     else s=strokeAt(tWall,q,ideal,seed);
   }
   vec3 Y=X+e0*(s.centre.x-q.x)+e1*(s.centre.y-q.y);vec4 cp=uVP*vec4(Y,1.);
-  vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=texture(tColor,uv).rgb;
-  // Never carry colour in from another object.
-  if(abs(textureLod(tInfo,uv,0.).z-g.z)>.002)c=c0;
+  // Never carry colour in from another object, nor what a smooth lookup would blend in at its edge.
+  // Flat things take none from their own other sides either.
+  vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=c0;vec4 there=textureLod(tInfo,uv,0.);
+  if(abs(there.z-g.z)<=.002&&((map>0&&map<200)||dot(octD(there.xy),N)>=.9))c=texelFetch(tColor,ivec2(uv*uSize),0).rgb;
   c=vary(c,s.rnd,map==202&&N.y>.9?.8:1.);
   if(uDawn>0.){c=dawnLight(c,N);
     if(X.y<-1.6&&N.y>.9){vec3 r=normalize(X-uEye);r.y=abs(r.y);c=mix(c,dawnSky(c,skyAt(r)),.6);}} // the river mirrors the sky

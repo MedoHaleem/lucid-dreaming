@@ -34,6 +34,8 @@ export type SkinId = (typeof Skin)[keyof typeof Skin];
 /** Stroke mappings above the round-object table. */
 export const FINE_STROKES = 201;
 export const LONG_STROKES = 202;
+/** For shopfronts, seen from very close: strokes grow longer on a side that is almost edge-on, so that they keep their shape. */
+export const EDGE_ON = 203;
 
 export interface Look {
   color: Rgb;

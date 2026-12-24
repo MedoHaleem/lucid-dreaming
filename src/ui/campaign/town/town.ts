@@ -15,7 +15,7 @@ import { car, microbus, tuktuk, wheel } from "./vehicles";
 
 export function buildTown(): TownScene {
   const mesh = new PaintMesh();
-  const scene: TownScene = { mesh, loose: [], signs: [], halos: [] };
+  const scene: TownScene = { mesh, loose: [], signs: [], halos: [], pillars: [] };
   ground(mesh);
   river(mesh);
   for (const b of BUILDINGS) building(scene, b);
@@ -71,7 +71,7 @@ function ground(mesh: PaintMesh): void {
   edge(6, 23, -4, -1);
   edge(-32, 23, 4, 1);
   // Kerbs across the ends of the street and along the mouth of the lane.
-  for (const [x, z, long] of [[-32.09, 0, 8], [23.09, 0, 8], [1.91, -5.1, 2.2], [6.09, -5.1, 2.2]] as const) mesh.box(x, 0, z, 0.18, KERB + 0.015, long, kerb);
+  for (const [x, z, long] of [[-32.09, 0, 8], [23.09, 0, 8], [1.91, -5.19, 2.02], [6.09, -5.19, 2.02]] as const) mesh.box(x, 0, z, 0.18, KERB + 0.015, long, kerb);
   // Lane markings wear thin in the middle of the road.
   const line: Look = { color: hex("#a99fb8"), id: mesh.freshId() };
   for (let x = -29; x < 21; x += 4.2) flat(x, x + 1.6, -0.07, 0.07, 0.012, line);
@@ -320,7 +320,8 @@ function walls(scene: TownScene): void {
     [-22.6, 0.5, 3.4, 0.5, "#4f86c4"], [-22.3, 1.05, 0.7, 0.7, "#c7984f"], [-21.1, 0.95, 0.9, 0.34, "#d9705a"], [-20.9, 1.3, 0.14, 0.62, "#eef0e6"],
     [-15.2, 0.5, 3, 0.42, "#4f8f86"], [-14.8, 0.95, 0.5, 0.9, "#5f9a6a"], [-13.8, 0.95, 0.44, 0.7, "#5f9a6a"], [-13, 1.3, 0.5, 0.5, "#d98a2b"],
   ];
-  for (const [x, y, w, h, color] of paintings) mesh.box(x + w / 2, y, SCHOOL_WALL.z + 0.175, w, h, 0.012, { color: hex(color) });
+  // Each a little thicker than the one it overlaps.
+  for (const [i, [x, y, w, h, color]] of paintings.entries()) mesh.box(x + w / 2, y, SCHOOL_WALL.z + 0.175, w, h, 0.012 + i * 0.004, { color: hex(color) });
   run(LOT_WALL.x[0], LOT_WALL.x[1], LOT_WALL.z, LOT_WALL.h);
   // The town's edges: low walls that a person would not climb.
   const edge = (x0: number, x1: number, z0: number, z1: number, h: number): void => {
