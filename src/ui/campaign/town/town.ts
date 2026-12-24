@@ -1,5 +1,6 @@
 import type { PatientId } from "../../../game/campaign/story";
 import { building, dish, lantern, laundry } from "./buildings";
+import { details } from "./details";
 import { BOXES, bush, C, CLOTHS, type Sign, type TownScene } from "./kit";
 import {
   BUILDINGS, CRATES, groundY, KAMAL_CHAIR, KERB, type Lamp, lampFoot, LAMPS, LOT_WALL, MOSQUE, type Palm, PALMS, PLANTERS, PROPS, RIVER_X,
@@ -15,7 +16,7 @@ import { car, microbus, tuktuk, wheel } from "./vehicles";
 
 export function buildTown(): TownScene {
   const mesh = new PaintMesh();
-  const scene: TownScene = { mesh, loose: [], signs: [], halos: [], pillars: [] };
+  const scene: TownScene = { mesh, loose: [], signs: [], halos: [], pillars: [], houses: [] };
   ground(mesh);
   river(mesh);
   for (const b of BUILDINGS) building(scene, b);
@@ -36,6 +37,7 @@ export function buildTown(): TownScene {
   // Last, so that nothing else in town changes its strokes.
   chair(loose(scene, "kamal", true), spareChair(true));
   stool(loose(scene, "mariam", true), STOOL);
+  for (const house of scene.houses) details(scene, house);
   return scene;
 }
 

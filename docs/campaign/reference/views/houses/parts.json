@@ -1,0 +1,84 @@
+{
+  "front": "docs/campaign/reference/blueprint-facades.png",
+  "axes": "Centimetres. Each detail is measured on its own: side 0 is its middle, up 0 is the floor or ground it belongs to, front 0 is the wall it sits on.",
+  "parts": {
+    "1 ground-floor window": {
+      "where": "blank ground-floor walls: the side walls that can be seen, and long bare stretches of front wall",
+      "opening": { "side": [-45, 45], "up": [115, 228], "front": [0, 2], "colour": "C.glass or C.lit" },
+      "surround": { "side": [-54, 54], "up": [102, 242], "front": [0, 5], "colour": "C.trim" },
+      "sill": { "side": [-60, 60], "up": [102, 115], "front": [0, 14], "colour": "C.trim" },
+      "closed shutters or iron bars": { "side": [-45, 45], "up": [115, 228], "front": [2, 10], "colour": "the house's shutter colour, or C.metalDark" }
+    },
+    "2 stones round the street door": {
+      "where": "all 8 street doors",
+      "pair": true,
+      "jamb stones": { "wide": 22, "high": 20, "front": [16, 19], "colour": "C.trim, light and dark in turn" },
+      "arch stones": { "count": 9, "thick": 25, "front": [16, 19], "colour": "C.trim" },
+      "keystone": { "side": [-15, 15], "high": 34, "front": [16, 22], "colour": "C.trim" }
+    },
+    "3 pillars between shops": {
+      "where": "shop fronts with 60 cm or more of bare wall between two shops",
+      "side": [-26, 26], "up": [0, 334], "front": [0, 8], "colour": "C.concrete"
+    },
+    "4 fallen plaster": {
+      "where": "the 7 plastered houses, one to three each: low on the wall, and under the floor slabs",
+      "low patch": { "side": [-75, 75], "up": [15, 105], "front": [0, 1], "colour": "WALLS.brick" },
+      "high patch": { "side": [-45, 45], "high": 45, "front": [0, 1], "colour": "WALLS.brick" },
+      "broken edge": { "wide": 8, "front": [0, 2], "colour": "the wall's own colour, lighter" }
+    },
+    "5 concrete frame in brick": {
+      "where": "upper floors of the 9 brick houses",
+      "column": { "side": [-18, 18], "up": [0, 300], "front": [0, 4], "colour": "C.concrete" },
+      "beam over windows": { "high": 15, "front": [0, 3], "colour": "C.concrete" }
+    },
+    "6 canopy over the top balconies": {
+      "where": "balconies on the top floor that are not closed in with glass",
+      "thick": 18, "front": [0, 110], "side": "the balcony's width and 10 more at each end", "colour": "C.concrete"
+    },
+    "7 roof hut": {
+      "where": "the hut over the stairs on all 16 roofs; the hut keeps its size",
+      "door": { "side": [-35.5, 35.5], "up": [0, 200], "front": [0, 5], "colour": "C.shutterBlue or C.woodDark" },
+      "lid": { "thick": 14, "over the edge": 12, "colour": "C.concrete" }
+    },
+    "8 air conditioner pipes": {
+      "where": "about half of the air conditioners",
+      "pipe": { "thick": 10, "side": "32 from the unit", "up": "from the middle of the unit to 135 above it", "colour": "C.trim" },
+      "loop of cable": { "thick": 3, "hangs": 100, "colour": "C.metalDark" }
+    },
+    "9 cable bundles": {
+      "where": "between the floors of the street fronts",
+      "swag": { "cables": 3, "thick": 2.6, "span": 165, "sag": [15, 50], "colour": "C.metalDark" },
+      "insulator": { "size": 10, "front": [0, 10], "colour": "C.trim" }
+    },
+    "10 drain branches": {
+      "where": "the drainpipe each street front already has",
+      "branch": { "thick": 10, "per floor": 1, "long": 60, "colour": "the drain's own" },
+      "elbow and collar": { "thick": 15, "colour": "the drain's own" }
+    },
+    "11 gas bottle": {
+      "where": "about one open balcony in four",
+      "side": [-16, 16], "up": [6, 68], "colour": "#a4322f or C.shutterBlue"
+    },
+    "12 roof edge": {
+      "where": "all 16 parapets; bars only on the 4 houses with a red-brick top floor",
+      "coping": { "wide": 30, "thick": 8, "colour": "C.trim" },
+      "posts with bars": { "post": [30, 30, 95], "bars above the post": [40, 75], "spacing": 350, "colour": "C.concrete, C.rust" }
+    }
+  },
+  "settled": [
+    "Scale: 46.6 px of the sheet are 1 m, from floors 3 m apart (140-144 px) and a ground floor of 3.5 m. The two agree within 1.5%.",
+    "The man on the sheet would be 2.7 m tall at that scale: he stands in front of the pavement, so he is not used.",
+    "The sheet shows fronts only. Every `front` size was proposed, and the user said yes to all twelve.",
+    "The sheet's gas bottle reaches 90 cm over the balcony wall, two bottles or one on a stand. One household bottle, 32 by 62 cm, was proposed and accepted.",
+    "The roof huts in the town are wider than the sheet's (260 against 208): they stay.",
+    "Where a window or a corner leaves no room 32 cm beside an air conditioner, its pipe goes straight up from the unit's top.",
+    "High patches of fallen plaster are always 90 wide and 45 high: a wall without that room gets none. Low ones shrink to three quarters where the wall is tight.",
+    "No brick reaches past the plaster rim.",
+    "The loop of cable under an air conditioner has a round bottom. Over a door, a shop or a balcony floor it ends above the floor slab, or is left out.",
+    "Cable bundles stop 75 cm before a drainpipe.",
+    "Canopies less than 40 cm apart are one slab.",
+    "The hut door goes on whichever wall leaves 80 cm to walk past the tanks, dishes and aerial, the street side first.",
+    "Gas bottles stand only behind iron rails: a full rail would hide them.",
+    "Ground-floor walls behind the school wall, the lot wall or a neighbour have no new windows, except the school front, seen through its gate."
+  ]
+}

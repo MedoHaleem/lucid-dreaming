@@ -33,9 +33,24 @@ export interface TownScene {
   halos: Halo[];
   /** Corner pillars so far, for the houses that share a corner. */
   pillars: { x: number; z: number; id: number }[];
+  houses: House[];
 }
 
 export type Side = Building["front"];
+
+/** Where a house got its windows and pipes, for the details that are added around them. */
+export interface House {
+  b: Building;
+  /** Middle of the hut over the stairs. */
+  hut: { x: number; z: number };
+  /** What stands on the roof beside the hut, and how far it reaches from its middle. */
+  onRoof: { x: number; z: number; wide: number; deep: number }[];
+  drain: { u: number; look: Look };
+  /** `y` is the floor. A balcony without glass is `open`; `free` lists its corners without a plant, -1 or 1. */
+  bays: { side: Side; u: number; y: number; wide: number; kind: "window" | "balcony" | "lattice"; open: boolean; iron: boolean; free: readonly (-1 | 1)[] }[];
+  /** Air conditioners, by their middle and lower edge. */
+  units: { side: Side; u: number; y: number }[];
+}
 
 export interface Facade {
   mesh: PaintMesh;

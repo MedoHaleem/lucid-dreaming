@@ -1,4 +1,4 @@
-import { bush, C, BOXES, CLOTHS, facade, WALLS, type Facade, type Side, type TownScene } from "./kit";
+import { bush, C, BOXES, CLOTHS, facade, WALLS, type Facade, type House, type Side, type TownScene } from "./kit";
 import { AWNING_POSTS, buildingHeight, FLOOR, groundY, KERB, SHOP_FLOOR, type Building, type Shop } from "./layout";
 import {
   blend, cross, EDGE_ON, FINE_STROKES, hex, LONG_STROKES, norm, random, sagging, scale, Skin, type Look, type PaintMesh, type Rgb, type Vec3,
@@ -14,6 +14,8 @@ const BROWN = hex("#7a5236");
 
 /** How thick the concrete pillars on the corners of the houses are. */
 export const PILLAR = 0.43;
+/** The hut over the stairs on every roof. */
+export const HUT = { x: 2.6, z: 2.8, high: 2.3 } as const;
 
 export function building(scene: TownScene, b: Building): void {
   const { mesh } = scene;
@@ -41,11 +43,13 @@ export function building(scene: TownScene, b: Building): void {
     scene.pillars.push({ x: px, z: pz, id });
     mesh.box(px, 0, pz, PILLAR, top, PILLAR, { color: C.concrete, skin: Skin.stone, id }, "bt");
   }
-  roof(scene, b, next);
+  const { hut, onRoof } = roof(scene, b, next);
   shopfronts(scene, b, next);
-  upperFloors(scene, b, b.front, next, true);
-  for (const side of b.sides ?? []) upperFloors(scene, b, side, next, false);
-  pipework(facade(scene, b, b.front), b, next);
+  const placed: Pick<House, "bays" | "units"> = { bays: [], units: [] };
+  upperFloors(scene, b, b.front, next, true, placed);
+  for (const side of b.sides ?? []) upperFloors(scene, b, side, next, false, placed);
+  const drain = pipework(facade(scene, b, b.front), b, next);
+  scene.houses.push({ b, hut, onRoof, drain, ...placed });
 }
 
 /** The street wall, with holes where the rooms are. */
@@ -65,7 +69,7 @@ function frontWall(f: Facade, b: Building, top: number, look: Look): void {
 }
 
 /** Drains, cables and meters, which every real wall here collects. */
-function pipework(f: Facade, b: Building, next: () => number): void {
+function pipework(f: Facade, b: Building, next: () => number): House["drain"] {
   const top = buildingHeight(b);
   const drain: Look = { color: next() > 0.5 ? hex("#7f8bb0") : hex("#8a6a58"), map: FINE_STROKES, id: f.mesh.freshId() };
   const u = next() > 0.5 ? 0.42 : f.len - 0.42;
@@ -91,9 +95,10 @@ function pipework(f: Facade, b: Building, next: () => number): void {
     f.box(at, 1.5 + Math.floor(i / 2) * 0.42, 0, 0.24, 0.34, 0.12, { color: hex("#9aa3bd") });
     f.box(at, 1.66 + Math.floor(i / 2) * 0.42, 0.12, 0.13, 0.1, 0.01, { color: C.metalDark });
   }
+  return { u, look: drain };
 }
 
-function roof(scene: TownScene, b: Building, next: () => number): void {
+function roof(scene: TownScene, b: Building, next: () => number): Pick<House, "hut" | "onRoof"> {
   const { mesh } = scene;
   const top = buildingHeight(b);
   const [x0, x1] = b.x;
@@ -117,18 +122,25 @@ function roof(scene: TownScene, b: Building, next: () => number): void {
   const frontZ = b.front === "south" ? z1 : z0;
   const inward = b.front === "south" ? -1 : 1;
   const spot = (): [number, number] => [x0 + 1.4 + next() * (x1 - x0 - 2.8), frontZ + inward * (1 + next() * 2.4)];
+  const onRoof: House["onRoof"] = [];
   const dishes = 2 + Math.floor(next() * 3);
   for (let i = 0; i < dishes; i++) {
     const [x, z] = spot();
-    dish(mesh, x, top, z, 0.42 + next() * 0.24);
+    const size = 0.42 + next() * 0.24;
+    dish(mesh, x, top, z, size);
+    onRoof.push({ x, z, wide: size, deep: size });
   }
   const [tx, tz] = spot();
-  waterTanks(mesh, Math.min(Math.max(tx, x0 + 1.6), x1 - 1.6), top, tz + inward * 0.5, next);
-  aerial(mesh, x0 + 0.8 + next() * (x1 - x0 - 1.6), top, frontZ + inward * (0.6 + next()), next);
+  const tanks = { x: Math.min(Math.max(tx, x0 + 1.6), x1 - 1.6), z: tz + inward * 0.5, wide: 1.15, deep: 0.7 };
+  waterTanks(mesh, tanks.x, top, tanks.z, next);
+  const mast = { x: x0 + 0.8 + next() * (x1 - x0 - 1.6), z: frontZ + inward * (0.6 + next()), wide: 0.05, deep: 0.05 };
+  aerial(mesh, mast.x, top, mast.z, next);
+  onRoof.push(tanks, mast);
   // The hut over the stairs.
   const hx = next() > 0.5 ? x0 + 2 : x1 - 2;
   const hz = (z0 + z1) / 2;
-  mesh.box(hx, top, hz, 2.6, 2.3, 2.8, { color: WALLS.brick.color, skin: Skin.brick });
+  mesh.box(hx, top, hz, HUT.x, HUT.high, HUT.z, { color: WALLS.brick.color, skin: Skin.brick });
+  return { hut: { x: hx, z: hz }, onRoof };
 }
 
 /** Water is stored on every roof, in pairs of ribbed tanks on a steel stand. */
@@ -575,7 +587,7 @@ function awningDeep(scene: TownScene, f: Facade, at: number, width: number): voi
   }
 }
 
-function upperFloors(scene: TownScene, b: Building, side: Side, next: () => number, rich: boolean): void {
+function upperFloors(scene: TownScene, b: Building, side: Side, next: () => number, rich: boolean, placed: Pick<House, "bays" | "units">): void {
   const f = facade(scene, b, side);
   const bays = Math.max(1, Math.round(f.len / 3));
   const pitch = f.len / bays;
@@ -589,12 +601,23 @@ function upperFloors(scene: TownScene, b: Building, side: Side, next: () => numb
       const u = (bay + 0.5) * pitch;
       const lit = next() < 0.5;
       if (bay === lattice) {
-        mashrabiya(f, u, y + 0.2, Math.min(pitch - 0.5, 2.2));
+        const wide = Math.min(pitch - 0.5, 2.2);
+        mashrabiya(f, u, y + 0.2, wide);
+        placed.bays.push({ side, u, y, wide, kind: "lattice", open: false, iron: false, free: [] });
         continue;
       }
-      if (rich && next() < 0.6) balconyBay(f, u, y, Math.min(pitch - 0.3, 2.7), b, next, lit, paint);
-      else windowBay(f, u, y + 0.85, next, lit, paint, arched);
-      if (next() < 0.42) airConditioner(f, u + pitch * 0.36, y + 0.35 + next() * 1.5, next);
+      if (rich && next() < 0.6) {
+        const wide = Math.min(pitch - 0.3, 2.7);
+        placed.bays.push({ side, u, y, wide, kind: "balcony", ...balconyBay(f, u, y, wide, b, next, lit, paint) });
+      } else {
+        windowBay(f, u, y + 0.85, next, lit, paint, arched);
+        placed.bays.push({ side, u, y, wide: 2.12, kind: "window", open: false, iron: false, free: [] });
+      }
+      if (next() < 0.42) {
+        const unit = { side, u: u + pitch * 0.36, y: y + 0.35 + next() * 1.5 };
+        airConditioner(f, unit.u, unit.y, next);
+        placed.units.push(unit);
+      }
     }
   }
   if (arched) {
@@ -606,7 +629,7 @@ function upperFloors(scene: TownScene, b: Building, side: Side, next: () => numb
 }
 
 /** Wooden leaf with sloping slats, hinged at `u`; `side` is where it swings to and `open` how far, in radians. */
-function louvre(f: Facade, u: number, y: number, side: number, w: number, h: number, open: number, tone: Rgb): void {
+export function louvre(f: Facade, u: number, y: number, side: number, w: number, h: number, open: number, tone: Rgb): void {
   // Closed leaves lie over the window, open ones against the wall.
   const [du, dn] = [-side * Math.cos(open), Math.sin(open)];
   const flat = Math.abs(du);
@@ -685,7 +708,7 @@ function mashrabiya(f: Facade, u: number, y: number, w: number): void {
   }
 }
 
-function balconyBay(f: Facade, u: number, y: number, width: number, b: Building, next: () => number, lit: boolean, paint: Rgb): void {
+function balconyBay(f: Facade, u: number, y: number, width: number, b: Building, next: () => number, lit: boolean, paint: Rgb): Pick<House["bays"][number], "open" | "iron" | "free"> {
   const mesh = f.mesh;
   const deep = 1;
   const stone: Look = { color: C.concrete, skin: Skin.stone, id: mesh.freshId() };
@@ -707,12 +730,18 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
   else if (kind < 0.55) blockRail(f, u, y, width, deep, next() > 0.5 ? hex("#c3b795") : hex("#a9b4cc"));
   else ironRail(f, u, y, width, deep);
   if (next() < 0.6) laundry(mesh, f.at(u - width / 2, y + 0.92, deep + 0.2), f.at(u + width / 2, y + 0.92, deep + 0.2), next);
-  for (let i = 0; i < 2; i++) if (next() < 0.45) {
-    const p = f.at(u + (i ? 1 : -1) * (width / 2 - 0.35), 0, deep - 0.32);
+  const free: (-1 | 1)[] = [];
+  for (const s of [-1, 1] as const) {
+    if (next() >= 0.45) {
+      free.push(s);
+      continue;
+    }
+    const p = f.at(u + s * (width / 2 - 0.35), 0, deep - 0.32);
     mesh.lathe(p[0], y + 0.06, p[2], [[0.12, 0], [0.17, 0.26], [0, 0.26]], { color: hex("#9a4a34") }, 8);
     bush(mesh, [p[0], y + 0.62, p[2]], 0.3, 30, next, 1.2);
   }
-  if (next() < 0.35) {
+  const open = next() >= 0.35;
+  if (!open) {
     // Many balconies have been closed in with whatever glass was to hand.
     const steel: Look = { color: hex("#c3cbd9"), map: FINE_STROKES, id: mesh.freshId() };
     const panes = Math.max(3, Math.round(width / 0.7));
@@ -725,6 +754,7 @@ function balconyBay(f: Facade, u: number, y: number, width: number, b: Building,
     f.box(u + width / 2 - 0.03, y + 1, deep - 0.08, 0.06, 1.42, 0.06, steel);
     f.box(u, y + 2.38, 0, width + 0.1, 0.08, deep + 0.06, steel, "");
   }
+  return { open, iron: kind >= 0.55, free };
 }
 
 function solidRail(f: Facade, u: number, y: number, width: number, deep: number, look: Look): void {
