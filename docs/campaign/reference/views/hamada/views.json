@@ -1,0 +1,27 @@
+{
+  "thing": "a slim young waiter: white shirt with sleeves rolled above the elbows, burgundy waistcoat, short burgundy waist apron over black trousers, a red and cream striped towel folded over his left shoulder, black trainers with white soles",
+  "height": 1.8,
+  "person": true,
+  "page": "light green",
+  "solid": false,
+  "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+  "model": "nano2",
+  "views": {
+    "front": {
+      "from": "source.png",
+      "prompt": "Orthographic front view of a slim young waiter: white shirt with sleeves rolled above the elbows, burgundy waistcoat, short burgundy waist apron over black trousers, a red and cream striped towel folded over his left shoulder, black trainers with white soles. Seen square-on from the front. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. Standing in a wide A-pose: both arms straight and lifted 35 degrees out to the sides, hands open and empty, far from the hips and level with them; legs straight, feet right under the hips and pointing forward. Plain light green background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "side": {
+      "from": "front.jpg",
+      "prompt": "Orthographic side view of a slim young waiter: white shirt with sleeves rolled above the elbows, burgundy waistcoat, short burgundy waist apron over black trousers, a red and cream striped towel folded over his left shoulder, black trainers with white soles. Seen square-on from the side, turned exactly 90 degrees: its front points to the left edge of the picture and nothing of its front face is visible. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Standing in a wide A-pose: both arms straight and lifted 35 degrees out to the sides, hands open and empty, far from the hips and level with them; legs straight, feet right under the hips and pointing forward. Plain light green background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "back": {
+      "from": "front.jpg",
+      "prompt": "Orthographic back view of a slim young waiter: white shirt with sleeves rolled above the elbows, burgundy waistcoat, short burgundy waist apron over black trousers, a red and cream striped towel folded over his left shoulder, black trainers with white soles. Seen square-on from behind, turned exactly 180 degrees. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Standing in a wide A-pose: both arms straight and lifted 35 degrees out to the sides, hands open and empty, far from the hips and level with them; legs straight, feet right under the hips and pointing forward. Plain light green background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "three-quarter": {
+      "from": "front.jpg",
+      "prompt": "Three-quarter view of a slim young waiter: white shirt with sleeves rolled above the elbows, burgundy waistcoat, short burgundy waist apron over black trousers, a red and cream striped towel folded over his left shoulder, black trainers with white soles. Seen from its front left corner and slightly above. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Standing in a wide A-pose: both arms straight and lifted 35 degrees out to the sides, hands open and empty, far from the hips and level with them; legs straight, feet right under the hips and pointing forward. Plain light green background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    }
+  }
+}
