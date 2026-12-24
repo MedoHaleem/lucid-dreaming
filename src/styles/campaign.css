@@ -59,6 +59,36 @@ button.campaign-entry {
   }
 }
 
+/* ── Painted panels ────────────────────────────────────────────────────────── */
+
+/* A dark ground laid with a broad brush, and a single dab of it for small labels.
+   The paint is a picture around and under the box: corners keep their size, edges
+   repeat, and nothing that stands on it is masked, filtered or scrolled along.
+   The plain colour under it closes the hairlines that open between the nine pieces
+   when fingers zoom into the page. */
+.talk,
+.patient,
+.street__hint,
+.street__mark::before {
+  background: linear-gradient(#0f122e, #0f122e) center no-repeat;
+}
+
+/* A box casts no shadow inside itself: the tone carries it on between the bristles. */
+.talk,
+.patient {
+  background-color: rgba(4, 6, 22, 0.27);
+  background-size: calc(100% - 24px * var(--paint)) 100%;
+  border-image: var(--brush-ground) 48 96 48 64 fill /
+    calc(24px * var(--paint)) calc(48px * var(--paint)) calc(24px * var(--paint)) calc(32px * var(--paint)) /
+    calc(12px * var(--paint)) calc(24px * var(--paint)) calc(12px * var(--paint)) calc(16px * var(--paint)) round;
+}
+
+.street__hint,
+.street__mark::before {
+  background-size: calc(100% - 6px) calc(100% - 4px);
+  border-image: var(--brush-dab) 30 66 30 45 fill / 10px 22px 10px 15px / 4px 12px 4px 7px round;
+}
+
 /* ── The town's page ───────────────────────────────────────────────────────── */
 
 #town {
@@ -203,19 +233,17 @@ button.campaign-entry {
 .town__list ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-  gap: 20px;
-  margin-top: 24px;
+  gap: 30px 36px;
+  margin-top: 28px;
   padding: 0;
   list-style: none;
 }
 
 .patient {
+  --paint: 0.75;
   display: flex;
   gap: 18px;
   padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: linear-gradient(165deg, rgba(29, 31, 70, 0.94), rgba(13, 16, 42, 0.96));
   box-shadow: 0 22px 56px rgba(4, 6, 22, 0.5);
 }
 
@@ -224,7 +252,7 @@ button.campaign-entry {
   align-self: flex-start;
   width: clamp(104px, 34%, 168px);
   aspect-ratio: 3 / 4;
-  border-radius: 12px;
+  border-radius: 5px 9px 4px 8px / 8px 4px 9px 5px;
   object-fit: cover;
 }
 
@@ -294,6 +322,7 @@ button.campaign-entry {
 /* ── Conversation ──────────────────────────────────────────────────────────── */
 
 .talk {
+  --paint: 1;
   position: relative;
   display: flex;
   gap: 22px;
@@ -301,9 +330,7 @@ button.campaign-entry {
   margin: auto auto clamp(12px, 3vh, 32px);
   padding: 18px 22px;
   overflow-y: auto;
-  border: 1px solid rgba(222, 190, 122, 0.34);
-  border-radius: 18px;
-  background: linear-gradient(165deg, rgba(27, 30, 70, 0.96), rgba(11, 14, 38, 0.97));
+  scrollbar-color: #59649a transparent;
   box-shadow: 0 24px 70px rgba(4, 6, 22, 0.62);
   animation: talk-in 0.26s ease-out;
 }
@@ -320,7 +347,7 @@ button.campaign-entry {
   align-self: flex-start;
   width: 156px;
   aspect-ratio: 3 / 4;
-  border-radius: 12px;
+  border-radius: 5px 9px 4px 8px / 8px 4px 9px 5px;
   object-fit: cover;
 }
 
@@ -359,6 +386,7 @@ button.campaign-entry {
 }
 
 .talk__line {
+  flex: none;
   min-height: 3em;
   color: var(--cream);
   font: 400 clamp(17px, 1.35vw, 20px) / 1.5 var(--serif);
@@ -533,6 +561,14 @@ button.campaign-entry {
 }
 
 /* ── Phones ────────────────────────────────────────────────────────────────── */
+
+/* Finer strokes, so the panels may stand closer to the edge of the screen. */
+@media (max-width: 960px) {
+  .talk,
+  .patient {
+    --paint: 0.5;
+  }
+}
 
 @media (max-width: 640px) {
   button.campaign-entry {

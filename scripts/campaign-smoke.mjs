@@ -117,6 +117,11 @@ try {
     const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 88 });
     writeFileSync(path.join(shots, `${name}.jpg`), Buffer.from(data, "base64"));
   };
+  /** Whether a panel's edge is a brushed picture instead of a straight line with round corners. */
+  const isPainted = (selector, part = "") => run(`(() => {
+    const { borderImageSource, borderRadius } = getComputedStyle(document.querySelector("${selector}"), "${part}");
+    return borderImageSource.startsWith("url(") && borderRadius === "0px";
+  })()`);
   const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const hold = (code, down) => {
     const key = code.startsWith("Key") ? code.slice(3).toLowerCase() : code === "ShiftLeft" ? "Shift" : code;
@@ -216,6 +221,8 @@ try {
   console.log(`✓ the town opened in ${took} ms; longest freeze ${longest} ms`);
   await sleep(900);
   await shoot("01-arrival");
+  assert(await isPainted(".street__hint"), "The walking hint is not painted");
+  assert(await isPainted(".street__mark", "::before"), "The patients' name labels are not painted");
   const frames = await run('+document.querySelector(".street").dataset.frames');
   await sleep(2000);
   const rate = ((await run('+document.querySelector(".street").dataset.frames')) - frames) / 2;
@@ -293,6 +300,7 @@ try {
   await readOn();
   await sleep(200);
   await shoot("05-questions");
+  assert(await isPainted(".talk"), "The conversation panel is not painted");
   assert(await run('document.querySelector(\'[data-option-id="look"]\').disabled'), "The dream opens before anything was asked");
   await click('.talk__choices button:not([data-option-id="dream"])');
   assert(!(await run('document.getElementById("town").dataset.scene')), "Another answer took the picture from the talk");
@@ -372,6 +380,7 @@ try {
   await sleep(300);
   await shoot("10-patients");
   assert(await run('document.querySelectorAll(".patient").length') === 2, "The patient list is incomplete");
+  assert(await isPainted(".patient"), "The patient cards are not painted");
   await click('.town__hud [data-action="title"]');
   await until('!!document.querySelector(\'[data-action="campaign"]\') && !document.getElementById("town")', "the title page again");
   console.log("✓ patient list and way back to the title");
@@ -379,6 +388,7 @@ try {
   // ── A phone ──────────────────────────────────────────────────────────────
   await size(390, 844, true);
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await remember({ mariam: "new", kamal: "new" });
   await send("Page.reload");
   await sleep(500);
   await enterTown();
@@ -396,6 +406,31 @@ try {
   assert(before !== (await heading()), "The thumb stick did not move the hero");
   assert(await run("document.documentElement.scrollWidth <= innerWidth"), "The phone page scrolls sideways");
   console.log("✓ a phone walks with the thumb stick");
+
+  // The list stands on a still picture, so whatever moves there was moved by the scrolling.
+  await click('.town__hud [data-action="patients"]');
+  await click(`[data-patient="${patient}"] [data-action="talk"]`);
+  await readOn();
+  for (const [held, width, height] of [["narrow", 320, 640], ["upright", 390, 844], ["sideways", 844, 390]]) {
+    await size(width, height, true);
+    await sleep(300);
+    await shoot(`12b-panel-${held}`);
+    const { left, top, right, bottom } = await run('document.querySelector(".talk").getBoundingClientRect().toJSON()');
+    assert(left >= 0 && top >= 0 && right <= width && bottom <= height, `The conversation does not fit on a phone (${held})`);
+    assert(await run("document.documentElement.scrollWidth <= innerWidth"), `The conversation scrolls the phone page sideways (${held})`);
+    assert(await run(`(() => {
+      const line = document.createRange();
+      line.selectNodeContents(document.querySelector(".talk__line"));
+      return line.getBoundingClientRect().bottom <= document.querySelector(".talk__choices").getBoundingClientRect().top;
+    })()`), `The answers cover what was said (${held})`);
+  }
+  const { x, y, width } = await run('document.querySelector(".talk").getBoundingClientRect().toJSON()');
+  const topEdge = async () => (await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: y - 12, width: x + width + 12, height: 12, scale: 1 } })).data;
+  const unscrolled = await topEdge();
+  assert(await run('(() => { const panel = document.querySelector(".talk"); panel.scrollTop = 9999; return panel.scrollTop > 0; })()'), "A long conversation does not scroll inside its panel");
+  await sleep(200);
+  assert(await topEdge() === unscrolled, "The painted edge scrolls along with the conversation");
+  console.log("✓ the conversation fits on a phone, and scrolls inside its painted edge");
 
   // ── The ending ───────────────────────────────────────────────────────────
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });

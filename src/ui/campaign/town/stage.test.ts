@@ -21,7 +21,7 @@ const { drawn, arranged, shown, lights, rooms } = vi.hoisted(() => ({
 vi.mock("./view", () => ({
   createView: async () => ({
     canvas: Object.assign(document.createElement("canvas"), { width: 1280, height: 720 }), lost: false, shared: {}, scene: {}, feet: [],
-    resize() {}, dispose() {}, warmUp: async () => {}, project: () => ({ x: 0, y: 0, ahead: true }),
+    resize() {}, dispose() {}, warmUp: async () => {}, project: () => ({ x: 400.37, y: 300.81, ahead: true }),
     awake: (share: number) => (lights.awake = share),
     prop: () => {
       const glass = { at: null as unknown };
@@ -80,6 +80,7 @@ beforeEach(async () => {
 afterEach(() => {
   stage.dispose();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("a patient who has just been healed", () => {
@@ -536,6 +537,17 @@ describe("the sky, the river and the breeze", () => {
 });
 
 describe("the markers", () => {
+  it("stand on whole dots of the screen, so that their letters and paint stay sharp", () => {
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1024);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(576);
+    stage.resume(HEALED);
+    run(0.1);
+    const [x, y] = document.querySelector<HTMLElement>(".street__mark")!.style.transform.match(/[\d.]+/g)!;
+    expect(Number(x) * 1.25).toBeCloseTo(400);
+    expect(Number(y) * 1.25).toBeCloseTo(301);
+  });
+
   it("stay over a healed patient, but quietly", () => {
     stage.resume(HEALED);
     run(0.1);

@@ -396,6 +396,9 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   const showMarkers = (): void => {
     const [w, h] = [element.clientWidth, element.clientHeight];
     const density = canvas.width / (w || 1) || 1;
+    // Between two dots of the screen the letters blur, and the pieces of the paint come apart.
+    const dots = window.devicePixelRatio || 1;
+    const onDot = (at: number): number => Math.round(at * dots) / dots;
     for (const id of PATIENT_IDS) {
       const { box, far } = marks[id];
       const spot = spots[id];
@@ -406,12 +409,12 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       const at = view.project([spot.x, groundY(spot.x, spot.z) + spot.headY + 0.55, spot.z]);
       let [x, y] = [at.x / density, at.y / density];
       if (!at.ahead) [x, y] = [x < w / 2 ? w : 0, h * 0.5];
-      const side = 46;
+      const side = 56;
       const inside = at.ahead && x > side && x < w - side && y > 70 && y < h - 90;
       x = Math.max(side, Math.min(w - side, x));
       y = Math.max(70, Math.min(h - 90, y));
       box.dataset.edge = inside ? "" : x < w / 2 ? "left" : "right";
-      box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      box.style.transform = `translate(${onDot(x)}px, ${onDot(y)}px)`;
       far.textContent = `${Math.round(gap)} m`;
     }
   };

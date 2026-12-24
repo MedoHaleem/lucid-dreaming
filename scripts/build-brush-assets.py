@@ -14,6 +14,10 @@ Each WebP encodes two perfectly aligned channels:
 Reusing each RGBA WebP for both CSS mask-image and a soft-light/overlay
 background-image layer lets every button color variant share real physical
 oil-paint texture across all aspect ratios with zero stretching or clipping.
+
+The grounds under the campaign's panels and labels are painted here too. They
+come in their own night colours and are cut in nine by CSS `border-image`: the
+corners keep their size, and the edges and the middle repeat without a seam.
 """
 
 from __future__ import annotations
@@ -435,6 +439,158 @@ def render_brush(spec: BrushSpec) -> Image.Image:
     return img.resize((spec.width, spec.height), Image.Resampling.LANCZOS)
 
 
+@dataclass(frozen=True)
+class GroundSpec:
+    """Broad strokes side by side. Lengths are CSS pixels; four of them go top, right, bottom, left."""
+
+    name: str
+    seed: int
+    density: int                          # image pixels per CSS pixel
+    slices: tuple[int, int, int, int]     # the parts that never repeat
+    tile: tuple[int, int]                 # width and height of the part that does
+    outside: tuple[int, int, int, int]    # how far the paint reaches past the panel
+    strokes: int                          # strokes in one tile
+    wave: float                           # how far the side of a stroke wavers
+    tuft: float                           # unevenness where the brush lands
+    tail: float                           # length of the dry end
+    rib: float                            # width of one ridge of bristles
+
+
+NIGHTS = np.array([[15, 18, 47], [14, 19, 49], [16, 19, 48], [14, 17, 44], [15, 18, 46]], dtype=np.float32)
+RIM_BLUE = np.array([27, 48, 100], dtype=np.float32)
+MOONLIGHT = np.array([112, 156, 214], dtype=np.float32)
+
+
+def ring_noise(phase: np.ndarray, knots: int, rng: np.random.Generator) -> np.ndarray:
+    """Noise from -1 to 1 that ends where it began as the phase goes from 0 to 1."""
+    vals = rng.uniform(-1.0, 1.0, knots).astype(np.float32)
+    at = (phase % 1.0) * knots
+    i = np.floor(at).astype(np.int32)
+    f = smoothstep(0.0, 1.0, at - i)
+    return vals[i % knots] * (1.0 - f) + vals[(i + 1) % knots] * f
+
+
+def torus_noise(v: np.ndarray, u: np.ndarray, rows: int, cols: int, rng: np.random.Generator) -> np.ndarray:
+    """The same in two directions."""
+    grid = rng.uniform(-1.0, 1.0, (rows, cols)).astype(np.float32)
+    y, x = (v % 1.0) * rows, (u % 1.0) * cols
+    i, j = np.floor(y).astype(np.int32), np.floor(x).astype(np.int32)
+    fy, fx = smoothstep(0.0, 1.0, y - i), smoothstep(0.0, 1.0, x - j)
+    i0, i1, j0, j1 = i % rows, (i + 1) % rows, j % cols, (j + 1) % cols
+    return (grid[i0, j0] * (1.0 - fx) + grid[i0, j1] * fx) * (1.0 - fy) + (grid[i1, j0] * (1.0 - fx) + grid[i1, j1] * fx) * fy
+
+
+def render_ground(spec: GroundSpec) -> Image.Image:
+    ss = 2
+    rng = np.random.default_rng(spec.seed)
+    top, right, bottom, left = spec.slices
+    out_top, out_right, out_bottom, out_left = spec.outside
+    tile_w, tile_h = spec.tile
+    w, h = left + tile_w + right, top + tile_h + bottom
+    scale = spec.density * ss
+    xx, yy = np.meshgrid(
+        (np.arange(w * scale, dtype=np.float32) + 0.5) / scale,
+        (np.arange(h * scale, dtype=np.float32) + 0.5) / scale,
+    )
+    u = ((xx - left) / tile_w) % 1.0
+    n = spec.strokes
+    rib = spec.rib
+
+    def wave() -> np.ndarray:
+        broad = ring_noise(u, max(2, round(tile_w / 95)), rng)
+        return spec.wave * (0.78 * broad + 0.22 * ring_noise(u, max(3, round(tile_w / 32)), rng))
+
+    # ── Strokes one below the other, each with its own wavering side ─────────
+    cuts = np.append((np.arange(n) + np.append(0.0, rng.uniform(-0.24, 0.24, n - 1))) / n, 1.0) * tile_h
+    sides = [wave() for _ in range(n)]
+    sides.append(sides[0])
+    first_side = out_top * 0.52
+    y = (yy - first_side) % tile_h
+    y = np.where(y < sides[0], y + tile_h, y)
+    stroke = np.zeros(y.shape, dtype=np.int32)
+    start, end = cuts[0] + sides[0], cuts[1] + sides[1]
+    for i in range(1, n):
+        below = y >= cuts[i] + sides[i]
+        stroke = np.where(below, i, stroke)
+        start = np.where(below, cuts[i] + sides[i], start)
+        end = np.where(below, cuts[i + 1] + sides[i + 1], end)
+    t = (y - start) / (end - start)
+    # Bristles follow the bends of their own stroke.
+    line = (cuts[stroke] + t * (cuts[stroke + 1] - cuts[stroke])) / tile_h
+
+    def bristles(width: float) -> np.ndarray:
+        return ring_noise(line, round(tile_h / (rib * width)), rng)
+
+    hairs = torus_noise(line, u, round(tile_h / (rib * 0.36)), max(2, round(tile_w / 90)), rng)
+    ribs = torus_noise(line, u, round(tile_h / rib), max(2, round(tile_w / 140)), rng)
+    rib_end, hair_end = bristles(1.1), bristles(0.4)
+    round_off = np.abs(2.0 * t - 1.0) ** 3
+
+    # ── Left: the brush lands, every stroke in a place of its own ────────────
+    early = np.clip(bristles(0.8) - 0.45, 0.0, 1.0) * 1.3
+    lands = (np.arange(n) * 0.618 % 1.0)[stroke] * out_left * 0.55
+    slant = np.where(np.arange(n) % 2, -0.5, 0.5)[stroke] * (t - 0.5)
+    x_in = lands + spec.tuft * (slant + 0.5 * round_off + 0.26 * rib_end + 0.10 * hair_end - early)
+    x_in = 0.8 + out_left * (x_in - x_in.min()) / np.ptp(x_in)
+    from_left = xx - x_in
+
+    # ── Right: it runs dry, and the bristles part ────────────────────────────
+    lifts = ((np.arange(n) * 0.382 + 0.15) % 1.0)[stroke] * out_right * 0.42
+    reach = np.clip(0.5 + 0.62 * bristles(0.9) + 0.3 * bristles(0.35), 0.0, 1.0)
+    x_out = w - 1.0 - lifts - spec.tail * (0.25 * round_off + 1.0 - reach)
+    dry = np.clip((xx - (w - right + 4)) / (right - 6), 0.0, 1.0) ** 1.5
+    fibre = 0.5 + 0.25 * (ribs + bristles(0.42))
+    parted = smoothstep(0.0, 0.1, fibre + 0.1 - dry * 0.67)
+
+    # ── Top and bottom: the sides of the outer strokes, pinched at both ends ─
+    pinch = out_top * (
+        0.55 * (1.0 - smoothstep(0.0, left * 0.8, xx)) ** 2 + 0.9 * smoothstep(w - right * 0.9, w, xx) ** 1.6
+    )
+    from_side = np.minimum(
+        yy - (first_side + sides[0] + pinch),
+        (h - out_bottom * 0.52 + wave() - pinch) - yy,
+    )
+    skips = torus_noise(line, u, round(tile_h / (rib * 0.3)), max(3, round(tile_w / 45)), rng)
+    slits = 1.0 - (1.0 - smoothstep(rib * 0.25, rib * 0.9, from_side)) * smoothstep(0.25, 0.5, skips) * 0.8
+
+    soft = 0.45
+    alpha = slits * parted
+    for distance in (from_left, x_out - xx, from_side):
+        alpha = alpha * smoothstep(-soft, soft, distance)
+
+    # ── Relief: thick at the rim, calm where the words stand ─────────────────
+    inward = np.minimum(
+        np.minimum(from_left / (left - out_left * 0.6), from_side / (top - first_side - spec.wave)),
+        (w - out_right * 0.35 - xx) / (right - out_right * 0.35),
+    )
+    # Every bristle drags the blue of the rim a little further in, or less far.
+    rim = 1.0 - smoothstep(0.12, 0.96, inward * (1.45 + 0.45 * rib_end))
+    bead = np.exp(-(((np.minimum(from_left, from_side) - 0.42 * rib) / (0.3 * rib)) ** 2))
+    overlap = np.exp(-(((end - y) / (0.4 * rib)) ** 2))
+    height = rib * (
+        (0.6 * ribs + 0.4 * hairs) * (0.08 + 0.24 * rim) + 0.22 * bead + overlap * (0.05 + 0.08 * rim)
+    )
+    height = gaussian_blur_2d(height * smoothstep(0.0, 0.5, alpha), 0.09 * rib * scale, 0.2 * rib * scale)
+    gy, gx = np.gradient(height, 1.0 / scale)
+    light = np.clip(gx * 0.46 + gy * 0.76, -1.0, 1.0)[..., None]
+
+    rim = rim[..., None]
+    paint = NIGHTS[np.arange(n) % len(NIGHTS)][stroke]
+    paint = paint + (RIM_BLUE - paint) * 0.62 * rim**1.3
+    paint = paint * (1.0 + 0.12 * ribs[..., None] * (0.3 + 0.7 * rim))
+    lit, shaded = np.clip(light, 0.0, 1.0), np.clip(-light, 0.0, 1.0)
+    paint = paint * (1.0 - 0.85 * shaded) + (MOONLIGHT - paint) * lit * (0.16 + 0.59 * rim)
+
+    # Averaged with their alpha, so the soft edge keeps the colour of the paint.
+    alpha = alpha[..., None]
+    pixels = np.concatenate([paint * alpha, alpha], axis=-1)
+    pixels = pixels.reshape(h * spec.density, ss, w * spec.density, ss, 4).mean(axis=(1, 3))
+    alpha = pixels[..., 3:]
+    rgb = np.where(alpha > 0.01, pixels[..., :3] / np.maximum(alpha, 0.01), RIM_BLUE * 0.7)
+    rgba = np.concatenate([rgb, alpha * 255.0], axis=-1)
+    return Image.fromarray(np.clip(np.round(rgba), 0, 255).astype(np.uint8), mode="RGBA")
+
+
 SPECS: tuple[BrushSpec, ...] = (
     # Hero loaded filbert swipe (End turn, New Dreamer, Continue, Dream again)
     BrushSpec(
@@ -535,17 +691,35 @@ SPECS: tuple[BrushSpec, ...] = (
 )
 
 
+# `border-image` in campaign.css repeats the slices, in image pixels, and the reach past the panel.
+GROUNDS: tuple[GroundSpec, ...] = (
+    # Conversation and patient cards
+    GroundSpec(
+        name="brush-ground", seed=11, density=2,
+        slices=(24, 48, 24, 32), tile=(300, 204), outside=(12, 24, 12, 16),
+        strokes=5, wave=4.2, tuft=10, tail=22, rib=4.6,
+    ),
+    # A single dab: name labels and the walking hint
+    GroundSpec(
+        name="brush-dab", seed=8, density=3,
+        slices=(10, 22, 10, 15), tile=(120, 18), outside=(4, 12, 4, 7),
+        strokes=1, wave=2.0, tuft=8, tail=13, rib=2.6,
+    ),
+)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     total = 0
-    for spec in SPECS:
-        img = render_brush(spec)
-        out_path = OUT_DIR / f"{spec.name}.webp"
-        img.save(out_path, format="WEBP", quality=86, alpha_quality=92, method=6)
+    images = [(spec.name, render_brush(spec), 86, 92) for spec in SPECS]
+    images += [(spec.name, render_ground(spec), 70, 80) for spec in GROUNDS]
+    for name, img, quality, alpha_quality in images:
+        out_path = OUT_DIR / f"{name}.webp"
+        img.save(out_path, format="WEBP", quality=quality, alpha_quality=alpha_quality, method=6)
         sz = out_path.stat().st_size
         total += sz
-        print(f"wrote {out_path.relative_to(OUT_DIR.parent.parent.parent)} ({spec.width}x{spec.height}, {sz / 1024:.1f} KB)")
-    print(f"total: {total / 1024:.1f} KB across {len(SPECS)} textures")
+        print(f"wrote {out_path.relative_to(OUT_DIR.parent.parent.parent)} ({img.width}x{img.height}, {sz / 1024:.1f} KB)")
+    print(f"total: {total / 1024:.1f} KB across {len(images)} textures")
 
 
 if __name__ == "__main__":

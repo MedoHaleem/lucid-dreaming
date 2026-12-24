@@ -53,6 +53,8 @@
   --brush-wide-a: url("./assets/ui/brush-wide-a.webp");
   --brush-wide-b: url("./assets/ui/brush-wide-b.webp");
   --brush-wide-c: url("./assets/ui/brush-wide-c.webp");
+  --brush-ground: url("./assets/ui/brush-ground.webp");
+  --brush-dab: url("./assets/ui/brush-dab.webp");
 
   /* Reading surfaces. */
   --parchment: #f8ecd3;
