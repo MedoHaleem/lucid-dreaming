@@ -10,18 +10,21 @@ import { createTownStage } from "./stage";
 import { STROLLS } from "./strolls";
 
 /** The stage with everything that needs a graphics card replaced by notes of what was asked of it. */
-const { drawn, arranged, shown, lights, rooms } = vi.hoisted(() => ({
+const { drawn, arranged, shown, lights, rooms, HAT, NAMES } = vi.hoisted(() => ({
   /** Whether each room of a dream is in the picture, in the order they were built. */
   rooms: [] as boolean[],
   lights: { awake: 1, glasses: [] as { at: unknown }[] },
   drawn: [] as { shot: CameraShot; time: number; fade: number; dawn: number }[],
   arranged: {} as Record<string, boolean>,
+  /** Where the picture has the hat and the patients' names. */
+  HAT: { x: 1000, y: 300, ahead: true },
+  NAMES: { mariam: { x: 400.37, y: 300.81, ahead: true }, kamal: { x: 700, y: 310, ahead: true } },
   shown: {} as Record<string, { place: Place; input: PoseInput; visible: boolean }>,
 }));
 vi.mock("./view", () => ({
   createView: async () => ({
     canvas: Object.assign(document.createElement("canvas"), { width: 1280, height: 720 }), lost: false, shared: {}, scene: {}, feet: [],
-    resize() {}, dispose() {}, warmUp: async () => {}, project: () => ({ x: 400.37, y: 300.81, ahead: true }),
+    resize() {}, dispose() {}, warmUp: async () => {}, project: ([x, , z]: number[]) => (x === shown.banisher?.place.x && z === shown.banisher.place.z ? HAT : NAMES[x! < 0 ? "kamal" : "mariam"]),
     awake: (share: number) => (lights.awake = share),
     prop: () => {
       const glass = { at: null as unknown };
@@ -105,8 +108,10 @@ describe("a patient who has just been healed", () => {
     // The picture cuts to all of her while it is dark, and back to her face when she speaks.
     for (const [i, { shot }] of drawn.entries()) if (i > 0 && shot.eye[2] !== drawn[i - 1]!.shot.eye[2]) expect(drawn[i]!.fade).toBe(1);
     expect(shown.banisher!.visible).toBe(false);
+    expect(TOWNSPERSON_IDS.some((id) => shown[id]!.visible), "nobody passes before what has changed").toBe(false);
     stage.speak("mariam");
     run(0.1);
+    expect(TOWNSPERSON_IDS.some((id) => shown[id]!.visible)).toBe(true);
     expect(standing - drawn.at(-1)!.shot.eye[1]).toBeCloseTo(spotOf("mariam", false).headY - spotOf("mariam", true).headY);
     stage.speak("banisher");
     run(0.1);
@@ -546,6 +551,18 @@ describe("the markers", () => {
     const [x, y] = document.querySelector<HTMLElement>(".street__mark")!.style.transform.match(/[\d.]+/g)!;
     expect(Number(x) * 1.25).toBeCloseTo(400);
     expect(Number(y) * 1.25).toBeCloseTo(301);
+  });
+
+  it("climb over the banisher's hat", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(720);
+    HAT.x = NAMES.kamal.x;
+    stage.resume(HEALED);
+    run(0.02);
+    const heights = [...document.querySelectorAll<HTMLElement>(".street__mark")].map((box) => Number(box.style.transform.match(/[\d.]+/g)![1]));
+    HAT.x = 1000;
+    expect(heights[0]).toBeCloseTo(301);
+    expect(heights[1]).toBeLessThan(HAT.y - 70);
   });
 
   it("stay over a healed patient, but quietly", () => {

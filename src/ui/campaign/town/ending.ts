@@ -160,15 +160,16 @@ const COMING: Record<PatientId, Walk> = {
   mariam: { from: { x: -30.2, z: 0.5 }, to: SPOT.mariam, pace: 1.2 },
   kamal: { from: { x: -30.05, z: 1.85 }, to: SPOT.kamal, pace: 1.2 },
 };
+/** Already on their way home: the street has them for a moment only. */
 const LEAVING: Record<PatientId, Walk> = {
-  mariam: { from: SPOT.mariam, to: { x: -14, z: -0.5 }, pace: 1.2, wait: 0.7 },
-  kamal: { from: SPOT.kamal, to: { x: -14, z: 0.9 }, pace: 1.2, wait: 0.9 },
+  mariam: { from: { x: -34.9, z: -0.1 }, to: { x: -14, z: -0.5 }, pace: 1.2 },
+  kamal: { from: { x: -35.3, z: 2.1 }, to: { x: -14, z: 0.9 }, pace: 1.2 },
 };
 const ONWARD: Walk = { from: { x: -38.95, z: -1.4 }, to: { x: RIVER_X + 0.32, z: -20.3 }, pace: 1 };
-/** Seconds until the last shot but one leaves the street for the river. */
-export const LOOK_ACROSS = 9;
-/** When he lifts his glass, just before. */
-const SIP = 4.7;
+/** Seconds until the last shot but one leaves the street for the river: its line is about the window over there. */
+export const LOOK_ACROSS = 1.8;
+/** When he lifts his glass, with the river before him. */
+const SIP = LOOK_ACROSS + 3.4;
 
 type Shot = (t: number, tall: boolean) => Staging;
 
@@ -210,14 +211,15 @@ const SHOTS: readonly Shot[] = [
   },
   // Three glasses: his is cooling beside the cat.
   (t, tall) => ({
-    // A narrow picture has room for Kamal and the glass only from further along the wall.
-    camera: tall ? glide(shot([-41.5, 1.8, 3.05], [-37.9, 1.02, 2.05], 44), shot([-41.3, 1.75, 3], [-37.9, 1.02, 2.05], 42), 9, t)
-      : glide(shot([-40.75, 1.66, 1.6], [-37.9, 1.24, 2.4], 42), shot([-40.55, 1.6, 1.66], [-37.9, 1.22, 2.42], 40), 9, t),
+    // From over the water all three of them fit beside the cat. A narrow picture has room for Kamal, the glass and the cat only.
+    camera: tall ? glide(shot([-42.45, 1.92, 2.6], [-38.4, 1.1, 2.62], 43), shot([-42.25, 1.9, 2.6], [-38.4, 1.1, 2.62], 41), 9, t)
+      : glide(shot([-41.75, 1.78, 1.02], [-38, 1.14, 1.88], 45), shot([-41.5, 1.75, 1.05], [-38, 1.12, 1.88], 43), 9, t),
     cast: {
       banisher: act("banisher", t, { heading: HIM, watch: t > 3.6 && t < 6 ? COOLING : face("kamal") }),
       mariam: act("mariam", t, { heading: facing("mariam", "banisher", -0.2), rest: "glass", glasses: [-1], watch: face("kamal") }),
       kamal: act("kamal", t, {
-        heading: facing("kamal", "banisher", 0.1), rest: "glass", glasses: [-1],
+        // A step along the wall, or the banisher would hide the glass in his hand.
+        at: { x: SPOT.kamal.x, z: SPOT.kamal.z + (tall ? 0 : 0.3) }, heading: facing("kamal", "banisher", 0.1), rest: "glass", glasses: [-1],
         watch: t < 1.8 ? face("mariam") : t > 3.2 && t < 5.4 ? COOLING : face("banisher"),
       }),
     },
@@ -254,28 +256,26 @@ const SHOTS: readonly Shot[] = [
     const across = t >= LOOK_ACROSS;
     const cast: Staging["cast"] = {};
     if (!across) {
-      for (const [who, first] of [["mariam", 0.1], ["kamal", 0.3]] as const) {
+      for (const who of ["mariam", "kamal"] as const) {
         const walk = walkAt(LEAVING[who], t);
-        const from = facing(who, "banisher");
         cast[who] = act(who, t, {
-          at: walk, heading: from + turnTo(from, walk.heading) * ramp(first, first + 1.3, t), speed: walk.speed, stride: walk.stride,
+          at: walk, heading: walk.heading, speed: walk.speed, stride: walk.stride,
           rest: who === "mariam" ? "glasses" : "behind", glasses: who === "mariam" ? [1, -1] : [], watch: [-10, 1.5, 0],
-          ...(who === "kamal" && { was: ["hang", 1.2, 2.4] as const }),
         });
       }
     }
     const lift = ramp(SIP, SIP + 1.1, t) - ramp(SIP + 2.6, SIP + 3.6, t);
     const lowering = t > SIP + 2.3;
     cast.banisher = act("banisher", t, {
-      heading: mix(HIM, TO_RIVER, ramp(3.4, 5, t)), glasses: [-1], tip: 0.5 * smoothstep(0.7, 1, lift), ease: 0.6,
+      heading: TO_RIVER, glasses: [-1], tip: 0.5 * smoothstep(0.7, 1, lift), ease: 0.6,
       ...(lowering ? { rest: "glass", was: ["sip", SIP + 2.6, SIP + 3.6] as const } : { rest: "sip", was: ["glass", SIP, SIP + 1.1] as const }),
-      watch: across ? [-190, 12, -24] : t < 3 ? [-24, 1.2, 0.2] : RIVER,
+      watch: across ? [-190, 12, -24] : RIVER,
     });
     return {
       camera: across
         ? glide(shot([-36.6, 1.95, 2.35], [-60, tall ? 2.6 : 1.4, -3.2], tall ? 40 : 34), shot([-37.3, 1.9, 2.0], [-60, tall ? 2.8 : 1.7, -3.4], tall ? 32 : 25), 11, t - LOOK_ACROSS)
         : glide(shot([-43.6, 2.1, -1.5], [-38, 1.2, 1.5], 42), shot([-42.3, 1.9, -0.9], [-38.2, 1.3, 1.35], 40), LOOK_ACROSS, t),
-      cast, onWall: null, hushed: true, dawn: across ? 0.8 : 0.9, awake: across ? 0.22 * (1 - Math.min(1, (t - LOOK_ACROSS) / 6)) : 0.25,
+      cast, onWall: null, hushed: true, dawn: across ? 0.8 : 0.9, awake: across ? 0.22 * (1 - Math.min(1, (t - LOOK_ACROSS) / 4)) : 0.25,
     };
   },
   // Morning, while the player chooses: he follows the river and the picture rises over the town.

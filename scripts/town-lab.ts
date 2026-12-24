@@ -1,4 +1,4 @@
-import { answerShot, createMotion, followShot, type Meeting, meetingWith, meetInStreet, settledShot, talkShot, type CameraShot } from "../src/ui/campaign/town/motion";
+import { answerShot, clearOfPanel, createMotion, followShot, type Meeting, meetingWith, meetInStreet, settledShot, talkShot, type CameraShot } from "../src/ui/campaign/town/motion";
 import { groundY, solidsWith, spotOf } from "../src/ui/campaign/town/layout";
 import { addPerson, type Expression, type PersonFigure } from "../src/ui/campaign/town/people-view";
 import { FACES, type FaceLook, type PersonId } from "../src/ui/campaign/town/people";
@@ -272,7 +272,7 @@ const lab = {
     for (const id of PATIENT_IDS) view.arrange(id, healed.has(id));
     const street = pose.night === undefined ? null : streetAfter(pose.night, healed, pose.stop);
     const meeting = street?.meeting ?? (pose.talk ? meetingWith(pose.talk, spotOf(pose.talk, healed.has(pose.talk))) : null);
-    let shot = pose.shot ?? (pose.settled ? settledShot(pose.settled, width / height) : meeting && (pose.answer ? answerShot : talkShot)(meeting));
+    let shot = pose.shot ?? (pose.settled ? settledShot(pose.settled, { w: width, h: height }) : meeting && clearOfPanel((pose.answer ? answerShot : talkShot)(meeting), { w: width, h: height }));
     if (!shot) {
       const [x, z, heading] = pose.hero ?? [-34.4, 0.6, Math.PI / 2];
       const motion = createMotion({ x, z, heading });

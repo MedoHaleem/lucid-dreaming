@@ -8,7 +8,7 @@ import {
   AWNING_POSTS, groundY, KAMAL_CHAIR, lampFoot, LAMPS, PATIENT_SPOTS, seatAt, type Solid, SOLIDS, solidsWith, SPAWN, spareChair, spotOf, STOOL, TABLES,
 } from "./layout";
 import {
-  advance, answerShot, type CameraShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, meetingWith, nearestPerson, nodTo, pushOut,
+  advance, answerShot, type CameraShot, chinDrop, clearance, clearOfPanel, type Controls, createMotion, followShot, HURRY_SPEED, isBehindPost, meetingWith, nearestPerson, nodTo, pushOut,
   settledShot, STEP, TALK_RANGE, talkShot, type TownMotion, turnTo, WALK_SPEED,
 } from "./motion";
 
@@ -293,14 +293,60 @@ describe("the camera", () => {
       const turn = Math.atan2(to.x - eye[0], to.z - eye[2]) - Math.atan2(at[0] - eye[0], at[2] - eye[2]);
       return Math.abs(((turn * 180) / Math.PI + 540) % 360 - 180);
     };
-    // Half the picture's width in degrees; view.ts widens the lens on tall screens.
-    for (const [aspect, half] of [[1280 / 720, 34], [390 / 844, 14.4]] as const) {
-      expect(aside(settledShot("mariam", aspect), STOOL)).toBeLessThan(half * 0.6);
-      for (const seat of [KAMAL_CHAIR, spareChair(true)]) expect(aside(settledShot("kamal", aspect), seat)).toBeLessThan(half * 0.9);
+    /** Half the picture's width in degrees; view.ts widens the lens on tall screens. */
+    const halfOf = ({ fov }: CameraShot, { w, h }: { w: number; h: number }): number =>
+      (Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.sqrt(Math.min(1, w / h / 1.25))) * (w / h)) * 180) / Math.PI;
+    for (const screen of [{ w: 1280, h: 720 }, { w: 390, h: 844 }]) {
+      expect(aside(settledShot("mariam", screen), STOOL)).toBeLessThan(halfOf(settledShot("mariam", screen), screen) * 0.6);
+      for (const seat of [KAMAL_CHAIR, spareChair(true)]) expect(aside(settledShot("kamal", screen), seat)).toBeLessThan(halfOf(settledShot("kamal", screen), screen) * 0.9);
       for (const id of PATIENT_IDS) {
-        const { eye, at } = settledShot(id, aspect);
+        const { eye, at } = settledShot(id, screen);
         expect(buried(eye)).toBe(false);
         expect(clearance(eye, [at[0], at[1] + 0.4, at[2]])).toBe(1);
+      }
+      for (const seat of [KAMAL_CHAIR, spareChair(true)]) expect(isBehindPost(settledShot("kamal", screen).eye, seat, HEALED)).toBe(false);
+    }
+  });
+
+  it("keeps what a healing changed beside the panel of a phone held sideways", () => {
+    const screen = { w: 844, h: 390 };
+    for (const [id, seat] of [["mariam", STOOL], ["kamal", KAMAL_CHAIR], ["kamal", spareChair(true)]] as const) {
+      const { eye, at, fov, shift } = settledShot(id, screen);
+      const camera = new PerspectiveCamera(fov, screen.w / screen.h, 0.12, 700);
+      camera.position.set(...eye);
+      camera.lookAt(...at);
+      camera.updateMatrixWorld();
+      const x = new Vector3(seat.x, 0.6, seat.z).project(camera).x + shift![0];
+      expect(x, id).toBeGreaterThan(-0.95);
+      expect(x, id).toBeLessThan(-0.2);
+    }
+  });
+});
+
+describe("the face during a talk", () => {
+  /** What the talk panel with four answers leaves free, measured in the browser: left, top, right, bottom in CSS pixels. */
+  const SCREENS = [
+    { name: "a laptop", w: 1280, h: 720, free: [0, 60, 1280, 440] },
+    { name: "a large screen", w: 1920, h: 1080, free: [0, 60, 1920, 780] },
+    { name: "a phone", w: 390, h: 844, free: [0, 88, 390, 396] },
+    { name: "a phone held sideways", w: 844, h: 390, free: [0, 58, 350, 390] },
+  ] as const;
+
+  for (const { name, w, h, free: [left, top, right, bottom] } of SCREENS) it(`is clear of the panel on ${name}`, () => {
+    for (const id of PATIENT_IDS) for (const healed of [false, true]) {
+      const spot = spotOf(id, healed);
+      const { eye, at, fov, shift = [0, 0] } = clearOfPanel(talkShot(meetingWith(id, spot)), { w, h });
+      const camera = new PerspectiveCamera(((2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.sqrt(Math.min(1, w / h / 1.25))))) * 180) / Math.PI, w / h, 0.12, 700);
+      camera.position.set(...eye);
+      camera.lookAt(...at);
+      camera.updateMatrixWorld();
+      // From the crown to the chin.
+      for (const up of [0.1, -0.16]) {
+        const seen = new Vector3(spot.x, groundY(spot.x, spot.z) + spot.headY + up, spot.z).project(camera);
+        const [x, y] = [((seen.x + shift[0] + 1) / 2) * w, ((1 - seen.y - shift[1]) / 2) * h];
+        const where = `${id}${healed ? ", healed" : ""}, ${up}: ${x.toFixed(0)}, ${y.toFixed(0)}`;
+        expect(x > left && x < right, where).toBe(true);
+        expect(y > top && y < bottom, where).toBe(true);
       }
     }
   });
