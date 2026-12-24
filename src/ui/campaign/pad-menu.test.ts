@@ -60,6 +60,20 @@ describe("gamepad on the campaign's pages", () => {
     expect(document.activeElement?.id, "round to the end").toBe("v");
   });
 
+  it("goes up and down between answers that stand side by side, and still reaches each of them", () => {
+    page!.innerHTML = '<button id="leave"></button><div class="talk__choices"><button id="1"></button><button id="2"></button><button id="3"></button><button id="4"></button></div>';
+    for (const [i, answer] of [...page!.querySelectorAll(".talk__choices button")].entries()) {
+      vi.spyOn(answer, "getBoundingClientRect").mockReturnValue(new DOMRect((i % 2) * 300, Math.floor(i / 2) * 54, 290, 46));
+    }
+    const go = (button: number): string | undefined => {
+      tap(button);
+      return document.activeElement?.id;
+    };
+    document.getElementById("2")!.focus();
+    expect([go(13), go(12), go(14), go(13), go(15)]).toEqual(["4", "2", "1", "3", "4"]);
+    expect(go(13), "round to the first button").toBe("leave");
+  });
+
   it("moves a slider sideways", () => {
     const slider = document.getElementById("v") as HTMLInputElement;
     const heard = vi.fn();

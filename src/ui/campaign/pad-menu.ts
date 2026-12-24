@@ -19,6 +19,18 @@ const firstPad = (): Gamepad | null => navigator.getGamepads?.().find((pad) => p
 
 const visible = (element: HTMLElement): boolean => !element.closest("[hidden], [inert]");
 
+/** The answer above or below this one, where the answers of a talk stand side by side. */
+function otherRow(active: Element | null, way: "up" | "down"): HTMLElement | null {
+  const answers = active?.closest(".talk__choices");
+  if (!answers) return null;
+  const from = active!.getBoundingClientRect();
+  const sign = way === "down" ? 1 : -1;
+  const far = (to: DOMRect): number => (to.top - from.top) * sign * 10 + Math.abs(to.left - from.left);
+  const rows = [...answers.querySelectorAll<HTMLElement>("button:not(:disabled)")].map((stop) => ({ stop, to: stop.getBoundingClientRect() }))
+    .filter(({ to }) => (to.top - from.top) * sign > from.height / 2);
+  return rows.sort((a, b) => far(a.to) - far(b.to))[0]?.stop ?? null;
+}
+
 /** Moves the focus and presses what has it, so everything the keyboard reaches works. */
 export class PadMenu {
   private frame: number | null = null;
@@ -106,6 +118,8 @@ export class PadMenu {
     }
     const stops = [...page.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), summary, a[href]")].filter(visible);
     if (stops.length === 0) return;
+    const over = way === "up" || way === "down" ? otherRow(active, way) : null;
+    if (over) return over.focus();
     const at = stops.indexOf(active as HTMLElement);
     const next = at < 0 ? 0 : (at + (way === "up" || way === "left" ? -1 : 1) + stops.length) % stops.length;
     stops[next]!.focus();

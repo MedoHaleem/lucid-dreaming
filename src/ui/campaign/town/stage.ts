@@ -10,7 +10,7 @@ import { createHint } from "./hint";
 import { createMarks, type Head, type Seen } from "./marks";
 import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
-  advance, answerShot, betweenShots, type CameraShot, chinDrop, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
+  advance, answerShot, betweenShots, type CameraShot, chinDrop, clearOfPanel, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
   settledShot, talkShot, turnTo,
 } from "./motion";
 import { addPerson, type Expression, type PersonFigure, standIn } from "./people-view";
@@ -180,9 +180,12 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
 
   /** Rows of paint really drawn, whatever the size of the screen. */
   let lines = 0;
+  /** In CSS pixels. */
+  let screen = { w: 1280, h: 720 };
   const fit = (): void => {
     const width = element.clientWidth || window.innerWidth;
     const height = element.clientHeight || window.innerHeight;
+    screen = { w: width, h: height };
     const dense = Math.min(window.devicePixelRatio || 1, 2);
     const [w, h] = [Math.max(2, Math.round(width * dense)), Math.max(2, Math.round(height * dense))];
     const most = Math.sqrt(Math.min(1, MAX_PIXELS / (w * h)));
@@ -214,8 +217,8 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
 
   const moveCamera = (dt: number): void => {
     const goal = !focus || !meeting ? followShot(motion, dt, spots)
-      : witness && isPatient(focus) ? settledShot(focus, canvas.width / canvas.height)
-      : (facing === "banisher" ? answerShot : talkShot)(meeting);
+      : witness && isPatient(focus) ? settledShot(focus, screen)
+      : clearOfPanel((facing === "banisher" ? answerShot : talkShot)(meeting), screen);
     if (!cameraFrom) {
       shot = goal;
       return;

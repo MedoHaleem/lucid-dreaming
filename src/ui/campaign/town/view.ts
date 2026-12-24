@@ -342,6 +342,11 @@ export async function createView(): Promise<TownView | null> {
       camera.up.set(...(shot.up ?? SKYWARD));
       camera.lookAt(...shot.at);
       camera.updateProjectionMatrix();
+      if (shot.shift) {
+        camera.projectionMatrix.elements[8] = -shot.shift[0];
+        camera.projectionMatrix.elements[9] = -shot.shift[1];
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      }
       camera.updateMatrixWorld();
       const toScreen = shared.uVP!.value as THREE.Matrix4;
       toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

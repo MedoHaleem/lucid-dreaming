@@ -108,8 +108,10 @@ describe("a patient who has just been healed", () => {
     // The picture cuts to all of her while it is dark, and back to her face when she speaks.
     for (const [i, { shot }] of drawn.entries()) if (i > 0 && shot.eye[2] !== drawn[i - 1]!.shot.eye[2]) expect(drawn[i]!.fade).toBe(1);
     expect(shown.banisher!.visible).toBe(false);
+    expect(TOWNSPERSON_IDS.some((id) => shown[id]!.visible), "nobody passes before what has changed").toBe(false);
     stage.speak("mariam");
     run(0.1);
+    expect(TOWNSPERSON_IDS.some((id) => shown[id]!.visible)).toBe(true);
     expect(standing - drawn.at(-1)!.shot.eye[1]).toBeCloseTo(spotOf("mariam", false).headY - spotOf("mariam", true).headY);
     stage.speak("banisher");
     run(0.1);

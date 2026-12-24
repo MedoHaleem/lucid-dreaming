@@ -188,6 +188,8 @@ export interface CameraShot {
   eye: [number, number, number];
   at: [number, number, number];
   fov: number;
+  /** Moves the whole picture on the screen without turning the camera: shares of half its width to the right and half its height up. */
+  shift?: readonly [right: number, up: number];
   /** What is up in the picture, for a camera that looks straight down; the sky otherwise. */
   up?: readonly [number, number, number];
   /** During a talk the light is on the speaker's face; `amount` says how far it has moved there, 0 to 1. */
@@ -199,8 +201,10 @@ export function betweenShots(from: CameraShot, to: CameraShot, k: number): Camer
   const mix = (a: readonly number[], b: readonly number[]): [number, number, number] =>
     [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * k) as [number, number, number];
   const [left, came] = [from.lit ?? to.lit, to.lit ?? from.lit];
+  const [was, will] = [from.shift ?? [0, 0], to.shift ?? [0, 0]];
   return {
     eye: mix(from.eye, to.eye), at: mix(from.at, to.at), fov: from.fov + (to.fov - from.fov) * k,
+    ...((from.shift || to.shift) && { shift: [was[0] + (will[0] - was[0]) * k, was[1] + (will[1] - was[1]) * k] as const }),
     ...(left && came && { lit: { at: mix(left.at, came.at), amount: (from.lit?.amount ?? 0) * (1 - k) + (to.lit?.amount ?? 0) * k } }),
   };
 }
@@ -368,6 +372,15 @@ export function answerShot(meeting: Meeting): CameraShot {
   return { eye: [x + to.x * 1.3 + to.z * meeting.aside, y + 0.02, z + to.z * 1.3 - to.x * meeting.aside], at: [x, y - 0.26, z], fov: 42, lit: { at: [x, y, z], amount: 1 } };
 }
 
+/** Whether the talk panel stands beside the picture instead of below it: a phone held sideways, as in `campaign.css`. */
+export const isPanelBeside = ({ w, h }: { w: number; h: number }): boolean => h <= 480 && w > h;
+
+/** Puts a face where the talk panel, with all its answers, leaves room for it. */
+export function clearOfPanel(shot: CameraShot, screen: { w: number; h: number }): CameraShot {
+  if (isPanelBeside(screen)) return { ...shot, shift: [-0.57, -0.12] };
+  return screen.h > screen.w ? { ...shot, shift: [0, 0.15] } : shot;
+}
+
 /** From beside the banisher to the other person's face, so that they look just past us. */
 export function talkShot(meeting: Meeting): CameraShot {
   const angle = Math.atan2(meeting.stand.x - meeting.x, meeting.stand.z - meeting.z) + meeting.turn;
@@ -432,9 +445,11 @@ export function meetInStreet(person: Stranger, hero: { x: number; z: number }, s
 }
 
 /** Steps back, past the banisher, to show what a healing changed: Mariam on her stool, or Kamal's chair at the next table. */
-export function settledShot(patient: PatientId, aspect: number): CameraShot {
-  const tall = aspect < 1;
-  if (patient === "mariam") return { eye: [19.9, 1.5, -2.35], at: [18.6, tall ? 0.3 : 0.38, -5.28], fov: 42 };
-  // From the side of the next table: the chair is the nearest one there, and the awning's post stands between it and Kamal.
-  return tall ? { eye: [-20.2, 1.8, 0.2], at: [-15.1, 0.1, 3.85], fov: 35 } : { eye: [-17.6, 1.7, 0.4], at: [-15.6, 0.4, 3.8], fov: 37 };
+export function settledShot(patient: PatientId, screen: { w: number; h: number }): CameraShot {
+  const [beside, tall] = [isPanelBeside(screen), screen.h > screen.w];
+  if (patient === "mariam") return { eye: [19.9, 1.5, -2.35], at: [18.6, tall ? 0.3 : 0.38, -5.28], fov: 42, ...(beside && { shift: [-0.57, 0] as const }) };
+  // Past the front of the next table, where the chair has its back to the street and the awning's post stands between it and Kamal.
+  // A narrow picture has room for both only from across the street.
+  if (beside) return { eye: [-16.5, 1.9, -5.5], at: [-15.42, 0.7, 3.6], fov: 30, shift: [-0.57, 0] };
+  return tall ? { eye: [-16.5, 1.9, -5.5], at: [-15.42, -0.1, 3.6], fov: 40 } : { eye: [-17.6, 1.7, 0.4], at: [-15.7, 0.4, 3.8], fov: 38 };
 }

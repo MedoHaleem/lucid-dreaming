@@ -418,8 +418,10 @@ button.campaign-entry {
   text-align: center;
 }
 
+/* Side by side where there is room, which leaves the picture to whoever is asked. */
 .talk__choices {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 8px;
 }
 
@@ -649,6 +651,39 @@ button.campaign-entry {
     display: block;
     clear: both;
     margin: 10px 0 0 auto;
+  }
+}
+
+/* Held sideways there is no room below a face, so the panel stands beside it (see `isPanelBeside` in town/motion.ts). */
+@media (max-height: 480px) and (orientation: landscape) {
+  #town[data-view="street"]:not([data-scene]) .talk {
+    width: 57%;
+    margin: auto 10px 8px auto;
+    padding: 8px 16px 12px;
+  }
+
+  #town[data-view="street"]:not([data-scene]) .talk__body {
+    gap: 6px;
+  }
+
+  #town[data-view="street"]:not([data-scene]) .talk__line {
+    min-height: 0;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  #town[data-view="street"]:not([data-scene]) .talk__choices {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  #town[data-view="street"]:not([data-scene]) .talk__choices button {
+    padding: 6px 16px 6px 14px;
+    align-items: center;
+  }
+
+  #town[data-view="street"]:not([data-scene]) .talk__picture[data-kind="entry"] {
+    display: none;
   }
 }
 
