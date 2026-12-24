@@ -154,6 +154,83 @@ describe("a patient who has just been healed", () => {
   });
 });
 
+describe("the light during a talk", () => {
+  const NEW: TownState = { patients: { mariam: "new", kamal: "new" } };
+  const amount = ({ shot }: { shot: CameraShot }): number => shot.lit?.amount ?? 0;
+  const lit = (): NonNullable<CameraShot["lit"]> => drawn.at(-1)!.shot.lit!;
+  /** How far the light is from somebody's head, seen from above. */
+  const off = (who: string): number => Math.hypot(lit().at[0] - shown[who]!.place.x, lit().at[2] - shown[who]!.place.z);
+
+  it("moves to the patient with the first camera move, and leaves as smoothly", () => {
+    stage.resume(NEW);
+    run(0.5);
+    expect(amount(drawn.at(-1)!)).toBe(0);
+    for (const [who, from, to] of [["kamal", 0, 1], [null, 1, 0]] as const) {
+      drawn.length = 0;
+      stage.focus(who);
+      run(1.2);
+      const amounts = [from, ...drawn.map(amount)];
+      expect(amounts.at(-1)).toBe(to);
+      for (const [i, now] of amounts.slice(1).entries()) {
+        const step = (now - amounts[i]!) * (to - from);
+        expect(step).toBeGreaterThanOrEqual(0);
+        expect(step).toBeLessThan(0.05);
+      }
+      if (who) expect(off(who)).toBeLessThan(0.3);
+    }
+  });
+
+  it("is on whoever speaks, the banisher included", () => {
+    stage.resume(NEW);
+    stage.focus("mariam");
+    run(1.2);
+    for (const who of ["banisher", "mariam"] as const) {
+      stage.speak(who);
+      run(0.1);
+      expect(amount(drawn.at(-1)!)).toBe(1);
+      expect(off(who)).toBeLessThan(0.3);
+    }
+  });
+
+  it("finds everybody who can be stopped in the street", () => {
+    for (const id of TOWNSPERSON_IDS) {
+      stage.resume(NEW);
+      run(0.2);
+      stage.focus(id);
+      run(4);
+      expect(amount(drawn.at(-1)!), id).toBe(1);
+      expect(off(id), id).toBeLessThan(0.5);
+      expect(Math.abs(lit().at[1] - (shown[id]!.place.y + STROLLS[id].eyes)), id).toBeLessThan(0.6);
+    }
+  });
+
+  it("is everywhere again while the town shows what a healing changed", () => {
+    stage.resume(HEALED, { beside: "mariam", hold: true });
+    stage.focus("mariam");
+    run(2);
+    expect(amount(drawn.at(-1)!)).toBe(1);
+    stage.settle("mariam");
+    run(1);
+    expect(amount(drawn.at(-1)!)).toBe(0);
+  });
+
+  it("changes at once when motion is unwelcome", async () => {
+    stage.dispose();
+    still = true;
+    await open();
+    stage.resume(NEW);
+    run(0.1);
+    drawn.length = 0;
+    stage.focus("kamal");
+    run(0.1);
+    expect(drawn.map(amount).every((now) => now === 1)).toBe(true);
+    drawn.length = 0;
+    stage.focus(null);
+    run(0.1);
+    expect(drawn.map(amount).every((now) => now === 0)).toBe(true);
+  });
+});
+
 describe("the people in the street", () => {
   const prompt = (): HTMLButtonElement => document.querySelector(".street__talk")!;
   const press = (code: string, down = true): boolean =>

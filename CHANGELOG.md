@@ -15,6 +15,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **Five townspeople fill the street.** Hamada carries tea round the ahwa's tables, Umm Karim walks home with her shopping, Sayed balances bread on his head, Salma studies on a bench by the river, and Rayyis Idris strolls along the corniche. They walk around you, wait a moment when you stop in front of them, and each has four short talks. They change nothing in the story.
 - **The street has depth.** Blue night mist lies low over the road and thins above the roofs, and far windows, shops and signs fade with everything around them. The street lamps leave warm pools with darker road between them.
 - **The pharmacy is lit by the tubes on its ceiling**: bright shelves at the top, a darker floor and corners, and cool light on the tiles that is strongest at the door and gone before the road.
+- **Talks favour the face.** When a conversation starts, the light moves to whoever speaks: the town around them dims and is painted in broader strokes, and a warm edge of light sets off hair, hats, shoulders and glasses.
 - **28 new cards**, 14 in each patient's dream: their memories, one ally, two enemies, two places and their own worst fear, all with new paintings.
 - **Falling asleep** closes the banisher's eyes and winds the street up like paint before the dream opens. It is skipped with reduced motion.
 - **Waking them at peace** ends their nightmare and changes how you find them. A troubled or unsure waking can be tried again at no cost.

@@ -129,6 +129,7 @@ export async function createView(): Promise<TownView | null> {
   rounds.needsUpdate = true;
 
   const feet = Array.from({ length: 8 }, () => new THREE.Vector4());
+  const talk = new THREE.Vector4();
   const wall = tile(0);
   const glints = farLights();
   const lampLight = glints.map(({ w }) => w);
@@ -143,6 +144,7 @@ export async function createView(): Promise<TownView | null> {
     uSize: { value: new THREE.Vector2(1, 1) },
     uField: { value: new THREE.Vector4(field.x, field.z, 1 / field.spanX, 1 / field.spanZ) },
     uFeet: { value: feet },
+    uTalk: { value: talk },
     uGlint: { value: glints },
     tLamp: { value: half(field.light) },
     tLampDir: { value: half(field.toward) },
@@ -315,6 +317,8 @@ export async function createView(): Promise<TownView | null> {
       (shared.uEye!.value as THREE.Vector3).copy(camera.position);
       (shared.uRight!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 0);
       (shared.uUp!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 1);
+      if (shot.lit) talk.set(...shot.lit.at, shot.lit.amount);
+      else talk.w = 0;
       shared.uTime!.value = time;
       shared.uStroke!.value = (STROKE_PIXELS * 2 * Math.tan(lens / 2)) / 1080;
       varnishUniforms.uRelief!.value = 1.05 * Math.max(0.7, Math.min(1.4, (shared.uSize!.value as THREE.Vector2).y / 1080));

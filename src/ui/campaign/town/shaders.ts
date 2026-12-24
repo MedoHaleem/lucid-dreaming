@@ -28,6 +28,14 @@ float air(vec3 P){float far=length(P-uEye),town=P.x<-40.?far*clamp((uEye.x+40.)/
 vec3 distant(vec3 c,vec3 P){return mix(c,HORIZON,air(P));}
 `;
 
+/** During a talk the light leaves the town for whoever speaks: 0 is as always, 1 is out of the light. */
+export const TALK = /* glsl */ `
+uniform vec4 uTalk; // the speaker's face, and how far the light has moved there
+const float DIM=.66;
+float hush(vec3 P){return uTalk.w>0.?uTalk.w*smoothstep(.6,2.4,length(P-uTalk.xyz)):0.;}
+float dim(vec3 P){return 1.-DIM*hush(P);}
+`;
+
 /** Lamp light is looked up from a map of the town, so any number of lamps costs the same. */
 export const LIGHT = /* glsl */ `
 ${AIR}
@@ -219,13 +227,13 @@ uniform mat4 uVP;out vec3 vP,vN,vU;void main(){vP=position;vN=normal;vU=uvGlow;g
 `;
 export const SIGN_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
-${NOISE}${LIGHT}${TILE}
+${NOISE}${LIGHT}${TILE}${TALK}
 in vec3 vP,vN,vU;uniform sampler2D tSigns,tWall;uniform float uStroke;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){vec3 N=normalize(vN);vec2 q=abs(N.x)>.6?vP.zy:vP.xy;
   Stroke s=strokeAt(tWall,q,uStroke*.55*length(vP-uEye),7.);
   vec3 ink=pow(texture(tSigns,vU.xy).rgb,vec3(2.2));ink*=.80+.36*s.rnd;
-  vec3 c=distant(shade(ink,N,vP)+ink*vU.z,vP);
+  vec3 c=distant(shade(ink,N,vP)+ink*vU.z,vP)*dim(vP);
   o0=vec4(squash(c),1.);o1=vec4(octE(N),1.,.25+.5*s.height);}
 `;
 
@@ -233,15 +241,15 @@ void main(){vec3 N=normalize(vN);vec2 q=abs(N.x)>.6?vP.zy:vP.xy;
 export const HALO_VERTEX = /* glsl */ `
 precision highp float;
 layout(location=0) in vec2 corner;layout(location=1) in vec4 centre;layout(location=2) in vec3 tint;
-${AIR}uniform mat4 uVP;uniform vec3 uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir;
+${AIR}${TALK}uniform mat4 uVP;uniform vec3 uRight,uUp;out vec2 vQ;flat out vec3 vT;flat out vec2 vS;flat out float vAir,vDim;
 void main(){vec3 to=uEye-centre.xyz;float gap=length(to),size=centre.w*smoothstep(centre.w*1.5,centre.w*1.5+1.2,gap);to/=gap;vQ=corner; // a light right beside the camera would paint over whoever is in the picture
-  vT=tint;vS=vec2(centre.w,h_(centre.xyz));vAir=air(centre.xyz);
+  vT=tint;vS=vec2(centre.w,h_(centre.xyz));vAir=air(centre.xyz);vDim=dim(centre.xyz);
   vec3 p=centre.xyz+to*min(.35,size*.5)+(uRight*corner.x+uUp*corner.y)*size;gl_Position=uVP*vec4(p,1.);}
 `.replace("precision highp float;", "precision highp float;\nfloat h_(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}");
 export const HALO_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
 ${NOISE}
-${AIR}in vec2 vQ;flat in vec3 vT;flat in vec2 vS;flat in float vAir;uniform float uTime;
+${AIR}in vec2 vQ;flat in vec3 vT;flat in vec2 vS;flat in float vAir,vDim;uniform float uTime;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float r=length(vQ);if(r>=1.)discard;
   float rings=vS.x>.6?9.:vS.x>.4?6.:3.5,n0=r*rings+(vn(vQ*2.5+vS.y*40.)-.5)*.5,ring=floor(n0);
@@ -254,13 +262,13 @@ void main(){float r=length(vQ);if(r>=1.)discard;
   if(e>(ring<1.?1.7:.95))discard;
   vec3 c=mix(vec3(2.1,1.72,.86),vT*vec3(1.75,1.35,.42),smoothstep(0.,.34,r));
   c=mix(c,vec3(.42,.44,.16),smoothstep(.45,.95,r)*(.35+.6*h1(id+8.)));c*=(.70+.55*h1(id+5.))*(1.15-.55*r);
-  c=mix(c,HORIZON,vAir);c=c/(1.+.35*c);o0=vec4(c,1.);o1=vec4(.5,.5,1.,(.35+.6*bristle)*(1.-smoothstep(.62,.95,e)));}
+  c=mix(c,HORIZON,vAir)*vDim;c=c/(1.+.35*c);o0=vec4(c,1.);o1=vec4(.5,.5,1.,(.35+.6*bristle)*(1.-smoothstep(.62,.95,e)));}
 `;
 
 /** The painter: repaints every visible surface from the stroke tiles, and the sky live. */
 export const PAINT = /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
-${NOISE}${TILE}${SKY}
+${NOISE}${TILE}${SKY}${TALK}
 uniform sampler2D tColor,tInfo,tDepth,tWall,tGround,tRound,tLong,tRounds;
 uniform vec2 uSize;uniform float uStroke,uDawn;uniform mat4 uInvVP,uVP;uniform vec3 uEye;
 layout(location=0) out vec4 o;
@@ -303,8 +311,8 @@ void main(){
   vec3 c0=texelFetch(tColor,ip,0).rgb;
   if(g.z>.998){o=vec4(uDawn>0.?dawnLight(c0,vec3(0.)):c0,g.w);return;}
   float d=texelFetch(tDepth,ip,0).x;vec3 X=world(px,d);
-  if(d>=1.){o=sky(normalize(X-uEye));return;}
-  vec3 N=octD(g.xy);int map=int(g.w*255.+.5);float id=g.z*255.,ideal=uStroke*length(X-uEye),seed=id*3.17;
+  if(d>=1.){o=sky(normalize(X-uEye));o.rgb*=1.-.4*uTalk.w;return;}
+  vec3 N=octD(g.xy);int map=int(g.w*255.+.5);float id=g.z*255.,away=hush(X),broad=uStroke*length(X-uEye)*(1.+away),ideal=broad,seed=id*3.17;
   float facing=abs(dot(N,normalize(X-uEye)));ideal/=sqrt(clamp(facing,.12,1.));vec2 q;vec3 e0,e1;Stroke s;
   if(map>0&&map<200){
     vec4 rd=texelFetch(tRounds,ivec2(map,0),0);vec3 A=X-rd.xyz;float rad=max(length(A.xz),.05);
@@ -321,7 +329,7 @@ void main(){
     else if(floor_)s=strokeAt(tGround,q,ideal,seed);
     else if(map==203&&facing<.3){
       // Seen almost edge-on: strokes grow along the surface, stroke by stroke, until they look whole again.
-      float lv=log2(.3/max(facing,.01)),f=smoothstep(.35,.65,fract(lv)),k=exp2(floor(lv)),z=q.x;ideal=uStroke*length(X-uEye)/sqrt(.3);
+      float lv=log2(.3/max(facing,.01)),f=smoothstep(.35,.65,fract(lv)),k=exp2(floor(lv)),z=q.x;ideal=broad/sqrt(.3);
       s=strokeAt(tWall,vec2(z/k,q.y),ideal,seed);
       if(f>.01){Stroke b=strokeAt(tWall,vec2(z/k*.5,q.y),ideal,seed+7.);if(b.hit&&(b.rnd<f||s.rnd<f)){s=b;k*=2.;}}
       q.x=z/k;e0*=k;
@@ -333,7 +341,7 @@ void main(){
   // Flat things take none from their own other sides either.
   vec2 uv=clamp(cp.xy/cp.w*.5+.5,vec2(.002),vec2(.998));vec3 c=c0;vec4 there=textureLod(tInfo,uv,0.);
   if(abs(there.z-g.z)<=.002&&((map>0&&map<200)||dot(octD(there.xy),N)>=.9))c=texelFetch(tColor,ivec2(uv*uSize),0).rgb;
-  c=vary(c,s.rnd,map==202&&N.y>.9?.8:1.);
+  c=vary(c,s.rnd,map==202&&N.y>.9?.8:1.)*(1.-DIM*away);
   if(uDawn>0.){c=dawnLight(c,N);
     if(X.y<-1.6&&N.y>.9){vec3 r=normalize(X-uEye);r.y=abs(r.y);c=mix(c,dawnSky(c,skyAt(r)),.6);}} // the river mirrors the sky
   o=vec4(c,s.height);}

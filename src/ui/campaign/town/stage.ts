@@ -9,7 +9,7 @@ import { createDreamSet, type DreamSet, type DreamStaging, stageDream } from "./
 import { createHint } from "./hint";
 import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
-  advance, answerShot, type CameraShot, chinDrop, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
+  advance, answerShot, betweenShots, type CameraShot, chinDrop, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
   settledShot, talkShot, turnTo,
 } from "./motion";
 import { addPerson, type Expression, type PersonFigure, standIn } from "./people-view";
@@ -217,10 +217,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     }
     cameraTime += dt;
     const t = Math.min(1, cameraTime / CAMERA_MOVE);
-    const k = t * t * (3 - 2 * t);
-    const mix = (a: readonly number[], b: readonly number[]): [number, number, number] =>
-      [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * k) as [number, number, number];
-    shot = { eye: mix(cameraFrom.eye, goal.eye), at: mix(cameraFrom.at, goal.at), fov: cameraFrom.fov + (goal.fov - cameraFrom.fov) * k };
+    shot = betweenShots(cameraFrom, goal, t * t * (3 - 2 * t));
     if (t >= 1) cameraFrom = null;
   };
 

@@ -161,6 +161,19 @@ export interface CameraShot {
   fov: number;
   /** What is up in the picture, for a camera that looks straight down; the sky otherwise. */
   up?: readonly [number, number, number];
+  /** During a talk the light is on the speaker's face; `amount` says how far it has moved there, 0 to 1. */
+  lit?: { at: [number, number, number]; amount: number };
+}
+
+/** The picture on the way from one shot to another: camera and light move as one. */
+export function betweenShots(from: CameraShot, to: CameraShot, k: number): CameraShot {
+  const mix = (a: readonly number[], b: readonly number[]): [number, number, number] =>
+    [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * k) as [number, number, number];
+  const [left, came] = [from.lit ?? to.lit, to.lit ?? from.lit];
+  return {
+    eye: mix(from.eye, to.eye), at: mix(from.at, to.at), fov: from.fov + (to.fov - from.fov) * k,
+    ...(left && came && { lit: { at: mix(left.at, came.at), amount: (from.lit?.amount ?? 0) * (1 - k) + (to.lit?.amount ?? 0) * k } }),
+  };
 }
 
 const BOOM = 4.7;
@@ -253,7 +266,7 @@ export function answerShot(meeting: Meeting): CameraShot {
   const reach = Math.hypot(meeting.x - x, meeting.z - z);
   const to = { x: (meeting.x - x) / reach, z: (meeting.z - z) / reach };
   const y = groundY(x, z) + 1.62;
-  return { eye: [x + to.x * 1.3 + to.z * meeting.aside, y + 0.02, z + to.z * 1.3 - to.x * meeting.aside], at: [x, y - 0.26, z], fov: 42 };
+  return { eye: [x + to.x * 1.3 + to.z * meeting.aside, y + 0.02, z + to.z * 1.3 - to.x * meeting.aside], at: [x, y - 0.26, z], fov: 42, lit: { at: [x, y, z], amount: 1 } };
 }
 
 /** From beside the banisher to the other person's face, so that they look just past us. */
@@ -265,6 +278,7 @@ export function talkShot(meeting: Meeting): CameraShot {
     // Looking a little low lifts the face above the conversation panel.
     at: [meeting.x, y - 0.24, meeting.z],
     fov: 42,
+    lit: { at: [meeting.x, y, meeting.z], amount: 1 },
   };
 }
 

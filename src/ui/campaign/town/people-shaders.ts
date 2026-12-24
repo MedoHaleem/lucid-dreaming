@@ -1,4 +1,4 @@
-import { LIGHT, NOISE, TILE } from "./shaders";
+import { LIGHT, NOISE, TALK, TILE } from "./shaders";
 import { BONES } from "./skeleton";
 
 /** Skin, cloth and hair for the people, painted in the same strokes as the town. */
@@ -30,14 +30,15 @@ void main(){
   vQ=position;vP=p;vN=normalize(mat3(m)*normal.xyz);vOpen=normal.w;vC=color.rgb*color.rgb;vWrap=wrap;vPaint=int(color.a*255.+.5);gl_Position=uVP*vec4(p,1.);}
 `;
 
-/** A dark, wavering line around the figure, as Van Gogh drew his sitters. */
+/** A dark, wavering line around the figure, as Van Gogh drew his sitters. On a speaker it catches the light from above and behind. */
 export const CONTOUR_FRAGMENT = /* glsl */ `
 precision highp float;precision highp int;
-${NOISE}
-in vec3 vQ;
+${NOISE}${TALK}
+in vec3 vQ,vP;flat in vec3 vN;uniform vec3 uRight,uUp;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 void main(){float n=vn(vQ.xy*38.+vQ.z*20.);if(n<.16)discard;
-  vec3 c=vec3(.010,.016,.052)*(.8+.9*n);o0=vec4(c,1.);o1=vec4(.5,.5,1.,.35+.5*n);}
+  vec3 c=vec3(.010,.016,.052)*(.8+.9*n);
+  if(uTalk.w>0.)c=mix(c,vec3(1.05,.72,.42)*(.7+.5*n),uTalk.w*(1.-smoothstep(.5,.9,length(vP-uTalk.xyz)))*smoothstep(.15,.6,dot(vN,normalize(uUp*.8+uRight*.6))));o0=vec4(c,1.);o1=vec4(.5,.5,1.,.35+.5*n);}
 `;
 
 export const FACE_PAINT = /* glsl */ `
@@ -132,7 +133,7 @@ vec3 dress(vec3 p,vec3 c){
 /** Faces and clothes are separate programs, so neither takes long to compile. */
 const personFragment = (face: boolean): string => /* glsl */ `
 precision highp float;precision highp int;precision highp sampler2D;
-${NOISE}${LIGHT}${TILE}
+${NOISE}${LIGHT}${TILE}${TALK}
 in vec3 vQ,vP;in vec2 vWrap;in float vOpen;flat in vec3 vC,vN;flat in int vPaint;
 uniform sampler2D tRound;uniform float uStroke;uniform vec3 uRight,uUp;
 uniform int uWho;uniform float uAge,uWide,uBrows,uBlink,uMouth,uBrowLift;uniform vec2 uGaze;
@@ -159,17 +160,20 @@ void main(){
   float shut=mix(.42,1.,vOpen);
   vec3 c=shade(alb,N,vP)*feet(vP+vec3(0.,.35,0.))*shut;
   // A soft studio light from the painter's side keeps people readable at night.
-  vec3 key=normalize(uUp*.75-uRight*.55+V*.65);c+=alb*vec3(.215,.220,.262)*pow(.5+.5*dot(N,key),1.6)*shut;
+  vec3 key=normalize(uUp*.75-uRight*.55+V*.65);
+  float told=uTalk.w>0.?uTalk.w*(1.-smoothstep(.45,1.1,length(vP-uTalk.xyz))):0.; // the speaker gets more of it
+  vec3 studio=vec3(.215,.220,.262)*(1.+${face ? ".7" : ".35"}*told);c+=alb*studio*pow(.5+.5*dot(N,key),1.6)*shut;
   c+=vec3(.085,.150,.330)*pow(1.-max(dot(N,V),0.),3.)*(.35+.65*max(N.y+.3,0.))*(.4+.6*vOpen);
+  c+=vec3(.62,.42,.25)*told*pow(1.-max(dot(N,V),0.),${face ? "4." : "vPaint==8?1.5:4."})*smoothstep(0.,.7,dot(N,normalize(uUp*.8+uRight*.6))); // and a warm edge from behind
   ${face ? "" : "if(vPaint==3||vPaint==16)c=mix(c,alb*lum(c)/max(lum(alb),.001),.62); // yellow lamps would turn blue cloth grey"}
   c*=1.+(r-.5)*.46*calm;${face ? "" : "if(vPaint==3)c*=1.+k*vec3(.10,.26,.34);else "}c+=k*vec3(.30,.22,.42)*lum(c)*.9*calm;
   ${face ? `vec3 lit=features(vQ,alb,fine);
-  if(fine>0.){vec3 f=(shade(lit,N,vP)+lit*vec3(.215,.220,.262)*pow(.5+.5*dot(N,key),1.6))*shut;c=mix(c,f,min(1.,fine*1.4));}`
+  if(fine>0.){vec3 f=(shade(lit,N,vP)+lit*studio*pow(.5+.5*dot(N,key),1.6))*shut;c=mix(c,f,min(1.,fine*1.4));}`
     : `float gloss=vPaint==6?.9:vPaint==8?.8:vPaint==7?.35:vPaint==4?.12:0.;
   if(gloss>0.)c+=mix(vec3(.10,.13,.22),alb*1.6,vPaint==6?.8:.2)*gloss*pow(max(dot(N,normalize(key+V)),0.),18.);`}
   // Bright shops would bleach the cloth: strong light is taken back, so colours stay themselves.
-  float bright=lum(c)/max(lum(alb),.02);c/=1.+.42*max(0.,bright-.62);
-  c=mix(max(c,0.),HORIZON,air(vP)*.6); // people fade less than walls, so they can be told apart down the street
+  float bright=lum(c)/max(lum(alb),.02);c/=1.+.42*(1.-${face ? ".55" : ".1"}*told)*max(0.,bright-.62);
+  c=mix(max(c,0.),HORIZON,air(vP)*.6)*dim(vP); // people fade less than walls, so they can be told apart down the street
   o0=vec4(squash(c),1.);o1=vec4(octE(N),1.,mix(s.height,.5,fine));}
 `;
 
