@@ -70,6 +70,8 @@ interface Pose {
   ending?: [shot: number, seconds?: number];
   /** A shot of what a patient dreams, in the same way. */
   dream?: [patient: "mariam" | "kamal", shot: number, seconds?: number];
+  /** The dream's room without its people, and with only these of the things in it. */
+  only?: readonly string[];
   /** Tries other faces out: any part of a `FaceLook`, with colours as "#rrggbb". */
   faces?: Partial<Record<PersonId, Record<string, string | number>>>;
 }
@@ -156,7 +158,7 @@ async function playing(pose: Pose): Promise<{ shot: CameraShot; dawn: number }> 
   const dream = pose.dream && stageDream(pose.dream[0], index, seconds, tall);
   const scene = dream ?? stageEnding(index, seconds, tall);
   for (const figure of Object.values(people)) figure.withdraw();
-  for (const [who, acting] of Object.entries(scene.cast) as [Player, NonNullable<(typeof scene.cast)[Player]>][]) {
+  for (const [who, acting] of Object.entries(pose.only ? {} : scene.cast) as [Player, NonNullable<(typeof scene.cast)[Player]>][]) {
     const figure = await person(who);
     const speaking = pose.speaking === who;
     const { place, speed, stride, rest, leaving, ease, hands, bow } = acting;
@@ -166,7 +168,7 @@ async function playing(pose: Pose): Promise<{ shot: CameraShot; dawn: number }> 
   }
   if (dream) {
     dreams.open(pose.dream![0]);
-    dreams.place(dream.things);
+    dreams.place(pose.only ? dream.things.filter(({ model }) => pose.only!.includes(model)) : dream.things);
   }
   serve(glasses, people, scene);
   view!.awake(scene.awake);
