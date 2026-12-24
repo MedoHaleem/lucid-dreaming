@@ -1,4 +1,5 @@
 import type { WakingOutcome } from "../types";
+import { PATIENT_DECKS } from "./patients";
 import { PATIENT_IDS, type PatientId } from "./story";
 
 /** One key for every version, so an unreadable save is replaced instead of left behind. */
@@ -13,6 +14,8 @@ export interface PatientProgress {
   /** Dreams played to the end. */
   tries: number;
   lastWaking: WakingOutcome | null;
+  /** Card id of the memory the player last chose to carry in. Absent until they choose one. */
+  carry?: string;
 }
 
 export interface CampaignProgress {
@@ -55,6 +58,14 @@ export function talked(progress: CampaignProgress, patient: PatientId): Campaign
   return progress.patients[patient].status === "new"
     ? change(progress, patient, { status: "talked" })
     : progress;
+}
+
+export function carrying(
+  progress: CampaignProgress,
+  patient: PatientId,
+  carry: string,
+): CampaignProgress {
+  return change(progress, patient, { carry });
 }
 
 /** Waking at peace heals for good; any other waking leaves the dream open to another try. */
@@ -102,7 +113,10 @@ function isPatientProgress(value: unknown): value is PatientProgress {
   );
 }
 
-/** Anything missing, damaged or from another version starts a new campaign. */
+/**
+ * Anything missing, damaged or from another version starts a new campaign. A
+ * memory the patient does not offer is only forgotten: the dream plays without.
+ */
 export function loadProgress(storage: ProgressStorage | null): CampaignProgress {
   try {
     const saved = JSON.parse(storage?.getItem(CAMPAIGN_KEY) ?? "null") as CampaignProgress | null;
@@ -111,6 +125,12 @@ export function loadProgress(storage: ProgressStorage | null): CampaignProgress 
       typeof saved.endingSeen === "boolean" &&
       PATIENT_IDS.every((id) => isPatientProgress(saved.patients[id]))
     ) {
+      for (const id of PATIENT_IDS) {
+        const { carry } = saved.patients[id];
+        if (carry !== undefined && !PATIENT_DECKS[id].carry.includes(carry)) {
+          delete saved.patients[id].carry;
+        }
+      }
       return saved;
     }
   } catch {

@@ -194,7 +194,7 @@ try {
   await click(`[data-patient="${patient}"] [data-action="talk"]`);
   await sleep(2200);
   await scene("talk", () => nextLines(8, 1500));
-  await click('[data-option-id="enter"]');
+  await click('[data-option-id^="bmem:"]');
   await scene("falling asleep", () => sleep(3000));
   await until('!document.getElementById("wrap").hidden', "the board");
   await sleep(2500);

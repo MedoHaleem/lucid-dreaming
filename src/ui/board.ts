@@ -1,7 +1,7 @@
 import { isBossFearId } from "../game/expansion";
 import { FEAR_CARD_ID, terrorCardId, type DreamCue, type DreamSnapshot, type LocationId, type SpotTone, type TurnPhase } from "../game/types";
 import { isExpansionCard, stageBackgroundUrls } from "./card-art";
-import { cardBackMarkup, faceFor, faceSignature } from "./card-face";
+import { cardBackMarkup, cardStatuses, faceFor, faceSignature } from "./card-face";
 import { CardTooltip, type CardTooltipData, type CardTooltipTone } from "./card-tooltip";
 import { byId, escapeHtml } from "./dom";
 import { playBoardCue, resetCueVfx, triggerAbilitySheen } from "./effects";
@@ -1406,11 +1406,7 @@ export class Board {
       card.kind === "loc" ? `${card.text} Draw ${card.draw ?? 0}.` : card.text;
     if (!text.trim()) return null;
     const isExp = isExpansionCard(card, cardId);
-    const statuses: string[] = [];
-    if (card.altered.repressed) statuses.push("repressed");
-    if (card.altered.fragile) statuses.push("fragile");
-    if (card.altered.anchored) statuses.push("anchored");
-    if (card.altered.embraced) statuses.push("embraced");
+    const statuses = cardStatuses(card);
 
     let tone: CardTooltipTone;
     let tag: string;
@@ -1483,7 +1479,8 @@ export class Board {
         ? "Face-down card in the locked room. Open the locked room."
         : "Face-down card in the banished pile. Open the banished pile.";
     }
-    return `${tag}: ${card.name}. Weight ${card.v}. ${card.text}`;
+    const text = card.carried ? `You carried it in. ${card.text}` : card.text;
+    return `${tag}: ${card.name}. Weight ${card.v}. ${text}`;
   }
 
   /** Enable preserve-3d and flip animation only for the 690ms flip duration. */

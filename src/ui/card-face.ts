@@ -1,5 +1,5 @@
 import { isBossFearId } from "../game/expansion";
-import type { DreamSnapshot } from "../game/types";
+import type { CardView, DreamSnapshot } from "../game/types";
 import { cardArtUrl, cardBackUrl, isExpansionCard } from "./card-art";
 import { escapeHtml } from "./dom";
 import { cardSigilMarkup, type CardMotif } from "./ornaments";
@@ -60,13 +60,10 @@ function faceHtml(
   );
 }
 
-function activeExpansionStatuses(altered: {
-  repressed?: boolean;
-  fragile?: boolean;
-  anchored?: boolean;
-  embraced?: boolean;
-}): string[] {
+/** The words badged on a card: what the expansion did to it, and the memory the player carried in. */
+export function cardStatuses({ altered, carried }: CardView): string[] {
   const statuses: string[] = [];
+  if (carried) statuses.push("carried");
   if (altered.repressed) statuses.push("repressed");
   if (altered.fragile) statuses.push("fragile");
   if (altered.anchored) statuses.push("anchored");
@@ -113,7 +110,7 @@ export function faceSignature(
   const card = snapshot.cards[id];
   if (!card) throw new Error(`No face for ${id}`);
   const isExp = isExpansionCard(card, id);
-  const statuses = activeExpansionStatuses(card.altered);
+  const statuses = cardStatuses(card);
   const expSuffix =
     (isExp ? "|exp" : "") + (statuses.length > 0 ? `|s:${statuses.join(",")}` : "");
   if (card.kind === "loc") {
@@ -134,7 +131,7 @@ export function faceFor(snapshot: DreamSnapshot, id: string): CardFace {
   const card = snapshot.cards[id];
   if (!card) throw new Error(`No face for ${id}`);
   const isExp = isExpansionCard(card, id);
-  const statuses = activeExpansionStatuses(card.altered);
+  const statuses = cardStatuses(card);
 
   if (card.kind === "loc") {
     const cls = card.tone === "b" ? "fb" : card.tone === "d" ? "fd" : "fn";

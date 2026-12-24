@@ -310,7 +310,7 @@ try {
   await readOn();
   await sleep(200);
   await shoot("06-entry");
-  await click('[data-option-id="enter"]');
+  await click('[data-option-id^="bmem:"]');
   if (!fast) {
     await sleep(900);
     await shoot("06b-falling-asleep");

@@ -1062,6 +1062,12 @@ button.exp-begin {
   color: #ffe3ad;
 }
 
+.status-badge--carried {
+  border-color: rgba(150, 190, 240, 0.84);
+  background: rgba(14, 26, 54, 0.94);
+  color: #dbe9ff;
+}
+
 .status-badge--repressed {
   border-color: rgba(255, 112, 146, 0.84);
   background: rgba(54, 14, 34, 0.94);
@@ -1259,6 +1265,12 @@ button.exp-begin {
   padding: 0.18em 0.48em;
   font-size: 0.5em;
   letter-spacing: 0.09em;
+}
+
+/* It is there to be recognised at a glance, not read once: as large as the card's kind. */
+.face-statuses .status-badge--carried {
+  font-size: max(0.72em, 9px);
+  letter-spacing: 0.06em;
 }
 
 /* ── Lucidity Dial double-sided reference card ─────────────────────────────── */

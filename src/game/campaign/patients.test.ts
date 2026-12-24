@@ -9,7 +9,7 @@ import { createRandom } from "../random";
 import type { Card, CardKind } from "../types";
 import { FIRST_CARDS, openOnPatient, type PatientDeck } from "./patient";
 import { PATIENT_DECKS } from "./patients";
-import { PATIENT_IDS } from "./story";
+import { PATIENT_IDS, PATIENT_STORIES } from "./story";
 
 const patients = PATIENT_IDS.map((id) => [id, PATIENT_DECKS[id]] as const);
 
@@ -205,6 +205,12 @@ describe.each(patients)("the first round of %s's dream", (id, patient) => {
     for (const memory of patient.carry) expect(patient.bright.map((entry) => entry.id)).toContain(memory);
     expect(() => createHarness({ patient, carry: "bmem:2" })).toThrow(/no such memory/);
     expect(() => createHarness({ ranks: DEFAULT_RANKS, carry: patient.carry[0] })).toThrow(/no such memory/);
+  });
+
+  it("is asked for and agreed to in lines of the script's length", () => {
+    const { offer } = PATIENT_STORIES[id];
+    expect(offer.map(({ who }) => who)).toEqual(["banisher", id]);
+    for (const { text } of offer) expect(text.length, text).toBeLessThanOrEqual(130);
   });
 });
 
