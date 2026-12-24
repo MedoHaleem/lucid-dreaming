@@ -1,8 +1,9 @@
+/** GLSL for the painted town. Colour is linear until the last pass. */
+
 import { SHADOW_CELL, SHADOW_TOP } from "./contact";
 import { FLOOR, SHOP_FLOOR } from "./layout";
-import { WIND } from "./mesh";
+import { Skin, WIND } from "./mesh";
 
-/** GLSL for the painted town. Colour is linear until the last pass. */
 export const NOISE = /* glsl */ `
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -167,11 +168,13 @@ vec2 skyAt(vec3 r){float a=atan(r.x,r.z);return vec2(a<0.?a+TAU:a,asin(clamp(r.y
 vec2 skyUv(vec2 q){return vec2(q.x/TAU,(q.y+.12)/1.5);}
 `;
 
+const WINDWARD = `const vec3 WIND=vec3(${WIND.join()});
+`;
+
 /** How far along the wind something is blown that a strong breeze pushes by `sway`. */
 export const BREEZE = /* glsl */ `
 uniform float uTime;
-const vec3 WIND=vec3(${WIND.join()});
-float blown(float sway,vec3 p){
+${WINDWARD}float blown(float sway,vec3 p){
   // Two swings that differ from one cloth to the next, in gusts that travel down the street.
   float at=p.x*2.+p.z*1.2;
   return sway*(.5+.32*sin(uTime*1.5-at)+.18*sin(uTime*2.7-at*.6))*(.7+.3*sin(uTime*.45-p.x*.12));}
@@ -185,7 +188,7 @@ uniform mat4 uVP;uniform vec3 uEye;out vec3 vP,vN,vC;out float vBlown;flat out v
 ${BREEZE}
 // An awning lifts out of the way of a camera that backs in under it.
 vec3 lift(vec3 p){float k=1.-smoothstep(1.6,3.2,distance(p.xz,uEye.xz));return vec3(p.x,mix(p.y,max(p.y,2.85),k),p.z);}
-void main(){vP=info.w>8.5?lift(position):position;vN=normal.xyz;vC=color*color;vI=info;vI.z/=50.;
+void main(){vP=int(info.w+.5)==${Skin.awning}?lift(position):position;vN=normal.xyz;vC=color*color;vI=info;vI.z/=50.;
   vBlown=0.;if(normal.w!=0.)vBlown=blown(normal.w*.127,position); // stored in millimetres
   gl_Position=uVP*vec4(vP+WIND*vBlown,1.);}
 `;
@@ -324,8 +327,7 @@ ${NOISE}${TILE}${SKY}${TALK}
 uniform sampler2D tColor,tInfo,tDepth,tWall,tGround,tRound,tLong,tRounds;
 uniform vec2 uSize;uniform float uStroke,uDawn;uniform mat4 uInvVP,uVP;uniform vec3 uEye;
 layout(location=0) out vec4 o;
-const vec3 WIND=vec3(${WIND.join()});
-// Dawn comes up behind the square, at the east end of the street. At uDawn 0 none of this runs.
+${WINDWARD}// Dawn comes up behind the square, at the east end of the street. At uDawn 0 none of this runs.
 vec3 dawnSky(vec3 c,vec2 q){float y=max(q.y,0.),east=.5+.5*cos(q.x-1.45),near=east*east*east,form=min(.5+1.7*lum(c),1.7); // form keeps the swirls and stars
   c=mix(c,c*vec3(1.12,1.20,1.26)+vec3(.016,.040,.060),uDawn*(.4+.4*east));
   c=mix(c,vec3(.46,.27,.42)*form,uDawn*.55*(1.-near)*exp(-pow((y-.12)/.13,2.)));

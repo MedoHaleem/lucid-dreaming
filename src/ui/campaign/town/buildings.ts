@@ -611,7 +611,7 @@ function awningDeep(scene: TownScene, f: Facade, at: number, width: number): voi
   }
   const blue: Look = { color: hex("#3b5a8f"), id: mesh.freshId() };
   for (const { x, z } of AWNING_POSTS) {
-    mesh.rest(x, z, 0.02, 0.02, 0.22, 0.65);
+    mesh.standsAt(x, z, 0.02, 0.02, 0.22, 0.65);
     mesh.bar([x, groundY(x, z), z], [x, 2.55, z], 0.04, blue, 6);
   }
   mesh.bar(f.at(at - width / 2, 2.53, 2.6), f.at(at + width / 2, 2.53, 2.6), 0.03, blue, 5);

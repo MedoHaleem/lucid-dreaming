@@ -1,6 +1,7 @@
 import { BUILDINGS } from "./layout";
 import { X0, X1, Z0, Z1 } from "./light";
 import type { Footprint } from "./mesh";
+import { smoothstep } from "./sdf";
 
 /**
  * The shadows of still things where they touch the ground, seen from above and
@@ -34,9 +35,8 @@ export function bakeContact(layers: readonly (readonly Footprint[])[]): ContactF
         if (indoors(atX, atZ)) continue;
         const [dx, dz] = [atX - x, atZ - z];
         const gap = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - hw), Math.max(0, Math.abs(dx * s + dz * c) - hd));
-        const near = Math.max(0, 1 - gap / reach);
         const at = (j * width + i) * 4 + layer;
-        data[at] = data[at]! + 255 * dark * near * near * (3 - 2 * near);
+        data[at] = data[at]! + 255 * dark * smoothstep(reach, 0, gap);
       }
     }
   }

@@ -26,7 +26,7 @@ function pulled(
 export function wheel(mesh: PaintMesh, x: number, y: number, z: number, heading: number, r: number, side: number, along: number): void {
   const [s, c] = [Math.sin(heading), Math.cos(heading)];
   const at = (a: number): Vec3 => [x + (side + a) * c + along * s, y + r, z - (side + a) * s + along * c];
-  mesh.rest(at(0)[0], at(0)[2], 0.08, r * 0.4, 0.2, 0.4, heading);
+  mesh.standsAt(at(0)[0], at(0)[2], 0.08, r * 0.4, 0.2, 0.4, heading);
   mesh.bar(at(-0.09), at(0.09), r, { color: hex("#1d2140") }, 14);
   for (const f of [-0.092, 0.092]) {
     const o = at(f);
@@ -56,7 +56,7 @@ export function car(scene: TownScene, at: { x: number; z: number; heading: numbe
   const dark: Look = { color: hex("#1a1f3c"), map: FINE_STROKES };
   const chrome: Look = { color: hex("#b4bdd2"), map: FINE_STROKES };
   const glass: Look = { color: scale(C.glass, 1.25), map: FINE_STROKES };
-  mesh.rest(x, z, 0.72, 1.98, 0.6, 0.75, heading);
+  mesh.standsAt(x, z, 0.72, 1.98, 0.6, 0.75, heading);
   // Sills, body and the slightly raised lids of engine and boot.
   pulled(mesh, x, 0, z, heading, [[-1.95, 0.24], [1.95, 0.24], [1.98, 0.38], [-2, 0.38]], 1.56, dark, 1);
   pulled(mesh, x, 0, z, heading, [[-2.06, 0.36], [2.04, 0.36], [2.1, 0.62], [2.02, 0.79], [0.98, 0.88], [-1.4, 0.92], [-2.06, 0.88], [-2.13, 0.6]], 1.66, coat, 0.95);
@@ -119,7 +119,7 @@ export function microbus(scene: TownScene): void {
   const { mesh } = scene;
   const { x, z, heading } = PROPS.microbus;
   const body: [number, number][] = [[-2.35, 0.36], [2.3, 0.36], [2.4, 0.9], [2.28, 1.12], [1.78, 1.92], [-2.3, 1.98], [-2.4, 1.8]];
-  mesh.rest(x, z, 0.76, 2.25, 0.65, 0.7, heading);
+  mesh.standsAt(x, z, 0.76, 2.25, 0.65, 0.7, heading);
   pulled(mesh, x, KERB, z, heading, body, 1.72, { color: hex("#dfe3ea") }, 0.92);
   const [s, c] = [Math.sin(heading), Math.cos(heading)];
   const put = (side: number, y: number, along: number, w: number, h: number, d: number, look: Look): void =>
@@ -145,7 +145,7 @@ export function tuktuk(scene: TownScene): void {
   const [s, c] = [Math.sin(heading), Math.cos(heading)];
   const put = (side: number, y: number, along: number, w: number, h: number, d: number, look: Look): void =>
     mesh.turnedBox(x + side * c + along * s, y, z - side * s + along * c, w, h, d, heading, look);
-  mesh.rest(x, z, 0.5, 1.1, 0.55, 0.65, heading);
+  mesh.standsAt(x, z, 0.5, 1.1, 0.55, 0.65, heading);
   const yellow: Look = { color: hex("#d9a326") };
   const navy: Look = { color: hex("#1d2140") };
   pulled(mesh, x, 0, z, heading, [[-1.25, 0.3], [0.5, 0.3], [0.62, 0.55], [-0.1, 0.62], [-1.28, 0.72]], 1.26, yellow, 0.96);

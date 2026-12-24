@@ -50,6 +50,8 @@ export interface TownMotion {
   stick: number;
   /** How far `yaw` has turned since then to make room for a patient, which leaves the way of the hero alone. */
   swing: number;
+  /** What was left of `swing` when the player took the picture over. His way still leaves it out, until the camera is behind him again. */
+  kept: number;
   /** Radians a second by which `swing` grows. */
   turning: number;
   /** Metres the camera stands to the hero's right. */
@@ -63,7 +65,7 @@ export interface TownMotion {
 export function createMotion(at: { x: number; z: number; heading: number } = SPAWN): TownMotion {
   return {
     x: at.x, y: groundY(at.x, at.z), z: at.z, heading: at.heading, speed: 0, walked: 0,
-    yaw: at.heading, pitch: 0.05, sinceLook: 9, stick: 0, swing: 0, turning: 0, aside: SHOULDER, side: 0, boom: 4.6, time: 0,
+    yaw: at.heading, pitch: 0.05, sinceLook: 9, stick: 0, swing: 0, kept: 0, turning: 0, aside: SHOULDER, side: 0, boom: 4.6, time: 0,
   };
 }
 
@@ -120,9 +122,9 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
   if (m.speed < 0.02 && push === 0) m.speed = 0;
   const stick = Math.atan2(-controls.right, controls.ahead);
   // Each push of the stick goes by the picture the player sees then; until the next one the hero keeps his way, though the picture turns.
-  if (push <= 0.05 || Math.abs(turnTo(m.stick, stick)) > NEW_PUSH) [m.stick, m.swing] = [stick, 0];
+  if (push <= 0.05 || Math.abs(turnTo(m.stick, stick)) > NEW_PUSH) [m.stick, m.swing, m.kept] = [stick, 0, 0];
   if (push > 0.05) {
-    const want = m.yaw - m.swing + stick;
+    const want = m.yaw - m.swing - m.kept + stick;
     m.heading += turnTo(m.heading, want) * (1 - Math.exp((-0.693147 * dt) / 0.075));
   }
   if (m.speed > 0) {
@@ -140,7 +142,11 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
   m.sinceLook += dt;
   if (m.sinceLook > STEERING && m.speed > 0.5) {
     const lag = turnTo(m.yaw - m.swing, m.heading);
-    if (Math.abs(lag) < 2.4) m.yaw += lag * (1 - Math.exp((-0.693147 * dt) / 0.9));
+    if (Math.abs(lag) < 2.4) {
+      const share = 1 - Math.exp((-0.693147 * dt) / 0.9);
+      m.yaw += lag * share;
+      m.kept -= m.kept * share;
+    }
     m.pitch = ease(m.pitch, 0.05, 1.2, dt);
   }
 }
@@ -149,6 +155,7 @@ function stepOnce(m: TownMotion, controls: Controls, dt: number, solids: readonl
 export function advance(m: TownMotion, controls: Controls, frame: number, solids: readonly Solid[] = SOLIDS): void {
   if (controls.lookYaw || controls.lookPitch) {
     m.yaw += controls.lookYaw;
+    m.kept += m.swing;
     m.swing = m.turning = 0;
     m.pitch = Math.max(-0.42, Math.min(0.62, m.pitch + controls.lookPitch));
     m.sinceLook = 0;

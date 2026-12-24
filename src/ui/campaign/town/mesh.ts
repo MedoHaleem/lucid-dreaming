@@ -101,7 +101,7 @@ export class PaintMesh {
   }
 
   /** Notes that something rests on the ground here, which gets a shadow in the picture. See `Footprint`. */
-  rest(x: number, z: number, hw: number, hd: number, reach: number, dark: number, heading = 0): void {
+  standsAt(x: number, z: number, hw: number, hd: number, reach: number, dark: number, heading = 0): void {
     this.footprints.push({ x, z, hw, hd, heading, reach, dark });
   }
 

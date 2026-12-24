@@ -488,6 +488,23 @@ describe("the camera beside a patient", () => {
     }
   });
 
+  it("keeps a walking hero on his way when the player nudges the picture", () => {
+    const bad: string[] = [];
+    for (const id of ["mariam", "kamal"] as const) {
+      const { stand, x, z } = PATIENT_SPOTS[id];
+      const heading = Math.atan2(x - stand.x, z - stand.z);
+      for (const nudge of [0.01, -0.01]) for (const seconds of [1.4, 1.6, 1.8, 2]) {
+        const m = createMotion({ x: x - Math.sin(heading) * 5, z: z - Math.cos(heading) * 5, heading });
+        follow(m, [], frames(seconds, { ahead: 1 }));
+        const before = m.heading;
+        follow(m, [], [{ ...REST, ahead: 1, lookYaw: nudge }, ...frames(3, { ahead: 1 })]);
+        const swerve = Math.abs(turnTo(before, m.heading));
+        if (swerve > 0.03) bad.push(`${id} after ${seconds} s: ${swerve.toFixed(2)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("stays out of walls and props all the way", () => {
     const bad: string[] = [];
     for (const [id, healed] of PATIENTS) {
