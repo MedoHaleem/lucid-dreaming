@@ -7,6 +7,7 @@ import { createApproach, createFootsteps, overheard, sideOf, townMix } from "./h
 import { AT_REST, eyesOf as eyesOfPlayer, GLASSES, lookAt, serve, stageEnding, type Staging, teaGlass } from "./ending";
 import { createDreamSet, type DreamSet, type DreamStaging, stageDream } from "./dreams";
 import { createHint } from "./hint";
+import { createMarks, type Head, type Seen } from "./marks";
 import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
   advance, answerShot, betweenShots, type CameraShot, chinDrop, createMotion, ease, followShot, type Meeting, meetingWith, meetInStreet, nearestPerson, nodTo,
@@ -29,6 +30,8 @@ const SCALE: Record<"banisher" | PatientId, number> = { banisher: 1, mariam: 0.9
 const IN_THE_WAY = 0.8;
 /** How high the banisher's eyes are, in metres. */
 const EYES = 1.62;
+/** How high his hat reaches while he walks, and half as wide as its brim. */
+const HAT = { top: 1.92, half: 0.22 } as const;
 const MAX_PIXELS = 2_600_000;
 const LEAST_LINES = 420;
 const CAMERA_MOVE = 0.95;
@@ -126,6 +129,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   let listenAt = 0;
   let clock = 0;
   const showHint = createHint();
+  const placeMarks = createMarks();
   /** The camera has stepped back to show what the healing changed. */
   let witness = false;
   let shot: CameraShot = followShot(motion, 1);
@@ -371,7 +375,8 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     const eyesOn = walker.heed > 0.3 ? { x: motion.x, z: motion.z, nod: nodTo(Math.hypot(motion.x - x, motion.z - z), eyesOf(walker) - EYES) } : null;
     const face = act(id, walker, eyesOn, dt, idleLook(walker, clock));
     const trail = Math.min(0.06, speed * 0.028);
-    people[id]!.setVisible(inPicture(walker));
+    // What a healing changed is shown without anybody passing before it.
+    people[id]!.setVisible(!witness && inPicture(walker));
     people[id]!.show(
       { x, y: walker.y, z, heading, scale: STROLLS[id].scale },
       {
@@ -394,29 +399,38 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     }
   };
 
-  const showMarkers = (): void => {
+  /** The banisher's head on the screen, hat included; null while he is not in the picture. */
+  const headOnScreen = (density: number): Head | null => {
+    if (!inPicture(motion)) return null;
+    const { x, y, z } = motion;
+    const [dx, dz] = [shot.at[0] - shot.eye[0], shot.at[2] - shot.eye[2]];
+    const far = Math.hypot(dx, dz) || 1;
+    const top = view.project([x, y + HAT.top, z]);
+    const brim = view.project([x - (dz / far) * HAT.half, y + HAT.top, z + (dx / far) * HAT.half]);
+    return top.ahead ? { x: top.x / density, top: top.y / density, half: Math.abs(brim.x - top.x) / density } : null;
+  };
+
+  const showMarkers = (dt: number): void => {
     const [w, h] = [element.clientWidth, element.clientHeight];
     const density = canvas.width / (w || 1) || 1;
     // Between two dots of the screen the letters blur, and the pieces of the paint come apart.
     const dots = window.devicePixelRatio || 1;
     const onDot = (at: number): number => Math.round(at * dots) / dots;
+    const seen = (id: PatientId): Seen | null => {
+      if (focus || near === id) return null;
+      const spot = spots[id];
+      const { x, y, ahead } = view.project([spot.x, groundY(spot.x, spot.z) + spot.headY + 0.55, spot.z]);
+      return { x: x / density, y: y / density, ahead };
+    };
+    const places = placeMarks(still ? 9 : dt, { w, h }, headOnScreen(density), { mariam: seen("mariam"), kamal: seen("kamal") });
     for (const id of PATIENT_IDS) {
       const { box, far } = marks[id];
-      const spot = spots[id];
-      const gap = Math.hypot(spot.x - motion.x, spot.z - motion.z);
-      const hidden = Boolean(focus) || near === id;
-      box.hidden = hidden;
-      if (hidden) continue;
-      const at = view.project([spot.x, groundY(spot.x, spot.z) + spot.headY + 0.55, spot.z]);
-      let [x, y] = [at.x / density, at.y / density];
-      if (!at.ahead) [x, y] = [x < w / 2 ? w : 0, h * 0.5];
-      const side = 56;
-      const inside = at.ahead && x > side && x < w - side && y > 70 && y < h - 90;
-      x = Math.max(side, Math.min(w - side, x));
-      y = Math.max(70, Math.min(h - 90, y));
-      box.dataset.edge = inside ? "" : x < w / 2 ? "left" : "right";
-      box.style.transform = `translate(${onDot(x)}px, ${onDot(y)}px)`;
-      far.textContent = `${Math.round(gap)} m`;
+      const place = places[id];
+      box.hidden = !place;
+      if (!place) continue;
+      box.dataset.edge = place.edge;
+      box.style.transform = `translate(${onDot(place.x)}px, ${onDot(place.y)}px)`;
+      far.textContent = `${Math.round(Math.hypot(spots[id].x - motion.x, spots[id].z - motion.z))} m`;
     }
   };
 
@@ -488,7 +502,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       falling = null;
     }
     showPrompt();
-    showMarkers();
+    showMarkers(dt);
     countFrame(ms);
   };
 

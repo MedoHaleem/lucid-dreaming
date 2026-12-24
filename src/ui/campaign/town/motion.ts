@@ -435,6 +435,6 @@ export function meetInStreet(person: Stranger, hero: { x: number; z: number }, s
 export function settledShot(patient: PatientId, aspect: number): CameraShot {
   const tall = aspect < 1;
   if (patient === "mariam") return { eye: [19.9, 1.5, -2.35], at: [18.6, tall ? 0.3 : 0.38, -5.28], fov: 42 };
-  // A narrow screen has to look from across the street to see both tables.
-  return { eye: tall ? [-15.6, 1.8, -5.2] : [-15.5, 1.5, -0.5], at: [-15.4, tall ? 0 : 0.3, 3.9], fov: 42 };
+  // From the side of the next table: the chair is the nearest one there, and the awning's post stands between it and Kamal.
+  return tall ? { eye: [-20.2, 1.8, 0.2], at: [-15.1, 0.1, 3.85], fov: 35 } : { eye: [-17.6, 1.7, 0.4], at: [-15.6, 0.4, 3.8], fov: 37 };
 }

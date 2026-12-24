@@ -8,7 +8,7 @@ import {
   AWNING_POSTS, groundY, KAMAL_CHAIR, lampFoot, LAMPS, PATIENT_SPOTS, seatAt, type Solid, SOLIDS, solidsWith, SPAWN, spareChair, spotOf, STOOL, TABLES,
 } from "./layout";
 import {
-  advance, answerShot, type CameraShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, meetingWith, nearestPerson, nodTo, pushOut,
+  advance, answerShot, type CameraShot, chinDrop, clearance, type Controls, createMotion, followShot, HURRY_SPEED, isBehindPost, meetingWith, nearestPerson, nodTo, pushOut,
   settledShot, STEP, TALK_RANGE, talkShot, type TownMotion, turnTo, WALK_SPEED,
 } from "./motion";
 
@@ -302,6 +302,7 @@ describe("the camera", () => {
         expect(buried(eye)).toBe(false);
         expect(clearance(eye, [at[0], at[1] + 0.4, at[2]])).toBe(1);
       }
+      for (const seat of [KAMAL_CHAIR, spareChair(true)]) expect(isBehindPost(settledShot("kamal", aspect).eye, seat, HEALED)).toBe(false);
     }
   });
 });

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { CAMPAIGN_ENDING } from "../../../game/campaign/story";
 import { AT_REST, eyesOf, GLASSES, LAST_SHOT, LOOK_ACROSS, lookAt, type Player, type Staging, stageEnding, teaGlass, walkAt, walkTime } from "./ending";
-import { solidsWith } from "./layout";
+import { PROPS, solidsWith } from "./layout";
 import { STRIDE } from "./mesh";
 import { type CameraShot, clearance, pushOut } from "./motion";
 import { strideLength } from "./pose";
@@ -120,6 +120,33 @@ describe("the ending in the town", () => {
     expect(stageEnding(LAST_SHOT, 0).dawn).toBe(1);
     expect(stageEnding(LAST_SHOT - 1, LOOK_ACROSS + 1).awake).toBeGreaterThan(0);
     expect(stageEnding(LAST_SHOT - 1, AT_REST).awake).toBe(0);
+  });
+
+  it("has the glass and the cat in the picture while three glasses are spoken of, and nobody cut in half", () => {
+    const { cats } = PROPS;
+    for (const [aspect, tall] of [[1280 / 596, false], [390 / 700, true]] as const) for (const t of [0, 4, AT_REST]) {
+      const { camera, cast, onWall } = stageEnding(2, t, tall);
+      const cat = cats[2];
+      for (const point of [onWall!, [cat.x, cat.y, cat.z], [cat.x, cat.y + 0.45, cat.z]] as const) {
+        const { x, y, ahead } = framed(camera, aspect, point as [number, number, number]);
+        expect([ahead, Math.abs(x) < 0.85, Math.abs(y) < 0.85]).toEqual([true, true, true]);
+      }
+      // Near the camera a cat is only a yellow heap.
+      expect(Math.hypot(cat.x - camera.eye[0], cat.z - camera.eye[2])).toBeGreaterThan(1.8);
+      const { place } = cast.banisher!;
+      const x = framed(camera, aspect, [place.x, 1.4, place.z]).x;
+      const half = Math.abs(framed(camera, aspect, [place.x, 1.4, place.z + 0.32]).x - x);
+      expect(Math.abs(x) + half < 1 || Math.abs(x) - half > 1, `${tall ? "tall" : "wide"} at ${t} s: ${x.toFixed(2)}, ${half.toFixed(2)}`).toBe(true);
+    }
+  });
+
+  it("looks across the river within two seconds of its last line, with one window that stays lit", () => {
+    expect(LOOK_ACROSS).toBeLessThanOrEqual(2);
+    for (const t of [LOOK_ACROSS, 2, AT_REST]) for (const tall of [false, true]) {
+      const { camera: { eye, at }, cast } = stageEnding(LAST_SHOT - 1, t, tall);
+      expect(at[0]).toBeLessThan(eye[0] - 10);
+      expect(Object.keys(cast)).toEqual(["banisher"]);
+    }
   });
 
   it("never has more than three glasses", () => {
