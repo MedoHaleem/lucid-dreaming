@@ -35,6 +35,7 @@ export interface Elsewhere {
 /** Stroke spacing in pixels on a 1080-line picture. */
 const STROKE_PIXELS = 12.5;
 const FAR_LIGHTS = 24;
+const SKYWARD = [0, 1, 0] as const;
 /** What stands beyond this, west of the river wall, is seen across the water. */
 const FAR_SIDE = -50;
 
@@ -197,12 +198,13 @@ export async function createView(): Promise<TownView | null> {
   const prop: TownView["prop"] = (mesh) => {
     const [geometry] = packMesh(mesh, Infinity).blocks;
     const position = geometry!.getAttribute("position") as THREE.BufferAttribute;
-    const model = position.array.slice();
+    const normal = geometry!.getAttribute("normal") as THREE.BufferAttribute;
+    const [model, facing] = [position.array.slice(), normal.array.slice()];
     const { center, radius } = geometry!.boundingSphere!;
     const reach = center.length() + radius;
     const body = stand(geometry!, scene);
     body.visible = false;
-    const [point, turn, spin, axis] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
+    const [point, turn, was, spin, axis] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3()];
     return {
       put(at, tip = 0, heading = 0, turned = 0) {
         body.visible = at !== null;
@@ -215,6 +217,14 @@ export async function createView(): Promise<TownView | null> {
         }
         position.needsUpdate = true;
         geometry!.boundingSphere!.set(point.set(...at), reach);
+        if (turn.equals(was)) return;
+        // Light and brush strokes follow the way a surface faces.
+        was.copy(turn);
+        for (let i = 0; i < normal.count; i++) {
+          point.fromArray(facing, i * 4).applyQuaternion(turn);
+          for (let k = 0; k < 3; k++) normal.array[i * 4 + k] = Math.round(point.getComponent(k));
+        }
+        normal.needsUpdate = true;
       },
     };
   };
@@ -295,6 +305,7 @@ export async function createView(): Promise<TownView | null> {
       const lens = 2 * Math.atan(Math.tan((shot.fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.sqrt(tall)));
       camera.fov = (lens * 180) / Math.PI;
       camera.position.set(...shot.eye);
+      camera.up.set(...(shot.up ?? SKYWARD));
       camera.lookAt(...shot.at);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();

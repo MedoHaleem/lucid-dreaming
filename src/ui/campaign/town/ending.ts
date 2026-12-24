@@ -3,7 +3,7 @@ import { groundY, PROPS, RIVER_X } from "./layout";
 import { FINE_STROKES, hex, PaintMesh } from "./mesh";
 import { type CameraShot, turnTo } from "./motion";
 import type { PersonFigure } from "./people-view";
-import { type Place, type PoseInput, type Rest, strideLength } from "./pose";
+import { type HandPlace, type Place, type PoseInput, type Rest, strideLength } from "./pose";
 import { smoothstep } from "./sdf";
 import type { Prop } from "./view";
 
@@ -14,7 +14,7 @@ import type { Prop } from "./view";
  */
 
 export type Player = "banisher" | PatientId;
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 
 export interface Acting {
   place: Place;
@@ -29,6 +29,10 @@ export interface Acting {
   /** Hands with a glass of tea in them, 1 for the left, and how far those are tipped, in radians. */
   glasses: readonly (1 | -1)[];
   tip: number;
+  /** For the rest `act`: where their hands go. */
+  hands?: Partial<Record<1 | -1, HandPlace>>;
+  /** How far they lean forward, in radians. */
+  bow?: number;
 }
 
 export interface Staging {
@@ -64,9 +68,9 @@ const RIVER: V3 = [-70, 0.6, -4];
 
 const towards = (from: { x: number; z: number }, to: { x: number; z: number }): number => Math.atan2(to.x - from.x, to.z - from.z);
 const face = (who: Player): V3 => [SPOT[who].x, groundY(SPOT[who].x, SPOT[who].z) + EYES[who], SPOT[who].z];
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const between = (a: V3, b: V3, t: number): [number, number, number] => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-const ramp = (from: number, to: number, t: number): number => smoothstep(0, 1, (t - from) / (to - from));
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const between = (a: V3, b: V3, t: number): [number, number, number] => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+export const ramp = (from: number, to: number, t: number): number => smoothstep(0, 1, (t - from) / (to - from));
 
 /** Kerbs are taken over a few steps. */
 const heightAt = (x: number, z: number): number => {
@@ -111,7 +115,8 @@ export function walkAt(walk: Walk, t: number): { x: number; z: number; heading: 
 }
 
 interface Part {
-  at?: { x: number; z: number };
+  /** Without a height they stand on the town's ground. */
+  at?: { x: number; y?: number; z: number };
   heading: number;
   speed?: number;
   stride?: number;
@@ -122,22 +127,25 @@ interface Part {
   ease?: number;
   glasses?: Acting["glasses"];
   tip?: number;
+  hands?: Acting["hands"];
+  bow?: number;
 }
 
-function act(who: Player, t: number, { at = SPOT[who], heading, speed = 0, stride = 0, rest = "hang", was, watch, ease = 0, glasses = [], tip = 0 }: Part): Acting {
+export function act(who: Player, t: number, { at = SPOT[who], heading, speed = 0, stride = 0, rest = "hang", was, watch, ease = 0, glasses = [], tip = 0, hands, bow }: Part): Acting {
   return {
-    place: { x: at.x, y: heightAt(at.x, at.z), z: at.z, heading, scale: SCALE[who] },
+    place: { x: at.x, y: at.y ?? heightAt(at.x, at.z), z: at.z, heading, scale: SCALE[who] },
     speed, stride, rest, watch, ease, glasses, tip,
     leaving: was ? { rest: was[0], done: Math.max(0, Math.min(1, (t - was[1]) / (was[2] - was[1]))) } : { rest, done: 1 },
+    ...(hands && { hands }), ...(bow !== undefined && { bow }),
   };
 }
 
 /** A camera that glides from one place to another and settles there. */
-const glide = (from: CameraShot, to: CameraShot, seconds: number, t: number): CameraShot => {
+export const glide = (from: CameraShot, to: CameraShot, seconds: number, t: number): CameraShot => {
   const k = 1 - (1 - Math.min(1, t / seconds)) ** 2.4;
   return { eye: between(from.eye, to.eye, k), at: between(from.at, to.at, k), fov: mix(from.fov, to.fov, k) };
 };
-const shot = (eye: [number, number, number], at: [number, number, number], fov: number): CameraShot => ({ eye, at, fov });
+export const shot = (eye: [number, number, number], at: [number, number, number], fov: number): CameraShot => ({ eye, at, fov });
 /** Which way they turn once a walk has brought them there. */
 const arriving = (walk: Walk, heading: number, t: number): number => {
   const end = walkTime(walk);

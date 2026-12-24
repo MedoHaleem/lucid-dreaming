@@ -7,6 +7,7 @@ import type { TownspersonId } from "../src/game/campaign/townspeople";
 import { createStrolls, idleLook, isSeated, STROLLS, settlesAt } from "../src/ui/campaign/town/strolls";
 import type { PoseInput, Rest } from "../src/ui/campaign/town/pose";
 import { AT_REST, eyesOf, GLASSES, lookAt, type Player, serve, stageEnding, teaGlass } from "../src/ui/campaign/town/ending";
+import { createDreamSet, stageDream } from "../src/ui/campaign/town/dreams";
 import { createView } from "../src/ui/campaign/town/view";
 
 /** Poses the town for `scripts/town-capture.mjs`; served by Vite, never built. */
@@ -59,6 +60,8 @@ interface Pose {
   cast?: readonly Extra[];
   /** A shot of the ending, counted from 0, so many seconds after it began; without them, once it has come to rest. */
   ending?: [shot: number, seconds?: number];
+  /** A shot of what a patient dreams, in the same way. */
+  dream?: [patient: "mariam" | "kamal", shot: number, seconds?: number];
   /** Tries other faces out: any part of a `FaceLook`, with colours as "#rrggbb". */
   faces?: Partial<Record<PersonId, Record<string, string | number>>>;
 }
@@ -105,16 +108,25 @@ const streetAfter = (seconds: number, stop?: TownspersonId): { cast: Extra[]; me
 
 const glasses = Array.from({ length: GLASSES }, () => view.prop(teaGlass()));
 
-async function ending([index, seconds = AT_REST]: NonNullable<Pose["ending"]>, pose: Pose): Promise<{ shot: CameraShot; dawn: number }> {
-  const scene = stageEnding(index, seconds, (pose.height ?? 900) > (pose.width ?? 1600));
+const dreams = createDreamSet(view);
+
+async function playing(pose: Pose): Promise<{ shot: CameraShot; dawn: number }> {
+  const [index, seconds = AT_REST] = pose.dream ? [pose.dream[1], pose.dream[2]] : pose.ending!;
+  const tall = (pose.height ?? 900) > (pose.width ?? 1600);
+  const dream = pose.dream && stageDream(pose.dream[0], index, seconds, tall);
+  const scene = dream ?? stageEnding(index, seconds, tall);
   for (const figure of Object.values(people)) figure.withdraw();
   for (const [who, acting] of Object.entries(scene.cast) as [Player, NonNullable<(typeof scene.cast)[Player]>][]) {
     const figure = await person(who);
     const speaking = pose.speaking === who;
-    const { place, speed, stride, rest, leaving, ease } = acting;
+    const { place, speed, stride, rest, leaving, ease, hands, bow } = acting;
     figure.setVisible(true);
-    figure.show(place, { time: seconds, speed, stride, look: lookAt(acting, eyesOf(who)), talking: speaking ? 1 : 0, rest, leaving },
-      { blink: 0, mouth: speaking ? pose.mouth ?? 0.7 : 0, browLift: 0, gaze: { x: 0, y: 0 }, ease: who === "banisher" ? ease : 1 }, { x: 0, z: 0 });
+    figure.show(place, { time: seconds, speed, stride, look: lookAt(acting, eyesOf(who)), talking: speaking ? 1 : 0, rest, leaving, ...(hands && { hands }), ...(bow !== undefined && { bow }) },
+      { blink: 0, mouth: speaking ? pose.mouth ?? 0.7 : 0, browLift: 0, gaze: { x: 0, y: 0 }, ease: dream || who === "banisher" ? ease : 1 }, { x: 0, z: 0 });
+  }
+  if (dream) {
+    dreams.open(pose.dream![0]);
+    dreams.place(dream.things);
   }
   serve(glasses, people, scene);
   view!.awake(scene.awake);
@@ -164,9 +176,10 @@ const lab = {
   async pose(pose: Pose): Promise<string> {
     const { width = 1600, height = 900, scale = 1, time = 12 } = pose;
     view.resize(width, height, scale);
-    if (pose.ending) {
-      const { shot, dawn } = await ending(pose.ending, pose);
-      view.draw(pose.shot ?? shot, pose.ending[1] ?? time, pose.fade ?? 0, 0, dawn);
+    if (!pose.dream) dreams.close();
+    if (pose.ending || pose.dream) {
+      const { shot, dawn } = await playing(pose);
+      view.draw(pose.shot ?? shot, (pose.dream?.[2] ?? pose.ending?.[1]) ?? time, pose.fade ?? 0, 0, dawn);
       return view.canvas.toDataURL("image/jpeg", 0.92);
     }
     view.awake(1);
@@ -189,7 +202,7 @@ const lab = {
     await lab.pose(pose);
     const gl = view.canvas.getContext("webgl2")!;
     const pixel = new Uint8Array(4);
-    const shot = pose.shot ?? talkShot(meetingWith("mariam"));
+    const shot = pose.shot ?? (pose.dream ? stageDream(...pose.dream.slice(0, 2) as ["mariam" | "kamal", number], pose.dream[2] ?? AT_REST).camera : talkShot(meetingWith("mariam")));
     const start = performance.now();
     for (let i = 0; i < frames; i++) {
       view.draw(shot, i / 60, 0);

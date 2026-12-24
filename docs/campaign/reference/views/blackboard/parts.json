@@ -1,0 +1,15 @@
+{
+  "size": {"wide": 245.8, "high": 190, "deep": 50.6},
+  "parts": {
+    "board": {"side": [-97.3, 97.3], "up": [76.5, 184.4], "front": [-2.5, 3.6], "colour": "#1f4a3a", "on": "frame"},
+    "frame": {"side": [-102.9, 102.9], "up": [70.9, 190], "front": [-3.5, 4.8], "colour": "C.cane", "on": "posts"},
+    "posts": {"pair": true, "side": [103.2, 108.9], "up": [4.6, 145.5], "front": [-3.5, 3.5], "colour": "C.cane", "on": "feet"},
+    "feet": {"pair": true, "side": [77.9, 122.9], "up": [0, 4.6], "front": [-25.3, 25.3], "colour": "C.cane", "on": "ground"},
+    "chalk ledge": {"side": [-77.6, 77.6], "up": [69, 74], "front": [4.8, 14.2], "colour": "C.cane", "on": "frame"}
+  },
+  "settled": [
+    "Both pictures have a line along the ground. It is not a part.",
+    "The wiped streaks and the two stubs of chalk are ours and sit within the outline.",
+    "The user agreed to 190 cm on 2026-12-24."
+  ]
+}

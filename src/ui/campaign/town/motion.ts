@@ -159,6 +159,8 @@ export interface CameraShot {
   eye: [number, number, number];
   at: [number, number, number];
   fov: number;
+  /** What is up in the picture, for a camera that looks straight down; the sky otherwise. */
+  up?: readonly [number, number, number];
 }
 
 const BOOM = 4.7;

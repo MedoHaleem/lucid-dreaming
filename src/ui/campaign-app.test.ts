@@ -344,6 +344,7 @@ describe("campaign on plain pages", () => {
       speak: vi.fn(),
       settle: vi.fn(),
       playEnding: vi.fn(),
+      playDream: vi.fn(),
       fallAsleep: vi.fn(async () => {}),
       dispose: vi.fn(),
     };

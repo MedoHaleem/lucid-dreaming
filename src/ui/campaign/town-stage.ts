@@ -37,6 +37,11 @@ export interface TownStage {
    * to its shot; `resume()` gives the street back.
    */
   playEnding(line: number): void;
+  /**
+   * Shows what a patient sees in their sleep while they tell it: the shot for this line of the answer, counted
+   * from 0. The talk waits behind it, and null gives it back as it was.
+   */
+  playDream(patient: PatientId, line: number | null): void;
   /** Eyes close and the picture winds up; resolves when it is dark, or at once if the town is not moving. */
   fallAsleep(): Promise<void>;
   dispose(): void;

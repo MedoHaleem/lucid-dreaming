@@ -164,6 +164,41 @@ try {
     throw new Error("The conversation never reached a choice");
   };
 
+  /** Asks what they dream of: the town gives way to the dream for as long as the answer lasts. */
+  const tellDream = async () => {
+    await run(`(() => {
+      window.longestFrame = 0;
+      let last = performance.now();
+      const watch = (now) => {
+        window.longestFrame = Math.max(window.longestFrame, now - last);
+        last = now;
+        if (window.longestFrame >= 0) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    })()`);
+    await click('[data-option-id="dream"]');
+    assert(await run('document.getElementById("town").dataset.scene === "dream" && document.querySelector(".street").dataset.scene === "dream"'), "The dream is told without a picture");
+    let told = 0;
+    for (; await run('document.getElementById("town").dataset.scene === "dream"'); told++) {
+      assert(told < 10, "The dream is never told to its end");
+      const drawn = await run('+document.querySelector(".street").dataset.frames');
+      await sleep(shots ? 2600 : 500);
+      assert((await run('+document.querySelector(".street").dataset.frames')) > drawn, "The dream stands still");
+      await shoot(`05-dream-${told + 1}`);
+      const line = await run('document.querySelector(".talk__line").textContent');
+      // The first press may only finish the line that is being written.
+      for (let i = 0; i < 3 && (await run(`document.getElementById("town").dataset.scene === "dream" && document.querySelector(".talk__line").textContent === ${JSON.stringify(line)}`)); i++) {
+        await click(".talk .talk__next");
+        await sleep(60);
+      }
+    }
+    const longest = await run('(() => { const longest = Math.round(window.longestFrame); window.longestFrame = -Infinity; return longest; })()');
+    await sleep(700);
+    await shoot("05-dream-told");
+    assert(await run('!document.querySelector(".street").dataset.scene && !!document.querySelector(\'[data-option-id="dream"][data-asked]\')'), "The talk did not come back after the dream");
+    console.log(`✓ ${label}'s dream was shown in ${told} shots; the longest frame took ${longest} ms`);
+  };
+
   /** Puts a night in progress into this browser's storage. */
   const remember = (statuses, endingSeen = false) => {
     const patients = Object.fromEntries(Object.entries(statuses).map(([id, status]) =>
@@ -259,8 +294,10 @@ try {
   await sleep(200);
   await shoot("05-questions");
   assert(await run('document.querySelector(\'[data-option-id="look"]\').disabled'), "The dream opens before anything was asked");
-  await click(".talk__choices button");
+  await click('.talk__choices button:not([data-option-id="dream"])');
+  assert(!(await run('document.getElementById("town").dataset.scene')), "Another answer took the picture from the talk");
   await readOn();
+  await tellDream();
   await click('[data-option-id="look"]');
   await readOn();
   await sleep(200);

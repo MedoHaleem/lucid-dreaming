@@ -75,6 +75,8 @@ export class CampaignScreen {
   private ending = false;
   /** The line of the ending that is on, counted from 0; past the last one the player chooses. */
   private endingLine = 0;
+  /** Who is telling their dream right now; the town shows it meanwhile. */
+  private telling: PatientId | null = null;
   /** Settles when the town has been drawn, or could not be. */
   private built: Promise<void> = Promise.resolve();
   /** Why there is no street to walk, if there was meant to be one. */
@@ -160,6 +162,7 @@ export class CampaignScreen {
     this.root = null;
     this.loading = false;
     this.ending = false;
+    this.telling = null;
     this.present = false;
   }
 
@@ -253,6 +256,7 @@ export class CampaignScreen {
     this.stage?.dispose();
     this.missing = "lost";
     this.changeStage(null);
+    if (this.telling) this.sound.settle(true);
   }
 
   /** The street moves only while the player is out in it. */
@@ -271,6 +275,17 @@ export class CampaignScreen {
     ) as TownState["patients"];
     this.stage.focus(null);
     this.stage.resume({ patients }, beside ? { beside, hold } : undefined);
+  }
+
+  /** What the patient sees in their sleep, shown while they tell it; null once they have. */
+  private showDream(patient: PatientId, line: number | null): void {
+    this.telling = line === null ? null : patient;
+    if (!this.root) return;
+    if (this.onStreet) {
+      this.stage?.playDream(patient, line);
+      this.sound.dream(patient, line);
+    }
+    this.refreshBar();
   }
 
   // ── Talking ─────────────────────────────────────────────────────────────────
@@ -359,7 +374,7 @@ export class CampaignScreen {
   }
 
   /** Questions in any order; after the first answer the player may ask to look. */
-  private async askAround(talk: Conversation, { questions }: PatientStory): Promise<boolean> {
+  private async askAround(talk: Conversation, { id: patient, questions }: PatientStory): Promise<boolean> {
     const asked = new Set<string>();
     for (;;) {
       const chosen = await talk.choose(
@@ -374,7 +389,11 @@ export class CampaignScreen {
         return true;
       }
       const question = questions.find(({ id }) => id === chosen);
-      if (!question || !(await talk.say(question.answer))) return false;
+      if (!question) return false;
+      if (question.id === "dream") this.telling = patient;
+      const heard = await talk.say(question.answer);
+      if (this.telling) this.showDream(patient, null);
+      if (!heard) return false;
       asked.add(question.id);
     }
   }
@@ -452,6 +471,10 @@ export class CampaignScreen {
       this.updateStage();
     }
     if (!this.onStreet) return;
+    if (this.telling) {
+      const { answer } = PATIENT_STORIES[this.telling].questions.find(({ id }) => id === "dream")!;
+      this.showDream(this.telling, answer.indexOf(line));
+    }
     if (line.sound === "sits") this.stage?.settle("mariam");
     if (line.sound === "company") this.stage?.settle("kamal");
   };
@@ -528,6 +551,7 @@ export class CampaignScreen {
     const waiting = this.loading && (this.ending ? !talking : !this.listOpen);
     this.root.dataset.view = this.onStreet || this.staged ? "street" : "page";
     if (this.staged) this.root.dataset.scene = "ending";
+    else if (this.telling && this.onStreet) this.root.dataset.scene = "dream";
     else delete this.root.dataset.scene;
     this.root.dataset.talking = String(talking);
     this.part(".town__stage").inert = !this.onStreet || talking;

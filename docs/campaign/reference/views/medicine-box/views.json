@@ -1,0 +1,19 @@
+{
+  "thing": "a small flat cardboard medicine box lying on its long edge with its large face to the viewer: white, one wide teal band along the bottom, one teal square at the left, three plain grey bars of different length where the text would be",
+  "height": 0.055,
+  "person": false,
+  "page": "light pink",
+  "solid": false,
+  "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+  "model": "nano2",
+  "views": {
+    "front": {
+      "from": "words",
+      "prompt": "Orthographic front view of a small flat cardboard medicine box lying on its long edge with its large face to the viewer: white, one wide teal band along the bottom, one teal square at the left, three plain grey bars of different length where the text would be. Seen square-on from the front. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. Plain light pink background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "side": {
+      "from": "front.jpg",
+      "prompt": "Orthographic side view of a small flat cardboard medicine box lying on its long edge with its large face to the viewer: white, one wide teal band along the bottom, one teal square at the left, three plain grey bars of different length where the text would be. Seen square-on from the side, turned exactly 90 degrees: its front points to the left edge of the picture and nothing of its front face is visible. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain light pink background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    }
+  }
+}

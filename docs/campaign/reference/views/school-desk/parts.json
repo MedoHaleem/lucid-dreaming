@@ -3,23 +3,25 @@
   "parts": {
     "desktop, flat": { "side": [-57.4, 57.4], "up": [74.1, 76], "front": [35.3, 56.4], "colour": "C.wood", "on": "frame" },
     "desktop, sloped": { "side": [-57.4, 57.4], "colour": "C.wood", "on": "frame", "rows [up, up, front]": [[74.1, 76, 35.3], [68.7, 70.6, -6.3]] },
-    "book shelf": { "side": [-54, 54], "up": [56.1, 60.5], "front": [-5, 50.4], "colour": "C.wood", "on": "frame" },
+    "book shelf": { "side": [-54, 54], "up": [56.1, 60.5], "front": [4.4, 50.4], "colour": "C.wood", "on": "frame" },
     "end panels of the shelf": { "pair": true, "side": [49.6, 51.5], "colour": "C.wood", "on": "book shelf", "rows [up, front, front]": [[60.5, 3, 50.4], [71.5, -1, 50.4]] },
-    "back panel": { "side": [-51.5, 51.5], "up": [58, 74.1], "front": [-3, -1], "colour": "C.wood", "on": "book shelf" },
+    "front panel": { "side": [-51.5, 51.5], "up": [60.5, 74.1], "front": [48.4, 50.4], "colour": "C.wood", "on": "book shelf" },
     "front post": { "pair": true, "side": [51.5, 54.3], "up": [0, 74.1], "front": [50.4, 53.4], "colour": "C.metalDark", "on": "ground" },
     "middle post": { "pair": true, "side": [51.5, 54.3], "colour": "C.metalDark", "on": "floor rail", "rows [up, front, front]": [[0.5, 10.6, 13.5], [45, 10.6, 13.5], [70, -2.2, 0.8]] },
-    "bench post": { "pair": true, "side": [50, 52.8], "up": [0.5, 34], "front": [-27.5, -24.6], "colour": "C.metalDark", "on": "floor rail" },
+    "bench post": { "pair": true, "side": [49.6, 52.4], "up": [0.5, 34], "front": [-27.5, -24.6], "colour": "C.metalDark", "on": "floor rail" },
     "rear post": { "pair": true, "side": [51.5, 54.3], "up": [0, 58.4], "front": [-55.4, -52.7], "colour": "C.metalDark", "on": "ground" },
     "floor rail": { "pair": true, "side": [51.5, 54.3], "up": [0.5, 3.3], "front": [-55, 53], "colour": "C.metalDark", "on": "feet" },
     "feet": { "pair": true, "side": [50.8, 55.2], "up": [0, 3.3], "front": [[49.7, 54], [-55.4, -51.1]], "colour": "C.metalDark", "on": "ground" },
     "cross rails": { "side": [-51.5, 51.5], "up": [[0.5, 3.3], [0.5, 3.3]], "front": [[50.4, 53.4], [-55.4, -52.7]], "colour": "C.metalDark", "on": "feet" },
     "upper rail": { "pair": true, "side": [51.5, 54.3], "up": [33.9, 36], "front": [-52.7, 50.4], "colour": "C.metalDark", "on": "posts" },
+    "rail under the bench": { "side": [-51.5, 51.5], "up": [33.9, 36], "front": [-27.5, -24.6], "colour": "C.metalDark", "on": "bench post" },
     "foot shelf": { "side": [-51.5, 51.5], "up": [36, 38], "front": [13.5, 50.4], "colour": "C.wood", "on": "upper rail" },
     "bench": { "side": [-56.7, 56.7], "up": [36, 38], "front": [-52.7, -21.5], "colour": "C.wood", "on": "upper rail" }
   },
   "settled": [
     "The top view is 43% too shallow (perspective guess by the painter). The front is believed for width, the side for depth.",
     "The wood is painted grey-brown; the town's C.wood stays, by the skill's rule on colours.",
+    "Front and back show no end of the sloped desktop below the flat one, which the side view has: the side is believed, so the model is 3 cm wider there at 68-74 cm up.",
     "The user agreed to 76 cm high and about 120 wide on 2026-12-24; the pictures give 114.8."
   ]
 }

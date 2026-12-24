@@ -10,7 +10,9 @@ import { createTownStage } from "./stage";
 import { STROLLS } from "./strolls";
 
 /** The stage with everything that needs a graphics card replaced by notes of what was asked of it. */
-const { drawn, arranged, shown, lights } = vi.hoisted(() => ({
+const { drawn, arranged, shown, lights, rooms } = vi.hoisted(() => ({
+  /** Whether each room of a dream is in the picture, in the order they were built. */
+  rooms: [] as boolean[],
   lights: { awake: 1, glasses: [] as { at: unknown }[] },
   drawn: [] as { shot: CameraShot; fade: number; dawn: number }[],
   arranged: {} as Record<string, boolean>,
@@ -25,6 +27,10 @@ vi.mock("./view", () => ({
       const glass = { at: null as unknown };
       lights.glasses.push(glass);
       return { put: (at: unknown) => (glass.at = at) };
+    },
+    elsewhere: () => {
+      const room = rooms.push(false) - 1;
+      return (inPicture: boolean) => (rooms[room] = inPicture);
     },
     arrange: (patient: string, settled: boolean) => (arranged[patient] = settled),
     draw: (shot: CameraShot, _time: number, fade: number, _fall: number, dawn: number) => drawn.push({ shot, fade, dawn }),
@@ -331,6 +337,86 @@ describe("the ending", () => {
     expect(shown.mariam!.place).toEqual(place);
     expect(shown.mariam!.input.speed).toBeCloseTo(0);
     expect(steps).toEqual([]);
+  });
+});
+
+describe("a dream that is told", () => {
+  const visible = (): string[] => Object.keys(shown).filter((who) => shown[who]!.visible).sort();
+  const NEW: TownState = { patients: { mariam: "new", kamal: "new" } };
+  beforeEach(() => {
+    lights.glasses.length = 0;
+    rooms.length = 0;
+  });
+
+  it("takes the picture during the answer and gives the talk back as it was", () => {
+    stage.resume(NEW, { beside: "mariam" });
+    stage.focus("mariam");
+    run(2);
+    const talk = drawn.at(-1)!.shot;
+    expect(rooms).toEqual([]);
+    stage.playDream("mariam", 0);
+    stage.speak("mariam");
+    run(0.1);
+    expect(rooms).toEqual([true]);
+    expect(drawn.at(-1)!.fade).toBeGreaterThan(0.5);
+    run(3);
+    expect(visible()).toEqual(["mariam"]);
+    expect(lights.glasses.filter(({ at }) => at).length).toBeGreaterThan(1);
+    // Her voice is over the picture; her mouth and hands do not follow it.
+    expect(shown.mariam!.input).toMatchObject({ rest: "act", talking: expect.closeTo(0, 1) });
+    expect(shown.mariam!.input.hands).toBeDefined();
+    expect(steps).toEqual([]);
+
+    stage.playDream("mariam", 2);
+    run(0.1);
+    expect(visible()).toEqual([]);
+    expect(drawn.at(-1)!.fade).toBeLessThan(0.3);
+
+    stage.playDream("mariam", null);
+    run(2);
+    expect(rooms).toEqual([false]);
+    expect(lights.glasses.every(({ at }) => !at)).toBe(true);
+    expect(visible()).toContain("mariam");
+    expect(shown.mariam!.input.rest).toBe("clasp");
+    expect(document.querySelector<HTMLElement>(".street")!.dataset.scene).toBeUndefined();
+    for (const [i, v] of drawn.at(-1)!.shot.eye.entries()) expect(v).toBeCloseTo(talk.eye[i]!, 1);
+  });
+
+  it("builds each room once, and leaves when the player walks away from the talk", () => {
+    stage.resume(NEW, { beside: "kamal" });
+    stage.focus("kamal");
+    for (let i = 0; i < 2; i++) {
+      stage.playDream("kamal", 0);
+      run(0.5);
+      stage.playDream("kamal", null);
+      run(0.5);
+    }
+    expect(rooms).toEqual([false]);
+    stage.playDream("kamal", 1);
+    stage.focus(null);
+    stage.resume(NEW);
+    run(0.2);
+    expect(rooms).toEqual([false]);
+    expect(document.querySelector<HTMLElement>(".street")!.dataset.scene).toBeUndefined();
+  });
+
+  it("holds still when motion is unwelcome", async () => {
+    stage.dispose();
+    still = true;
+    await open();
+    stage.resume(NEW, { beside: "kamal" });
+    stage.focus("kamal");
+    stage.playDream("kamal", 2);
+    run(0.1);
+    const { shot } = drawn.at(-1)!;
+    run(4);
+    expect(drawn.at(-1)!.shot).toEqual(shot);
+  });
+
+  it("is nothing to a town that is not being looked at", () => {
+    stage.playDream("kamal", 0);
+    expect(rooms).toEqual([]);
+    stage.playDream("kamal", null);
   });
 });
 

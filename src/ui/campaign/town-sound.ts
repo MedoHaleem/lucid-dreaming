@@ -26,6 +26,8 @@ const GREETINGS: Record<TownspersonId, Foley> = {
 const KEEPSAKES: Record<PatientId, FoleyKey> = { mariam: "keys", kamal: "tea" };
 /** Before the town has been drawn, and when it cannot be. */
 const FROM_AFAR: AmbienceMix = { amb_street: { level: 0.5 }, amb_river: { level: 0.3 } };
+/** The tubes over the counter, and the river under the classroom. */
+const ASLEEP: Record<PatientId, AmbienceMix> = { mariam: { amb_pharmacy: { level: 0.6 } }, kamal: { amb_river: { level: 0.35 } } };
 const BY_THE_RIVER: AmbienceMix = { amb_river: { level: 0.9 } };
 
 const quieter = (mix: AmbienceMix, share: number): AmbienceMix =>
@@ -83,6 +85,21 @@ export class TownSound {
   /** The player stops somebody in the street; the town goes on around them. */
   greet(who: TownspersonId): void {
     this.out.play(GREETINGS[who]);
+  }
+
+  /** While a patient tells their dream, one line after another: the town is gone, and the room hums or drips instead. */
+  dream(patient: PatientId, line: number | null): void {
+    if (line === null) {
+      this.settle(false);
+      return;
+    }
+    if (line === 0) {
+      this.sleeping = true;
+      this.out.play({ key: "felt_D", gain: 0.5, rate: 0.5 });
+      this.out.ambience(ASLEEP[patient], 1.2);
+    }
+    const cue = patient === "mariam" ? line === 3 && ({ key: "shop_bell", gain: 0.22, rate: 0.7, delay: 0.5 } as const) : line === 1 && ({ key: "page", gain: 0.5, rate: 0.85, delay: 1.1 } as const);
+    if (cue) this.out.play(cue);
   }
 
   /** One soft note as each person begins to speak. */

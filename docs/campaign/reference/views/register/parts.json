@@ -1,0 +1,18 @@
+{
+  "size": {"wide": 41.2, "high": 2.2, "deep": 32},
+  "parts": {
+    "cover": {"pair": true, "side": [0, 20.6], "up": [0, 0.5], "front": [-16, 16], "colour": "#7c2f2c", "on": "ground"},
+    "pages": {"pair": true, "side": [0.45, 20.1], "up": [0.5, 2.1], "front": [-15.5, 15.5], "colour": "#e9dfbe", "on": "cover"},
+    "spine": {"side": [-0.45, 0.45], "up": [0.5, 2.16], "front": [-16, 16], "colour": "#1f3136", "on": "cover"},
+    "ruled lines": {"pair": true, "side": [0.45, 19.7], "up": 2.12, "front": "-11.3 to 11.3, every 0.754", "colour": "#7fa3c2", "on": "pages"},
+    "red lines": {"side": [-3.4, 16.8], "up": 2.13, "front": [-15.5, 15.5], "colour": "#c25a4a", "on": "pages"},
+    "signature box": {"side": [-19, -13], "up": 2.14, "front": [12.05, 14.4], "colour": "#3a4668", "on": "pages"}
+  },
+  "settled": [
+    "The picture stands upright and the register lies flat: its front picture is the model's top view.",
+    "An Arabic book ends on the reader's left, so the picture is mirrored: the signature box is at the bottom left and the red lines are on the right of each page.",
+    "The bookmark that hangs 0.3 cm out of the spine at the bottom is left out.",
+    "The names are ours: joined strokes that spell nothing, two on every third line of each page, forty in all.",
+    "The user agreed to 32 cm on 2026-12-24."
+  ]
+}

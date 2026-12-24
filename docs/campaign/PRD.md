@@ -36,14 +36,15 @@ A single-player campaign that starts in a small, modern Egyptian riverside town 
 21. As a player, I want to leave a dream and return to the town, so that I am never stuck.
 22. As a player, I want to visit the patients in either order, so that the town feels open.
 23. As a player, I want my progress kept when I close the page, so that I can return later.
-24. As a player, I want a short ending when both patients are healed, so that the prototype has a finish.
-25. As a player, I want to start the campaign again, so that I can replay it.
-26. As a player, I want music, ambience and effects to follow me between town and dream, each with its own volume, so that I stay in control.
-27. As a player without WebGL, or who prefers less motion, I want a plain list of patients, so that I can still play every dream.
-28. As a keyboard-only player, I want to reach every dialogue choice and button, so that I can finish the campaign without a mouse.
-29. As a base-game player, I want the existing modes to be exactly as they were, so that the campaign costs me nothing. (Later change: every place now has ambience, and a refused click a soft knock. The rules are untouched.)
-30. As a developer, I want the story, movement and cards to run in tests without a browser, so that I can change them safely.
-31. As a developer, I want to add a third patient as data, cards and one position in the town, so that the campaign can grow.
+24. As a player, I want to see what a patient dreams of while they tell me, so that I know what I am asked to walk into.
+25. As a player, I want a short ending when both patients are healed, so that the prototype has a finish.
+26. As a player, I want to start the campaign again, so that I can replay it.
+27. As a player, I want music, ambience and effects to follow me between town and dream, each with its own volume, so that I stay in control.
+28. As a player without WebGL, or who prefers less motion, I want a plain list of patients, so that I can still play every dream.
+29. As a keyboard-only player, I want to reach every dialogue choice and button, so that I can finish the campaign without a mouse.
+30. As a base-game player, I want the existing modes to be exactly as they were, so that the campaign costs me nothing. (Later change: every place now has ambience, and a refused click a soft knock. The rules are untouched.)
+31. As a developer, I want the story, movement and cards to run in tests without a browser, so that I can change them safely.
+32. As a developer, I want to add a third patient as data, cards and one position in the town, so that the campaign can grow.
 
 ## The Two Patients
 
@@ -91,7 +92,7 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 - **Patient content** (`src/game/campaign/`): each patient's cards, deck, dialogue and story. No DOM.
 - **Campaign progress** (`src/game/campaign/progress.ts`): a pure reducer over _not met, talked, healed_, plus versioned save and load. Bad data starts a new campaign.
 - **Town layout and motion** (`src/ui/campaign/`): the street plan, walking, collision, camera and nearest patient, as plain functions with no Three.js.
-- **Town** (`src/ui/campaign/town/`): the only folder that imports Three.js, reached through one dynamic import when the town opens. The rest of the app sees only `TownStage`: resume, suspend, focus, speak, fall asleep, dispose.
+- **Town** (`src/ui/campaign/town/`): the only folder that imports Three.js, reached through one dynamic import when the town opens. The rest of the app sees only `TownStage`: resume, suspend, focus, speak, settle, play the ending, play a dream, fall asleep, dispose.
 - **Campaign screen**: DOM, input, dialogue, and the plain patient list.
 - **App**: owns the passage title → town → dream → town → ending. Dreams go through the existing run path.
 
@@ -117,6 +118,13 @@ Exact text may change if simulation shows a card is broken; the gate is under Te
 - Five townspeople, made the same way as the main cast, populate the street: Hamada the ahwagy (20), Umm Karim (56), Sayed the bread carrier (35), Salma the student (19) and Rayyis Idris the felucca captain (66). Each has a stroll of their own with idle stops, and has four short talks that repeat in order.
 - Townspeople keep clear of the patients and of the place where the player talks to them, and the prompt there always names the patient. They have no marker, are not on the patient list and save nothing. Their talk is generic on purpose, so it is true at any point of the story.
 - Models are built as code with [GeoMeshy](https://github.com/LucasLuchetta/GeoMeshy) (MIT) by `scripts/build-campaign-models.mjs` and shipped as compact files; the paint pipeline then covers them like everything else.
+
+### Told dreams
+
+- When a patient answers what happens when they sleep, the picture leaves the street and shows it, one shot for each line: Mariam's pharmacy with a queue of faceless customers, and Kamal's third-floor classroom. These two closed rooms are only filmed, never walked in.
+- They are built on first use, stand apart from the town, and are left out of the picture the rest of the time.
+- Six models are new: a school desk, a blackboard, a teacher's table, a register, a medicine box and the faceless customer. Their pictures and measured sizes are in `docs/campaign/reference/views/`.
+- The customers have no face, and no label or name in a dream can be read.
 
 ### Sound
 
@@ -148,7 +156,7 @@ Targets: 60 frames per second at 1080p on the user's PC; under 25 ms per frame a
 
 ## Out of Scope
 
-- More than two patients, daytime, interiors, shops, quests, combat or running from enemies in the town.
+- More than two patients, daytime, interiors to walk in, shops, quests, combat or running from enemies in the town.
 - Voice acting, Arabic dialogue.
 - Expansion cards inside patient dreams, and difficulty settings for the campaign.
 - Tuning for phones beyond a working layout; phones always have the plain list.

@@ -93,6 +93,7 @@ function fakeTown(): { factory: TownStageFactory; stage: TownStage; options: () 
     speak: vi.fn(),
     settle: vi.fn(),
     playEnding: vi.fn(),
+    playDream: vi.fn(),
     fallAsleep: vi.fn(async () => {}),
     dispose: vi.fn(),
   };
@@ -811,6 +812,55 @@ describe("finding the way", () => {
     await click(choice("stay"));
     expect(get("#town").dataset.scene).toBeUndefined();
     expect(town.stage.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows what a patient dreams while they tell it, and nothing during the other answers", async () => {
+    const town = await withTown();
+    const shots = (): unknown[] => vi.mocked(town.stage.playDream).mock.calls.map(([, index]) => index);
+    for (const patient of ["mariam", "kamal"] as const) {
+      vi.mocked(town.stage.playDream).mockClear();
+      const { questions } = PATIENT_STORIES[patient];
+      const { answer } = questions.find(({ id }) => id === "dream")!;
+      town.options().onTalk(patient);
+      await readOn();
+      await click(choice(questions.find(({ id }) => id !== "dream")!.id));
+      await readOn();
+      expect(shots()).toEqual([]);
+      await click(choice("dream"));
+      expect([get("#town").dataset.view, get("#town").dataset.scene]).toEqual(["street", "dream"]);
+      expect(await readOn()).toEqual(answer.map(({ text }) => text));
+      expect(shots()).toEqual([...answer.keys(), null]);
+      expect(town.stage.playDream).toHaveBeenLastCalledWith(patient, null);
+      expect(get("#town").dataset.scene).toBeUndefined();
+      press("Escape");
+      await settle();
+    }
+  });
+
+  it("gives the street back when the player leaves in the middle of a dream", async () => {
+    const town = await withTown();
+    town.options().onTalk("mariam");
+    await readOn();
+    await click(choice("dream"));
+    await click(get('.talk [data-action="next"]'));
+    press("Escape");
+    await settle();
+    expect(town.stage.playDream).toHaveBeenLastCalledWith("mariam", null);
+    expect(get("#town").dataset.scene).toBeUndefined();
+    expect(talk().hidden).toBe(true);
+  });
+
+  it("goes on telling the dream when the town is lost", async () => {
+    const town = await withTown();
+    town.options().onTalk("kamal");
+    await readOn();
+    await click(choice("dream"));
+    town.options().onLost!();
+    expect([get("#town").dataset.view, get("#town").dataset.scene]).toEqual(["page", undefined]);
+    vi.mocked(town.stage.playDream).mockClear();
+    await readOn();
+    expect(town.stage.playDream).not.toHaveBeenCalled();
+    expect(choice("dream").dataset.asked).toBe("true");
   });
 
   it("goes straight to the closing picture when the ending is skipped", async () => {

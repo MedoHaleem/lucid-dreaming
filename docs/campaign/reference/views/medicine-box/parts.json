@@ -1,0 +1,14 @@
+{
+  "size": {"wide": 12.1, "high": 5.5, "deep": 2.1},
+  "parts": {
+    "card": {"side": [-6, 6], "up": [0, 5.5], "front": [-1, 1], "colour": "#eef0e6", "on": "ground"},
+    "band": {"side": [-6.03, 6.03], "up": [[0, 1.13], [1.28, 1.52]], "front": [-1.03, 1.03], "colour": "the label's", "on": "card"},
+    "square": {"side": [-5.25, -3.25], "up": [2.3, 4.52], "front": [1, 1.04], "colour": "the label's", "on": "card"},
+    "lines": {"side": [-2.5, [1.7, 5.1, 0.8]], "up": [[4.05, 4.52], [3.18, 3.65], [2.31, 2.78]], "front": [1, 1.04], "colour": "#7d828c", "on": "card"}
+  },
+  "settled": [
+    "The picture is 13.5 cm wide at 5.5 high. The user agreed to 12 on 2026-12-24, so everything across is 11% narrower; heights are the picture's.",
+    "The label is also on the back, so that it shows whichever way the box is turned.",
+    "Three more labels have the same parts with other colours and line lengths: it never says the same thing twice."
+  ]
+}

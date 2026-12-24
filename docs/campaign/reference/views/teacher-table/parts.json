@@ -1,0 +1,20 @@
+{
+  "size": {"wide": 132, "high": 78, "deep": 99},
+  "parts": {
+    "top": {"side": [-66, 66], "up": [74.8, 78], "front": [-49.5, 49.5], "colour": "C.wood, lighter", "on": "legs"},
+    "legs": {"pair": true, "side": [55.3, 61.6], "up": [0, 74.8], "front": [[38.8, 45.1], [-45.1, -38.8]], "colour": "C.wood", "on": "ground"},
+    "end boards": {"pair": true, "side": [56.6, 60.2], "up": [63.6, 74.8], "front": [-38.8, 38.8], "colour": "C.wood", "on": "legs"},
+    "front rails": {"side": [-55.3, 55.3], "up": [[69, 74.8], [34.7, 40.5]], "front": [40, 44.4], "colour": "C.wood", "on": "legs"},
+    "front panel": {"side": [-55.3, 55.3], "up": [40.5, 69], "front": [40.8, 42.8], "colour": "C.wood, lighter", "on": "front rails"},
+    "back board": {"side": [-55.3, 55.3], "up": [58.2, 74.8], "front": [-42.4, -40], "colour": "C.wood", "on": "legs"},
+    "drawer": {"side": [-55.3, -17.8], "up": [60.5, 72.6], "front": [-43.4, -42.4], "colour": "C.wood, lighter", "on": "back board"},
+    "fixed panel": {"side": [-14.7, 55.3], "up": [60.5, 72.6], "front": [-43.4, -42.4], "colour": "C.wood, lighter", "on": "back board"},
+    "handle": {"side": [-40.1, -33.6], "up": [66.2, 67.5], "front": [-45, -43.4], "colour": "C.brass", "on": "drawer"}
+  },
+  "settled": [
+    "The back view draws the far legs beside the near ones and a little shorter, which is perspective. Left out.",
+    "The handle is dark in the picture; C.brass is the town's.",
+    "No top view: the 99 cm of depth rest on the side view alone.",
+    "The user agreed to 78 cm high on 2026-12-24."
+  ]
+}

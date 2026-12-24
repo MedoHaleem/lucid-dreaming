@@ -65,6 +65,7 @@ What follows from that:
 - **The keepsake is handed over in `consent`:** the night keys, the glass of tea. The picture and the patient list both rely on it.
 - **Six lines move something.** Each has a sound, and two of them change how a patient stands in the town. Keep what happens in them, in whatever words: `mariam.consent.1` (keys), `mariam.bright.4` (she sits down), `kamal.consent.2` (tea), `kamal.bright.4` (somebody takes the empty chair), `ending.3` (glasses) and `ending.7` (footsteps).
 - **The ending is staged line by line** in `src/ui/campaign/town/ending.ts`: they walk up (2), three glasses (3), his tea (4), the river behind him (5), a hand on the heart (6), one lit window (7). Another number of lines, or another order, needs new shots.
+- **The answers `mariam.dream` and `kamal.dream` are staged line by line** in `src/ui/campaign/town/dreams.ts`. Mariam: the counter and the queue (1), the box passed over (2), the label that changes (3), reaching after them (4). Kamal: the classroom (1), the register opened (2), the names fading down to the empty signature box (3). Another number of lines, or another order, needs new shots.
 - **Secular:** he is not a healer, priest or magician. Do not use *jinn*, *possession*, *exorcism*, *magic* or *curse*. No scripture or prayer, no diagnosis and no medical advice.
 - **Modern Egypt, no postcards:** no pharaohs, camels or bazaar mystique, and nobody explains their own culture to the player.
 

@@ -5,6 +5,7 @@ import type { Acquaintance, TownStage, TownStageFactory, TownState } from "../to
 import { createInput } from "./controls";
 import { createApproach, createFootsteps, overheard, sideOf, townMix } from "./hearing";
 import { AT_REST, eyesOf as eyesOfPlayer, GLASSES, lookAt, serve, stageEnding, type Staging, teaGlass } from "./ending";
+import { createDreamSet, type DreamSet, type DreamStaging, stageDream } from "./dreams";
 import { createHint } from "./hint";
 import { groundY, PATIENT_SPOTS, type PatientSpot, type Solid, solidsWith, spareChair, spotOf } from "./layout";
 import {
@@ -34,6 +35,9 @@ const CAMERA_MOVE = 0.95;
 const FALL_SECONDS = 1.7;
 const WAKE_SECONDS = 1.3;
 const LISTEN_EVERY = 0.2;
+
+/** What a scene shows so many seconds after its shot began. */
+type Play = (time: number, tall: boolean) => Staging | DreamStaging;
 
 interface Actor {
   yaw: number;
@@ -131,8 +135,9 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
   /** 0 awake, 1 asleep; waking winds the same picture back. */
   let fall = 0;
   let falling: (() => void) | null = null;
-  /** The ending, while it has the picture; the street waits behind it. */
-  let scene: { line: number; time: number; now: Staging } | null = null;
+  /** The ending or a dream that is told, while it has the picture; the street waits behind it. */
+  let scene: { of: "ending" | "dream"; play: Play; time: number; now: Staging | DreamStaging } | null = null;
+  let dreams: DreamSet | null = null;
   const glasses: Prop[] = [];
   const treading = (["banisher", ...PATIENT_IDS] as const).map((who) => ({ who, stride: 0, footstep: createFootsteps() }));
   let running = false;
@@ -239,7 +244,8 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     }
     actor.yaw = ease(actor.yaw, yaw, 0.16, dt);
     actor.nod = ease(actor.nod, nod, 0.2, dt);
-    actor.talking = ease(actor.talking, speaker === who ? 1 : 0, 0.14, dt);
+    // A dream is told over the picture; nobody in it speaks.
+    actor.talking = ease(actor.talking, speaker === who && scene?.of !== "dream" ? 1 : 0, 0.14, dt);
     actor.ease = ease(actor.ease, isPatient(who) && state.patients[who] === "healed" ? 1 : 0, 0.4, dt);
     const own = CAST.indexOf(who);
     if (clock > actor.nextBlink + 0.16) actor.nextBlink = clock + 1.8 + 2.6 * Math.abs(Math.sin(clock * 12.9 + own));
@@ -284,12 +290,12 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     for (const walker of strolls.walkers) showWalker(walker, dt);
   };
 
-  const staged = (line: number, time: number): Staging => stageEnding(line, still ? AT_REST : time, canvas.height > canvas.width);
+  const staged = (play: Play, time: number): Staging | DreamStaging => play(still ? AT_REST : time, canvas.height > canvas.width);
 
   const playScene = (dt: number): void => {
     if (!scene) return;
     scene.time += dt;
-    const now = (scene.now = staged(scene.line, scene.time));
+    const now = (scene.now = staged(scene.play, scene.time));
     shot = now.camera;
     view.awake(now.awake);
     const ear = { x: shot.eye[0], z: shot.eye[2], yaw: Math.atan2(shot.at[0] - shot.eye[0], shot.at[2] - shot.eye[2]) };
@@ -300,21 +306,49 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
         people[who].withdraw();
         continue;
       }
-      const { place, speed, stride: at, rest, leaving, watch, ease: calm } = acting;
+      const { place, speed, stride: at, rest, leaving, watch, ease: calm, hands, bow } = acting;
       const { yaw, nod } = lookAt(acting, eyesOfPlayer(who));
       const face = act(who, place, { x: watch[0], z: watch[2], nod }, dt, { yaw, nod });
       const trail = speed * 0.028;
       people[who].setVisible(true);
       people[who].show(
-        place, { time: clock + CAST.indexOf(who) * 3.1, speed, stride: at, rest, leaving, talking: actors[who].talking, look: { yaw: actors[who].yaw, nod: actors[who].nod } },
-        { ...face, ease: who === "banisher" ? calm : 1 }, { x: -Math.sin(place.heading) * trail, z: -Math.cos(place.heading) * trail },
+        place,
+        {
+          time: clock + CAST.indexOf(who) * 3.1, speed, stride: at, rest, leaving, talking: actors[who].talking,
+          look: { yaw: actors[who].yaw, nod: actors[who].nod }, ...(hands && { hands }), ...(bow !== undefined && { bow }),
+        },
+        { ...face, ease: who === "banisher" || scene.of === "dream" ? calm : 1 }, { x: -Math.sin(place.heading) * trail, z: -Math.cos(place.heading) * trail },
       );
       const landed = tread.footstep(tread.stride, at, speed, place);
       tread.stride = at;
       const away = landed && overheard(ear, place.x, place.z);
       if (landed && away && !now.hushed) onStep?.({ ...landed, away });
     }
-    serve(glasses, people, now);
+    if ("things" in now) dreams?.place(now.things);
+    else serve(glasses, people, now);
+  };
+
+  /** Cuts to a shot of a scene; the first one of a scene takes the picture from the street. */
+  const cutTo = (of: "ending" | "dream", play: Play): void => {
+    if (scene && scene.of !== of) endScene();
+    if (!scene) {
+      for (const who of CAST) people[who]!.withdraw();
+      fall = 0;
+      fade = still ? 0 : 1;
+      input.setActive(false);
+      prompt.hidden = true;
+      element.dataset.scene = of;
+      element.hidden = false;
+    }
+    scene = { of, play, time: 0, now: staged(play, 0) };
+    // Nobody turns their head from where it was in another shot.
+    for (const tread of treading) {
+      const acting = scene.now.cast[tread.who];
+      if (!acting) continue;
+      Object.assign(actors[tread.who], lookAt(acting, eyesOfPlayer(tread.who)));
+      tread.stride = acting.stride;
+    }
+    start();
   };
 
   /** The street gets its picture back. */
@@ -322,6 +356,7 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
     if (!scene) return;
     scene = null;
     for (const glass of glasses) glass.put(null);
+    dreams?.close();
     view.awake(1);
     for (const who of CAST) people[who]!.setVisible(true);
     delete element.dataset.scene;
@@ -491,28 +526,26 @@ export const createTownStage: TownStageFactory = async ({ root, onTalk, onLost, 
       element.dataset.ready = "true";
     },
     playEnding(line) {
-      if (!scene) {
-        for (const who of CAST) people[who]!.withdraw();
-        while (glasses.length < GLASSES) glasses.push(view.prop(teaGlass()));
+      while (glasses.length < GLASSES) glasses.push(view.prop(teaGlass()));
+      if (scene?.of !== "ending") {
         focus = null;
         speaker = null;
-        fall = 0;
-        fade = still ? 0 : 1;
-        input.setActive(false);
-        prompt.hidden = true;
-        element.dataset.scene = "ending";
-        element.hidden = false;
       }
-      scene = { line, time: 0, now: staged(line, 0) };
-      // Nobody turns their head from where it was in another shot.
-      for (const tread of treading) {
-        const acting = scene.now.cast[tread.who];
-        if (!acting) continue;
-        Object.assign(actors[tread.who], lookAt(acting, eyesOfPlayer(tread.who)));
-        tread.stride = acting.stride;
-      }
-      start();
+      cutTo("ending", (time, tall) => stageEnding(line, time, tall));
       element.dataset.ready = "true";
+    },
+    playDream(patient, line) {
+      if (line === null) {
+        if (scene?.of !== "dream") return;
+        endScene();
+        cameraFrom = null;
+        fade = still ? 0 : 1;
+        return;
+      }
+      if (!running) return;
+      dreams ??= createDreamSet(view);
+      dreams.open(patient);
+      cutTo("dream", (time, tall) => stageDream(patient, line, time, tall));
     },
     settle(patient) {
       settling.settle(patient, still || !running);

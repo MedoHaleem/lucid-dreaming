@@ -89,6 +89,21 @@ describe("the sound of the town", () => {
     expect(played[1]!.pan).toBe(0.7);
   });
 
+  it("swaps the street for the room that somebody dreams of, until they have told it", () => {
+    town.arrive(false);
+    town.hear({ amb_street: { level: 1 } });
+    town.dream("mariam", 0);
+    expect(Object.keys(around)).toEqual(["amb_pharmacy"]);
+    town.hear({ amb_street: { level: 1 } });
+    expect(Object.keys(around)).toEqual(["amb_pharmacy"]);
+    town.dream("mariam", null);
+    expect(levels(around)).toEqual({ amb_street: 1 });
+    town.dream("kamal", 0);
+    town.dream("kamal", 1);
+    expect(Object.keys(around)).toEqual(["amb_river"]);
+    expect(keys().at(-1)).toBe("page");
+  });
+
   it("walks two people out of hearing at the end", () => {
     town.line("farewell");
     const steps = [...played].sort((a, b) => a.delay! - b.delay!);

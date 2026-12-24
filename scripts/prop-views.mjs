@@ -84,7 +84,7 @@ const outside = [];
 for (const { data } of meshes) for (let i = 0; i < data.length; i += STRIDE * 3) {
   const world = [0, 1, 2].map((k) => [data[i + k * STRIDE], data[i + k * STRIDE + 1], data[i + k * STRIDE + 2]]);
   // Paving, tiles and road lie flat at ground level; they are not part of what stands on them.
-  if (world.every(([px, py, pz]) => Math.abs(py - groundY(px, pz)) < 0.03 && Math.abs(py - world[0][1]) < 0.001)) continue;
+  if (!model && world.every(([px, py, pz]) => Math.abs(py - groundY(px, pz)) < 0.03 && Math.abs(py - world[0][1]) < 0.001)) continue;
   const corners = world.map((p) => own(...p));
   if (corners.every(inside)) triangles.push({ corners, world, color: [data[i + 6], data[i + 7], data[i + 8]] });
   else if (corners.some(([s, , f]) => Math.hypot(s, f) < radius * 4)) outside.push({ corners, world });

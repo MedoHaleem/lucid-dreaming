@@ -1,0 +1,19 @@
+{
+  "size": {"wide": 65.7, "high": 170, "deep": 69.2},
+  "parts": {
+    "coat": {"colour": "#1c3a66", "on": "ground", "rows [up, half side, half front, middle front]": [[0, 27.6, 27.2, 0.6], [30, 25.6, 25.8, 0.6], [60, 23.4, 24, 0.4], [90, 21, 21.4, 0], [112, 19.4, 19.6, -0.4]]},
+    "shawl": {"colour": "#24487c", "on": "coat", "rows [up, half side, half front, middle front]": [[111, 27.4, 21, -0.6], [114, 29.4, 21.8, -0.8], [126, 26.6, 18.6, -2.8], [134, 18.8, 17.4, -2.8], [145, 15, 18.4, -0.4], [158, 14.1, 16.9, 0.2], [168, 7.5, 9.2, 0.8], [170, 0.1, 0.1, 0.8]]},
+    "face, empty": {"side": [-10.6, 10.6], "up": [136.8, 164.1], "front": [14, 19], "colour": "#0f2140", "on": "shawl"},
+    "right arm": {"colour": "#1c3a66", "on": "coat", "rows [side, up, front, radius]": [[-24, 116, -1, 5.5], [-26.2, 95, 0, 6.3], [-14.5, 91, 21, 4.6]]},
+    "right hand": {"side": [-19, -4], "up": [88, 96], "front": [20, 42.6], "colour": "#2d5288", "on": "right arm"},
+    "left arm": {"colour": "#1c3a66", "on": "coat", "rows [side, up, front, radius]": [[24, 116, -2, 5.8], [27, 68, 0, 5.4]]},
+    "left hand": {"side": [23, 31], "up": [52, 69], "front": [-2, 5], "colour": "#2d5288", "on": "left arm"}
+  },
+  "settled": [
+    "The painter stood the figure on a chess-pawn foot at 0-24 cm up. Left out: the coat goes straight down to the ground.",
+    "The left hand hangs beside the coat in every view and is kept, though the words did not ask for one.",
+    "The side view turns about a point 7.5 cm behind the middle of its outline; that point is front 0.",
+    "A lighter version (shadowCustomer(false)) with the same rows and fewer corners stands further back in the queue.",
+    "The user agreed to 170 cm on 2026-12-24. No top view: the depth rests on the side view alone."
+  ]
+}
