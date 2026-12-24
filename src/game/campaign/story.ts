@@ -35,6 +35,8 @@ export interface PatientStory {
   questions: readonly StoryQuestion[];
   /** Permission and the keepsake; after these the dream can be entered. */
   consent: readonly StoryLine[];
+  /** The banisher asks to carry one good memory, and they name the two in their deck's `carry`. Heard before every dream. */
+  offer: readonly StoryLine[];
   /** Back in town, by how the dream ended. */
   waking: Record<"bright" | "dark" | "tie", readonly StoryLine[]>;
   /** Talking again before the dream has been won. */
@@ -99,6 +101,10 @@ const MARIAM: PatientStory = {
     mariam("Wait. You're going to sleep standing up? Take the stool behind the counter at least."),
     banisher("Force of habit. Easier to wake up sharp on my feet when things turn rough in there."),
     mariam("Suit yourself. Go on, then, before a customer walks in and wonders why we're both staring at my keys."),
+  ],
+  offer: [
+    banisher("Lend me one good memory, Doctora. It will be beside me from the first minute in there."),
+    mariam("Take the little boy whose fever broke, or my sister's voice note about her terrible cat. You choose."),
   ],
   waking: {
     bright: [
@@ -171,7 +177,7 @@ const KAMAL: PatientStory = {
         kamal("Oh, the ahwagy, bless his noisy tray. Sets my glass down without asking—two and a half sugars, stirred twice."),
         kamal("And last month on the corniche, a giant of a man with a beard down to his chest clapped my shoulder. Little Mahmoud from ninety-eight!"),
         kamal("Named every bend of the river from here to Aswan right under the streetlamp. Nearly made an old fool weep into his scarf."),
-        banisher("A student who keeps his map twenty years later is worth more than a ledger, Ustaz. I'll take that memory in with me."),
+        banisher("A student who keeps his map twenty years later is worth more than a ledger, Ustaz. That's a memory to carry in."),
       ],
     },
   ],
@@ -182,6 +188,10 @@ const KAMAL: PatientStory = {
     kamal("Tell me honestly, son—does walking through other people's shadows not tire you out? You have weary eyes under that hat."),
     banisher("Better my eyes than yours, Ustaz. I know how to shake it off before morning."),
     kamal("Stubborn as a headmaster! Go on, then, before I turn polite and refuse you."),
+  ],
+  offer: [
+    banisher("Lend me one good memory, Ustaz. I want it in my hand from the moment I step inside."),
+    kamal("Gladly. Take my old student Mahmoud, who still knew me, or my children's Friday call from abroad. You choose."),
   ],
   waking: {
     bright: [

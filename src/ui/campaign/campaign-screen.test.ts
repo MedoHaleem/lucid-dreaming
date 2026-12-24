@@ -32,6 +32,9 @@ const talk = (): HTMLElement => get(".talk");
 const line = (): string => get(".talk__line").textContent ?? "";
 const spoken = (): string => get(".talk__spoken").textContent ?? "";
 const choice = (id: string): HTMLButtonElement => get(`.talk [data-option-id="${id}"]`);
+/** The memories the patients offer to carry in. */
+const CHILD = "bmem:mariam_0";
+const VOICE_NOTE = "bmem:mariam_2";
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
@@ -235,10 +238,10 @@ describe("conversation", () => {
     expect(document.activeElement).toBe(choice("dream"));
 
     await click(choice("look"));
-    expect(await readOn()).toEqual(mariam.consent.map(({ text }) => text));
+    expect(await readOn()).toEqual([...mariam.consent, ...mariam.offer].map(({ text }) => text));
     expect(loadProgress(storage).patients.mariam.status).toBe("talked");
     expect(calls.onDream).not.toHaveBeenCalled();
-    await click(choice("enter"));
+    await click(choice(CHILD));
     expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
     expect(talk().hidden).toBe(true);
   });
@@ -246,7 +249,7 @@ describe("conversation", () => {
   it("can be declined, and then the dream stays open", async () => {
     openScreen({}, metMariam);
     await click(row("mariam", "talk"));
-    expect(await readOn()).toEqual(mariam.again.map(({ text }) => text));
+    expect(await readOn()).toEqual([...mariam.again, ...mariam.offer].map(({ text }) => text));
     expect(get('.talk [data-action="leave"]').hidden, "Not right now says it already").toBe(true);
     await click(choice("later"));
     expect(calls.onDream).not.toHaveBeenCalled();
@@ -265,7 +268,49 @@ describe("conversation", () => {
     await click(row("mariam", "talk"));
     await readOn();
     await click(choice("enter"));
+    expect(await readOn()).toEqual(mariam.offer.map(({ text }) => text));
+    await click(choice(VOICE_NOTE));
     expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(loadProgress(storage).patients.mariam).toMatchObject({ status: "healed", carry: VOICE_NOTE });
+  });
+
+  it("offers the same two memories whichever question was asked, and keeps the one chosen", async () => {
+    for (const { id: asked } of mariam.questions) {
+      openScreen({}, restart());
+      await click(row("mariam", "talk"));
+      await readOn();
+      await click(choice(asked));
+      await readOn();
+      await click(choice("look"));
+      await readOn();
+      const offered = [...document.querySelectorAll<HTMLElement>(".talk__choices button")];
+      expect(offered.map((button) => button.dataset.optionId)).toEqual([CHILD, VOICE_NOTE, "later"]);
+      expect(offered[0]!.textContent).toContain("the Child Who Got Better");
+      await click(choice(CHILD));
+      expect(screen.carriedInto("mariam")).toBe(CHILD);
+      expect(loadProgress(storage).patients.mariam.carry).toBe(CHILD);
+      screen.close();
+    }
+  });
+
+  it("names the memory on the patient list, and lets another talk change it", async () => {
+    openScreen({}, metMariam);
+    const card = (): string => get('[data-patient="mariam"]').textContent!;
+    expect(card()).toContain("You carry no memory in yet");
+    await click(row("mariam", "talk"));
+    await readOn();
+    await click(choice(CHILD));
+    screen.suspend();
+    screen.resume("mariam");
+    expect(card()).toContain("You carry “the Child Who Got Better”");
+    await click(row("mariam", "talk"));
+    await readOn();
+    await click(choice("later"));
+    expect(screen.carriedInto("mariam"), "not now changes nothing").toBe(CHILD);
+    await click(row("mariam", "talk"));
+    await readOn();
+    await click(choice(VOICE_NOTE));
+    expect(screen.carriedInto("mariam")).toBe(VOICE_NOTE);
   });
 
   it("does not tell the story of a healed patient a second time", async () => {
@@ -336,7 +381,7 @@ describe("conversation", () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
       await vi.advanceTimersByTimeAsync(0);
     };
-    for (const _ of mariam.again) await tap(get('.talk [data-action="next"]'));
+    for (const _ of [...mariam.again, ...mariam.offer]) await tap(get('.talk [data-action="next"]'));
     await tap(choice("later"));
     expect(talk().hidden).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
@@ -348,11 +393,11 @@ describe("conversation", () => {
     vi.useFakeTimers();
     openScreen({}, metMariam);
     row("mariam", "talk").click();
-    for (const _ of mariam.again) {
+    for (const _ of [...mariam.again, ...mariam.offer]) {
       press("Enter");
       await vi.advanceTimersByTimeAsync(0);
     }
-    const answer = choice("enter");
+    const answer = choice(CHILD);
     const tap = (key: string): boolean => {
       const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
       answer.dispatchEvent(event);
@@ -398,13 +443,14 @@ describe("coming back from a dream", () => {
     screen.recordWaking("mariam", "tie");
     screen.resume("mariam", "tie");
     expect(get("#town").hidden).toBe(false);
-    expect(await readOn()).toEqual(mariam.waking.tie.map(({ text }) => text));
-    await click(choice("enter"));
+    expect(await readOn()).toEqual([...mariam.waking.tie, ...mariam.offer].map(({ text }) => text));
+    await click(choice(CHILD));
     expect(calls.onDream).toHaveBeenCalledTimes(2);
     expect(loadProgress(storage).patients.mariam).toEqual({
       status: "talked",
       tries: 1,
       lastWaking: "tie",
+      carry: CHILD,
     });
   });
 
@@ -581,7 +627,7 @@ describe("with a town", () => {
     town.options().onTalk("mariam");
     await readOn();
     vi.mocked(town.stage.resume).mockClear();
-    await click(choice("enter"));
+    await click(choice(CHILD));
     expect(town.stage.suspend).toHaveBeenCalled();
     expect(town.stage.resume).not.toHaveBeenCalled();
     screen.suspend();
@@ -608,7 +654,7 @@ describe("with a town", () => {
     await settle();
     town.options().onTalk("mariam");
     await readOn();
-    choice("enter").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    choice(CHILD).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     await settle();
     expect(onFallAsleep).toHaveBeenCalledTimes(1);
     expect(get(".town__hud").inert).toBe(true);
@@ -625,7 +671,7 @@ describe("with a town", () => {
     await settle();
     town.options().onTalk("mariam");
     await readOn();
-    await click(choice("enter"));
+    await click(choice(CHILD));
     expect(town.stage.fallAsleep).not.toHaveBeenCalled();
     expect(calls.onDream).toHaveBeenCalledTimes(1);
   });
@@ -948,7 +994,7 @@ describe("finding the way", () => {
     const music = () => sound.music.mock.calls.flat();
     await click(row("mariam", "talk"));
     await readOn();
-    await click(choice("enter"));
+    await click(choice(CHILD));
     expect(sound.play).toHaveBeenCalledWith(expect.objectContaining({ key: "asleep", close: true }));
     expect(sound.ambience).toHaveBeenLastCalledWith({}, expect.any(Number));
     screen.suspend();

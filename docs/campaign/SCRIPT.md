@@ -36,17 +36,18 @@ The pharmacy and the ahwa are a short walk apart. Whether Mariam and Kamal know 
 
 1. **First meeting:** `opening`.
 2. **Questions:** the player picks from three, in any order, and may repeat them. A fourth choice, “May I look?”, unlocks after one answer. These choices are what the banisher says out loud. The patient answers them directly, and the words are not repeated as a line.
-3. **Permission:** `consent`, then a picture of the night keys in an open palm (Mariam) or a glass of tea (Kamal), with the choice “Enter the dream” or “Not right now”. As he enters, the camera turns to the banisher and his eyes close.
+3. **Permission:** `consent`, then `offer`: the banisher asks to carry one good memory, and the patient names two of their own. Then a picture of the night keys in an open palm (Mariam) or a glass of tea (Kamal), with one way to enter for each memory, or “Not right now”. The memory chosen is among the first cards of the dream and is marked there; “Try again” and the patient list use the same one. As he enters, the camera turns to the banisher and his eyes close.
 4. **The dream**, a card game of about ten rounds.
-5. **Back in town:** `bright` if he woke with more bright than dark. `dark` if there was more dark, or if the worst fear reached the memory: one scene for both, so it cannot assume the fear was seen. `tie` if the two were equal, which is rare. After a loss or a tie the player may also press “Try again” and skip the scene. After `dark` and `tie` the choice to enter the dream comes up again at once.
-6. **Later visits:** `again` until the dream is won, followed by the same choice to enter. It also plays when the player said “Not right now” or left a dream halfway, so there may have been no dream yet. `healed` plays on every visit after a win, and ends with the choice “Good night” or “Walk the dream again”. A second walk changes nothing in the story.
+5. **Back in town:** `bright` if he woke with more bright than dark. `dark` if there was more dark, or if the worst fear reached the memory: one scene for both, so it cannot assume the fear was seen. `tie` if the two were equal, which is rare. After a loss or a tie the player may also press “Try again” and skip the scene. After `dark` and `tie`, `offer` and the choice to enter come up again at once.
+6. **Later visits:** `again` until the dream is won, followed by `offer` and the same choice to enter. It also plays when the player said “Not right now” or left a dream halfway, so there may have been no dream yet. `healed` plays on every visit after a win, and ends with the choice “Good night” or “Walk the dream again”; the second leads to `offer`. A second walk changes nothing in the story.
 7. **`ending`**, once, straight after the second patient's `bright` scene. It is not staged in the town. It plays over a painting of the banisher alone, seen from behind, walking along the corniche at night: the river, a row of lamps, blocks of flats with some windows lit. A portrait stands beside each spoken line. Tea, a board or company can be mentioned, but are not in the picture. Afterwards the player can go back to the title or walk the night again, with both patients still at their places. The patient list can show the ending once more.
 
 What follows from that:
 
 - The player may have heard **only one of the three answers** before `consent`, and does not have to hear the others at all.
 - Either patient can come first, so neither can mention the other before `ending`.
-- `dark`, `tie`, `again` and `healed` can be read several times. They should survive it.
+- `dark`, `tie`, `again`, `healed` and above all `offer` can be read several times. They should survive it.
+- `offer` follows `consent`, `dark`, `tie`, `again` and `healed`, so its first line must fit after each of them. It must make sense to somebody who never heard of either memory.
 - The patient list, where the `profile` lines are shown, is a plain alternative to walking the town. A player can finish the story without opening it, so nothing may depend on it.
 - Leaving a first talk before the end of `consent` starts it again from `opening`.
 
@@ -62,6 +63,7 @@ What follows from that:
 - **Already painted or modelled, so it stays:** the names, looks and places above; the night keys in an open palm and the glass of tea, which open the dreams; the backgammon board and the empty chair; the pharmacy's white light; what each card shows (section 7).
 - **English**, with the few Egyptian words above. No invented Arabic: every Arabic word and form of address will be checked by an Egyptian Arabic speaker.
 - **Consent matters:** he enters only when the patient clearly agrees. Either of them may raise it first.
+- **The memory is lent, not taken.** In `offer` the banisher asks and the patient names both memories; the player picks. They are the cards `bmem:mariam_0` and `bmem:mariam_2`, `bmem:kamal_0` and `bmem:kamal_3`. No line outside `offer` may say which one he carries, because it can be either.
 - **The keepsake is handed over in `consent`:** the night keys, the glass of tea. The picture and the patient list both rely on it.
 - **Six lines move something.** Each has a sound, and two of them change how a patient stands in the town. Keep what happens in them, in whatever words: `mariam.consent.1` (keys), `mariam.bright.4` (she sits down), `kamal.consent.2` (tea), `kamal.bright.4` (somebody takes the empty chair), `ending.3` (glasses) and `ending.7` (footsteps).
 - **The ending is staged line by line** in `src/ui/campaign/town/ending.ts`: they walk up (2), three glasses (3), his tea (4), the river behind him (5), a hand on the heart (6), one lit window (7). Another number of lines, or another order, needs new shots.
@@ -80,7 +82,7 @@ Found while putting the rewrite into the game. Nothing here was changed without 
 1. **When the morning pharmacist comes.** `mariam.healed` says seven o'clock, but `ending` is just before dawn with the relief only ten minutes early. In Cairo the first light is well before seven for most of the year. “At six” would be closer.
 2. **`kamal.dark` has no clear yes.** Kamal says to leave it be, and the banisher goes back in. One more line for Kamal, such as “Go on, then.”, keeps the rule that he only enters with permission.
 3. **“It pushed me out early”** in `mariam.dark` is wrong when the dream was played to its end and lost on points. Without “early” it is always true.
-4. **“I'll take that memory”** in Kamal's third answer comes before he has agreed to anything. “I would take” is safer.
+4. *Settled:* Kamal's third answer no longer says “I'll take that memory in with me”. He had not agreed to anything yet, and the player may carry the other one.
 5. **How long ago the school was.** One line says twenty years, but the class of ninety-eight is further back than that. “All these years later” is always right.
 6. **British and American spelling are mixed** (“travellers”, “Marvelously”).
 7. **Two cards show somebody else** than the lines describe: the boy in Mariam's bright memory and Mahmoud.
@@ -151,6 +153,13 @@ Each line starts with its id, then the speaker.
 [mariam.consent.3] MARIAM: Wait. You're going to sleep standing up? Take the stool behind the counter at least.
 [mariam.consent.4] BANISHER: Force of habit. Easier to wake up sharp on my feet when things turn rough in there.
 [mariam.consent.5] MARIAM: Suit yourself. Go on, then, before a customer walks in and wonders why we're both staring at my keys.
+```
+
+**mariam.offer** · before every dream, just above the choice to enter
+
+```text
+[mariam.offer.1] BANISHER: Lend me one good memory, Doctora. It will be beside me from the first minute in there.
+[mariam.offer.2] MARIAM: Take the little boy whose fever broke, or my sister's voice note about her terrible cat. You choose.
 ```
 
 **mariam.bright** · back in town, dream won
@@ -242,7 +251,7 @@ Each line starts with its id, then the speaker.
 [kamal.help.1] KAMAL: Oh, the ahwagy, bless his noisy tray. Sets my glass down without asking—two and a half sugars, stirred twice.
 [kamal.help.2] KAMAL: And last month on the corniche, a giant of a man with a beard down to his chest clapped my shoulder. Little Mahmoud from ninety-eight!
 [kamal.help.3] KAMAL: Named every bend of the river from here to Aswan right under the streetlamp. Nearly made an old fool weep into his scarf.
-[kamal.help.4] BANISHER: A student who keeps his map twenty years later is worth more than a ledger, Ustaz. I'll take that memory in with me.
+[kamal.help.4] BANISHER: A student who keeps his map twenty years later is worth more than a ledger, Ustaz. That's a memory to carry in.
 ```
 
 **kamal.consent** · after the player presses “May I look?”
@@ -254,6 +263,13 @@ Each line starts with its id, then the speaker.
 [kamal.consent.4] KAMAL: Tell me honestly, son—does walking through other people's shadows not tire you out? You have weary eyes under that hat.
 [kamal.consent.5] BANISHER: Better my eyes than yours, Ustaz. I know how to shake it off before morning.
 [kamal.consent.6] KAMAL: Stubborn as a headmaster! Go on, then, before I turn polite and refuse you.
+```
+
+**kamal.offer** · before every dream, just above the choice to enter
+
+```text
+[kamal.offer.1] BANISHER: Lend me one good memory, Ustaz. I want it in my hand from the moment I step inside.
+[kamal.offer.2] KAMAL: Gladly. Take my old student Mahmoud, who still knew me, or my children's Friday call from abroad. You choose.
 ```
 
 **kamal.bright** · back in town, dream won
@@ -437,7 +453,7 @@ The names are yours to improve; the rule text is fixed. A higher weight means th
 
 ## 8. Interface text
 
-Keep these about as long as they are. `{keepsake}` and `{number}` are filled in by the game.
+Keep these about as long as they are. `{keepsake}`, `{memory}` (the name of a card) and `{number}` are filled in by the game.
 
 **Title screen**
 
@@ -459,6 +475,8 @@ Keep these about as long as they are. `{keepsake}` and `{number}` are filled in 
 [ui.state.dark] You woke troubled. The dream is still open.
 [ui.state.tie] You woke unsure. The dream is still open.
 [ui.state.healed] At peace
+[ui.carry.none] You carry no memory in yet. Talk to choose one.
+[ui.carry.one] You carry “{memory}”. Talk to change it.
 [ui.progress] {number}/2 at peace
 [ui.list.ending] Watch the ending again
 [ui.list.again] Dream again
@@ -468,10 +486,17 @@ Keep these about as long as they are. `{keepsake}` and `{number}` are filled in 
 
 ```text
 [ui.look] May I look?
-[ui.enter] Enter the dream
+[ui.enter] Enter with “{memory}”
 [ui.later] Not right now
 [ui.healed.leave] Good night
 [ui.healed.again] Walk the dream again
+```
+
+**On the card that was brought**
+
+```text
+[ui.carried] CARRIED
+[ui.carried.spoken] You carried it in.
 ```
 
 **After the ending**

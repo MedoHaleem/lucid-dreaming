@@ -1,4 +1,6 @@
+import { PATIENT_DECKS } from "../../game/campaign/patients";
 import {
+  carrying,
   dreamEnded,
   endingIsDue,
   endingSeen,
@@ -59,6 +61,10 @@ function browserStorage(): ProgressStorage | null {
   } catch {
     return null;
   }
+}
+
+function memoryName(patient: PatientId, memory: string): string {
+  return PATIENT_DECKS[patient].bright.find(({ id }) => id === memory)!.name;
 }
 
 /** Everything between the title and a dream: the town or the patient list, the talks and the ending. */
@@ -183,6 +189,11 @@ export class CampaignScreen {
     return PATIENT_IDS.reduce((sum, id) => sum + this.progress.patients[id].tries, 0);
   }
 
+  /** Card id of the memory the player carries into this patient's dream, once they chose one. */
+  carriedInto(patient: PatientId): string | undefined {
+    return this.progress.patients[patient].carry;
+  }
+
   private keep(progress: CampaignProgress): void {
     this.progress = progress;
     saveProgress(this.storage, progress);
@@ -300,7 +311,7 @@ export class CampaignScreen {
           { id: "later", label: "Good night", primary: true },
           { id: "enter", label: "Walk the dream again" },
         ]);
-        return chosen === "enter";
+        return chosen === "enter" && this.offerDream(talk, story);
       }
       if (status === "talked") return (await talk.say(story.again)) && this.offerDream(talk, story);
       return (
@@ -398,15 +409,23 @@ export class CampaignScreen {
     }
   }
 
-  private async offerDream(talk: Conversation, { id }: PatientStory): Promise<boolean> {
+  /** The way in: with one of the patient's two memories, or not now. */
+  private async offerDream(talk: Conversation, { id, offer }: PatientStory): Promise<boolean> {
     this.keep(talked(this.progress, id));
+    if (!(await talk.say(offer))) return false;
     talk.showPicture(`entry_${id}`);
     this.sound.offer(id);
     const chosen = await talk.choose([
-      { id: "enter", label: "Enter the dream", primary: true },
+      ...PATIENT_DECKS[id].carry.map((memory) => ({
+        id: memory,
+        label: `Enter with “${memoryName(id, memory)}”`,
+        primary: true,
+      })),
       { id: "later", label: "Not right now" },
     ]);
-    return chosen === "enter";
+    if (chosen === null || chosen === "later") return false;
+    this.keep(carrying(this.progress, id, chosen));
+    return true;
   }
 
   private async enterDream(patient: PatientId): Promise<void> {
@@ -581,7 +600,7 @@ export class CampaignScreen {
 
   private patientMarkup(id: PatientId): string {
     const { name, role, place, rumour, keepsake } = PATIENT_STORIES[id];
-    const { status, lastWaking } = this.progress.patients[id];
+    const { status, lastWaking, carry } = this.progress.patients[id];
     const portrait = campaignArtUrl(`portrait_${id}`);
     const state =
       status === "healed"
@@ -602,6 +621,13 @@ export class CampaignScreen {
       `<p class="patient__role">${escapeHtml(role)} · ${escapeHtml(place)}</p>` +
       (talkFirst ? `<p class="patient__rumour">${escapeHtml(rumour)}</p>` : "") +
       `<p class="patient__state">${escapeHtml(state)}</p>` +
+      (talkFirst
+        ? ""
+        : `<p class="patient__carry">${escapeHtml(
+            carry
+              ? `You carry “${memoryName(id, carry)}”. Talk to change it.`
+              : "You carry no memory in yet. Talk to choose one.",
+          )}</p>`) +
       '<div class="row">' +
       `<button type="button"${talkFirst ? ' class="go"' : ""} data-action="talk" aria-label="Talk to ${escapeHtml(name)}">Talk</button>` +
       (status === "healed"

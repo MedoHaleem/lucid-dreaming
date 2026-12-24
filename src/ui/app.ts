@@ -19,6 +19,7 @@ import { BrowserHost, syncMood } from "./browser-host";
 import { CampaignScreen } from "./campaign/campaign-screen";
 import type { TownStageFactory } from "./campaign/town-stage";
 import { stageBackgroundUrls } from "./card-art";
+import { cardStatuses } from "./card-face";
 import * as dialogs from "./dialogs";
 import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
 import { triggerImpactFx } from "./effects";
@@ -791,6 +792,7 @@ export class App {
         ranks,
         host,
         patient: patient ? PATIENT_DECKS[patient] : undefined,
+        carry: patient ? this.campaign.carriedInto(patient) : undefined,
       });
       this.dream = dream;
       if (patient) {
@@ -1059,9 +1061,7 @@ export class App {
     const faceUp =
       zones.scene.includes(cardId) || zones.activeLocation === cardId || zones.held === cardId;
     if (!card || !faceUp) return false;
-    const statuses = (["repressed", "fragile", "anchored", "embraced"] as const).filter(
-      (status) => card.altered[status],
-    );
+    const statuses = cardStatuses(card);
     this.armTouchCard(cardId, {
       ...base,
       eyebrow: [

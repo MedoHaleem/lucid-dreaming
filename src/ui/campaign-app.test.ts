@@ -82,6 +82,9 @@ async function choose(id: string): Promise<void> {
   await pause(0);
 }
 
+/** The memory the player picks from each patient. */
+const CARRIED: Record<string, string> = { mariam: "bmem:mariam_2", kamal: "bmem:kamal_3" };
+
 async function talkIntoDream(patient: string): Promise<void> {
   get(`[data-patient="${patient}"] [data-action="talk"]`).click();
   await readOn();
@@ -89,7 +92,7 @@ async function talkIntoDream(patient: string): Promise<void> {
   await readOn();
   await choose("look");
   await readOn();
-  await choose("enter");
+  await choose(CARRIED[patient]!);
 }
 
 async function inDream(): Promise<void> {
@@ -156,6 +159,10 @@ describe("campaign on plain pages", () => {
     await inDream();
     expect(isShown("#town")).toBe(false);
     expect(app.dream!.snapshot.cards["fear:mariam"]?.name).toBe("The Wrong Name");
+    const brought = get('#stage [data-card-id="bmem:mariam_2"]');
+    expect(brought.getAttribute("aria-label")).toContain("You carried it in.");
+    expect(brought.querySelector(".status-badge--carried")?.textContent).toBe("CARRIED");
+    expect(document.querySelectorAll("#stage .status-badge--carried")).toHaveLength(1);
 
     // A bad night: back to town, or straight in again.
     await wake("You wake troubled");
@@ -167,9 +174,15 @@ describe("campaign on plain pages", () => {
     get('#dlg [data-action="retry-dream"]').click();
     await until(() => app.dream !== first, "a second dream");
     await inDream();
+    expect(app.dream!.snapshot.cards["bmem:mariam_2"]?.carried, "the same memory again").toBe(true);
     await wake("You wake at peace");
     expect(actions()).toEqual(["return-town", "journal"]);
-    expect(progress().patients.mariam).toEqual({ status: "healed", tries: 2, lastWaking: "bright" });
+    expect(progress().patients.mariam).toEqual({
+      status: "healed",
+      tries: 2,
+      lastWaking: "bright",
+      carry: "bmem:mariam_2",
+    });
 
     const base = vi.spyOn(app.audio, "setSoundtrackMode");
     get('#dlg [data-action="return-town"]').click();
@@ -237,13 +250,14 @@ describe("campaign on plain pages", () => {
     expect(isShown("#town")).toBe(true);
     expect(isShown("#veil")).toBe(false);
     expect(app.dream).toBeNull();
-    expect(progress().patients.kamal).toEqual({ status: "talked", tries: 0, lastWaking: null });
+    expect(progress().patients.kamal).toMatchObject({ status: "talked", tries: 0, lastWaking: null });
     expect(document.activeElement).toBe(get('[data-patient="kamal"] [data-action="dream"]'));
 
     // The town is still whole: straight back in from the list.
     get('[data-patient="kamal"] [data-action="dream"]').click();
     await inDream();
     expect(isShown("#wrap")).toBe(true);
+    expect(app.dream!.snapshot.cards["bmem:kamal_3"]?.carried, "the list uses the kept choice").toBe(true);
   }, 15000);
 
   it("holds the dark turn while the player decides whether to leave", async () => {
@@ -476,6 +490,6 @@ describe("campaign on plain pages", () => {
     await ended;
     await pause(5);
     expect(isShown("#town")).toBe(true);
-    expect(progress().patients.kamal).toEqual({ status: "talked", tries: 0, lastWaking: null });
+    expect(progress().patients.kamal).toMatchObject({ status: "talked", tries: 0, lastWaking: null });
   }, 15000);
 });

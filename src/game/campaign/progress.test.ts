@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CAMPAIGN_KEY,
+  carrying,
   dreamEnded,
   endingIsDue,
   endingSeen,
@@ -71,6 +72,25 @@ describe("campaign save", () => {
     const progress = endingSeen(dreamEnded(talked(restart(), "kamal"), "kamal", "tie"));
     saveProgress(storage, progress);
     expect(loadProgress(storage)).toEqual(progress);
+  });
+
+  it("keeps the memory chosen for each patient, through every waking", () => {
+    const storage = memoryStorage();
+    const chosen = carrying(talked(restart(), "kamal"), "kamal", "bmem:kamal_3");
+    saveProgress(storage, dreamEnded(dreamEnded(chosen, "kamal", "dark"), "kamal", "bright"));
+    expect(loadProgress(storage).patients.kamal).toMatchObject({ status: "healed", carry: "bmem:kamal_3" });
+    expect(loadProgress(storage).patients.mariam.carry).toBeUndefined();
+  });
+
+  it("loads a save from before memories were carried, and forgets one nobody offers", () => {
+    const old = '{"status":"talked","tries":2,"lastWaking":"dark"}';
+    const save = (kamal: string): string =>
+      `{"version":1,"patients":{"mariam":${old},"kamal":${kamal}},"endingSeen":false}`;
+    const loaded = loadProgress(memoryStorage(save(old)));
+    expect(loaded.patients.kamal).toEqual({ status: "talked", tries: 2, lastWaking: "dark" });
+    for (const carry of ['"bmem:mariam_0"', '"bmem:5"', "7", "null"]) {
+      expect(loadProgress(memoryStorage(save(old.replace("}", `,"carry":${carry}}`)))), carry).toEqual(loaded);
+    }
   });
 
   const good = JSON.stringify(talked(restart(), "mariam"));

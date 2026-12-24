@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { createHarness, takeFirst } from "../../test/helpers";
+import { createHarness, DEFAULT_RANKS, takeFirst } from "../../test/helpers";
 import { BASE_DECK } from "../deck";
 import { ALL_ENEMY_IDS, ENEMY_RULES } from "../enemies";
 import { isBossFearId, isExpansionCardId } from "../expansion";
 import { ALL_LOCATION_IDS, LOCATION_RULES } from "../locations";
 import { ALL_ALLY_IDS, POWER_RULES } from "../powers";
+import { createRandom } from "../random";
 import type { Card, CardKind } from "../types";
-import type { PatientDeck } from "./patient";
+import { FIRST_CARDS, openOnPatient, type PatientDeck } from "./patient";
 import { PATIENT_DECKS } from "./patients";
-import { PATIENT_IDS } from "./story";
+import { PATIENT_IDS, PATIENT_STORIES } from "./story";
 
 const patients = PATIENT_IDS.map((id) => [id, PATIENT_DECKS[id]] as const);
 
@@ -121,6 +122,95 @@ describe.each(patients)("%s's deck", (id, patient) => {
       expect(dream.zones.hasInBanished("bmem:2"), memory.name).toBe(true);
       expect(dream.state.log).toContain(`${memory.name} banishes Building A Fort.`);
     }
+  });
+});
+
+describe.each(patients)("the first round of %s's dream", (id, patient) => {
+  const own = (cardId: string): boolean => cardId.includes(`:${id}_`);
+  const carries = [undefined, ...patient.carry];
+
+  it("draws at least the cards that are set for it, at every place", () => {
+    for (const place of patient.locationIds) {
+      expect(LOCATION_RULES[place].draw, place).toBeGreaterThanOrEqual(FIRST_CARDS);
+    }
+  });
+
+  it("holds a card of the patient's in 10,000 deals, or the memory carried in", () => {
+    const deck = dealt(patient).filter((card) => card.kind !== "loc").map((card) => card.id).sort();
+    const wrong: string[] = [];
+    const reached = new Set<number>();
+    for (const carry of carries) {
+      for (let seed = 0; seed < 10_000; seed++) {
+        const { zones } = createHarness({ patient, carry, seed }).dream;
+        const visions = zones.visionIdsInOrder;
+        const room = zones.lockedRoomIdsInOrder;
+        const first = visions.slice(0, FIRST_CARDS);
+        const fearAt = visions.indexOf(patient.fear.cardId);
+        if (carry) reached.add(first.indexOf(carry));
+        const fine =
+          (carry ? first.includes(carry) : first.some(own)) &&
+          room.length === 3 &&
+          fearAt >= Math.ceil((visions.length - 1) / 2) &&
+          room.every((cardId, index) => zones.card(cardId).seen === (index === 0));
+        const whole = seed % 100 > 0 || [...visions, ...room].sort().join() === deck.join();
+        if (!fine || !whole) wrong.push(`${carry} ${seed}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect([...reached].sort(), "it is not always the same card in the row").toEqual([0, 1, 2]);
+  }, 60_000);
+
+  it("trades two cards at most, and never the fear", () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const cards = createRandom(seed).shuffle(
+        dealt(patient).filter((card) => card.kind !== "loc" && card.kind !== "fear").map((card) => card.id),
+      );
+      cards.splice(30, 0, patient.fear.cardId);
+      for (const carry of carries) {
+        const [roomIds, visionIds] = [cards.slice(0, 3), cards.slice(3)];
+        openOnPatient(patient, { roomIds, visionIds }, createRandom(seed), carry);
+        const after = [...roomIds, ...visionIds];
+        expect(roomIds).toHaveLength(3);
+        expect([0, 2]).toContain(after.filter((cardId, index) => cardId !== cards[index]).length);
+        expect([...after].sort()).toEqual([...cards].sort());
+        expect(after[30]).toBe(patient.fear.cardId);
+      }
+    }
+  });
+
+  it("reveals it face up once the dream starts", async () => {
+    for (const carry of carries) {
+      for (let seed = 0; seed < 300; seed++) {
+        const { dream, host } = createHarness({ patient, carry, seed, responder: takeFirst });
+        await dream.start();
+        const revealed = host.events.flatMap((event) =>
+          event.type === "cue" && event.cue.kind === "cardDeal" ? [event.cue.cardId] : [],
+        );
+        expect(carry ? revealed.includes(carry) : revealed.some(own), `${carry} ${seed}`).toBe(true);
+      }
+    }
+  });
+
+  it("marks the carried memory and no other card", () => {
+    const [first] = patient.carry;
+    const marked = (carry?: string): string[] =>
+      Object.values(createHarness({ patient, carry }).dream.snapshot.cards)
+        .filter((card) => card.carried)
+        .map((card) => card.id);
+    expect(marked(first)).toEqual([first]);
+    expect(marked()).toEqual([]);
+  });
+
+  it("takes only a memory the patient offers", () => {
+    for (const memory of patient.carry) expect(patient.bright.map((entry) => entry.id)).toContain(memory);
+    expect(() => createHarness({ patient, carry: "bmem:2" })).toThrow(/no such memory/);
+    expect(() => createHarness({ ranks: DEFAULT_RANKS, carry: patient.carry[0] })).toThrow(/no such memory/);
+  });
+
+  it("is asked for and agreed to in lines of the script's length", () => {
+    const { offer } = PATIENT_STORIES[id];
+    expect(offer.map(({ who }) => who)).toEqual(["banisher", id]);
+    for (const { text } of offer) expect(text.length, text).toBeLessThanOrEqual(130);
   });
 });
 

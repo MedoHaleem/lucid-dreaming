@@ -270,7 +270,8 @@ button.campaign-entry {
   font: 600 21px/1.2 var(--serif-display, var(--serif));
 }
 
-.patient__role {
+.patient__role,
+.patient__carry {
   color: var(--mute);
   font-size: 14px;
 }
