@@ -1,14 +1,13 @@
 import { PATIENT_DECKS } from "../game/campaign/patients";
-import { PATIENT_STORIES, type PatientId } from "../game/campaign/story";
+import { PATIENT_STORIES, type PatientId, type WakingScene } from "../game/campaign/story";
+import { howItWent } from "../game/campaign/waking";
 import { Dream } from "../game/dream";
 import {
   terrorCardId,
-  wakingOutcome,
   type CardKind,
   type DreamSnapshot,
   type ExpansionConfig,
   type MemoryRanks,
-  type WakingOutcome,
 } from "../game/types";
 import { simulateMemoryDelta, targetingModeFromSelection } from "../game/preview";
 import { DreamAudio } from "./audio";
@@ -18,6 +17,7 @@ import { Board } from "./board";
 import { BrowserHost, syncMood } from "./browser-host";
 import { CampaignScreen } from "./campaign/campaign-screen";
 import type { TownStageFactory } from "./campaign/town-stage";
+import type { WakingStory } from "./campaign/waking-story";
 import { stageBackgroundUrls } from "./card-art";
 import * as dialogs from "./dialogs";
 import { byId, escapeHtml, hideVeil, runViewTransition } from "./dom";
@@ -65,12 +65,10 @@ export interface AppOptions {
   createTown?: TownStageFactory;
 }
 
-/** A patient's dream. `outcome` is set, once, when it ends (ending sheet included). */
+/** A patient's dream. `story` is set, once, when it ends (ending sheet included). */
 interface CampaignRun {
   patient: PatientId;
-  outcome: WakingOutcome | null;
-  /** What the outcome means for the patient. */
-  note?: string;
+  story: WakingStory | null;
 }
 
 export class App {
@@ -597,7 +595,7 @@ export class App {
   private goBack(): boolean {
     const { campaignRun, tutorialFor } = this;
     if (this.question) dialogs.abortOpenDialog();
-    else if (campaignRun?.outcome) this.returnToTown(campaignRun.patient, campaignRun.outcome);
+    else if (campaignRun?.story) this.returnToTown(campaignRun.patient, campaignRun.story.waking.scene);
     else if (campaignRun) void this.leaveCampaignDream();
     else if (tutorialFor) this.returnToTown(tutorialFor);
     else if (dialogs.hasPendingDialog()) dialogs.abortOpenDialog();
@@ -610,11 +608,11 @@ export class App {
 
   /** Closing the page would lose the dream; the browser asks first. */
   private readonly onLeavePage = (event: BeforeUnloadEvent): void => {
-    if (this.campaignRun && !this.campaignRun.outcome) event.preventDefault();
+    if (this.campaignRun && !this.campaignRun.story) event.preventDefault();
   };
 
   /** Back from a patient's dream; without a `waking` it was left and does not count. */
-  private returnToTown(patient: PatientId, waking?: WakingOutcome): void {
+  private returnToTown(patient: PatientId, waking?: WakingScene): void {
     this.showTown(() => this.campaign.resume(patient, waking));
   }
 
@@ -675,7 +673,7 @@ export class App {
 
   private async leaveCampaignDream(): Promise<void> {
     const { campaignRun } = this;
-    if (!campaignRun || campaignRun.outcome || dialogs.hasPendingDialog()) return;
+    if (!campaignRun || campaignRun.story || dialogs.hasPendingDialog()) return;
     this.setPhoneMenu(false);
     this.audio.playSfx("ui_click");
     const run = this.runToken;
@@ -795,7 +793,7 @@ export class App {
       this.dream = dream;
       if (patient) {
         this.campaign.suspend();
-        this.campaignRun = { patient, outcome: null };
+        this.campaignRun = { patient, story: null };
         this.board.dreamOf = `${PATIENT_STORIES[patient].name}'s dream`;
         window.addEventListener("beforeunload", this.onLeavePage);
         if (this.leaveBtn) this.leaveBtn.hidden = false;
@@ -1262,9 +1260,10 @@ export class App {
     if (tutorial) this.completeTutorial();
     const { campaignRun } = this;
     // Kept before the ceremony, so closing the page during it loses nothing.
-    if (campaignRun && !campaignRun.outcome) {
-      campaignRun.outcome = wakingOutcome(snapshot.score);
-      campaignRun.note = this.campaign.recordWaking(campaignRun.patient, campaignRun.outcome);
+    if (campaignRun && !campaignRun.story) {
+      const { patient } = campaignRun;
+      const waking = howItWent(snapshot, patient);
+      campaignRun.story = { patient, waking, note: this.campaign.recordWaking(patient, waking.outcome) };
     }
     const withCeremony = options.ceremony !== false;
     if (withCeremony) {
@@ -1332,15 +1331,16 @@ export class App {
       );
       return;
     }
-    if (campaignRun?.outcome) {
-      const { patient, outcome, note } = campaignRun;
+    if (campaignRun?.story) {
+      const { story } = campaignRun;
+      const { patient, waking: { outcome, scene } } = story;
       const neverPractised = outcome !== "bright" && !isTutorialCompleted(byId("app"));
       dialogs.showEnd(
         snapshot,
         {
           onReturnToTown: () => {
             this.audio.playSfx("ui_click");
-            this.returnToTown(patient, outcome);
+            this.returnToTown(patient, scene);
           },
           onRetryDream:
             outcome === "bright"
@@ -1360,7 +1360,7 @@ export class App {
             this.openJournal();
           },
         },
-        { wakingPose: wakingPoseFor(snapshot), variant: "campaign", note },
+        { wakingPose: wakingPoseFor(snapshot), variant: "campaign", story },
       );
       return;
     }

@@ -379,7 +379,7 @@ export class Dream implements DreamContext {
       },
       score,
       outcome: this.state.over
-        ? { why: this.state.over.why, title: score.title }
+        ? { ...this.state.over, title: score.title }
         : null,
       diagnostics: { ...this.state.diagnostics },
     };
@@ -1249,7 +1249,7 @@ export class Dream implements DreamContext {
       }
     }
     this.fear.syncDynamicValue(this.zones);
-    this.state.over = { why };
+    this.state.over = kind === "end_fear_caught" ? { why, byFear: true } : { why };
     this.log(kind, why);
   }
 

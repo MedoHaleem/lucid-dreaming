@@ -408,6 +408,18 @@ describe("coming back from a dream", () => {
     });
   });
 
+  it("tells a dream the fear ended from one lost on points, and asks again after both", async () => {
+    for (const scene of ["fear", "dark"] as const) {
+      openScreen({}, metMariam);
+      screen.suspend();
+      screen.recordWaking("mariam", "dark");
+      screen.resume("mariam", scene);
+      expect(await readOn()).toEqual(mariam.waking[scene].map(({ text }) => text));
+      expect(choice("enter").disabled).toBe(false);
+      screen.close();
+    }
+  });
+
   it("says nothing about a dream that was left", () => {
     openScreen({}, metMariam);
     screen.suspend();

@@ -324,6 +324,8 @@ export function wakingOutcome(score: WakingScore): WakingOutcome {
 export interface OutcomeView {
   why: string;
   title: string;
+  /** Present only when the worst fear reached the memory and ended the dream. */
+  byFear?: true;
 }
 
 export type VisionBookmarkAlign = "bright" | "dark" | "fear";
@@ -713,7 +715,7 @@ export interface DreamState {
   journal: JournalEntry[];
   marks: number[];
   sceneLogStart: number;
-  over: { why: string } | null;
+  over: Pick<OutcomeView, "why" | "byFear"> | null;
   diagnostics: DreamDiagnostics;
 }
 

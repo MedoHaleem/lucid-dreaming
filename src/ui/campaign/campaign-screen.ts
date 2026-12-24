@@ -19,6 +19,7 @@ import {
   type PatientId,
   type PatientStory,
   type StoryLine,
+  type WakingScene,
 } from "../../game/campaign/story";
 import { chatWith, TOWNSPEOPLE, type TownspersonId } from "../../game/campaign/townspeople";
 import type { WakingOutcome } from "../../game/types";
@@ -125,7 +126,7 @@ export class CampaignScreen {
   }
 
   /** Back from a dream. `waking` is how it ended, or absent when it was left part-way. */
-  resume(patient: PatientId, waking?: WakingOutcome): void {
+  resume(patient: PatientId, waking?: WakingScene): void {
     if (!this.root) return;
     this.present = true;
     this.root.hidden = false;
@@ -333,16 +334,16 @@ export class CampaignScreen {
     this.settleFocus();
   }
 
-  private async wake(patient: PatientId, outcome: WakingOutcome): Promise<void> {
+  private async wake(patient: PatientId, scene: WakingScene): Promise<void> {
     const visit = this.visit;
     const story = PATIENT_STORIES[patient];
     const enter = await this.converse(
       story,
       async (talk) =>
-        (await talk.say(story.waking[outcome])) &&
-        outcome !== "bright" &&
+        (await talk.say(story.waking[scene])) &&
+        scene !== "bright" &&
         this.offerDream(talk, story),
-      outcome,
+      scene,
     );
     if (visit !== this.visit) return;
     if (enter) await this.enterDream(patient);
@@ -353,7 +354,7 @@ export class CampaignScreen {
   private async converse(
     { id, name }: PatientStory,
     script: (talk: Conversation) => Promise<boolean>,
-    waking?: WakingOutcome,
+    waking?: WakingScene,
   ): Promise<boolean> {
     const { talk, visit } = this;
     if (!talk || talk.isOpen) return false;

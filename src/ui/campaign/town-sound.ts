@@ -1,6 +1,5 @@
-import type { LineSound, PatientId, Speaker } from "../../game/campaign/story";
+import type { LineSound, PatientId, Speaker, WakingScene } from "../../game/campaign/story";
 import type { TownspersonId } from "../../game/campaign/townspeople";
-import type { WakingOutcome } from "../../game/types";
 import type { AmbienceMix } from "../ambience";
 import type { CampaignTrackKey } from "../campaign-audio";
 import { noteFor, STEP_TAKES, type Foley, type FoleyKey, type Instrument } from "../foley";
@@ -160,12 +159,12 @@ export class TownSound {
     this.out.ambience({}, 1.6);
   }
 
-  wake(patient: PatientId, outcome: WakingOutcome): void {
-    this.out.music(outcome === "bright" ? "peace" : `talk_${patient}`);
+  wake(patient: PatientId, scene: WakingScene): void {
+    this.out.music(scene === "bright" ? "peace" : `talk_${patient}`);
     this.settle(false);
     this.out.play({ key: "breath_in", gain: 0.6 });
-    if (outcome === "bright") this.out.play({ key: "breath_out", gain: 0.45, delay: 0.8 });
-    if (outcome === "dark") this.out.play({ key: patient === "mariam" ? "keys" : "tremble", gain: 0.45, delay: 0.6 });
+    if (scene === "bright") this.out.play({ key: "breath_out", gain: 0.45, delay: 0.8 });
+    if (scene === "dark" || scene === "fear") this.out.play({ key: patient === "mariam" ? "keys" : "tremble", gain: 0.45, delay: 0.6 });
   }
 
   leave(patient: PatientId, onList: boolean): void {

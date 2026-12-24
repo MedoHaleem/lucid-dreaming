@@ -355,10 +355,22 @@ try {
   }
   turns = await run("window.turnsPlayed");
   await shoot("08-waking");
+  assert(await isPainted("#dlg.waking"), "The results are not painted");
+  assert(await run('document.activeElement === document.querySelector(\'#dlg [data-action="return-town"]\')'), "The keyboard does not wait at the way back to town");
   console.log(`✓ the dream ended after ${turns} turns: "${waking}"`);
 
   // ── Back in town ─────────────────────────────────────────────────────────
-  await click('[data-action="return-town"]');
+  const press = async (key, text, modifiers = 0) => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, text, modifiers, windowsVirtualKeyCode: key === "Tab" ? 9 : 13 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, modifiers, windowsVirtualKeyCode: key === "Tab" ? 9 : 13 });
+  };
+  const SHIFT = 8;
+  await press("Tab", undefined, SHIFT);
+  await press("Enter", "\r");
+  assert(await run('document.querySelector("#dlg details").open'), "The keyboard cannot open the score");
+  await shoot("08b-score");
+  await press("Tab");
+  await press("Enter", "\r");
   await until('!document.getElementById("town").hidden && !document.querySelector(".talk").hidden', "the waking talk");
   await sleep(1200);
   await shoot("09-back");

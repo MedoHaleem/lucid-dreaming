@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dreamEnded, loadProgress, restart, saveProgress, type CampaignProgress } from "../game/campaign/progress";
-import type { PatientId } from "../game/campaign/story";
+import { PATIENT_STORIES, type PatientId } from "../game/campaign/story";
 import type { Dream } from "../game/dream";
 import { createRandom } from "../game/random";
 import { wakingOutcome, type DreamEvent, type DreamHost, type DreamSnapshot } from "../game/types";
 import { App, type AppOptions } from "./app";
 import type { DreamAudio } from "./audio";
+import { campaignArtUrl } from "./campaign/campaign-art";
 import type { TownStage } from "./campaign/town-stage";
 import { resetPacingForTests } from "./pacing";
 import { LAST_RANKS_KEY, TUTORIAL_COMPLETED_KEY } from "./setup";
@@ -192,6 +193,39 @@ describe("campaign on plain pages", () => {
     expect(get("#app h1").textContent).toBe("Lucid Dreaming");
     expect(store.get(LAST_RANKS_KEY)).toBe(ranks);
   }, 20000);
+
+  it("tells the patient's story before the score, and the town knows what ended the dream", async () => {
+    openTown();
+    await talkIntoDream("kamal");
+    await inDream();
+    const { zones } = app.dream!;
+    for (const id of ["bmem:kamal_1", "dmem:kamal_0", "fear:kamal"]) zones.moveToMemory(id);
+    const why = "The Empty Chair caught up with you. You jolt awake.";
+    (app.dream as unknown as { finish(kind: string, why: string): void }).finish("end_fear_caught", why);
+    await app.showEnd(app.dream!.snapshot);
+
+    const sheet = get("#dlg");
+    const { name } = PATIENT_STORIES.kamal;
+    expect(get("#dlg .waking__portrait").getAttribute("src")).toBe(campaignArtUrl("portrait_kamal"));
+    expect(document.getElementById(sheet.getAttribute("aria-labelledby")!)!.textContent).toBe("You wake troubled");
+    const story = document.getElementById(sheet.getAttribute("aria-describedby")!)!;
+    expect([...story.children].map((line) => line.textContent)).toEqual([`${name}'s dream is still open.`, why, "Kept: Chalk On your Sleeves."]);
+    expect(get<HTMLDetailsElement>("#dlg details").open).toBe(false);
+    expect(get("#dlg details").textContent).toContain("Memories: 1 bright memory, 1 dark memory. Tie, no bonus");
+    expect(document.activeElement).toBe(get('#dlg [data-action="return-town"]'));
+
+    // The journal borrows the same dialog and must not keep the story's names.
+    get('#dlg [data-action="journal"]').click();
+    expect(sheet.hasAttribute("aria-describedby") || sheet.classList.contains("waking")).toBe(false);
+    get('#dlg [data-action="close"]').click();
+    await until(() => query('#dlg [data-action="return-town"]') !== null, "the results again");
+    get('#dlg [data-action="return-town"]').click();
+    get('.talk [data-action="next"]').click();
+    get('.talk [data-action="next"]').click();
+    await pause(0);
+    expect(get(".talk__spoken").textContent).toContain(PATIENT_STORIES.kamal.waking.fear[1]!.text);
+    expect(progress().patients.kamal).toEqual({ status: "talked", tries: 1, lastWaking: "dark" });
+  }, 15000);
 
   it("counts a dream played to its end once, however often its ending is reopened", async () => {
     openTown();
