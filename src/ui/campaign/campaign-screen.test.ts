@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   dreamEnded,
+  dreaming,
   endingSeen,
   loadProgress,
   restart,
@@ -10,6 +11,7 @@ import {
   type CampaignProgress,
   type ProgressStorage,
 } from "../../game/campaign/progress";
+import { newRecording } from "../../game/campaign/recording";
 import { CAMPAIGN_ENDING, PATIENT_STORIES } from "../../game/campaign/story";
 import { TOWNSPEOPLE, TOWNSPERSON_IDS, type TownspersonId } from "../../game/campaign/townspeople";
 import { CampaignScreen, type CampaignScreenOptions } from "./campaign-screen";
@@ -127,6 +129,104 @@ beforeEach(() => {
 afterEach(() => {
   screen.close();
   vi.useRealTimers();
+});
+
+describe("a dream that is still open", () => {
+  const openFor = (patient: "mariam" | "kamal", from = metMariam): CampaignProgress =>
+    dreaming(from, patient, newRecording(patient, 5));
+  const asked = (): string | null => (get("#veil").hidden ? null : get("#dlg h2").textContent);
+
+  it("is offered beside the patient, and is entered without falling asleep again", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory, reducedMotion: false }, openFor("mariam"));
+    await settle();
+    expect(asked()).toBe("A dream is still open");
+    expect(get("#town").dataset.view).toBe("street");
+    expect(town.stage.resume).toHaveBeenLastCalledWith(expect.anything(), { beside: "mariam", hold: false });
+    expect(town.stage.focus, "a close-up takes walking away").toHaveBeenLastCalledWith("mariam");
+    await click(get('#dlg [data-option-id="mariam"]'));
+    expect(town.stage.fallAsleep).not.toHaveBeenCalled();
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+  });
+
+  it("gives the street back to a player who stays", async () => {
+    const town = fakeTown();
+    openScreen({ createTown: town.factory }, openFor("mariam"));
+    await settle();
+    vi.mocked(town.stage.resume).mockClear();
+    press("Escape");
+    await settle();
+    expect(asked()).toBeNull();
+    expect(town.stage.focus).toHaveBeenLastCalledWith(null);
+    expect(town.stage.resume).toHaveBeenCalledTimes(1);
+    expect(screen.openDream("mariam")).toBeDefined();
+  });
+
+  it("does not interrupt a player who is talking by the time the town is there", async () => {
+    let arrive!: (stage: TownStage) => void;
+    const { stage } = fakeTown();
+    openScreen({ createTown: () => new Promise((resolve) => (arrive = resolve)) }, openFor("mariam"));
+    await click(hud("patients"));
+    await click(row("kamal", "talk"));
+    arrive(stage);
+    await settle();
+    expect(asked()).toBeNull();
+    expect(talk().hidden).toBe(false);
+  });
+
+  it("can be gone on with or given up for a new one in a talk", async () => {
+    openScreen({}, openFor("mariam"));
+    await settle();
+    await click(get("#dlg .dlg-cancel"));
+    expect(get('[data-patient="mariam"] .patient__state').textContent).toContain("It waits for you");
+    expect(query('[data-patient="mariam"] .patient__carry'), "the memory is in that dream already").toBeNull();
+
+    const wayBack = async (patient: "mariam" | "kamal"): Promise<(string | null)[]> => {
+      await click(row(patient, "talk"));
+      await readOn();
+      return [...document.querySelectorAll(".talk__choices button span")].map((label) => label.textContent);
+    };
+    expect(await wayBack("mariam")).toEqual(["Continue the dream", "Begin a new dream", "Not right now"]);
+    await click(choice("later"));
+    await wayBack("mariam");
+    await click(choice("new"));
+    await readOn();
+    await click(choice("later"));
+    expect(screen.openDream("mariam"), "changing one's mind costs nothing").toBeDefined();
+    await wayBack("mariam");
+    await click(choice("continue"));
+    expect(calls.onDream).toHaveBeenLastCalledWith("mariam");
+    expect(screen.openDream("mariam")).toBeDefined();
+    screen.resume("mariam");
+    await wayBack("mariam");
+    await click(choice("new"));
+    await readOn();
+    await click(choice(VOICE_NOTE));
+    expect(calls.onDream).toHaveBeenCalledTimes(2);
+    expect(screen.openDream("mariam")).toBeUndefined();
+  });
+
+  it("belongs to a patient at peace as well", async () => {
+    openScreen({}, openFor("mariam", healedMariam));
+    await settle();
+    await click(get("#dlg .dlg-cancel"));
+    expect(get('[data-patient="mariam"] .patient__state').textContent).toBe("At peace");
+    expect(row("mariam", "dream").textContent).toBe("Continue the dream");
+    await click(row("mariam", "talk"));
+    await readOn();
+    expect(choice("later").textContent).toContain("Good night");
+    await click(choice("continue"));
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+  });
+
+  it("is forgotten by beginning again", async () => {
+    openScreen({}, openFor("mariam"));
+    await settle();
+    await click(get("#dlg .dlg-cancel"));
+    await click(hud("begin-again"));
+    await click(get('#dlg [data-option-id="restart"]'));
+    expect(loadProgress(storage)).toEqual(restart());
+  });
 });
 
 describe("patient list", () => {

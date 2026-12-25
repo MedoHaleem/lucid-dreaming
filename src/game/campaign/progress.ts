@@ -1,5 +1,6 @@
 import type { WakingOutcome } from "../types";
 import { PATIENT_DECKS } from "./patients";
+import { isRecording, type DreamRecording } from "./recording";
 import { PATIENT_IDS, type PatientId } from "./story";
 
 /** One key for every version, so an unreadable save is replaced instead of left behind. */
@@ -16,6 +17,8 @@ export interface PatientProgress {
   lastWaking: WakingOutcome | null;
   /** Card id of the memory the player last chose to carry in. Absent until they choose one. */
   carry?: string;
+  /** Their dream, while it is neither finished nor given up. */
+  dream?: DreamRecording;
 }
 
 export interface CampaignProgress {
@@ -60,12 +63,27 @@ export function talked(progress: CampaignProgress, patient: PatientId): Campaign
     : progress;
 }
 
+/** The memory for a new dream; one that was still open is given up for it. */
 export function carrying(
   progress: CampaignProgress,
   patient: PatientId,
   carry: string,
 ): CampaignProgress {
-  return change(progress, patient, { carry });
+  return change(progress, patient, { carry, dream: undefined });
+}
+
+/** How far a dream has come, so that the player can go on from there. */
+export function dreaming(
+  progress: CampaignProgress,
+  patient: PatientId,
+  dream: DreamRecording,
+): CampaignProgress {
+  return change(progress, patient, { dream });
+}
+
+/** Given up part-way: it does not count as a try. */
+export function dreamLeft(progress: CampaignProgress, patient: PatientId): CampaignProgress {
+  return change(progress, patient, { dream: undefined });
 }
 
 /** Waking at peace heals for good; any other waking leaves the dream open to another try. */
@@ -79,6 +97,7 @@ export function dreamEnded(
     status: outcome === "bright" || status === "healed" ? "healed" : "talked",
     tries: tries + 1,
     lastWaking: outcome,
+    dream: undefined,
   });
 }
 
@@ -116,6 +135,7 @@ function isPatientProgress(value: unknown): value is PatientProgress {
 /**
  * Anything missing, damaged or from another version starts a new campaign. A
  * memory the patient does not offer is only forgotten: the dream plays without.
+ * So is a damaged dream; the patient is still there to begin another.
  */
 export function loadProgress(storage: ProgressStorage | null): CampaignProgress {
   try {
@@ -126,10 +146,11 @@ export function loadProgress(storage: ProgressStorage | null): CampaignProgress 
       PATIENT_IDS.every((id) => isPatientProgress(saved.patients[id]))
     ) {
       for (const id of PATIENT_IDS) {
-        const { carry } = saved.patients[id];
+        const { carry, dream } = saved.patients[id];
         if (carry !== undefined && !PATIENT_DECKS[id].carry.includes(carry)) {
           delete saved.patients[id].carry;
         }
+        if (dream !== undefined && !isRecording(dream, id)) delete saved.patients[id].dream;
       }
       return saved;
     }
@@ -139,10 +160,13 @@ export function loadProgress(storage: ProgressStorage | null): CampaignProgress 
   return restart();
 }
 
-export function saveProgress(storage: ProgressStorage | null, progress: CampaignProgress): void {
+/** Answers whether it was kept. */
+export function saveProgress(storage: ProgressStorage | null, progress: CampaignProgress): boolean {
   try {
     storage?.setItem(CAMPAIGN_KEY, JSON.stringify(progress));
+    return storage !== null;
   } catch {
     // Private mode or full storage: the campaign still plays, it is just not kept.
+    return false;
   }
 }

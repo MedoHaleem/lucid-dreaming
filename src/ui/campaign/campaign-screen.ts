@@ -2,6 +2,8 @@ import { PATIENT_DECKS } from "../../game/campaign/patients";
 import {
   carrying,
   dreamEnded,
+  dreaming,
+  dreamLeft,
   endingIsDue,
   endingSeen,
   hasStarted,
@@ -13,6 +15,7 @@ import {
   type CampaignProgress,
   type ProgressStorage,
 } from "../../game/campaign/progress";
+import { replay, type DreamRecording } from "../../game/campaign/recording";
 import {
   CAMPAIGN_ENDING,
   isPatient,
@@ -74,6 +77,8 @@ export class CampaignScreen {
   private readonly sound: TownSound;
   private pad: PadMenu | null = null;
   private progress: CampaignProgress = restart();
+  /** Whether the browser holds the progress as it is now. */
+  private kept = true;
   private root: HTMLElement | null = null;
   private talk: Conversation | null = null;
   private stage: TownStage | null = null;
@@ -121,6 +126,7 @@ export class CampaignScreen {
       this.sound.arrive(this.listOpen);
       this.settleFocus();
     }
+    void this.askAboutDreams();
   }
 
   /** Leaves the screen to a dream; the town is kept for the way back. */
@@ -195,9 +201,71 @@ export class CampaignScreen {
     return this.progress.patients[patient].carry;
   }
 
+  /** The patient's dream as far as it was played, while it is still open. */
+  openDream(patient: PatientId): DreamRecording | undefined {
+    return this.progress.patients[patient].dream;
+  }
+
+  keepDream(patient: PatientId, dream: DreamRecording): void {
+    this.keep(dreaming(this.progress, patient, dream));
+  }
+
+  leaveDream(patient: PatientId): void {
+    this.keep(dreamLeft(this.progress, patient));
+  }
+
+  /** False when the browser refused the last save, so that closing the page would lose something. */
+  get isKept(): boolean {
+    return this.kept;
+  }
+
   private keep(progress: CampaignProgress): void {
     this.progress = progress;
-    saveProgress(this.storage, progress);
+    this.kept = saveProgress(this.storage, progress);
+  }
+
+  // ── Dreams that were left open ──────────────────────────────────────────────
+
+  /** Forgets the dreams that these rules cannot dream again, then offers the way back into the others. */
+  private async askAboutDreams(): Promise<void> {
+    const { visit } = this;
+    let open: PatientId[] = [];
+    for (const id of PATIENT_IDS) {
+      const dream = this.openDream(id);
+      if (!dream) continue;
+      const holds = await replay(dream);
+      if (visit !== this.visit) return;
+      if (holds) open.push(id);
+      else {
+        this.leaveDream(id);
+        this.refresh();
+      }
+    }
+    if (open.length === 0) return;
+    // The question is asked in the town, once there is one.
+    await this.built;
+    if (visit !== this.visit || !this.present || this.ending || this.talk?.isOpen || hasPendingDialog()) return;
+    open = open.filter((id) => this.openDream(id));
+    if (open.length === 0) return;
+    // He stands where he fell asleep, with the camera on the patient as in a talk.
+    this.updateStage(open[0]);
+    if (this.onStreet) this.stage?.focus(open[0]!);
+    const answer = await chooseOption(
+      open.length === 1 ? "A dream is still open" : "Two dreams are still open",
+      open.map((id) => ({
+        id,
+        label: `Continue ${PATIENT_STORIES[id].name}'s dream`,
+        detail: "Everything is where you left it.",
+      })),
+      { cancelable: true, cancelLabel: "Stay in town", dismissible: true },
+    );
+    if (visit !== this.visit) return;
+    if (answer) {
+      await this.enterDream(answer as PatientId);
+      return;
+    }
+    this.updateStage(open[0]);
+    this.settleFocus(open[0]);
   }
 
   // ── The town behind it ──────────────────────────────────────────────────────
@@ -305,15 +373,18 @@ export class CampaignScreen {
   private async talkTo(patient: PatientId): Promise<void> {
     const story = PATIENT_STORIES[patient];
     const { status } = this.progress.patients[patient];
+    const isOpen = this.openDream(patient) !== undefined;
     const enter = await this.converse(story, async (talk) => {
       if (status === "healed") {
         if (!(await talk.say(story.healed))) return false;
+        if (isOpen) return this.offerWayBack(talk, story, "Good night");
         const chosen = await talk.choose([
           { id: "later", label: "Good night", primary: true },
           { id: "enter", label: "Walk the dream again" },
         ]);
         return chosen === "enter" && this.offerDream(talk, story);
       }
+      if (isOpen) return (await talk.say(story.again)) && this.offerWayBack(talk, story, "Not right now");
       if (status === "talked") return (await talk.say(story.again)) && this.offerDream(talk, story);
       return (
         (await talk.say(story.opening)) &&
@@ -410,6 +481,16 @@ export class CampaignScreen {
     }
   }
 
+  /** The way back into a dream that is still open, or into a new one instead. */
+  private async offerWayBack(talk: Conversation, story: PatientStory, later: string): Promise<boolean> {
+    const chosen = await talk.choose([
+      { id: "continue", label: "Continue the dream", primary: true },
+      { id: "new", label: "Begin a new dream" },
+      { id: "later", label: later },
+    ]);
+    return chosen === "continue" || (chosen === "new" && this.offerDream(talk, story));
+  }
+
   /** The way in: with one of the patient's two memories, or not now. */
   private async offerDream(talk: Conversation, { id, offer }: PatientStory): Promise<boolean> {
     this.keep(talked(this.progress, id));
@@ -432,7 +513,8 @@ export class CampaignScreen {
   private async enterDream(patient: PatientId): Promise<void> {
     const { visit, stage } = this;
     this.sound.asleep(patient);
-    if (stage && this.onStreet && !this.reducedMotion) {
+    // Whoever goes back into an open dream is asleep already.
+    if (stage && this.onStreet && !this.reducedMotion && !this.openDream(patient)) {
       const hud = this.part(".town__hud");
       hud.inert = true;
       this.root!.dataset.asleep = "true";
@@ -601,14 +683,16 @@ export class CampaignScreen {
 
   private patientMarkup(id: PatientId): string {
     const { name, role, place, rumour, keepsake } = PATIENT_STORIES[id];
-    const { status, lastWaking, carry } = this.progress.patients[id];
+    const { status, lastWaking, carry, dream } = this.progress.patients[id];
     const portrait = campaignArtUrl(`portrait_${id}`);
     const state =
       status === "healed"
         ? "At peace"
         : status === "new"
           ? "Not met yet"
-          : lastWaking === "dark"
+          : dream
+            ? "You left their dream part-way. It waits for you."
+            : lastWaking === "dark"
             ? "You woke troubled. The dream is still open."
             : lastWaking === "tie"
               ? "You woke unsure. The dream is still open."
@@ -622,7 +706,7 @@ export class CampaignScreen {
       `<p class="patient__role">${escapeHtml(role)} · ${escapeHtml(place)}</p>` +
       (talkFirst ? `<p class="patient__rumour">${escapeHtml(rumour)}</p>` : "") +
       `<p class="patient__state">${escapeHtml(state)}</p>` +
-      (talkFirst
+      (talkFirst || dream
         ? ""
         : `<p class="patient__carry">${escapeHtml(
             carry
@@ -631,11 +715,13 @@ export class CampaignScreen {
           )}</p>`) +
       '<div class="row">' +
       `<button type="button"${talkFirst ? ' class="go"' : ""} data-action="talk" aria-label="Talk to ${escapeHtml(name)}">Talk</button>` +
-      (status === "healed"
-        ? `<button type="button" class="ghost" data-action="dream" aria-label="Walk the dream of ${escapeHtml(name)} again">Dream again</button>`
-        : `<button type="button" data-action="dream" aria-label="Enter the dream of ${escapeHtml(name)}"${
-            talkFirst ? ' disabled title="Talk first"' : ' class="go"'
-          }>Enter dream</button>`) +
+      (dream
+        ? `<button type="button" class="go" data-action="dream" aria-label="Continue the dream of ${escapeHtml(name)}">Continue the dream</button>`
+        : status === "healed"
+          ? `<button type="button" class="ghost" data-action="dream" aria-label="Walk the dream of ${escapeHtml(name)} again">Dream again</button>`
+          : `<button type="button" data-action="dream" aria-label="Enter the dream of ${escapeHtml(name)}"${
+              talkFirst ? ' disabled title="Talk first"' : ' class="go"'
+            }>Enter dream</button>`) +
       "</div></div></li>"
     );
   }
