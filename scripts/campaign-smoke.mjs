@@ -439,10 +439,25 @@ try {
   }
   const { x, y, width } = await run('document.querySelector(".talk").getBoundingClientRect().toJSON()');
   const topEdge = async () => (await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: y - 12, width: x + width + 12, height: 12, scale: 1 } })).data;
-  const unscrolled = await topEdge();
+  /** The strip once two pictures of it in a row are the same: a busy computer may still be drawing the turned page. */
+  const stillEdge = async () => {
+    let last = await topEdge();
+    for (let i = 0; i < 20; i++) {
+      await sleep(150);
+      const next = await topEdge();
+      if (next === last) return next;
+      last = next;
+    }
+    throw new Error("The painted edge never stands still");
+  };
+  const unscrolled = await stillEdge();
   assert(await run('(() => { const panel = document.querySelector(".talk"); panel.scrollTop = 9999; return panel.scrollTop > 0; })()'), "A long conversation does not scroll inside its panel");
   await sleep(200);
-  assert(await topEdge() === unscrolled, "The painted edge scrolls along with the conversation");
+  const scrolled = await stillEdge();
+  if (shots && scrolled !== unscrolled) {
+    for (const [name, png] of Object.entries({ unscrolled, scrolled })) writeFileSync(path.join(shots, `12c-edge-${name}.png`), Buffer.from(png, "base64"));
+  }
+  assert(scrolled === unscrolled, "The painted edge scrolls along with the conversation");
   console.log("✓ the conversation fits on a phone, and scrolls inside its painted edge");
 
   // ── The ending ───────────────────────────────────────────────────────────
