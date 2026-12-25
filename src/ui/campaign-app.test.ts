@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dreamEnded, loadProgress, restart, saveProgress, type CampaignProgress } from "../game/campaign/progress";
+import { dreamEnded, dreaming, loadProgress, restart, saveProgress, type CampaignProgress } from "../game/campaign/progress";
+import { newRecording } from "../game/campaign/recording";
 import type { PatientId } from "../game/campaign/story";
 import type { Dream } from "../game/dream";
 import { createRandom } from "../game/random";
@@ -34,6 +35,7 @@ interface Internals {
   tutorialRun: boolean;
   showSetup(transition?: boolean): void;
   showEnd(snapshot: DreamSnapshot): Promise<void>;
+  destroy(): void;
 }
 
 const query = <T extends HTMLElement = HTMLElement>(selector: string): T | null =>
@@ -437,7 +439,7 @@ describe("campaign on plain pages", () => {
     expect(app.dream!.snapshot.log.length).toBeGreaterThan(log.length);
   }, 15000);
 
-  it("asks before the page is closed in the middle of a patient's dream, and only then", async () => {
+  it("asks before the page is closed only when a patient's dream could not be kept", async () => {
     const asks = (): boolean => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
@@ -447,7 +449,19 @@ describe("campaign on plain pages", () => {
     expect(asks()).toBe(false);
     await talkIntoDream("kamal");
     await inDream();
+    expect(asks()).toBe(false);
+
+    const full = vi.spyOn(storage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    get("#bEnd").click();
+    await inDream();
+    expect(app.dream!.snapshot.round, "it plays on all the same").toBe(2);
     expect(asks()).toBe(true);
+    full.mockRestore();
+    get("#bEnd").click();
+    await inDream();
+    expect(asks()).toBe(false);
     await wake("You wake troubled");
     expect(asks()).toBe(false);
   }, 15000);
@@ -476,6 +490,146 @@ describe("campaign on plain pages", () => {
     expect(isShown("#veil")).toBe(false);
     expect(isShown("#wrap")).toBe(true);
   }, 15000);
+
+  describe("a dream that the page was closed on", () => {
+    const heading = () => query("#veil:not([hidden]) #dlg h2")?.textContent;
+    /** The page goes, whatever is on it, and is opened again. */
+    async function reload(): Promise<void> {
+      app.destroy();
+      document.body.innerHTML = SHELL;
+      openTown();
+      await pause(20);
+    }
+    const board = (): unknown => ({
+      cards: [...document.querySelectorAll<HTMLElement>("#stage [data-card-id]")]
+        .map(({ dataset, classList, textContent }) => [
+          dataset.cardId,
+          [...classList].filter((name) => !name.startsWith("is-flipping")).sort().join(" "),
+          textContent,
+        ])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      piles: [...document.querySelectorAll<HTMLElement>("#stage [data-count]")].map(({ dataset }) => dataset.count),
+      acts: get("#acts").textContent,
+    });
+
+    it("goes on where it was, as if nothing had happened", async () => {
+      openTown();
+      await talkIntoDream("kamal");
+      await inDream();
+      get("#bEnd").click();
+      await inDream();
+      const { snapshot } = app.dream!;
+      const shown = board();
+      store.delete(TUTORIAL_COMPLETED_KEY);
+
+      await reload();
+      expect(heading()).toBe("A dream is still open");
+      expect(progress().patients.kamal.tries).toBe(0);
+      get('#dlg [data-option-id="kamal"]').click();
+      await until(() => app.dream !== null, "the dream");
+      expect(heading(), "whoever is dreaming is not asked for the rules").toBeUndefined();
+      expect(app.busy).toBe(false);
+      expect(app.dream!.snapshot).toEqual(snapshot);
+      expect(board()).toEqual(shown);
+      expect(get("#wrap").textContent).toContain("Ustaz Kamal Mansour's dream · Round 2");
+      expect(app.audio.currentDreamer).toBe("kamal");
+
+      get("#bEnd").click();
+      await inDream();
+      expect(app.dream!.snapshot.round).toBe(3);
+      await wake("You wake troubled");
+      expect(progress().patients.kamal).toMatchObject({ tries: 1, lastWaking: "dark" });
+      await reload();
+      expect(heading()).toBeUndefined();
+      expect(row("kamal").textContent).toBe("Enter dream");
+    }, 20000);
+
+    it("takes an interrupted action again from its start, with the same draws", async () => {
+      openTown();
+      await talkIntoDream("mariam");
+      await inDream();
+      const before = app.dream!.snapshot;
+      get("#bEnd").click();
+      await reload();
+      get('#dlg [data-option-id="mariam"]').click();
+      await until(() => app.dream !== null, "the dream");
+      expect(app.dream!.snapshot).toEqual(before);
+    }, 15000);
+
+    it("begins with the same cards when it was closed before the first scene was over", async () => {
+      openTown();
+      await talkIntoDream("mariam");
+      await inDream();
+      const { snapshot } = app.dream!;
+      const { seed, carry, steps } = progress().patients.mariam.dream!;
+      expect(steps).toHaveLength(1);
+      saveProgress(storage, dreaming(progress(), "mariam", newRecording("mariam", seed, carry)));
+      await reload();
+      get('#dlg [data-option-id="mariam"]').click();
+      await until(() => app.dream !== null, "the dream");
+      await inDream();
+      expect(app.dream!.snapshot).toEqual(snapshot);
+    }, 15000);
+
+    it("waits for as long as the player stays in town, and is gone once they leave it", async () => {
+      openTown();
+      await talkIntoDream("kamal");
+      await inDream();
+      await reload();
+      get("#dlg .dlg-cancel").click();
+      await pause(0);
+      expect(isShown("#veil")).toBe(false);
+      expect(document.activeElement).toBe(row("kamal"));
+      expect(row("kamal").textContent).toBe("Continue the dream");
+      row("kamal").click();
+      await until(() => app.dream !== null, "the dream");
+
+      get("#bLeave").click();
+      get('#dlg [data-option-id="leave"]').click();
+      await pause(0);
+      expect(progress().patients.kamal).toMatchObject({ status: "talked", tries: 0 });
+      expect(progress().patients.kamal.dream).toBeUndefined();
+      expect(row("kamal").textContent).toBe("Enter dream");
+    }, 15000);
+
+    it("stays open while the player dreams for somebody else", async () => {
+      openTown();
+      await talkIntoDream("kamal");
+      await inDream();
+      await reload();
+      pressEscape();
+      await pause(0);
+      await talkIntoDream("mariam");
+      await inDream();
+      await reload();
+      expect(heading()).toBe("Two dreams are still open");
+      get('#dlg [data-option-id="kamal"]').click();
+      await until(() => app.dream !== null, "his dream");
+      expect(app.dream!.snapshot.cards["fear:kamal"]).toBeDefined();
+      expect(progress().patients.mariam.dream).toBeDefined();
+    }, 20000);
+
+    it("is dropped quietly when it no longer leads where it did", async () => {
+      openTown();
+      await talkIntoDream("kamal");
+      await inDream();
+      const saved = JSON.parse(store.get("ld_campaign")!);
+      saved.patients.kamal.dream.print = "older";
+      store.set("ld_campaign", JSON.stringify(saved));
+      const complain = vi.spyOn(console, "error");
+      await reload();
+      expect(heading()).toBeUndefined();
+      expect(row("kamal").textContent).toBe("Enter dream");
+      expect(progress().patients.kamal).toMatchObject({ status: "talked", carry: "bmem:kamal_3" });
+      expect(progress().patients.kamal.dream).toBeUndefined();
+      row("kamal").click();
+      await inDream();
+      expect(app.dream!.snapshot.round).toBe(1);
+      expect(complain).not.toHaveBeenCalled();
+    }, 15000);
+
+    const row = (patient: PatientId): HTMLElement => get(`[data-patient="${patient}"] [data-action="dream"]`);
+  });
 
   it("does not count a dream that ended while the player was leaving it", async () => {
     openTown();

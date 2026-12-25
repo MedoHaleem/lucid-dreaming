@@ -1,4 +1,5 @@
 import { PATIENT_DECKS } from "../game/campaign/patients";
+import { giveCommand, newRecording, RecordedDream, replay, type DreamCommand } from "../game/campaign/recording";
 import { PATIENT_STORIES, type PatientId } from "../game/campaign/story";
 import { Dream } from "../game/dream";
 import {
@@ -70,6 +71,7 @@ export interface AppOptions {
 interface CampaignRun {
   patient: PatientId;
   outcome: WakingOutcome | null;
+  recorded: RecordedDream;
   /** What the outcome means for the patient. */
   note?: string;
 }
@@ -609,9 +611,9 @@ export class App {
     return true;
   }
 
-  /** Closing the page would lose the dream; the browser asks first. */
+  /** The dream is kept after every action. Only when the browser refuses to is it lost with the page, and then it asks first. */
   private readonly onLeavePage = (event: BeforeUnloadEvent): void => {
-    if (this.campaignRun && !this.campaignRun.outcome) event.preventDefault();
+    if (this.campaignRun && !this.campaignRun.outcome && !this.campaign.isKept) event.preventDefault();
   };
 
   /** Back from a patient's dream; without a `waking` it was left and does not count. */
@@ -630,9 +632,10 @@ export class App {
     });
   }
 
-  /** Offers the Guided Tutorial once, before anybody's first dream. */
+  /** Offers the Guided Tutorial once, before anybody's first dream; not on the way back into an open one. */
   private async enterPatientDream(patient: PatientId): Promise<void> {
     if (
+      !this.campaign.openDream(patient) &&
       !this.knowsRules &&
       this.campaign.dreamsPlayed === 0 &&
       !isTutorialCompleted(byId("app"))
@@ -662,11 +665,24 @@ export class App {
       }
       this.knowsRules = true;
     }
-    this.startCampaignDream(patient);
+    await this.startCampaignDream(patient);
   }
 
-  /** The patient's story sets the weights, so there is no ranking and nothing to save. */
-  private startCampaignDream(patient: PatientId): void {
+  /**
+   * The patient's story sets the weights, so there is no ranking. A dream that
+   * is still open goes on where it was; one that cannot be dreamed again starts over.
+   */
+  private async startCampaignDream(patient: PatientId): Promise<void> {
+    const recording = this.campaign.openDream(patient);
+    if (recording) {
+      const run = this.runToken;
+      const replayed = await replay(recording);
+      if (run !== this.runToken) return;
+      if (replayed) {
+        this.startDream(PATIENT_DECKS[patient].ranks, patient, (host) => new RecordedDream(host, recording, replayed));
+        return;
+      }
+    }
     this.startDream(PATIENT_DECKS[patient].ranks, patient);
   }
 
@@ -687,12 +703,14 @@ export class App {
           {
             id: "leave",
             label: "Leave the dream",
-            detail: "You wake in town. This dream does not count, and you can come back to it.",
+            detail: "You wake in town and let this dream go. It does not count, and you can begin a new one.",
           },
         ],
         { cancelable: true, cancelLabel: "Stay asleep", dismissible: true, focusCancel: true },
       );
-      if (answer === "leave" && run === this.runToken) this.returnToTown(campaignRun.patient);
+      if (answer !== "leave" || run !== this.runToken) return;
+      this.campaign.leaveDream(campaignRun.patient);
+      this.returnToTown(campaignRun.patient);
     };
     await this.whileDreamWaits(ask());
   }
@@ -767,8 +785,15 @@ export class App {
     });
   }
 
-  /** Standard Start Dream: setup → ranking → Dream, with no preset or gating. Or a patient's dream. */
-  private startDream(ranks: MemoryRanks, patient: PatientId | null = null): void {
+  /**
+   * Standard Start Dream: setup → ranking → Dream, with no preset or gating. Or
+   * a patient's dream: a new one, or the one that `goOn` puts on the screen.
+   */
+  private startDream(
+    ranks: MemoryRanks,
+    patient: PatientId | null = null,
+    goOn?: (host: BrowserHost) => RecordedDream,
+  ): void {
     this.disposeRun();
     this.clearTouchArm();
     const launchToken = this.runToken;
@@ -788,16 +813,12 @@ export class App {
       this.audio.resetSubconscious();
       const host = this.createHost(null);
       this.host = host;
-      const dream = new Dream({
-        ranks,
-        host,
-        patient: patient ? PATIENT_DECKS[patient] : undefined,
-        carry: patient ? this.campaign.carriedInto(patient) : undefined,
-      });
+      const recorded = patient ? (goOn?.(host) ?? this.beginRecorded(patient, host)) : null;
+      const dream = recorded?.dream ?? new Dream({ ranks, host });
       this.dream = dream;
-      if (patient) {
+      if (patient && recorded) {
         this.campaign.suspend();
-        this.campaignRun = { patient, outcome: null };
+        this.campaignRun = { patient, outcome: null, recorded };
         this.board.dreamOf = `${PATIENT_STORIES[patient].name}'s dream`;
         window.addEventListener("beforeunload", this.onLeavePage);
         if (this.leaveBtn) this.leaveBtn.hidden = false;
@@ -807,10 +828,29 @@ export class App {
       hideVeil();
       this.board.resetView();
       this.board.sync(dream.snapshot);
+      // A dream that goes on may have been closed before it had begun.
       void this.runGame(async () => {
-        await dream.start();
+        if (dream.snapshot.round === 0) await this.give(dream, { do: "start" });
       });
     });
+  }
+
+  /** Kept from before its first card, so that closing the page cannot deal another. */
+  private beginRecorded(patient: PatientId, host: BrowserHost): RecordedDream {
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    const recording = newRecording(patient, seed, this.campaign.carriedInto(patient));
+    this.campaign.keepDream(patient, recording);
+    return new RecordedDream(host, recording);
+  }
+
+  /** Carries out what the player does. A patient's dream is kept as soon as it is done. */
+  private async give(dream: Dream, command: DreamCommand): Promise<void> {
+    const { campaignRun, runToken: run } = this;
+    if (!campaignRun) return giveCommand(dream, command);
+    const recording = await campaignRun.recorded.give(command);
+    if (recording && run === this.runToken && !campaignRun.outcome) {
+      this.campaign.keepDream(campaignRun.patient, recording);
+    }
   }
 
   /** Shadows of the Subconscious expansion run with Pool Mode, Depth 0–V, and optional Boss Fear. */
@@ -869,7 +909,7 @@ export class App {
   /** "Start Your First Real Dream": from the tutorial ending to standard setup+ranking. */
   private startRealFromTutorial(): void {
     if (this.tutorialFor) {
-      this.startCampaignDream(this.tutorialFor);
+      void this.startCampaignDream(this.tutorialFor);
       return;
     }
     this.resetToTitleState();
@@ -888,7 +928,7 @@ export class App {
     if (director && !director.canClickEndTurn()) return;
     const run = this.runToken;
     void this.runGame(async () => {
-      await dream.endTurn();
+      await this.give(dream, { do: "endTurn" });
       if (run !== this.runToken) return;
       director?.endTurnResolved();
       if (dream.snapshot.outcome) director?.gameOver();
@@ -903,7 +943,7 @@ export class App {
     if (director && !director.canClickLockedRoom()) return;
     const run = this.runToken;
     void this.runGame(async () => {
-      await dream.openLockedRoom();
+      await this.give(dream, { do: "openLockedRoom" });
       if (run !== this.runToken) return;
       director?.roomOpened();
       if (dream.snapshot.outcome) director?.gameOver();
@@ -1149,7 +1189,7 @@ export class App {
       this.board.setTargetingActor(actor.id);
       void this.runGame(async () => {
         try {
-          await dream.play(actor.id);
+          await this.give(dream, { do: "play", actor: actor.id });
         } finally {
           // The targeting arc belongs to the play flow; clear it when the
           // flow settles (or fails), unless a newer run has taken over.
@@ -1347,7 +1387,7 @@ export class App {
               ? undefined
               : () => {
                   this.audio.playSfx("ui_click");
-                  this.startCampaignDream(patient);
+                  void this.startCampaignDream(patient);
                 },
           onPractise: neverPractised
             ? () => {
