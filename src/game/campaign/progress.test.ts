@@ -79,14 +79,14 @@ describe("an open dream", () => {
     expect(ended).toEqual({ status: "talked", tries: 1, lastWaking: "dark", carry: "bmem:mariam_0" });
   });
 
-  it("is given up by leaving it, by choosing a memory for a new one and by beginning again", () => {
+  it("is given up by leaving it and by beginning again, not yet by choosing a memory for a new one", () => {
     expect(dreamLeft(open, "mariam").patients.mariam).toEqual({
       status: "talked",
       tries: 0,
       lastWaking: null,
       carry: "bmem:mariam_0",
     });
-    expect(carrying(open, "mariam", "bmem:mariam_2").patients.mariam.dream).toBeUndefined();
+    expect(carrying(open, "mariam", "bmem:mariam_2").patients.mariam).toMatchObject({ carry: "bmem:mariam_2", dream });
     expect(restart().patients.mariam.dream).toBeUndefined();
   });
 

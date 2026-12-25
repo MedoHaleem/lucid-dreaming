@@ -661,6 +661,34 @@ describe("campaign on plain pages", () => {
       expect(row("kamal").textContent).toBe("Enter dream");
     }, 15000);
 
+    it("is given up only once a new one has been dealt", async () => {
+      openTown();
+      await talkIntoDream("kamal");
+      await inDream();
+      const old = progress().patients.kamal.dream!;
+      store.delete(TUTORIAL_COMPLETED_KEY);
+      await reload();
+      pressEscape();
+      await pause(0);
+      const anew = async (): Promise<void> => {
+        get('[data-patient="kamal"] [data-action="talk"]').click();
+        await readOn();
+        await choose("new");
+        await readOn();
+        await choose(CARRIED.kamal!);
+        await until(() => heading() === "Do you know how to dream?", "the question");
+      };
+      await anew();
+      pressEscape();
+      await pause(0);
+      expect(progress().patients.kamal.dream, "not yet costs nothing").toEqual(old);
+      expect(row("kamal").textContent).toBe("Continue the dream");
+      await anew();
+      get('#dlg [data-option-id="rules"]').click();
+      await inDream();
+      expect(progress().patients.kamal.dream!.seed).not.toBe(old.seed);
+    }, 20000);
+
     it("stays open while the player dreams for somebody else", async () => {
       openTown();
       await talkIntoDream("kamal");

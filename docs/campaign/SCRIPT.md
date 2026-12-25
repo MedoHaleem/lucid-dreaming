@@ -39,8 +39,8 @@ The pharmacy and the ahwa are a short walk apart. Whether Mariam and Kamal know 
 3. **Permission:** `consent`, then `offer`: the banisher asks to carry one good memory, and the patient names two of their own. Then a picture of the night keys in an open palm (Mariam) or a glass of tea (Kamal), with one way to enter for each memory, or “Not right now”. The memory chosen is among the first cards of the dream and is marked there; “Try again” and the patient list use the same one. As he enters, the camera turns to the banisher and his eyes close.
 4. **The dream**, a card game of about ten rounds.
 5. **Back in town:** `bright` if he woke with more bright than dark. `fear` if the worst fear reached the memory and ended the dream, whatever the score. `dark` if the dream ran to its end with more dark: the fear never reached him, and he may not have seen it at all. `tie` if the two were equal, which is rare. After a loss or a tie the player may also press “Try again” and skip the scene. After `fear`, `dark` and `tie` `offer` and the choice to enter come up again at once.
-6. **Later visits:** `again` until the dream is won, followed by `offer` and the same choice to enter. It also plays when the player said “Not right now” or left a dream halfway, so there may have been no dream yet. If the page was closed during a dream, that dream is still open: `again` (or `healed`) is then followed by “Continue the dream” or “Begin a new dream”, and only the second leads to `offer`. `healed` plays on every visit after a win, and ends with the choice “Good night” or “Walk the dream again”; the second leads to `offer`. A second walk changes nothing in the story.
-7. **`ending`**, once, straight after the second patient's `bright` scene. It is not staged in the town. It plays over a painting of the banisher alone, seen from behind, walking along the corniche at night: the river, a row of lamps, blocks of flats with some windows lit. A portrait stands beside each spoken line. Tea, a board or company can be mentioned, but are not in the picture. Afterwards the player can go back to the title or walk the night again, with both patients still at their places. The patient list can show the ending once more.
+6. **Later visits:** `again` until the dream is won, followed by `offer` and the same choice to enter. It also plays when the player said “Not right now” or left a dream halfway, so there may have been no dream yet. If the page was closed during a dream, that dream is still open: `again` (or `healed`) is then followed by “Continue the dream” or “Begin a new dream”, and only the second leads to `offer`. The open dream is given up once the new one begins. `healed` plays on every visit after a win, and ends with the choice “Good night” or “Walk the dream again”; the second leads to `offer`. A second walk changes nothing in the story.
+7. **`ending`**, once, straight after the second patient's `bright` scene. It is played in the town by the river wall, one shot for each line. Where the town cannot be drawn it plays over a painting of the banisher alone, seen from behind, walking along the corniche at night, with a portrait beside each spoken line. Afterwards the player can go back to the title or walk the night again, with both patients still at their places. The patient list can show the ending once more.
 
 What follows from that:
 
@@ -498,7 +498,7 @@ Keep these about as long as they are. `{name}` (a patient), `{keepsake}`, `{memo
 [ui.state.dark] You woke troubled. The dream is still open.
 [ui.state.tie] You woke unsure. The dream is still open.
 [ui.state.healed] At peace
-[ui.state.open] You left their dream part-way. It waits for you.
+[ui.state.open] Their dream is still open. It waits for you.
 [ui.carry.none] You carry no memory in yet. Talk to choose one.
 [ui.carry.one] You carry “{memory}”. Talk to change it.
 [ui.progress] {number}/2 at peace

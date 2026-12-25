@@ -17,7 +17,7 @@ import { LucidityDial } from "./lucidity-dial";
 import { Board } from "./board";
 import { BrowserHost, syncMood } from "./browser-host";
 import { campaignArtUrl } from "./campaign/campaign-art";
-import { CampaignScreen } from "./campaign/campaign-screen";
+import { CampaignScreen, type WayIn } from "./campaign/campaign-screen";
 import type { TownStageFactory } from "./campaign/town-stage";
 import type { WakingStory } from "./campaign/waking-story";
 import { stageBackgroundUrls } from "./card-art";
@@ -381,7 +381,7 @@ export class App {
     );
     this.campaign = new CampaignScreen({
       createTown: options.createTown,
-      onDream: (patient) => void this.enterPatientDream(patient),
+      onDream: (patient, way) => void this.enterPatientDream(patient, way),
       onFallAsleep: () => this.audio.setSubconsciousMode("submerged"),
       onTitle: () => this.showSetup(true),
       onClick: () => this.audio.playSfx("ui_click"),
@@ -611,9 +611,10 @@ export class App {
     return true;
   }
 
-  /** The dream is kept after every action. Only when the browser refuses to is it lost with the page, and then it asks first. */
+  /** The dream is kept after every action. When that fails it would be lost with the page, so the browser asks first. */
   private readonly onLeavePage = (event: BeforeUnloadEvent): void => {
-    if (this.campaignRun && !this.campaignRun.story && !this.campaign.isKept) event.preventDefault();
+    const { campaignRun: run } = this;
+    if (run && !run.story && (run.recorded.isBroken || !this.campaign.isKept)) event.preventDefault();
   };
 
   /** Back from a patient's dream; without a `waking` it was left and does not count. */
@@ -633,9 +634,9 @@ export class App {
   }
 
   /** Offers the Guided Tutorial once, before anybody's first dream; not on the way back into an open one. */
-  private async enterPatientDream(patient: PatientId): Promise<void> {
+  private async enterPatientDream(patient: PatientId, way: WayIn): Promise<void> {
     if (
-      !this.campaign.openDream(patient) &&
+      way === "new" &&
       !this.knowsRules &&
       this.campaign.dreamsPlayed === 0 &&
       !isTutorialCompleted(byId("app"))
@@ -665,15 +666,15 @@ export class App {
       }
       this.knowsRules = true;
     }
-    await this.startCampaignDream(patient);
+    await this.startCampaignDream(patient, way);
   }
 
   /**
-   * The patient's story sets the weights, so there is no ranking. A dream that
-   * is still open goes on where it was; one that cannot be dreamed again starts over.
+   * The patient's story sets the weights, so there is no ranking. The way
+   * back leads to where the open dream was; one that cannot be dreamed again starts over.
    */
-  private async startCampaignDream(patient: PatientId): Promise<void> {
-    const recording = this.campaign.openDream(patient);
+  private async startCampaignDream(patient: PatientId, way: WayIn = "new"): Promise<void> {
+    const recording = way === "back" ? this.campaign.openDream(patient) : undefined;
     if (recording) {
       const run = this.runToken;
       const replayed = await replay(recording);

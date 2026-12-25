@@ -36,11 +36,17 @@ import { PadMenu } from "./pad-menu";
 import { TownSound, type SoundOutput } from "./town-sound";
 import type { TownStage, TownStageFactory, TownState } from "./town-stage";
 
+/** Into a new dream, or back into the one that is still open. */
+export type WayIn = "new" | "back";
+
 export interface CampaignScreenOptions {
   /** Draws the walkable town. Without it, or when it resolves to null, the patient list stands in. */
   createTown?: TownStageFactory;
-  /** The player enters this dream. Answer with `suspend()`, or `resume()` if they changed their mind. */
-  onDream(patient: PatientId): void;
+  /**
+   * The player enters this dream: a new one, or the one that is open. Until a new one is dealt the
+   * open one stays. Answer with `suspend()`, or `resume()` if they changed their mind.
+   */
+  onDream(patient: PatientId, way: WayIn): void;
   /** The picture starts to swim before a dream begins. */
   onFallAsleep?(): void;
   onTitle(): void;
@@ -261,7 +267,7 @@ export class CampaignScreen {
     );
     if (visit !== this.visit) return;
     if (answer) {
-      await this.enterDream(answer as PatientId);
+      await this.enterDream(answer as PatientId, "back");
       return;
     }
     this.updateStage(open[0]);
@@ -393,7 +399,7 @@ export class CampaignScreen {
         this.offerDream(talk, story)
       );
     });
-    if (enter) await this.enterDream(patient);
+    if (enter) await this.enterDream(patient, enter);
   }
 
   /** A few words with somebody in the street: nothing to choose, nothing to keep. */
@@ -428,16 +434,16 @@ export class CampaignScreen {
       scene,
     );
     if (visit !== this.visit) return;
-    if (enter) await this.enterDream(patient);
+    if (enter) await this.enterDream(patient, enter);
     else if (endingIsDue(this.progress)) await this.playEnding();
   }
 
   /** Runs one conversation from open to close. Resolves true when it ends in the dream. */
   private async converse(
     { id, name }: PatientStory,
-    script: (talk: Conversation) => Promise<boolean>,
+    script: (talk: Conversation) => Promise<WayIn | false>,
     waking?: WakingScene,
-  ): Promise<boolean> {
+  ): Promise<WayIn | false> {
     const { talk, visit } = this;
     if (!talk || talk.isOpen) return false;
     talk.open(name, `portrait_${id}`);
@@ -449,7 +455,7 @@ export class CampaignScreen {
     if (visit !== this.visit) return false;
     talk.close();
     this.refresh();
-    if (enter) return true;
+    if (enter) return enter;
     this.updateStage();
     if (!endingIsDue(this.progress)) this.sound.leave(id, this.listOpen);
     this.settleFocus(id);
@@ -482,17 +488,18 @@ export class CampaignScreen {
   }
 
   /** The way back into a dream that is still open, or into a new one instead. */
-  private async offerWayBack(talk: Conversation, story: PatientStory, later: string): Promise<boolean> {
+  private async offerWayBack(talk: Conversation, story: PatientStory, later: string): Promise<WayIn | false> {
     const chosen = await talk.choose([
       { id: "continue", label: "Continue the dream", primary: true },
       { id: "new", label: "Begin a new dream" },
       { id: "later", label: later },
     ]);
-    return chosen === "continue" || (chosen === "new" && this.offerDream(talk, story));
+    if (chosen === "continue") return "back";
+    return chosen === "new" && this.offerDream(talk, story);
   }
 
   /** The way in: with one of the patient's two memories, or not now. */
-  private async offerDream(talk: Conversation, { id, offer }: PatientStory): Promise<boolean> {
+  private async offerDream(talk: Conversation, { id, offer }: PatientStory): Promise<WayIn | false> {
     this.keep(talked(this.progress, id));
     if (!(await talk.say(offer))) return false;
     talk.showPicture(`entry_${id}`);
@@ -507,14 +514,14 @@ export class CampaignScreen {
     ]);
     if (chosen === null || chosen === "later") return false;
     this.keep(carrying(this.progress, id, chosen));
-    return true;
+    return "new";
   }
 
-  private async enterDream(patient: PatientId): Promise<void> {
+  private async enterDream(patient: PatientId, way: WayIn): Promise<void> {
     const { visit, stage } = this;
     this.sound.asleep(patient);
     // Whoever goes back into an open dream is asleep already.
-    if (stage && this.onStreet && !this.reducedMotion && !this.openDream(patient)) {
+    if (stage && this.onStreet && !this.reducedMotion && way === "new") {
       const hud = this.part(".town__hud");
       hud.inert = true;
       this.root!.dataset.asleep = "true";
@@ -525,7 +532,7 @@ export class CampaignScreen {
       delete this.root!.dataset.asleep;
     }
     this.stage?.suspend();
-    this.options.onDream(patient);
+    this.options.onDream(patient, way);
   }
 
   private async playEnding(): Promise<void> {
@@ -691,7 +698,7 @@ export class CampaignScreen {
         : status === "new"
           ? "Not met yet"
           : dream
-            ? "You left their dream part-way. It waits for you."
+            ? "Their dream is still open. It waits for you."
             : lastWaking === "dark"
             ? "You woke troubled. The dream is still open."
             : lastWaking === "tie"
@@ -754,7 +761,7 @@ export class CampaignScreen {
         break;
       case "dream":
         this.options.onClick();
-        void this.enterDream(patient);
+        void this.enterDream(patient, this.openDream(patient) ? "back" : "new");
         break;
       case "patients":
         this.toggleList();

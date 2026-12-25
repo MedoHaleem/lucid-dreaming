@@ -146,7 +146,7 @@ describe("a dream that is still open", () => {
     expect(town.stage.focus, "a close-up takes walking away").toHaveBeenLastCalledWith("mariam");
     await click(get('#dlg [data-option-id="mariam"]'));
     expect(town.stage.fallAsleep).not.toHaveBeenCalled();
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "back");
   });
 
   it("gives the street back to a player who stays", async () => {
@@ -195,7 +195,7 @@ describe("a dream that is still open", () => {
     expect(screen.openDream("mariam"), "changing one's mind costs nothing").toBeDefined();
     await wayBack("mariam");
     await click(choice("continue"));
-    expect(calls.onDream).toHaveBeenLastCalledWith("mariam");
+    expect(calls.onDream).toHaveBeenLastCalledWith("mariam", "back");
     expect(screen.openDream("mariam")).toBeDefined();
     screen.resume("mariam");
     await wayBack("mariam");
@@ -203,7 +203,8 @@ describe("a dream that is still open", () => {
     await readOn();
     await click(choice(VOICE_NOTE));
     expect(calls.onDream).toHaveBeenCalledTimes(2);
-    expect(screen.openDream("mariam")).toBeUndefined();
+    expect(calls.onDream).toHaveBeenLastCalledWith("mariam", "new");
+    expect(screen.openDream("mariam"), "it waits until the new one is dealt").toBeDefined();
   });
 
   it("belongs to a patient at peace as well", async () => {
@@ -216,7 +217,7 @@ describe("a dream that is still open", () => {
     await readOn();
     expect(choice("later").textContent).toContain("Good night");
     await click(choice("continue"));
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "back");
   });
 
   it("is forgotten by beginning again", async () => {
@@ -251,7 +252,7 @@ describe("patient list", () => {
     expect(row("mariam", "dream").disabled).toBe(false);
     expect(row("kamal", "dream").disabled).toBe(true);
     await click(row("mariam", "dream"));
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "new");
   });
 
   it("shows how each dream went, and offers a healed one only as a second walk", () => {
@@ -342,7 +343,7 @@ describe("conversation", () => {
     expect(loadProgress(storage).patients.mariam.status).toBe("talked");
     expect(calls.onDream).not.toHaveBeenCalled();
     await click(choice(CHILD));
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "new");
     expect(talk().hidden).toBe(true);
   });
 
@@ -370,7 +371,7 @@ describe("conversation", () => {
     await click(choice("enter"));
     expect(await readOn()).toEqual(mariam.offer.map(({ text }) => text));
     await click(choice(VOICE_NOTE));
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "new");
     expect(loadProgress(storage).patients.mariam).toMatchObject({ status: "healed", carry: VOICE_NOTE });
   });
 
@@ -445,7 +446,7 @@ describe("conversation", () => {
     await readOn();
     press("1");
     await settle();
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("kamal");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("kamal", "new");
   });
 
   it("leaves on Escape without giving permission, and stops listening", async () => {
@@ -773,7 +774,7 @@ describe("with a town", () => {
     expect(calls.onDream).not.toHaveBeenCalled();
     dark();
     await settle();
-    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam");
+    expect(calls.onDream).toHaveBeenCalledExactlyOnceWith("mariam", "new");
     expect(get(".town__hud").inert).toBe(false);
   });
 

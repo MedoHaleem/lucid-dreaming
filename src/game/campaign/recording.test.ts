@@ -188,10 +188,12 @@ describe("what is written down", () => {
       recording,
     );
     expect(await recorded.give({ do: "start" })).not.toBeNull();
+    expect(recorded.isBroken).toBe(false);
     broken = true;
     await expect(recorded.give({ do: "endTurn" })).rejects.toThrow("broken");
     broken = false;
     expect(await recorded.give({ do: "endTurn" })).toBeNull();
+    expect(recorded.isBroken).toBe(true);
   });
 
   it("stays small", async () => {

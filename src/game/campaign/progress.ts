@@ -63,13 +63,13 @@ export function talked(progress: CampaignProgress, patient: PatientId): Campaign
     : progress;
 }
 
-/** The memory for a new dream; one that was still open is given up for it. */
+/** The memory for the next new dream. One that is still open stays until the new one is dealt in its place. */
 export function carrying(
   progress: CampaignProgress,
   patient: PatientId,
   carry: string,
 ): CampaignProgress {
-  return change(progress, patient, { carry, dream: undefined });
+  return change(progress, patient, { carry });
 }
 
 /** How far a dream has come, so that the player can go on from there. */

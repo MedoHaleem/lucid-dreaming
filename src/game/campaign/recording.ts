@@ -125,6 +125,7 @@ export class RecordedDream {
   /** Null once there is nothing to come back to. */
   private recording: DreamRecording | null;
   private picks: Pick[] = [];
+  private broken = false;
 
   /** `replayed` is where `recording` led; without it the dream is dealt anew. */
   constructor(host: DreamHost, recording: DreamRecording, replayed?: Dream) {
@@ -142,6 +143,11 @@ export class RecordedDream {
       : deal(recording, listening);
   }
 
+  /** A command broke, so what is played from here on cannot be come back to. */
+  get isBroken(): boolean {
+    return this.broken;
+  }
+
   /**
    * Plays one command and answers with the recording up to it, or null when
    * there is nothing to come back to: the dream is over, or a command broke
@@ -151,7 +157,12 @@ export class RecordedDream {
     const { recording } = this;
     this.recording = null;
     this.picks = [];
-    await giveCommand(this.dream, command);
+    try {
+      await giveCommand(this.dream, command);
+    } catch (error) {
+      this.broken = true;
+      throw error;
+    }
     if (!recording || this.dream.state.over) return null;
     this.recording = {
       ...recording,
