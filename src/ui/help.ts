@@ -5,9 +5,9 @@ export const RULES_LIST = `<ul>
 <li>A used ability turns sideways and rests for the next round.</li>
 <li>Then dark cards act (highest first), each enemy still here pushes one ally back into the visions, and the rest goes to your memory.</li>
 <li>A location lasts 2 rounds at most. Once the visions run out, that scene is the last.</li>
-<li>YOUR WORST FEAR ends the dream if it reaches your memory. Get rid of it by your own hand to earn an upgrade.</li>
+<li>If a scene ends with YOUR WORST FEAR still in it, you wake troubled at once, whatever the score. Get rid of it by your own hand to earn an upgrade. The fourth time it appears, it crumbles away.</li>
 <li>On waking, +5 goes to the side with more in each of three contests: allies or enemies, bright or dark memories, bright or dark places.</li>
-<li>You win if bright beats dark. A tie means you wake unsure.</li></ul>`;
+<li>You wake at peace if bright beats dark and the fear never reached your memory. A tie means you wake unsure.</li></ul>`;
 
 export const WALKING_LIST = `<ul>
 <li><b>Keyboard and mouse:</b> walk with W A S D or the arrow keys, hold Shift to hurry, drag to look around. E or Enter talks to somebody close by. Escape opens these options.</li>

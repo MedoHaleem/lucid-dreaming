@@ -455,7 +455,7 @@ try {
   assert(/^You wake/.test(endInfo.title), `Unexpected ending title: ${endInfo.title}`);
   const endingReason = await cdp.evaluate('document.querySelector("#dlg p")?.textContent ?? ""');
   const allowedEndings = [
-    "YOUR WORST FEAR caught up with you. You jolt awake.",
+    "YOUR WORST FEAR caught up with you. You jolt awake. Once the fear reaches your memory, the score no longer counts.",
     "The visions have run out.",
     "There are no more places to dream.",
   ];

@@ -41,24 +41,23 @@ const PRESCRIPTION: EnemyRule = {
   id: "mariam_prescription",
   name: "the Melting Prescription",
   value: 3,
-  text: "The highest bright card here and the lowest dark memory here trade values, if the bright card is higher.",
+  text: "The highest bright card loses 2. This card gains 2.",
   async resolveDark(ctx, self) {
-    const bright = openBright(ctx)[0];
-    const dark = ctx.zones
-      .sceneCards()
-      .filter((card) => card.kind === "dmem" && !card.altered.anchored)
-      .sort((a, b) => a.v - b.v)[0];
-    if (!bright || !dark || bright.v <= dark.v) return;
-    const amount = bright.v - dark.v;
-    bright.v -= amount;
-    bright.altered.drained = true;
-    dark.v += amount;
-    dark.altered.pacified = false;
-    await ctx.cue({ kind: "partnerDrain", cardIds: [bright.id], amount });
-    ctx.log(
-      "ally_therapist_swap",
-      `${self?.name ?? this.name} swaps ${bright.name} (now ${bright.v}) with ${dark.name} (now ${dark.v}).`,
-    );
+    const name = self?.name ?? this.name;
+    const target = openBright(ctx)[0];
+    if (self) self.v += 2;
+    if (!target || target.v === 0) {
+      ctx.log("enemy_partner_drain", `${name} spreads${self ? ` (value ${self.v})` : ""}.`);
+    } else {
+      const amount = Math.min(target.v, 2);
+      target.v -= amount;
+      target.altered.drained = true;
+      await ctx.cue({ kind: "partnerDrain", cardIds: [target.id], amount });
+      ctx.log(
+        "enemy_partner_drain",
+        `${name} runs over ${target.name} (now ${target.v})${self ? ` and spreads (value ${self.v})` : ""}.`,
+      );
+    }
     await ctx.settle(700);
   },
 };
@@ -90,32 +89,40 @@ const DAWN: LocationRule = {
   draw: 3,
   value: 4,
   announce: true,
-  text: "After dark cards act, if you left an action unused, the highest bright memory here gains +3.",
-  afterDarkText: "strengthens the highest bright memory if an action is left unused",
-  async afterDark(ctx, location) {
-    if (ctx.state.used >= 3 + ctx.state.bonus + ctx.state.roundBonus) return;
-    const target = ctx.zones
+  text: "On arrival, you may push 1 dark card farthest from you.",
+  async enter(ctx, location) {
+    const dark = ctx.zones
       .sceneCards()
-      .filter((card) => card.kind === "bmem")
-      .sort((a, b) => b.v - a.v)[0];
-    if (!target) return;
-    target.v += 3;
-    ctx.log("loc_rooftop_lift", `${location.name} lifts ${target.name} to value ${target.v}.`);
-    await ctx.settle();
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "dark")
+      .map((card) => card.id);
+    if (dark.length === 0) return;
+    const handed = await ctx.pickOnBoard(
+      "The morning shift is here. Push which dark card farthest from you?",
+      dark,
+      true,
+    );
+    if (!handed) return;
+    ctx.log("loc_home_sweep", `${location.name} takes ${ctx.zones.card(handed).name} off your hands.`);
+    await ctx.pushAway(handed);
   },
 };
+
+/** The most cards the queue adds in one round. */
+const LONGEST_QUEUE = 3;
 
 const QUEUE: LocationRule = {
   id: "mariam_queue",
   name: "the Three A.M. Queue",
   tone: "d",
-  draw: 5,
+  draw: 4,
   value: 4,
   announce: true,
-  text: "Only 2 abilities this turn.",
-  restrict(ctx, action) {
-    if (action.borrowed) return null;
-    return ctx.state.uses >= 2 ? `only 2 abilities in ${this.name}` : null;
+  text: "Each round, 1 more card for each resting ability (up to 3).",
+  async extraReveal(ctx, location) {
+    const waiting = Math.min(LONGEST_QUEUE, restingAbilities(ctx).length, ctx.zones.visionCount());
+    if (waiting === 0) return;
+    ctx.log("loc_library_reveal", `${location.name} grows by ${waiting === 1 ? "1 card" : `${waiting} cards`}.`);
+    for (let index = 0; index < waiting; index++) await ctx.drawVision();
   },
 };
 
@@ -124,7 +131,7 @@ export const MARIAM_FEAR: FearEntry = {
   contentId: "mariam",
   name: "The Wrong Name",
   value: 15,
-  text: "When it appears, choose 1 ready ability to rest 1. If it reaches your memory, the dream ends. It cannot be banished.",
+  text: "If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished. When it appears, choose 1 ready ability to rest 1.",
 };
 
 export async function wrongNameEnters(ctx: DreamContext): Promise<void> {

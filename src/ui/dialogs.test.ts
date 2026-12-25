@@ -513,6 +513,22 @@ describe("browser dialogs", () => {
     expect(() => dialogs.abortOpenDialog()).not.toThrow();
   });
 
+  it("showEnd says why the worst fear beats a higher bright total, and only then", () => {
+    const { dream } = createHarness();
+    for (const id of ["bmem:0", "bmem:1", "bmem:2", "bmem:3", "ally:dad", "fear:worst"]) dream.zones.moveToMemory(id);
+    const { score } = dream.snapshot;
+    expect(score.bright).toBeGreaterThan(score.dark);
+    const show = (byFear?: true) => {
+      dialogs.showEnd(
+        { ...dream.snapshot, outcome: { why: "It ended.", title: score.title, ...(byFear && { byFear }) } },
+        { onDreamAgain: vi.fn(), onJournal: vi.fn() },
+      );
+      return document.querySelector("#dlg")!.textContent;
+    };
+    expect(show(true)).toContain("It ended. Once the fear reaches your memory, the score no longer counts.");
+    expect(show()).not.toContain("no longer counts");
+  });
+
   it("showEnd tutorial variant swaps in the tailored CTAs while journal stays shared", () => {
     const { dream } = createHarness();
     dream.zones.moveToMemory("bmem:0");

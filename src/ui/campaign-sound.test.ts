@@ -120,6 +120,7 @@ describe("effects", () => {
   it("knows the classroom's lock and each patient's fear from the same cue in other dreams", () => {
     const lock = (place: string, actor: string | null = null) => foleyForCue(cue("exLock", { cardIds: [] }), scene(["l", place, "loc"]), actor);
     expect(lock("kamal_classroom")).toMatchObject({ key: "desk_lock" });
+    expect(lock("kamal_classroom", "l"), "on arrival the place itself is in the light").toMatchObject({ key: "desk_lock" });
     expect(lock("kamal_classroom", "enemy:ex")).toBeNull();
     expect(lock("prison")).toBeNull();
     const jolt = (who: string) => foleyForCue(cue("nightmareJolt"), scene(["f", who, "fear"]), null)?.key;

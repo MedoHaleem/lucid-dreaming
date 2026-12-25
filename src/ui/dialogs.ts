@@ -1,5 +1,5 @@
 import type { ChoiceOption, DreamSnapshot, JournalEntry } from "../game/types";
-import { wakingLines, wakingPortrait, type WakingStory } from "./campaign/waking-story";
+import { FEAR_DECIDES, wakingLines, wakingPortrait, type WakingStory } from "./campaign/waking-story";
 import { isExpansionCard } from "./card-art";
 import { cardBackElement, staticFaceElement } from "./card-face";
 import {
@@ -839,7 +839,7 @@ export function showEnd(
         `${wakingLines(story.waking, why).map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div>` +
         `<details><summary>${totals}</summary>${contests}<h3>What you carried back</h3>${carriedBack}</details>`
       : `<h2>${escapeHtml(score.title)}</h2>` +
-        `<p>${escapeHtml(why)}</p>` +
+        `<p>${escapeHtml(snapshot.outcome?.byFear ? `${why} ${FEAR_DECIDES}` : why)}</p>` +
         `<p>${totals}.</p>` +
         contests +
         `<details><summary>What you carried back</summary>${carriedBack}</details>`) +

@@ -459,6 +459,15 @@ describe("computeEndTurnPreview", () => {
     ]);
     expect(preview.afterDarkEffect).toBe("subway");
 
+    // A bright place the Annoying Neighbor banishes first never gets to its step.
+    zones.moveActiveLocationTo("banished");
+    setActiveLocation(dream, "rooftop");
+    expect(computeEndTurnPreview(dream.snapshot).afterDarkEffect).toBe("rooftop");
+    zones.addToScene(enemyCardId("neighbor"));
+    preview = computeEndTurnPreview(dream.snapshot);
+    expect(preview.locTransition).toBe("BANISHED_BY_NEIGHBOR");
+    expect(preview.afterDarkEffect).toBeNull();
+
     dream.state.locationTextBlanked = true;
     preview = computeEndTurnPreview(dream.snapshot);
     expect(preview.afterDarkEffect).toBeNull();

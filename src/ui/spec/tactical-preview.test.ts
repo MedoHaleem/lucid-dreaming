@@ -3,16 +3,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PATIENT_DECKS } from "../../game/campaign/patients";
-import type { Dream } from "../../game/dream";
+import { Dream } from "../../game/dream";
+import { HeadlessHost } from "../../game/headless-host";
 import { computeEndTurnPreview } from "../../game/preview";
+import { createRandom } from "../../game/random";
 import {
   enemyCardId,
   FEAR_CARD_ID,
   powerCardId,
   type DreamSnapshot,
 } from "../../game/types";
-import { createHarness, setActiveLocation } from "../../test/helpers";
+import { createHarness, DEFAULT_RANKS, setActiveLocation } from "../../test/helpers";
 import type { DreamAudio } from "../audio";
 import { Board } from "../board";
 import { createTacticalPreviewLayer } from "./layers/tactical-preview.layer";
@@ -179,16 +180,19 @@ function track(layer: SpecLayer): SpecLayer {
 
 describe("tactical end-turn preview layer", () => {
   it.each([
-    [
-      "mariam",
-      "mariam_dawn",
-      "the Pharmacy At Dawn → strengthens the highest bright memory if an action is left unused",
-    ],
-    ["kamal", "kamal_classroom", "the Silent Classroom → may lock away the lowest bright memory"],
-  ] as const)("says what %s's %s does after dark", (patient, place, line) => {
-    const { dream } = createHarness({ patient: PATIENT_DECKS[patient] });
+    ["rooftop", "the Quiet Rooftop → may strengthen a bright memory"],
+    ["subway", "the Empty Subway → may turn a weak bright memory dark"],
+  ] as const)("says what %s does after dark", (place, line) => {
+    const dream: Dream = new Dream({
+      ranks: DEFAULT_RANKS,
+      host: new HeadlessHost(() => dream.snapshot, (request) => {
+        throw new Error(`Unexpected choice: ${request.title}`);
+      }),
+      rng: createRandom(42),
+      expansion: { poolMode: "deep-rem", depth: 1, fullMemories: false },
+    });
     setActiveLocation(dream, place);
-    dream.zones.addToScene("bmem:2");
+    dream.zones.addToScene(dream.zones.allCards().find((card) => card.kind === "bmem")!.id);
     const board = makeBoard();
     board.sync(dream.snapshot);
     const layer = track(createTacticalPreviewLayer());

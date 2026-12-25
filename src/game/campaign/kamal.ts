@@ -19,21 +19,28 @@ const AHWAGY: PowerRule = {
   id: "kamal_ahwagy",
   name: "the Ahwagy Who Remembers",
   value: 4,
-  text: "Pull 1 random card out of the locked room into the scene. If it is bright, it gains +2.",
+  text: "See the whole locked room. You may bring 1 card here.",
   available(ctx) {
     return ctx.zones.lockedRoomIdsInOrder.length > 0
       ? { ok: true, reason: null }
       : { ok: false, reason: "the locked room is empty" };
   },
   async resolve(ctx) {
-    const card = ctx.zones.card(ctx.rng.pick(ctx.zones.lockedRoomIdsInOrder));
-    const bright = ctx.zones.alignmentOf(card.id) === "bright";
-    if (bright) card.v += 2;
-    ctx.log(
-      "unlock_room",
-      `${this.name} brings ${card.name} out of the locked room${bright ? ` (+2, value ${card.v})` : ""}.`,
+    const locked = [...ctx.zones.lockedRoomIdsInOrder];
+    for (const id of locked) ctx.zones.card(id).seen = true;
+    const chosen = await ctx.pickFromFan(
+      "The Ahwagy remembers them all. Bring back which card?",
+      locked,
+      true,
+      "recover",
     );
-    await ctx.revealVision(card.id);
+    // Having looked is worth the action, so taking nothing is not a cancel.
+    if (!chosen) {
+      ctx.log("unlock_room", `${this.name} looks into the locked room with you.`);
+      return true;
+    }
+    ctx.log("unlock_room", `${this.name} brings ${ctx.zones.card(chosen).name} out of the locked room.`);
+    await ctx.revealVision(chosen);
     return true;
   },
 };
@@ -82,13 +89,14 @@ const AHWA: LocationRule = {
   draw: 3,
   value: 4,
   announce: true,
-  text: "If an ally is here on arrival, the highest dark memory here is halved (rounded down).",
+  text: "On arrival, halve the highest dark card. With an ally here, it counts 0.",
   async enter(ctx, location) {
     const scene = ctx.zones.sceneCards();
-    if (!scene.some((card) => card.kind === "ally")) return;
-    const target = scene.filter((card) => card.kind === "dmem").sort((a, b) => b.v - a.v)[0];
+    const target = scene
+      .filter((card) => ctx.zones.alignmentOf(card.id) === "dark")
+      .sort((a, b) => b.v - a.v)[0];
     if (!target || target.v === 0) return;
-    target.v = Math.floor(target.v / 2);
+    target.v = scene.some((card) => card.kind === "ally") ? 0 : Math.floor(target.v / 2);
     ctx.log("loc_happy_banish", `${location.name} softens ${target.name} (value ${target.v}).`);
     await ctx.settle();
   },
@@ -101,14 +109,16 @@ const CLASSROOM: LocationRule = {
   draw: 4,
   value: 4,
   announce: true,
-  text: "After dark cards act, the lowest bright memory here goes to the locked room, face up.",
-  afterDarkText: "may lock away the lowest bright memory",
-  async afterDark(ctx, location) {
-    const target = ctx.zones
-      .sceneCards()
-      .filter((card) => card.kind === "bmem" && !card.altered.anchored)
-      .sort((a, b) => a.v - b.v)[0];
+  text: "On arrival, locks the lowest bright card in the locked room. If that was opened, pushes it away.",
+  async enter(ctx, location) {
+    const target = openBright(ctx).at(-1);
     if (!target) return;
+    // Nobody opens the room twice, so a card shut in it then would be lost.
+    if (ctx.state.lockedRoomOpened) {
+      ctx.log("loc_home_sweep", `${location.name} forgets ${target.name}.`);
+      await ctx.pushAway(target.id);
+      return;
+    }
     await ctx.cue({ kind: "exLock", cardIds: [target.id] });
     ctx.zones.lockInRoom(target.id, true);
     ctx.log("loc_waxmuseum_lock", `${location.name} shuts ${target.name} in the locked room.`);
@@ -121,7 +131,7 @@ export const KAMAL_FEAR: FearEntry = {
   contentId: "kamal",
   name: "The Empty Chair",
   value: 15,
-  text: "When it appears, the highest bright memory here fades by 3. If it reaches your memory, the dream ends. It cannot be banished.",
+  text: "If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished. When it appears, the highest bright memory here fades by 3.",
 };
 
 export async function emptyChairEnters(ctx: DreamContext): Promise<void> {

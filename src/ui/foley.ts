@@ -123,7 +123,8 @@ export function foleyForCue(cue: DreamCue, snapshot: Cards & Pick<DreamSnapshot,
     case "bossSlam":
       return !actor && fear === "mariam" ? { ...sound("stamp", 0.9), close: true } : null;
     case "exLock":
-      return !actor && contentOf(snapshot, snapshot.zones.activeLocation) === "kamal_classroom" ? { ...sound("desk_lock", 0.95), close: true } : null;
+      // The classroom locks a card while it is in the light itself, on arrival.
+      return (!actor || actor === snapshot.zones.activeLocation) && contentOf(snapshot, snapshot.zones.activeLocation) === "kamal_classroom" ? { ...sound("desk_lock", 0.95), close: true } : null;
     case "nightmareJolt":
       return fear === "mariam" ? sound("boxes", 0.9) : fear === "kamal" ? sound("chair", 1, 0.8) : null;
     case "fearEscape":

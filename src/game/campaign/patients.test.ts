@@ -81,7 +81,7 @@ describe.each(patients)("%s's deck", (id, patient) => {
     expect(dream.zones.allCards().filter((card) => card.kind === "fear")).toHaveLength(1);
     expect(isBossFearId(`fear:${id}`)).toBe(false);
     expect(patient.fear.text).toContain(
-      "If it reaches your memory, the dream ends. It cannot be banished.",
+      "If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished.",
     );
   });
 

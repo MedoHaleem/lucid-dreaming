@@ -904,14 +904,14 @@ function dealFrom(
  */
 const PATIENT_EFFECT_KINDS: ReadonlySet<JournalEntryKind> = new Set<JournalEntryKind>([
   "ally_teacher_light",
-  "ally_therapist_swap",
   "enemy_backseat_drain",
   "enemy_boss_exhaust",
   "enemy_partner_drain",
   "fear_boss_exhaust",
   "fragile_drain",
+  "loc_library_reveal",
   "loc_happy_banish",
-  "loc_rooftop_lift",
+  "loc_home_sweep",
   "loc_waxmuseum_lock",
   "unlock_room",
 ]);

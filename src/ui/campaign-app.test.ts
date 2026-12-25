@@ -228,7 +228,7 @@ describe("campaign on plain pages", () => {
     const story = document.getElementById(sheet.getAttribute("aria-describedby")!)!;
     expect([...story.children].map((line) => line.textContent)).toEqual([
       `${name}'s dream is still open.`,
-      why,
+      `${why} Once the fear reaches your memory, the score no longer counts.`,
       `You went in with ${brought.name}, and came back without it.`,
       "Kept: Chalk On your Sleeves.",
     ]);

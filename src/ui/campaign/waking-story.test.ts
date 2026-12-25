@@ -14,8 +14,10 @@ describe("the story on the results screen", () => {
     expect(wakingLines(waking({}), END)).toEqual([`${END} You came back with more dark than bright.`, "No bright memory came back with you."]);
   });
 
-  it("leaves the balance out when the fear ended the dream, because the score did not decide it", () => {
-    expect(wakingLines(waking({ scene: "fear", kept: ["Tea Before Sunrise"] }), "It caught up with you.")[0]).toBe("It caught up with you.");
+  it("says that the score did not decide it when the fear ended the dream", () => {
+    expect(wakingLines(waking({ scene: "fear", kept: ["Tea Before Sunrise"] }), "It caught up with you.")[0]).toBe(
+      "It caught up with you. Once the fear reaches your memory, the score no longer counts.",
+    );
   });
 
   it("tells what became of the memory that was carried in", () => {

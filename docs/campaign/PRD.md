@@ -69,10 +69,10 @@ The deck stays at 58 cards. Each unique card takes the place of a base card of t
 | --- | --- | --- |
 | Bright memories (4) | the Child Who Got Better, Tea Before Sunrise, your Sister's Voice Note, your First White Coat | A Student Says Hello, Chalk On your Sleeves, the Class Trip Up The Nile, A Call From Abroad |
 | Dark memories (4) | the Box You Didn't Check, Twelve Hours Standing, the Shaking Hand, the Sharp Word You Regret | the Unanswered Register, the Silent Black Phone, your Last School Bell, the Face You Can't Place |
-| Ally (1) | the Senior Pharmacist (4): every resting ability rests 1 round less | the Ahwagy Who Remembers (4): pull 1 random card out of the locked room into the scene; if it is bright it gains +2 |
-| Enemies (2) | the Melting Prescription (3): the highest bright card here and the lowest dark memory here trade values, if the bright card is higher. the Ringing Phone (4): every ability you used this round rests 1 round longer | the Erased Street (4): lowers the highest bright card here by 1 for each dark card here. the Unlabelled Map (3): the highest bright card here loses half its value |
-| Bright place (1, replaces Heaven) | the Pharmacy At Dawn: after dark cards act, if you left an action unused, the highest bright memory here gains +3 | the Ahwa Of Stars: if an ally is here on arrival, the highest dark memory here is halved |
-| Dark place (1, replaces Hell) | the Three A.M. Queue: only 2 abilities this turn | the Silent Classroom: after dark cards act, the lowest bright memory here goes to the locked room, face up |
+| Ally (1) | the Senior Pharmacist (4): every resting ability rests 1 round less | the Ahwagy Who Remembers (4): look at every card in the locked room and bring 1 into the scene, or none |
+| Enemies (2) | the Melting Prescription (3): the highest bright card here loses 2 and this card gains 2. the Ringing Phone (4): every ability you used this round rests 1 round longer | the Erased Street (4): lowers the highest bright card here by 1 for each dark card here. the Unlabelled Map (3): the highest bright card here loses half its value |
+| Bright place (1, replaces Heaven) | the Pharmacy At Dawn: on arrival, you may send 1 dark card here farthest from you | the Ahwa Of Stars: on arrival, the highest dark card here is halved, or counts 0 with an ally here |
+| Dark place (1, replaces Hell) | the Three A.M. Queue: each round here, 1 more card comes for each resting ability, 3 at most | the Silent Classroom: on arrival, the lowest bright card here goes to the locked room, face up; once that room was opened, it goes farthest from you instead |
 | Fear (1) | The Wrong Name (15) | The Empty Chair (15) |
 
 Exact text may change if simulation shows a card is broken; the gate is under Testing Decisions.

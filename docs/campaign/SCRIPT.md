@@ -449,11 +449,11 @@ The names are yours to improve; the rule text is fixed. A higher weight means th
 | `dmem:mariam_2` | Dark memory, weight 8 | the Shaking Hand | none | a trembling hand spills pills that turn into falling stars |
 | `dmem:mariam_3` | Dark memory, weight 5 | the Sharp Word You Regret | none | a stooped old customer walks away; a young woman in a white coat covers her mouth |
 | `ally:mariam_senior` | Ally | the Senior Pharmacist | Every resting ability rests 1 round less. | a kind grey-haired woman of about sixty sorts boxes under a warm lamp |
-| `enemy:mariam_prescription` | Enemy | the Melting Prescription | The highest bright card here and the lowest dark memory here trade values, if the bright card is higher. | scribbled ink melts and drips off a huge crumpled sheet, while pale long-fingered hands reach for it over a pharmacy counter |
+| `enemy:mariam_prescription` | Enemy | the Melting Prescription | The highest bright card loses 2. This card gains 2. | scribbled ink melts and drips off a huge crumpled sheet, while pale long-fingered hands reach for it over a pharmacy counter |
 | `enemy:mariam_phone` | Enemy | the Ringing Phone | Every ability you used this round rests 1 round longer. | a monstrous old landline phone, its cord whipping like a snake |
-| `loc:mariam_dawn` | Bright place | the Pharmacy At Dawn | After dark cards act, if you left an action unused, the highest bright memory here gains +3. | the corner pharmacy at sunrise |
-| `loc:mariam_queue` | Dark place | the Three A.M. Queue | Only 2 abilities this turn. | an endless queue seen from behind, winding away under cold light |
-| `fear:mariam` | Worst fear | The Wrong Name | When it appears, choose 1 ready ability to rest 1. If it reaches your memory, the dream ends. It cannot be banished. | a faceless figure of stacked blank medicine boxes and drifting labels leans over a tiny lit counter |
+| `loc:mariam_dawn` | Bright place | the Pharmacy At Dawn | On arrival, you may push 1 dark card farthest from you. | the corner pharmacy at sunrise |
+| `loc:mariam_queue` | Dark place | the Three A.M. Queue | Each round, 1 more card for each resting ability (up to 3). | an endless queue seen from behind, winding away under cold light |
+| `fear:mariam` | Worst fear | The Wrong Name | If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished. When it appears, choose 1 ready ability to rest 1. | a faceless figure of stacked blank medicine boxes and drifting labels leans over a tiny lit counter |
 
 ### Kamal's dream
 
@@ -467,12 +467,12 @@ The names are yours to improve; the rule text is fixed. A higher weight means th
 | `dmem:kamal_1` | Dark memory, weight 7 | the Silent Black Phone | none | a dead black phone beside a cold glass of tea |
 | `dmem:kamal_2` | Dark memory, weight 5 | your Last School Bell | none | a silent brass bell; an old man with a briefcase leaves through the gate |
 | `dmem:kamal_3` | Dark memory, weight 8 | the Face You Can't Place | none | an old man stares at a framed class photograph; the pupils' faces have swirled into blank paint, and his own worried face shows in the glass |
-| `ally:kamal_ahwagy` | Ally | the Ahwagy Who Remembers | Pull 1 random card out of the locked room into the scene. If it is bright, it gains +2. | a cheerful middle-aged waiter in an apron, a brass tray of tea glasses held high |
+| `ally:kamal_ahwagy` | Ally | the Ahwagy Who Remembers | See the whole locked room. You may bring 1 card here. | a cheerful middle-aged waiter in an apron, a brass tray of tea glasses held high |
 | `enemy:kamal_street` | Enemy | the Erased Street | Lowers the highest bright card here by 1 for each dark card here. | a street wiped away by huge pale brush strokes |
 | `enemy:kamal_map` | Enemy | the Unlabelled Map | The highest bright card here loses half its value (rounded up). | a huge map without labels curls up like a wave and swallows a lamp |
-| `loc:kamal_ahwa` | Bright place | the Ahwa Of Stars | If an ally is here on arrival, the highest dark memory here is halved (rounded down). | a street café under swirling stars, chairs full of friends |
-| `loc:kamal_classroom` | Dark place | the Silent Classroom | After dark cards act, the lowest bright memory here goes to the locked room, face up. | wooden desks half sunk in dark water, a blackboard glowing faintly |
-| `fear:kamal` | Worst fear | The Empty Chair | When it appears, the highest bright memory here fades by 3. If it reaches your memory, the dream ends. It cannot be banished. | an empty wooden chair in a flooded moonlit street, its shadow shaped like a missing person |
+| `loc:kamal_ahwa` | Bright place | the Ahwa Of Stars | On arrival, halve the highest dark card. With an ally here, it counts 0. | a street café under swirling stars, chairs full of friends |
+| `loc:kamal_classroom` | Dark place | the Silent Classroom | On arrival, locks the lowest bright card in the locked room. If that was opened, pushes it away. | wooden desks half sunk in dark water, a blackboard glowing faintly |
+| `fear:kamal` | Worst fear | The Empty Chair | If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished. When it appears, the highest bright memory here fades by 3. | an empty wooden chair in a flooded moonlit street, its shadow shaped like a missing person |
 
 ## 8. Interface text
 
@@ -565,7 +565,7 @@ Keep these about as long as they are. `{name}` (a patient), `{keepsake}`, `{memo
 
 **Results screen, beside the portrait and above the score**
 
-`{memory}` is a card's name (section 7), and `{memories}` one or two of them, the patient's own first. The first line follows the game's own last sentence, “The visions have run out.” or “There are no more places to dream.”; when the fear ended the dream, its sentence stands alone: “The Empty Chair caught up with you. You jolt awake.”
+`{memory}` is a card's name (section 7), and `{memories}` one or two of them, the patient's own first. The first line follows the game's own last sentence, “The visions have run out.” or “There are no more places to dream.”; when the fear ended the dream, `ui.end.fear` follows its sentence, “The Empty Chair caught up with you. You jolt awake.”
 
 ```text
 [ui.end.healed] {name} is at peace.
@@ -573,6 +573,7 @@ Keep these about as long as they are. `{name}` (a patient), `{keepsake}`, `{memo
 [ui.end.visit] {name} is still at peace. This was only a visit.
 [ui.end.bright] You came back with more bright than dark.
 [ui.end.dark] You came back with more dark than bright.
+[ui.end.fear] Once the fear reaches your memory, the score no longer counts.
 [ui.end.tie] You came back with as much dark as bright.
 [ui.end.kept] Kept: {memories}.
 [ui.end.kept.none] No bright memory came back with you.

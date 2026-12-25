@@ -44,7 +44,7 @@ const BASE_FEAR: FearEntry = {
   cardId: FEAR_CARD_ID,
   contentId: "fear",
   name: "YOUR WORST FEAR",
-  text: "If it reaches your memory, the dream ends. It cannot be banished.",
+  text: "If it reaches your memory, you wake troubled at once, whatever the score. It cannot be banished.",
   value: 15,
 };
 

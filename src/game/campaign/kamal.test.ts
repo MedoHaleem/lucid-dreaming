@@ -2,14 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   createHarness,
   promoteLocation,
-  setActiveLocation,
   stackKnownTop,
   takeFirst,
 } from "../../test/helpers";
 import type { Dream } from "../dream";
 import { ENEMY_RULES } from "../enemies";
 import { HeadlessHost } from "../headless-host";
-import { computeEndTurnPreview } from "../preview";
 import { createRandom } from "../random";
 import { PATIENT_DECKS } from "./patients";
 
@@ -25,29 +23,48 @@ function place(dream: Dream, cards: Record<string, number>): void {
   }
 }
 
-/** Empties the locked room and puts only `id` in it. */
-function lockOnly(dream: Dream, id: string): void {
+/** Empties the locked room and puts only `ids` in it. */
+function lockOnly(dream: Dream, ...ids: string[]): void {
   for (const locked of [...dream.zones.lockedRoomIdsInOrder]) dream.zones.moveToMemory(locked);
-  dream.zones.lockInRoom(id, false);
+  for (const id of ids) dream.zones.lockInRoom(id, false);
 }
 
 describe("the Ahwagy Who Remembers", () => {
-  it.each([
-    ["bmem:kamal_0", 12],
-    ["ally:dad", 7],
-    ["dmem:kamal_0", 10],
-    ["enemy:boss", 4],
-  ])("brings %s out of the locked room at value %i", async (id, value) => {
-    const { dream } = createHarness({ patient });
-    lockOnly(dream, id);
-    await dream.usePower(AHWAGY);
-    expect(dream.zones.hasInScene(id)).toBe(true);
-    expect(dream.zones.card(id).v).toBe(value);
-    expect(dream.state.log.at(-1)).toMatch(/^the Ahwagy Who Remembers brings /);
-    expect(dream.powerAvailability(AHWAGY)).toEqual({
-      ok: false,
-      reason: "the locked room is empty",
+  const ask = async (pick: string | null) => {
+    const { dream } = createHarness({
+      patient,
+      responder: (request) => {
+        expect(request).toMatchObject({ kind: "pickFromFan", cardIds: ["dmem:kamal_0", "bmem:kamal_0"] });
+        return { kind: "pickFromFan", cardId: pick };
+      },
     });
+    lockOnly(dream, "dmem:kamal_0", "bmem:kamal_0");
+    const used = await dream.usePower(AHWAGY);
+    return { dream, used };
+  };
+
+  it("brings the chosen card out of the locked room and leaves the rest in sight", async () => {
+    const { dream, used } = await ask("bmem:kamal_0");
+    expect(used).toBe(true);
+    expect(dream.zones.hasInScene("bmem:kamal_0")).toBe(true);
+    expect(dream.zones.card("bmem:kamal_0").v).toBe(10);
+    expect(dream.zones.lockedRoomCards().map((card) => [card.id, card.seen])).toEqual([["dmem:kamal_0", true]]);
+    expect(dream.state.log.at(-1)).toBe(
+      "the Ahwagy Who Remembers brings A Student Says Hello out of the locked room.",
+    );
+  });
+
+  it("still counts as used when nothing is taken, because the room was seen", async () => {
+    const { dream, used } = await ask(null);
+    expect(used).toBe(true);
+    expect(dream.zones.lockedRoomCards().every((card) => card.seen)).toBe(true);
+    expect(dream.zones.sceneIdsInOrder).toEqual([]);
+  });
+
+  it("has nothing to do once the room is empty", () => {
+    const { dream } = createHarness({ patient });
+    lockOnly(dream);
+    expect(dream.powerAvailability(AHWAGY)).toEqual({ ok: false, reason: "the locked room is empty" });
   });
 });
 
@@ -87,9 +104,9 @@ describe("the Unlabelled Map", () => {
 
 describe("the Ahwa Of Stars", () => {
   it.each([
-    { third: "ally:dad", value: 4 },
-    { third: "bmem:2", value: 9 },
-  ])("on arrival with $third the highest dark memory is worth $value", async ({ third, value }) => {
+    { third: "bmem:2", value: 4 },
+    { third: "ally:dad", value: 0 },
+  ])("on arrival with $third the highest dark card is worth $value", async ({ third, value }) => {
     const { dream } = createHarness({ patient, responder: takeFirst });
     promoteLocation(dream, "kamal_ahwa");
     stackKnownTop(dream, ["dmem:1", "dmem:8", third]);
@@ -98,23 +115,38 @@ describe("the Ahwa Of Stars", () => {
     expect(dream.zones.card("dmem:8").v).toBe(value);
     expect(dream.zones.card("dmem:1").v).toBe(6);
   });
+
+  it("softens an enemy when it is the highest", async () => {
+    const { dream } = createHarness({ patient, responder: takeFirst });
+    promoteLocation(dream, "kamal_ahwa");
+    stackKnownTop(dream, ["bmem:2", "enemy:boss", "bmem:9"]);
+    await dream.start();
+    expect(dream.zones.card("enemy:boss").v).toBe(2);
+  });
 });
 
 describe("the Silent Classroom", () => {
-  it("locks the lowest bright memory away, face up, after dark cards act", async () => {
+  const arrive = async (opened: boolean) => {
     const { dream } = createHarness({ patient, responder: takeFirst });
-    setActiveLocation(dream, "kamal_classroom");
-    place(dream, { "bmem:2": 1, "bmem:4": 3, "bmem:kamal_0": 10, "ally:dad": 0 });
-    dream.zones.card("bmem:2").altered.anchored = true;
-    expect(computeEndTurnPreview(dream.snapshot).afterDarkEffect).toBe("kamal_classroom");
+    dream.state.lockedRoomOpened = opened;
+    promoteLocation(dream, "kamal_classroom");
+    stackKnownTop(dream, ["bmem:kamal_0", "bmem:4", "dmem:1", "ally:dad"]);
+    dream.zones.card("bmem:4").v = 3;
+    await dream.start();
+    return dream;
+  };
 
-    await dream.endTurn();
-
+  it("shuts the lowest bright card in the locked room, face up", async () => {
+    const dream = await arrive(false);
     expect(dream.zones.zoneOf("bmem:4")).toBe("lockedRoom");
     expect(dream.zones.card("bmem:4").seen).toBe(true);
-    for (const id of ["bmem:2", "bmem:kamal_0", "ally:dad"]) {
-      expect(dream.zones.hasInMemory(id), id).toBe(true);
-    }
+    expect(dream.zones.sceneIdsInOrder).toEqual(["bmem:kamal_0", "dmem:1", "ally:dad"]);
+  });
+
+  it("does not lose the card when the room was opened before", async () => {
+    const dream = await arrive(true);
+    expect(dream.zones.visionIdsInOrder.at(-1)).toBe("bmem:4");
+    expect(dream.zones.lockedRoomIdsInOrder).not.toContain("bmem:4");
   });
 });
 

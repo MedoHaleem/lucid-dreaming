@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createHarness,
   pickBoard,
+  promoteLocation,
   setActiveLocation,
   stackKnownTop,
   takeFirst,
@@ -9,7 +10,6 @@ import {
 import type { Dream } from "../dream";
 import { ENEMY_RULES } from "../enemies";
 import { HeadlessHost } from "../headless-host";
-import { computeEndTurnPreview } from "../preview";
 import { createRandom } from "../random";
 import type { DreamAnswer, DreamChoice } from "../types";
 import { PATIENT_DECKS } from "./patients";
@@ -48,25 +48,25 @@ describe("the Senior Pharmacist", () => {
 });
 
 describe("the Melting Prescription", () => {
-  it("trades the highest bright card with the lowest dark memory", async () => {
+  it("takes 2 from the highest bright card and grows by 2", async () => {
     const { dream } = createHarness({ patient });
-    place(dream, { "bmem:2": 4, "ally:dad": 9, "dmem:2": 6, "dmem:3": 2, [PRESCRIPTION]: 3 });
-    dream.zones.card("dmem:3").altered.pacified = true;
-
+    place(dream, { "bmem:2": 4, "ally:dad": 9, "dmem:2": 6, [PRESCRIPTION]: 3 });
     await ENEMY_RULES.mariam_prescription.resolveDark(dream, dream.zones.card(PRESCRIPTION));
-
-    expect(dream.zones.sceneCards().map((card) => card.v)).toEqual([4, 2, 6, 9, 3]);
-    expect(dream.zones.card("dmem:3").altered.pacified).toBe(false);
-    expect(dream.state.log.at(-1)).toMatch(/^the Melting Prescription swaps your Dad/);
+    expect(dream.zones.sceneCards().map((card) => card.v)).toEqual([4, 7, 6, 5]);
+    expect(dream.state.log.at(-1)).toBe(
+      "the Melting Prescription runs over your Dad (now 7) and spreads (value 5).",
+    );
   });
 
-  it("does nothing unless the bright card is higher, and never takes an Anchored card", async () => {
+  it("stops at 0, never takes from an Anchored card, and grows all the same", async () => {
     const { dream } = createHarness({ patient });
-    place(dream, { "bmem:2": 9, "bmem:9": 5, "dmem:2": 5 });
+    place(dream, { "bmem:2": 9, "bmem:9": 1, [PRESCRIPTION]: 3 });
     dream.zones.card("bmem:2").altered.anchored = true;
-    await ENEMY_RULES.mariam_prescription.resolveDark(dream);
-    expect(dream.zones.sceneCards().map((card) => card.v)).toEqual([9, 5, 5]);
-    expect(dream.state.log).toEqual([]);
+    const act = () => ENEMY_RULES.mariam_prescription.resolveDark(dream, dream.zones.card(PRESCRIPTION));
+    await act();
+    expect(dream.zones.sceneCards().map((card) => card.v)).toEqual([9, 0, 5]);
+    await act();
+    expect(dream.zones.sceneCards().map((card) => card.v)).toEqual([9, 0, 7]);
   });
 });
 
@@ -125,61 +125,54 @@ describe("the Ringing Phone", () => {
 });
 
 describe("the Pharmacy At Dawn", () => {
-  it.each([
-    { used: 2, value: 11 },
-    { used: 3, value: 8 },
-  ])("with $used of 3 actions used the highest bright memory ends at $value", async ({ used, value }) => {
-    const { dream } = createHarness({ patient, responder: takeFirst });
-    setActiveLocation(dream, "mariam_dawn");
-    place(dream, { "ally:dad": 9, "bmem:2": 4, "bmem:mariam_0": 8 });
-    dream.state.used = used;
-    expect(computeEndTurnPreview(dream.snapshot).afterDarkEffect).toBe("mariam_dawn");
+  const arrive = async (top: string[], pick: string | null) => {
+    const asked: string[][] = [];
+    const { dream } = createHarness({
+      patient,
+      responder: (request) => {
+        if (request.kind !== "pickOnBoard") throw new Error(request.title);
+        asked.push(request.candidateIds);
+        return pickBoard(pick);
+      },
+    });
+    promoteLocation(dream, "mariam_dawn");
+    stackKnownTop(dream, top);
+    await dream.start();
+    return { dream, asked };
+  };
 
-    await dream.endTurn();
-
-    expect(dream.zones.hasInMemory("bmem:mariam_0")).toBe(true);
-    expect(dream.zones.card("bmem:mariam_0").v).toBe(value);
-    expect(dream.zones.card("bmem:2").v).toBe(4);
+  it("hands over one dark card of the player's choice", async () => {
+    const { dream, asked } = await arrive(["dmem:2", "enemy:boss", "bmem:2"], "enemy:boss");
+    expect(asked).toEqual([["dmem:2", "enemy:boss"]]);
+    expect(dream.zones.visionIdsInOrder.at(-1)).toBe("enemy:boss");
+    expect(dream.zones.sceneIdsInOrder).toEqual(["dmem:2", "bmem:2"]);
   });
 
-  it("promises nothing when the Annoying Neighbor banishes it first", async () => {
-    const { dream } = createHarness({ patient, responder: takeFirst });
-    const dawn = setActiveLocation(dream, "mariam_dawn");
-    place(dream, { "bmem:2": 4, "enemy:neighbor": 2 });
-    const preview = computeEndTurnPreview(dream.snapshot);
-    expect(preview.locTransition).toBe("BANISHED_BY_NEIGHBOR");
-    expect(preview.afterDarkEffect).toBeNull();
-
-    await dream.endTurn();
-    expect(dream.zones.hasInBanished(dawn)).toBe(true);
-    expect(dream.zones.card("bmem:2").v).toBe(4);
+  it("leaves everything where it is when the player declines", async () => {
+    const { dream } = await arrive(["dmem:2", "enemy:boss", "bmem:2"], null);
+    expect(dream.zones.sceneIdsInOrder).toEqual(["dmem:2", "enemy:boss", "bmem:2"]);
   });
 
-  it("counts earned actions too", async () => {
-    const { dream } = createHarness({ patient, responder: takeFirst });
-    setActiveLocation(dream, "mariam_dawn");
-    place(dream, { "bmem:2": 4 });
-    dream.state.bonus = 1;
-    dream.state.used = 3;
-    await dream.endTurn();
-    expect(dream.zones.card("bmem:2").v).toBe(7);
+  it("asks nothing without a dark card", async () => {
+    const { asked } = await arrive(["bmem:9", "ally:dad", "bmem:2"], null);
+    expect(asked).toEqual([]);
   });
 });
 
 describe("the Three A.M. Queue", () => {
-  it("refuses the third ability of the turn, but not a borrowed one", () => {
-    const { dream } = createHarness({ patient });
-    setActiveLocation(dream, "mariam_queue");
-    place(dream, { [PHONE]: 4 });
-    dream.state.uses = 1;
-    expect(dream.actorAvailability("ability:fight").playable).toBe(true);
-    dream.state.uses = 2;
-    expect(dream.actorAvailability("ability:fight")).toEqual({
-      playable: false,
-      whyNot: "only 2 abilities in the Three A.M. Queue",
-    });
-    expect(dream.powerAvailability("ally:bff").ok).toBe(true);
-    expect(computeEndTurnPreview(dream.snapshot).afterDarkEffect).toBeNull();
+  it.each([
+    { resting: 0, cards: 4 },
+    { resting: 2, cards: 6 },
+    { resting: 5, cards: 7 },
+  ])("brings $cards cards with $resting abilities resting", async ({ resting, cards }) => {
+    const { dream } = createHarness({ patient, responder: takeFirst });
+    promoteLocation(dream, "mariam_queue");
+    stackKnownTop(dream, ["bmem:2", "bmem:5", "bmem:6", "bmem:7", "bmem:9", "ally:dad", "ally:mom"]);
+    for (const key of ["fight", "run", "help", "embrace", "challenge"].slice(0, resting)) {
+      dream.setActorRest(`ability:${key}`, 2);
+    }
+    await dream.start();
+    expect(dream.zones.sceneIdsInOrder).toHaveLength(cards);
   });
 });
 
