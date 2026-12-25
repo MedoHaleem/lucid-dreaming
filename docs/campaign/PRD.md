@@ -48,6 +48,7 @@ A single-player campaign that starts in a small, modern Egyptian riverside town 
 33. As a player, I want to carry one of the patient's memories into their dream, so that what they told me matters there.
 34. As a player, I want the dream to take place somewhere the patient described, so that the talk and the cards are one story.
 35. As a player, I want the results and the patient to answer what happened in the dream, so that waking means something.
+36. As a player, I want a dream to wait for me when the page closes, so that I never lose one by accident.
 
 ## The Two Patients
 

@@ -22,6 +22,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **The banisher no longer hides who he talks to.** As you come close to Mariam or Kamal, the camera eases aside so that you see them next to him, and back as you walk away. While you turn the camera yourself, it leaves the view to you.
 - **Painted panels.** The conversation, the patient cards, the walking hint and the name labels look brushed on in dark paint, like the buttons. On a phone held sideways, the answers no longer cover the last line of what was said.
 - **Carry a memory in.** Before each dream the patient lends you one of two good memories, and you choose. It is among the first cards you see and is marked *Carried*. *Try again* and the patient list keep your choice; talk to them again to change it.
+- **A dream waits when the page closes.** Come back to the town and continue from your last finished action, with the same cards still to come. Leaving the dream yourself lets it go.
 - **Every patient's dream opens on one of their own cards**, so it is theirs from the first round.
 - **A dream opens on the patient's own place.** The town's spiral unwinds into Mariam's pharmacy or Kamal's classroom, which stays, dim and quiet, behind the cards. With reduced motion the room is simply there.
 - **The results of a patient's dream tell its story.** The portrait stands beside how the dream ended and which bright memories came back, on the same painted panel as the talks. The score is one press away.
@@ -41,7 +42,7 @@ All notable changes to **Lucid Dreaming** are recorded here. Entries put what pl
 - **Walk a healed patient's dream again**, or watch the ending again. Neither changes the story.
 - **Practise first** is offered after a dream is lost by somebody who never played the Guided Tutorial.
 - **Gamepad** also works in the conversations, the patient list and the options. Dreams still need a mouse, a keyboard or touch.
-- **The browser's Back button** goes one step back in the campaign, and closing the page during a patient's dream asks first.
+- **The browser's Back button** goes one step back in the campaign. Closing the page during a patient's dream asks first only when the browser could not save it.
 - **Progress is kept** between visits, and *Begin again* starts over.
 - **A patient list** replaces the town where 3D cannot run, and is one button away when it can.
 
