@@ -88,6 +88,16 @@ export class PaintMesh {
     return new PaintMesh(this.rounds, this.ids);
   }
 
+  /** A piece with ids of its own: whatever is added to it, the strokes of everything built elsewhere stay as they are. */
+  aside(): PaintMesh {
+    return new PaintMesh(this.rounds);
+  }
+
+  /** Takes in all that was built in another piece. */
+  take(piece: PaintMesh): void {
+    for (const value of piece.data) this.data.push(value);
+  }
+
   /** Neighbouring objects get different ids; 253 of them repeat safely across a town. 0 is the empty sky, 255 the people and signs. */
   freshId(): number {
     this.ids.next = (this.ids.next + 89) % 253;

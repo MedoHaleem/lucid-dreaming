@@ -1,0 +1,27 @@
+{
+  "thing": "a plain modern Cairo riverside apartment block of nine floors, 14 metres wide: a taller ground floor with shopfront openings, eight equal floors above with a thin slab line between floors, four columns of windows, two of these columns with projecting balconies with solid parapets, a flat roof with a low parapet, one stair hut, one round water tank and three satellite dishes",
+  "height": 32,
+  "person": false,
+  "page": "white",
+  "solid": false,
+  "project": "b6ff895f-4044-48a5-b6dd-953a66767000",
+  "model": "nano2",
+  "views": {
+    "front": {
+      "from": "words",
+      "prompt": "Orthographic front view of a plain modern Cairo riverside apartment block of nine floors, 14 metres wide: a taller ground floor with shopfront openings, eight equal floors above with a thin slab line between floors, four columns of windows, two of these columns with projecting balconies with solid parapets, a flat roof with a low parapet, one stair hut, one round water tank and three satellite dishes. Seen square-on from the front. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "side": {
+      "from": "front.jpg",
+      "prompt": "Orthographic side view of a plain modern Cairo riverside apartment block of nine floors, 14 metres wide: a taller ground floor with shopfront openings, eight equal floors above with a thin slab line between floors, four columns of windows, two of these columns with projecting balconies with solid parapets, a flat roof with a low parapet, one stair hut, one round water tank and three satellite dishes. Seen square-on from the side, turned exactly 90 degrees: its front points to the left edge of the picture and nothing of its front face is visible. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "top": {
+      "from": "front.jpg",
+      "prompt": "Orthographic top view of a plain modern Cairo riverside apartment block of nine floors, 14 metres wide: a taller ground floor with shopfront openings, eight equal floors above with a thin slab line between floors, four columns of windows, two of these columns with projecting balconies with solid parapets, a flat roof with a low parapet, one stair hut, one round water tank and three satellite dishes. Seen straight down from above: its front points to the bottom edge of the picture, and nothing of its upright faces is visible. Perfectly flat technical elevation: orthographic, no perspective, no foreshortening, parallel lines stay parallel. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    },
+    "three-quarter": {
+      "from": "front.jpg",
+      "prompt": "Three-quarter view of a plain modern Cairo riverside apartment block of nine floors, 14 metres wide: a taller ground floor with shopfront openings, eight equal floors above with a thin slab line between floors, four columns of windows, two of these columns with projecting balconies with solid parapets, a flat roof with a low parapet, one stair hut, one round water tank and three satellite dishes. Seen from its front left corner and slightly above. The same object as in the reference image, with the same parts, sizes and colours; add no part that the reference does not have. Plain white background, one even colour to every edge, flat colours, no shadows. One single subject, centred, nothing cropped. No text, no letters, no numbers, no arrows, no logos, no watermark."
+    }
+  }
+}

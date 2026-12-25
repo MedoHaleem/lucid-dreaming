@@ -1,0 +1,25 @@
+{
+  "front": "docs/campaign/reference/views/nile-bridge/front.jpg",
+  "axes": "Centimetres for one span between two piers. Side 0 is the middle of the span, up 0 is the water (y = -1.7 in town), front 0 is the middle of the road. The picture is taken at 1.08 of its size, so that the road keeps the height it has in the game.",
+  "place": "The road's middle stays at z = -104. Eight spans of 20 m reach from quay to quay: x = -200 to x = -40, with seven piers between them at x = -180, -160 ... -60.",
+  "size": { "wide": 2000, "high": 1240, "deep": 760 },
+  "parts": {
+    "pier foot": { "side": "120 either way of the middle of the pier", "wide": 240, "up": [0, 416], "front": [-400, 400], "ends": "half-round cutwaters", "colour": "#4a5a92, stone" },
+    "pier cap": { "wide": 270, "up": [396, 424], "front": [-410, 410], "colour": "lighter stone" },
+    "pier shaft": { "wide": 170, "up": [424, 794], "front": [-360, 360], "colour": "#4a5a92, stone" },
+    "arch ribs": { "pair": true, "front": [320, 345], "rows [side, underside, top]": [[-900, 425, 486], [-600, 552, 610], [-300, 626, 683], [0, 651, 707], [300, 626, 683], [600, 552, 610], [900, 425, 486]], "colour": "C.metalDark, a little lighter" },
+    "struts": { "pair": true, "every": 105, "wide": 22, "up": "top of the arch to 745", "front": [325, 340], "colour": "as the arch" },
+    "road and cornice": { "side": [-1000, 1000], "up": [745, 820], "front": [-380, 380], "colour": "#5d6ca4, stone" },
+    "railing": { "pair": true, "up": [820, 920], "rail": 9, "posts every": 250, "front": [355, 364], "colour": "C.metal" },
+    "lamp blocks": { "where": "both sides above every pier", "wide": 170, "up": [820, 930], "front": [322, 382], "colour": "as the pier cap" },
+    "lamps": { "where": "both sides above every pier", "post": 14, "up": [820, 1140], "light": "70 x 80 x 70 at 1140 to 1220, as now", "colour": "C.lit" },
+    "abutments": { "where": "x = -40 and x = -200", "wide": 320, "up": [0, 930], "front": [-430, 430], "colour": "stone" },
+    "road on land, near side": { "x": [-40, 40], "up": "820 to 260, falling from x = -20 on", "front": [-380, 380], "what": "walled ramp, down to street level behind the houses" },
+    "road on land, far side": { "x": [-250, -200], "up": 820, "front": [-380, 380], "what": "runs on between the houses, whose one block in its way goes" }
+  },
+  "settled": [
+    "The side view repeats the front: the depth is the game's own 7 m road, with 30 cm of cornice each side.",
+    "Spans are 20 m and not the picture's 19.4, so that eight reach from quay to quay. Struts stand 105 cm apart, every second one of the picture's, to keep the town light enough for a phone.",
+    "The picture's lamps have ornament too fine to be seen at 80 m: a post and a light."
+  ]
+}

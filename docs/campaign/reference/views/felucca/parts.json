@@ -1,0 +1,29 @@
+{
+  "front": "docs/campaign/reference/views/felucca/side.jpg",
+  "axes": "Centimetres on the boat's own axes. Up 0 is the water (y = -1.7 in town), front runs to the bow. The hull is the side view at 0.71 of its size, which gives the 9 m the game has now, and sits 35 cm deep.",
+  "size": { "wide": 300, "high": 1523, "deep": 999 },
+  "parts": {
+    "hull": {
+      "pair": true, "colour": "#5a4a6a", "on": "water",
+      "rows [front, half width at rail, rail up, half width at water]": [[-420, 95, 112, 62], [-300, 128, 92, 100], [-100, 150, 80, 124], [100, 146, 82, 118], [270, 108, 102, 74], [390, 52, 132, 24], [460, 6, 160, 3]]
+    },
+    "stripes under the rail": { "pair": true, "up": "rail -8 to -22 pale, -22 to -34 red", "colour": "C.shutterPale, #a4493a", "on": "hull" },
+    "rail": { "pair": true, "wide": 12, "high": 8, "colour": "C.wood", "on": "hull" },
+    "rake": { "what": "how far the hull draws in from rail to water, in a curve", "bow": 95, "stern": 18, "on": "hull" },
+    "stem post": { "side": [-8, 8], "up": [-5, 200], "follows": "the raked bow", "colour": "C.wood" },
+    "stern board and rudder": { "side": [-4, 4], "up": [-30, 150], "front": [-472, -400], "tiller": "110 cm, inboard", "colour": "C.wood" },
+    "benches": { "count": 3, "front": [-240, -60, 210], "deep": 28, "up": "rail -25", "colour": "C.wood" },
+    "mast": { "side": [-10, 10], "up": [20, 770], "front": [130, 150], "colour": "C.wood" },
+    "yard": { "from [up, front]": [130, 520], "to [up, front]": [1520, -440], "radius": "9, thinning to 5", "colour": "C.wood" },
+    "sail": { "corners [up, front]": [[160, 490], [1480, -420], [250, -310]], "swell": 130, "cloths": 7, "colour": "#a99fb4, cloths in turn 0.8 and 1.12 of it", "on": "yard" },
+    "ropes": { "count": 2, "what": "one stay from the masthead to the rail, on the side away from the swelling sail; the sheet from the sail's foot to the stern", "radius": 2, "colour": "C.woodDark" },
+    "lantern": "as now: 30 x 35 x 30 at front -300"
+  },
+  "settled": [
+    "The pictures carry the sail's high end over the bow. A felucca's is over the stern, as in the game: the game's rig stays.",
+    "The front and top views repeat the sail flat, as in the side view: only the hull is read from them.",
+    "The side view shows a frame over the benches that the words did not ask for: left out.",
+    "The picture's upper stripe is blue: at night, 25 m away, it could not be told from the hull, so it is pale.",
+    "The hull in the picture is 12.6 m long at this sail height; the game's 9 m stay."
+  ]
+}

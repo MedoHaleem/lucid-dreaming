@@ -9,6 +9,7 @@ import {
 import {
   blend, FINE_STROKES, hex, LONG_STROKES, PaintMesh, random, sagging, scale, Skin, type Look, type Vec3,
 } from "./mesh";
+import { blockDetails, BRIDGE, bridge, farHouse, farShore, felucca, nearBank, rowingBoat } from "./shore";
 import { blob, both, join, limb, merge, mould } from "./sdf";
 import { car, microbus, tuktuk, wheel } from "./vehicles";
 
@@ -18,9 +19,9 @@ export function buildTown(): TownScene {
   const mesh = new PaintMesh();
   const scene: TownScene = { mesh, far: { groups: [], last: { z: 0, y: 0 } }, loose: [], signs: [], halos: [], pillars: [], houses: [] };
   ground(mesh);
-  scene.far = river(mesh);
+  scene.far = river(scene);
   for (const b of BUILDINGS) building(scene, b);
-  backdrop(mesh);
+  backdrop(scene);
   walls(scene);
   mosque(scene);
   for (const lamp of LAMPS) {
@@ -63,8 +64,8 @@ function ground(mesh: PaintMesh): void {
   const yard: Look = { color: hex("#54466a"), skin: Skin.road, id: mesh.freshId() };
   flat(-23.4, -11.6, -15, -6.2, KERB, yard);
   flat(7.6, 14.4, 6.2, 16, KERB, yard);
-  flat(RIVER_X, 90, -110, -31, -0.02, yard);
-  flat(RIVER_X, 90, 15, 110, -0.02, yard);
+  flat(RIVER_X, 90, -220, -31, -0.02, yard);
+  flat(RIVER_X, 90, 15, 220, -0.02, yard);
   flat(RIVER_X, 90, -31, 15, -0.03, yard);
   const kerb: Look = { color: hex("#8f86a8"), skin: Skin.stone };
   const edge = (x0: number, x1: number, z: number, face: 1 | -1): void =>
@@ -83,11 +84,12 @@ function ground(mesh: PaintMesh): void {
   }
 }
 
-function river(mesh: PaintMesh): FarLights {
+function river(scene: TownScene): FarLights {
+  const { mesh } = scene;
   const water: Look = { color: hex("#16406f"), skin: Skin.water, map: LONG_STROKES, id: mesh.freshId() };
   mesh.quad([-260, -1.7, 220], [RIVER_X - 0.6, -1.7, 220], [RIVER_X - 0.6, -1.7, -220], [-260, -1.7, -220], water, [0, 1, 0]);
   const stone: Look = { color: hex("#77719a"), skin: Skin.stone, id: mesh.freshId() };
-  mesh.quad([RIVER_X - 0.6, -1.7, -60], [RIVER_X - 0.6, -1.7, 60], [RIVER_X - 0.6, 0.2, 60], [RIVER_X - 0.6, 0.2, -60], stone, [-1, 0, 0]);
+  mesh.quad([RIVER_X - 0.6, -1.7, -40], [RIVER_X - 0.6, -1.7, 40], [RIVER_X - 0.6, 0.2, 40], [RIVER_X - 0.6, 0.2, -40], stone, [-1, 0, 0]);
   mesh.box(RIVER_X - 0.3, -0.2, 0, 0.62, 0.52, 80, stone);
   // Capped stone piers with iron rails between them, on a course of worn blocks.
   const iron: Look = { color: hex("#4d6f8f"), map: FINE_STROKES, id: mesh.freshId() };
@@ -103,40 +105,36 @@ function river(mesh: PaintMesh): FarLights {
     for (let i = 1; i < 6; i++) mesh.bar([at, 0.4, z + 0.25 + i * 0.367], [at, 1.06, z + 0.25 + i * 0.367], 0.018, iron, 4);
   }
   landing(mesh, stone);
-  const far = farBank(mesh);
-  felucca(mesh, -64, 17, 0.5);
-  felucca(mesh, -88, -26, -0.35);
-  felucca(mesh, -126, 34, 0.9);
-  felucca(mesh, -134, -6, 0.4);
+  const scenery = mesh.aside();
+  const far = farBank(mesh, scenery);
+  felucca(scenery, -64, 17, 0.5);
+  felucca(scenery, -88, -26, -0.35);
+  felucca(scenery, -126, 34, 0.9);
+  felucca(scenery, -134, -6, 0.4);
+  for (const [z, color] of [[17.4, "#4f8f86"], [-14, "#a4493a"]] as const) rowingBoat(scenery, RIVER_X - 1.75, z, hex(color));
+  bridge(scenery);
+  nearBank(scene, scenery);
+  mesh.take(scenery);
+  // As many ids as the first boats and bridge took, so that the town keeps its strokes.
+  for (let i = 0; i < FIRST_SCENERY; i++) mesh.freshId();
   return far;
 }
 
-/** Stone steps down to the water, and two rowing boats tied up beside them. */
+/** Stone steps down to the water. */
 function landing(mesh: PaintMesh, stone: Look): void {
   for (let i = 0; i < 7; i++) mesh.box(RIVER_X - 1.1, -1.75, 9 + i * 0.42, 1.1, 1.75 - i * 0.24, 0.42, { ...stone, id: mesh.freshId() });
   mesh.box(RIVER_X - 1.6, -1.75, 13.4, 2.1, 0.32, 3, { ...stone, id: mesh.freshId() });
-  for (const [z, color] of [[17.4, "#4f8f86"], [-14, "#a4493a"]] as const) {
-    const x = RIVER_X - 1.75;
-    const paint: Look = { color: hex(color), id: mesh.freshId() };
-    const within: Look = { color: hex("#4a3a4c"), id: mesh.freshId() };
-    const ribs = [[-1.7, 0.05, 0.62], [-1.1, 0.46, 0.45], [0, 0.62, 0.38], [1.1, 0.46, 0.45], [1.7, 0.05, 0.62]] as const;
-    for (let i = 0; i < 4; i++) {
-      const [z0, w0, h0] = ribs[i]!;
-      const [z1, w1, h1] = ribs[i + 1]!;
-      for (const s of [-1, 1]) mesh.twoSided([x + s * w0, h0 - 1.7, z + z0], [x + s * w0 * 0.5, -1.72, z + z0], [x + s * w1 * 0.5, -1.72, z + z1], [x + s * w1, h1 - 1.7, z + z1], paint);
-      mesh.quad([x - w0, h0 - 1.86, z + z0], [x - w1, h1 - 1.86, z + z1], [x + w1, h1 - 1.86, z + z1], [x + w0, h0 - 1.86, z + z0], within, [0, 1, 0]);
-    }
-    for (const dz of [-0.6, 0.5]) mesh.box(x, -1.4, z + dz, 0.96, 0.05, 0.26, { color: C.wood, map: FINE_STROKES }, "");
-  }
 }
 
 /** Lit windows go out in so many groups; the lamps on the shore are one more. */
 const BEDTIMES = 9;
+const FIRST_SCENERY = 59;
 /** Seen past the banisher at the wall, clear of the sails. */
 const LAST_WINDOW = { z: -24, y: 16 };
 
-function farBank(mesh: PaintMesh): FarLights {
+function farBank(mesh: PaintMesh, scenery: PaintMesh): FarLights {
   const next = random(77);
+  const more = random(12);
   const windows: { z: number; y: number; draw(on: PaintMesh): void }[] = [];
   const bank: Look = { color: hex("#1d2f5c"), skin: Skin.foliage };
   mesh.box(-215, -1.7, 0, 30, 2.6, 440, bank);
@@ -149,13 +147,18 @@ function farBank(mesh: PaintMesh): FarLights {
     const x = -203 - next() * 9;
     const tone = blend(hex("#2c3d78"), hex("#4a4c86"), next());
     const front = x + 7;
-    mesh.box(x, 0, z + w / 2, 14, h, w * 0.94, { color: tone, skin: Skin.plaster });
-    if (next() > 0.4) mesh.box(x, h, z + w * (0.3 + next() * 0.4), 6, 2.4, w * 0.3, { color: scale(tone, 0.85) });
+    // The bridge's road needs the place of one house. It is skipped only here, so that the others stay as they are.
+    const inTheWay = z < BRIDGE.z && z + w > BRIDGE.z;
+    const on = inTheWay ? mesh.apart() : mesh;
+    on.box(x, 0, z + w / 2, 14, h, w * 0.94, { color: tone, skin: Skin.plaster });
+    if (next() > 0.4) on.box(x, h, z + w * (0.3 + next() * 0.4), 6, 2.4, w * 0.3, { color: scale(tone, 0.85) });
     // Rows of windows, some of them still awake.
     const columns = Math.floor((w * 0.94) / 2.1);
+    if (!inTheWay) farHouse(scenery, front, z + w / 2, w * 0.94, h, columns, tone, more);
     for (let y = 2.4; y < h - 1.6; y += 3) for (let i = 0; i < columns; i++) {
       const at = z + w * 0.5 + (i - (columns - 1) / 2) * 2.1;
       const pick = next();
+      if (inTheWay) continue;
       const pane = (on: PaintMesh, look: Look): void =>
         on.quad([front + 0.06, y, at + 0.6], [front + 0.06, y, at - 0.6], [front + 0.06, y + 1.6, at - 0.6], [front + 0.06, y + 1.6, at + 0.6], look, [1, 0, 0]);
       if (pick < 0.36) windows.push({ z: at, y: y + 0.8, draw: (on) => pane(on, pick < 0.3 ? lit : cold) });
@@ -164,48 +167,16 @@ function farBank(mesh: PaintMesh): FarLights {
     z += w + next() * 3.5;
   }
   const shore = mesh.apart();
-  for (let z = -200; z < 200; z += 14) shore.box(-198, 3, z, 0.6, 0.9, 0.9, { color: C.litWarm, glow: 2.4 });
-  // A low arched bridge downstream.
-  const deck: Look = { color: hex("#33457f"), skin: Skin.stone };
-  mesh.box(-120, 5, -104, 170, 1.5, 7, deck);
-  for (let x = -190; x < -44; x += 21) mesh.box(x, -1.7, -104, 3.4, 7, 6, deck);
-  for (let x = -198; x < -42; x += 10.5) mesh.box(x, 9.6, -100.6, 0.7, 0.8, 0.7, { color: C.lit, glow: 2.4 });
+  const lamps = Array.from({ length: 29 }, (_, i) => -200 + i * 14);
+  // The one under the bridge is left out.
+  for (const z of lamps) (Math.abs(z - BRIDGE.z) < 5 ? shore.apart() : shore).box(-198, 3, z, 0.6, 0.9, 0.9, { color: C.litWarm, glow: 2.4 });
+  farShore(scenery, lamps);
   const away = ({ z, y }: { z: number; y: number }): number => Math.hypot(z - LAST_WINDOW.z, y - LAST_WINDOW.y);
   const last = windows.reduce((a, b) => (away(b) < away(a) ? b : a));
   const groups = Array.from({ length: BEDTIMES }, () => mesh.apart());
   const own = mesh.apart();
   windows.forEach((window, i) => window.draw(window === last ? own : groups[(i * 7) % BEDTIMES]!));
   return { groups: [...groups, shore, own], last: { z: last.z, y: last.y } };
-}
-
-function felucca(mesh: PaintMesh, x: number, z: number, heading: number): void {
-  const [s, c] = [Math.sin(heading), Math.cos(heading)];
-  const at = (side: number, y: number, along: number): Vec3 => [x + side * c + along * s, -1.7 + y, z - side * s + along * c];
-  const hull: Look = { color: hex("#5a4a6a"), id: mesh.freshId() };
-  const inside: Look = { color: hex("#4a3a4c"), id: mesh.freshId() };
-  const stations = [[-4.2, 0.9, 1.1], [-2.4, 1.35, 0.75], [0, 1.5, 0.65], [2.4, 1.2, 0.8], [4.8, 0.1, 1.5]] as const;
-  for (let i = 0; i < stations.length - 1; i++) {
-    const [a0, w0, h0] = stations[i]!;
-    const [a1, w1, h1] = stations[i + 1]!;
-    mesh.twoSided(at(-w0, h0, a0), at(-w0 * 0.6, 0, a0), at(-w1 * 0.6, 0, a1), at(-w1, h1, a1), hull);
-    mesh.twoSided(at(w0, h0, a0), at(w0 * 0.6, 0, a0), at(w1 * 0.6, 0, a1), at(w1, h1, a1), hull);
-    mesh.twoSided(at(-w0, h0 - 0.2, a0), at(w0, h0 - 0.2, a0), at(w1, h1 - 0.2, a1), at(-w1, h1 - 0.2, a1), inside);
-  }
-  mesh.bar(at(0, 0.4, 1.4), at(0, 7.7, 1.4), 0.1, { color: C.wood });
-  // A long slanted yard carries the sail, its high end over the stern.
-  mesh.bar(at(0, 1.3, 5.2), at(0, 15.2, -4.4), 0.08, { color: C.wood });
-  // Pale cloth holds the light of the sky, whichever way it faces.
-  const sail: Look = { color: hex("#a99fb4"), glow: 0.34, id: mesh.freshId() };
-  const belly = (t: number, u: number): Vec3 => {
-    const top = [0, 14.8 * t + 1.6 * (1 - t), -4.2 * t + 4.9 * (1 - t)] as const;
-    const foot = [0, 1.6 + 0.9 * t, -3.1 * t + 4.9 * (1 - t)] as const;
-    const swell = Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, t * 1.15)) * 1.3;
-    return at(swell, top[1] + (foot[1] - top[1]) * u, top[2] + (foot[2] - top[2]) * u);
-  };
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) {
-    mesh.twoSided(belly(i / 6, j / 4), belly(i / 6, (j + 1) / 4), belly((i + 1) / 6, (j + 1) / 4), belly((i + 1) / 6, j / 4), sail);
-  }
-  mesh.box(at(0, 1, -3)[0], -0.6, at(0, 1, -3)[2], 0.3, 0.35, 0.3, { color: C.lit, glow: 2.6 });
 }
 
 function squareTree(mesh: PaintMesh): void {
@@ -302,7 +273,9 @@ function strings(scene: TownScene): void {
   }
 }
 
-function backdrop(mesh: PaintMesh): void {
+function backdrop(scene: TownScene): void {
+  const { mesh } = scene;
+  const more = mesh.aside();
   const next = random(404);
   // Tall blocks stand well back, so the street keeps its sky.
   const block = (x: number, z: number, w: number, d: number, h: number, face: "n" | "s" | "e"): void => {
@@ -317,10 +290,12 @@ function backdrop(mesh: PaintMesh): void {
       else mesh.box(x + u, y, z + (face === "n" ? -1 : 1) * (d / 2 + 0.05), 1.1, 1.4, 0.1, look);
     }
     for (let i = 0; i < 4; i++) dish(mesh, x - w / 2 + 1 + next() * (w - 2), h, z + (next() - 0.5) * (d - 2), 0.6 + next() * 0.4);
+    blockDetails(scene, more, x, z, w, d, h, tone, face === "n" ? "north" : face === "s" ? "south" : "east");
   };
   block(-24, -40, 14, 10, 17, "s"); block(-7, -46, 12, 10, 15, "s"); block(22, -44, 15, 11, 20, "s"); block(40, -38, 12, 10, 16, "s");
   block(-27, 36, 13, 11, 18, "n"); block(-8, 42, 14, 10, 15, "n"); block(12, 38, 12, 10, 19, "n"); block(33, 40, 15, 11, 17, "n");
   block(70, -20, 12, 14, 15, "s"); block(70, 22, 12, 14, 18, "n");
+  mesh.take(more);
 }
 
 function walls(scene: TownScene): void {

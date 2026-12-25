@@ -1,0 +1,20 @@
+{
+  "axes": "Metres in the town's own x (east), z (south) and y (up): these are places, not one object. The water is at y = -1.7.",
+  "parts": {
+    "rowing boats": {
+      "where": "the two at the landing, same places and colours", "size": { "wide": 1.24, "deep": 3.5, "high": 0.7 },
+      "what": "a rounded side in two strakes, a pale rail 6 cm wide, a stem post, three benches, two oars laid along them, a rope to the wall"
+    },
+    "quay": { "x": -40, "z": [[-200, -40], [40, 200]], "what": "the stone river wall and a low parapet go on past the town, where the ground now just stops" },
+    "ground": { "what": "reaches z = -220 and 220 instead of -110 and 110", "colour": "as now" },
+    "houses north": { "count": 7, "front": "x = -30, facing the river", "z": [-60, -190], "floors": "5 to 9", "gap for the bridge road": [-111, -97] },
+    "houses south": { "count": 5, "front": "x = -30, facing the river", "z": [56, 170], "floors": "4 to 8" },
+    "shore trees": { "near": "palms every 14 m before those houses, 7 to 10 high, 40 triangles each", "far": "a broken line of round trees 3 to 6 high along x = -198" },
+    "shore lamps, near": { "every": 16, "y": 4, "colour": "C.litWarm" },
+    "far bank": { "keep": "all houses, heights, colours, windows and the last lit window of the ending, except the house at z -114 to -96 that stands in the bridge's road", "add": "a stone river wall, see nile-block for the houses" }
+  },
+  "settled": [
+    "No picture: these are places and counts. The houses are those of nile-block.",
+    "Nothing here can be walked to, so no solid in layout.ts changes."
+  ]
+}

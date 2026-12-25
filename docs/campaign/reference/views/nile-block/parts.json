@@ -1,0 +1,81 @@
+{
+  "front": "docs/campaign/reference/views/nile-block/front.jpg",
+  "axes": "Centimetres, one house. Side 0 is its middle, up 0 the ground, front 0 its front wall. Sizes repeat per floor, so one list serves houses of any width and height.",
+  "parts": {
+    "floor lines": {
+      "every": 300,
+      "high": 30,
+      "front": [
+        0,
+        12
+      ],
+      "colour": "wall x 1.25"
+    },
+    "ground floor": {
+      "up": [
+        0,
+        360
+      ],
+      "what": "roller shutters 300 wide and 280 high, one in three an open lit shop, one door",
+      "front": [
+        0,
+        6
+      ]
+    },
+    "windows": {
+      "wide": 120,
+      "high": 160,
+      "front": [
+        0,
+        6
+      ],
+      "frame": 8,
+      "colour": "as now: C.lit, C.cool or C.glass"
+    },
+    "balconies": {
+      "where": "two columns of the house, every floor",
+      "wide": 260,
+      "deep": 110,
+      "parapet": 100,
+      "slab": 14,
+      "colour": "wall x 1.15, underside dark"
+    },
+    "roof parapet": {
+      "high": 100,
+      "front": [
+        0,
+        15
+      ],
+      "colour": "wall x 1.1"
+    },
+    "stair hut": {
+      "wide": 320,
+      "high": 260,
+      "deep": 300,
+      "colour": "wall x 0.85"
+    },
+    "water tank": {
+      "radius": 80,
+      "high": 190,
+      "on legs": 60,
+      "colour": "C.metal"
+    },
+    "dishes": {
+      "count": 3,
+      "radius": [
+        40,
+        80
+      ],
+      "colour": "C.dish"
+    }
+  },
+  "three uses": {
+    "across the river (23 houses, 160 m away)": "floor lines, balconies as plain slabs, stepped roof, tank; no frames or dishes",
+    "behind the town (10 houses)": "everything; the places, sizes and lit windows of now stay",
+    "along the river north and south (12 new houses)": "everything but frames"
+  },
+  "settled": [
+    "The picture has 8 floors and is 26 m wide, not the 9 and 14 m asked for: it is read per floor of 3 m, so neither matters.",
+    "Windows keep the 120 x 140 to 160 cm they have in the game: wider ones would change which are lit in the ending."
+  ]
+}
