@@ -3,6 +3,8 @@ import {
   CAMPAIGN_KEY,
   carrying,
   dreamEnded,
+  dreaming,
+  dreamLeft,
   endingIsDue,
   endingSeen,
   hasStarted,
@@ -13,6 +15,7 @@ import {
   talked,
   type ProgressStorage,
 } from "./progress";
+import { newRecording } from "./recording";
 
 function memoryStorage(initial?: string): ProgressStorage & { text: () => string | null } {
   let text = initial ?? null;
@@ -63,6 +66,44 @@ describe("campaign progress", () => {
     const both = dreamEnded(one, "kamal", "bright");
     expect(endingIsDue(both)).toBe(true);
     expect(endingIsDue(endingSeen(both))).toBe(false);
+  });
+});
+
+describe("an open dream", () => {
+  const dream = newRecording("mariam", 7, "bmem:mariam_0");
+  const open = dreaming(carrying(talked(restart(), "mariam"), "mariam", "bmem:mariam_0"), "mariam", dream);
+
+  it("is no try until it ends, and then one", () => {
+    expect(open.patients.mariam).toMatchObject({ status: "talked", tries: 0, dream });
+    const ended = dreamEnded(open, "mariam", "dark").patients.mariam;
+    expect(ended).toEqual({ status: "talked", tries: 1, lastWaking: "dark", carry: "bmem:mariam_0" });
+  });
+
+  it("is given up by leaving it, by choosing a memory for a new one and by beginning again", () => {
+    expect(dreamLeft(open, "mariam").patients.mariam).toEqual({
+      status: "talked",
+      tries: 0,
+      lastWaking: null,
+      carry: "bmem:mariam_0",
+    });
+    expect(carrying(open, "mariam", "bmem:mariam_2").patients.mariam.dream).toBeUndefined();
+    expect(restart().patients.mariam.dream).toBeUndefined();
+  });
+
+  it("stays while something happens to somebody else", () => {
+    expect(dreamEnded(open, "kamal", "bright").patients.mariam.dream).toBe(dream);
+  });
+
+  it("comes back with the save, and only itself is lost when it is damaged", () => {
+    const storage = memoryStorage();
+    expect(saveProgress(storage, open)).toBe(true);
+    expect(loadProgress(storage)).toEqual(open);
+    for (const damaged of [null, 7, {}, { ...dream, patient: "kamal" }, { ...dream, steps: [{ do: "wake" }] }]) {
+      const save = JSON.parse(storage.text()!);
+      save.patients.mariam.dream = damaged;
+      const loaded = loadProgress(memoryStorage(JSON.stringify(save)));
+      expect(loaded, JSON.stringify(damaged)).toEqual(dreamLeft(open, "mariam"));
+    }
   });
 });
 
@@ -119,8 +160,8 @@ describe("campaign save", () => {
       },
     };
     expect(loadProgress(refusing)).toEqual(restart());
-    expect(() => saveProgress(refusing, restart())).not.toThrow();
+    expect(saveProgress(refusing, restart())).toBe(false);
     expect(loadProgress(null)).toEqual(restart());
-    expect(() => saveProgress(null, restart())).not.toThrow();
+    expect(saveProgress(null, restart())).toBe(false);
   });
 });
